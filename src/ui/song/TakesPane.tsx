@@ -23,7 +23,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { HelpLabel } from './EffectParts';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, pressedRow, SearchField } from '../kit';
-import { radius, size, space, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
+import { radius, size, space, stroke, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { EmptyInspector, PanelDock } from './PanelDock';
@@ -398,7 +398,7 @@ export function TakesPane({
         {references.length > 0 ? (
           <View style={{ gap: space.sm }}>
             <HelpLabel name="Reference" text="Speed and key work on a reference, like a take. Put it on a track to loop a section with it, or to compare your mix with it. It stays out of Share mix.">
-              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Reference</Text>
+              <Label>Reference</Label>
             </HelpLabel>
             <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
               {(rowLayout) => (
@@ -567,7 +567,7 @@ function TakeRow({
           accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
           onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
         >
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xxs }}>
             <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
               {take.name}
             </Text>
@@ -628,7 +628,7 @@ function TakeRow({
       ) : null}
       <TakeMarks take={take} editing={inline} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
       {!inline && working ? (
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: space.xs }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{jobTitle(working)}</Text>
           <View style={{ height: 3, borderRadius: radius.xxs, backgroundColor: c.fill }}>{working.done !== null ? <View style={{ width: `${working.done * 100}%`, height: 3, borderRadius: radius.xxs, backgroundColor: c.accent }} /> : null}</View>
         </View>
@@ -699,7 +699,7 @@ function TakeDetails({
         <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
         {compareChoices(song.takes, take).length > 0 ? (
           <View style={{ gap: space.xs }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
+            <Label>Compare with</Label>
             <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
           </View>
         ) : null}
@@ -800,7 +800,7 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
               <View key={d.id}>
                 {i > 0 ? <Divider inset={space.lg} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg }}>
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, gap: space.xxs }}>
                     <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
                       {d.take.name}
                     </Text>
@@ -852,7 +852,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
           width: 72,
           height: 72,
           borderRadius: radius.pill,
-          borderWidth: 4,
+          borderWidth: stroke.ring * 2,
           borderColor: c.border,
           alignItems: 'center',
           justifyContent: 'center',
@@ -877,7 +877,7 @@ export function MarkButton({ transport }: { transport: Transport }) {
   const c = useColors();
   const n = transport.marksMade;
   return (
-    <View style={{ alignItems: 'center', gap: 2 }}>
+    <View style={{ alignItems: 'center', gap: space.xxs }}>
       <Button title="Mark this moment" icon="flag" kind="ghost" onPress={transport.mark} />
       {n > 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{n === 1 ? '1 moment marked' : `${n} moments marked`}</Text> : null}
     </View>

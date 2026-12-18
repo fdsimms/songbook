@@ -119,7 +119,7 @@ export function BeatboxPanel({
           <View style={{ width: 10, height: 10, borderRadius: radius.pill, backgroundColor: c.record }} />
           <Label style={{ color: c.record }}>Recording</Label>
         </View>
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: space.xs }}>
           <Text style={{ color: c.ink, fontSize: size.title, fontWeight: weight.bold }}>{transport.countingIn ? 'Count-in' : `Bar ${at} of ${picked}`}</Text>
           {transport.pass > 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>Loop {transport.pass}</Text> : null}
         </View>
@@ -139,9 +139,9 @@ export function BeatboxPanel({
     return (
       <View style={{ gap: space.md }}>
         <HelpLabel name="Beatbox" text="Beatbox along with the click. The bars go round until you stop, and you pick which time round to use.">
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beatbox</Text>
+          <Label>Beatbox</Label>
         </HelpLabel>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Bars to beatbox</Text>
+        <Label>Bars to beatbox</Label>
         <Chips
           options={choices.map((ch) => ({ value: ch.bars, title: ch.whole ? `All ${ch.bars}` : ch.bars === 1 ? '1 bar' : `${ch.bars} bars` }))}
           value={picked}
@@ -159,7 +159,7 @@ export function BeatboxPanel({
 
   return (
     <View style={{ gap: space.sm }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beatbox</Text>
+      <Label>Beatbox</Label>
       <Body soft style={{ fontSize: size.small }}>
         {partName ? `Beatbox over the ${partName}, then add what you played to this beat or use it instead.` : 'Beatbox over the song, then add what you played to this beat or use it instead.'}
       </Body>
@@ -338,14 +338,14 @@ function HeardPasses({
 
   return (
     <View style={{ gap: space.md }}>
-      <View style={{ gap: 2 }}>
+      <View style={{ gap: space.xxs }}>
         <Label>Beatbox</Label>
         <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>Heard {barsText(pass.bars.length)}</Text>
       </View>
 
       {passes.length > 1 ? (
         <>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Which time round</Text>
+          <Label>Which time round</Label>
           <Chips
             options={passes.map((p, i) => ({ value: i, title: `Loop ${p.pass}` }))}
             value={chosen}
@@ -373,7 +373,7 @@ function HeardPasses({
 
       {sounds.length > 0 ? (
         <>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Sounds to use</Text>
+          <Label>Sounds to use</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {BEATBOX_SOUNDS.filter((s) => sounds.includes(s)).map((s) => (
               <Chip key={s} title={DRUM_SOUND_LABEL[s]} icon={off.includes(s) ? undefined : 'checkmark'} on={!off.includes(s)} onPress={() => setOff((o) => (o.includes(s) ? o.filter((x) => x !== s) : [...o, s]))} />
@@ -391,14 +391,14 @@ function HeardPasses({
         </View>
       ) : null}
 
-      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 5 }} accessible accessibilityLabel={`Bar ${bar + 1}: ${rows.map((s) => DRUM_SOUND_LABEL[s]).join(', ') || 'no hits'}`}>
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: space.xs }} accessible accessibilityLabel={`Bar ${bar + 1}: ${rows.map((s) => DRUM_SOUND_LABEL[s]).join(', ') || 'no hits'}`}>
         {width > 0
           ? rows.map((sound) => (
               <HeardRow key={sound} sound={sound} made={rowOf(made[bar], sound, n)} heard={rowOf(heardSteps[bar % heardSteps.length] ?? {}, sound, n)} starts={starts} labelW={labelW} cellW={cellW} color={color} />
             ))
           : null}
       </View>
-      <View style={{ gap: 4 }}>
+      <View style={{ gap: space.xs }}>
         <Key color={color} text="What you beatboxed" />
         {use === 'add' ? <Key color={`${c.inkFaint}99`} text="Already in the beat" /> : null}
       </View>

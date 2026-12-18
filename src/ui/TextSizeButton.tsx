@@ -36,7 +36,7 @@ export function TextSizeButton({ bigger, onPress, disabled, color }: { bigger: b
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-        <Text style={{ color: ink, fontSize: (bigger ? 24 : 15) * scale, fontWeight: weight.semibold }}>A</Text>
+        <Text style={{ color: ink, fontSize: (bigger ? size.clock : size.callout) * scale, fontWeight: weight.semibold }}>A</Text>
         <Text style={{ color: ink, fontSize: size.small * scale, fontWeight: weight.semibold }}>{bigger ? '+' : '−'}</Text>
       </View>
     </Pressable>

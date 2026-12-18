@@ -4,7 +4,7 @@ import { capoOf } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import type { Song } from '../../core/types';
 import { editSong } from '../../core/song';
-import { Field, NudgeRow, Segmented, Switch } from '../kit';
+import { Field, Label, NudgeRow, Segmented, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { KeyField } from './KeyPicker';
 import { TuningField } from './TuningPicker';
@@ -16,7 +16,7 @@ export function WhoseSongField({ song, edit }: { song: Song; edit: Edit }) {
   const c = useColors();
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Whose song</Text>
+      <Label>Whose song</Label>
       <Segmented
         options={[
           { value: 'original', label: 'Original' },

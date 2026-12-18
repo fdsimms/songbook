@@ -66,7 +66,7 @@ export function Pad({ choices, columns, onPick, marks, disabled, big }: { choice
                     opacity: disabled && !checked ? 0.4 : pressed ? 0.7 : 1,
                   })}
                 >
-                  <Text style={{ color: mark === 'right' ? c.onAccent : checked && mark === 'none' ? c.inkFaint : c.ink, fontSize: big ? 22 : 18, fontWeight: weight.semibold }}>{label}</Text>
+                  <Text style={{ color: mark === 'right' ? c.onAccent : checked && mark === 'none' ? c.inkFaint : c.ink, fontSize: big ? size.clock : size.heading, fontWeight: weight.semibold }}>{label}</Text>
                 </Pressable>
               );
             })}

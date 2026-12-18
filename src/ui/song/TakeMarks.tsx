@@ -24,7 +24,7 @@ export function TakeMarks({ take, editing, change, onPlayFrom, disabled }: { tak
             accessibilityLabel={`Play ${take.name} from ${formatTime(m.at)}`}
             disabled={disabled}
             onPress={() => onPlayFrom(m.at)}
-            style={({ pressed }) => ({ paddingHorizontal: space.sm, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: c.accentSoft, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.accentSoft, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
           >
             <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{formatTime(m.at)}</Text>
           </Pressable>

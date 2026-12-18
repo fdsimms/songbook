@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useTextScale } from '../AppFont';
 import { Button, Icon, tap } from '../kit';
 import { useHover } from '../useHover';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 
 /**
  * Solo, Loop and Play side by side, with a line under (or over) them for each of Solo and Loop that is on, as
@@ -121,7 +121,7 @@ function Switch({ title, icon, fallback, on, label, disabled, onPress }: { title
     >
       <Icon name={icon} color={fg} size={18} fallback={fallback} />
       <Text style={{ color: fg, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
-      {on ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.pill, borderWidth: 2, borderColor: c.accent }} /> : null}
+      {on ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.pill, borderWidth: stroke.ring, borderColor: c.accent }} /> : null}
     </Pressable>
   );
 }

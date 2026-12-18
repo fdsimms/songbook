@@ -50,7 +50,7 @@ export function CompareGraph({ mix, reference, referenceName }: { mix: Spectrum 
               {refPoints.length > 1 ? <Path d={`M${refPoints.join(' L')}`} fill="none" stroke={c.reference} strokeWidth={2} strokeDasharray="5 3" /> : null}
             </Svg>
             {GRID.map((g) => (
-              <Text key={g} pointerEvents="none" style={{ position: 'absolute', left: x(g) + 3, bottom: 3, color: c.inkFaint, fontSize: size.tiny - 2 }}>
+              <Text key={g} pointerEvents="none" style={{ position: 'absolute', left: x(g) + 3, bottom: 3, color: c.inkFaint, fontSize: size.micro }}>
                 {g >= 1000 ? `${g / 1000}k` : g}
               </Text>
             ))}
@@ -68,7 +68,7 @@ export function CompareGraph({ mix, reference, referenceName }: { mix: Spectrum 
 function Key({ color, label }: { color: string; label: string }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, flexShrink: 1 }}>
       <View style={{ width: 14, height: 4, borderRadius: radius.pill, backgroundColor: color }} />
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, flexShrink: 1 }}>
         {label}

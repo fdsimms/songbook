@@ -11,7 +11,7 @@ import { MatchText } from './MatchText';
 import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
 import { CoverBadge, STATUS_LABEL } from './StatusBadge';
-import { radius, size, space, tabular, useRoomy, weight } from './theme';
+import { radius, size, space, tabular, tracking, useColors, useRoomy, weight } from './theme';
 import { WaveformScrub } from './WaveformScrub';
 
 /** The card's corner radius; its swipe panel (`SwipeToSelect`) takes the same one. */
@@ -76,7 +76,8 @@ export function LatestSongCard({
   const [playTop, setPlayTop] = useState<number | null>(null);
   const edited = editedLabel(song.updatedAt, new Date());
   const first = line !== null ? `"${line}"` : lyricPreview(song.lyricLines);
-  const white = '#FFFFFF';
+  const c = useColors();
+  const white = c.onColor;
   return (
     // The play button is laid over the card rather than inside it: a button inside the card's would be a
     // button in a button on the web, and VoiceOver reads an accessible card as one element, so it couldn't
@@ -93,14 +94,14 @@ export function LatestSongCard({
         style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: CARD_SIDE_PADDING, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }], cursor: 'pointer' })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: radius.pill, paddingHorizontal: space.smd, paddingVertical: 3 }}>
-            <Text style={{ color: white, fontSize: size.tiny + 1, fontWeight: weight.bold }}>{STATUS_LABEL[song.status]}</Text>
+          <View style={{ backgroundColor: c.onSongSoft, borderRadius: radius.pill, paddingHorizontal: space.smd, paddingVertical: space.xxs }}>
+            <Text style={{ color: white, fontSize: size.caption, fontWeight: weight.bold }}>{STATUS_LABEL[song.status]}</Text>
           </View>
           {song.kind === 'cover' ? <CoverBadge onColor /> : null}
           <View style={{ flex: 1 }} />
-          {selecting ? <SelectionDot picked={!!picked} onColor /> : edited ? <Text style={{ color: white, fontSize: size.tiny + 1 }}>{edited}</Text> : null}
+          {selecting ? <SelectionDot picked={!!picked} onColor /> : edited ? <Text style={{ color: white, fontSize: size.caption }}>{edited}</Text> : null}
         </View>
-        <Text numberOfLines={2} style={{ color: white, fontSize: size.title, lineHeight: 34, fontWeight: weight.bold, letterSpacing: -0.5, paddingTop: space.xsm }}>
+        <Text numberOfLines={2} style={{ color: white, fontSize: size.title, lineHeight: 34, fontWeight: weight.bold, letterSpacing: tracking.title, paddingTop: space.xsm }}>
           {song.title}
         </Text>
         {song.artist ? (

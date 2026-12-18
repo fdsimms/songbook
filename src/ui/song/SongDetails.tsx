@@ -23,7 +23,7 @@ import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { useTempoEntry } from './useTempoEntry';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
-import { radius, size, space, useColors, useContentMax, useIsDark, weight } from '../theme';
+import { radius, size, space, stroke, useColors, useContentMax, useIsDark, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 import type { Change } from '../../state/useSong';
 
@@ -127,7 +127,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
         </>
       ) : null}
       <View style={{ gap: space.xs }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Status</Text>
+        <Label>Status</Label>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
       <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
@@ -242,7 +242,7 @@ function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (colo
   const dark = useIsDark();
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Color</Text>
+      <Label>Color</Label>
       <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {SONG_COLORS.map((color) => {
           const on = color.key === value;
@@ -260,7 +260,7 @@ function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (colo
                 borderRadius: radius.pill,
                 alignItems: 'center',
                 justifyContent: 'center',
-                borderWidth: 2,
+                borderWidth: stroke.ring,
                 borderColor: on ? (dark ? color.dark : color.light) : 'transparent',
                 opacity: pressed ? 0.7 : 1,
               })}

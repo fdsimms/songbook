@@ -97,7 +97,7 @@ export function AlbumScreen({ id }: { id: string }) {
             returnKeyType="done"
           />
           <View style={{ gap: space.xs }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Album or EP</Text>
+            <Label>Album or EP</Label>
             <Segmented options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} value={album.kind} onChange={(kind) => change((a) => editAlbum(a, { kind }, now()))} />
           </View>
           <ReleaseDate value={album.releaseDate} onChange={(releaseDate) => change((a) => editAlbum(a, { releaseDate }, now()))} />

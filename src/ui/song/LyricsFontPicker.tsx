@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { FONTS, fontOption, lyricsFontOf, resolveFontFace, type FontId } from '../../core/appearance';
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
-import { Icon } from '../kit';
+import { Icon, Label } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -24,7 +24,7 @@ export function LyricsFontPicker({ value, onChange, title }: { value: FontId | u
   ];
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{title}</Text>
+      <Label>{title}</Label>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}: ${current}. ${open ? 'Hides' : 'Shows'} the fonts.`}

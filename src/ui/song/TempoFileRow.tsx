@@ -24,7 +24,7 @@ export function TempoFileRow({ song, on, onChange }: { song: Song; on: boolean; 
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: 44, paddingVertical: space.xs, opacity: pressed ? 0.6 : 1 })}
     >
       <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, gap: space.xxs }}>
         <Text style={{ color: c.ink, fontSize: size.body }}>{file.label}</Text>
         <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{file.note}</Text>
       </View>

@@ -247,7 +247,7 @@ function CompareLyrics({
                   key={i}
                   accessible
                   accessibilityLabel={`${removed ? 'Taken out: ' : added ? 'Added: ' : ''}${line.text || 'Blank line'}`}
-                  style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingVertical: 2, backgroundColor: added ? c.accentSoft : 'transparent', minHeight: parsed.kind === 'blank' ? space.md : undefined }}
+                  style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.xxs, backgroundColor: added ? c.accentSoft : 'transparent', minHeight: parsed.kind === 'blank' ? space.md : undefined }}
                 >
                   <Text style={{ width: 12, color: added ? c.accent : c.inkFaint, fontSize: lyricSize, lineHeight: lyricSize * 1.4 }}>{mark}</Text>
                   {parsed.kind === 'section' ? (

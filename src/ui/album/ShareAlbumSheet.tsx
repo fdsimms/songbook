@@ -9,7 +9,7 @@ import { loudnessTarget } from '../../core/mixdown';
 import type { Album, Song } from '../../core/types';
 import { shareAlbum } from '../../state/albumMaster';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Card, Divider, Notice, Row, Segmented, Switch } from '../kit';
+import { Body, Button, Card, Divider, Label, Notice, Row, Segmented, Switch } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { FORMAT_OPTIONS } from '../song/ShareChoices';
 import { AlbumLeftOut } from './AlbumLeftOut';
@@ -59,12 +59,12 @@ export function ShareAlbumSheet({ open, onClose, album, songs }: { open: boolean
         </View>
 
         <View style={{ gap: space.xsm }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>File</Text>
+          <Label>File</Label>
           <Segmented options={FORMAT_OPTIONS} value={settings.mixFormat} onChange={(mixFormat) => void updateSettings({ mixFormat })} />
         </View>
 
         <View style={{ gap: space.sm }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Files</Text>
+          <Label>Files</Label>
           <Card>
             {songs.map((song, i) => (
               <View key={song.id}>

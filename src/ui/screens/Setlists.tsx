@@ -77,7 +77,7 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
               borderColor: c.border,
             })}
           >
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{item.name}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{count === 1 ? '1 song' : `${count} songs`}</Text>
               {count > 0 ? (

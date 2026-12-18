@@ -18,7 +18,7 @@ export function ScrapView({ scrap, now, lines }: { scrap: Scrap; now: Date; line
   const added = relativeDay(scrap.createdAt, now);
   const more = scrap.usedIn.length - USES_SHOWN;
   return (
-    <View style={{ gap: 3, flex: 1 }}>
+    <View style={{ gap: space.xxs, flex: 1 }}>
       {scrap.text ? (
         <Text numberOfLines={lines} style={{ color: c.ink, fontSize: size.body }}>
           {scrap.text}
@@ -31,9 +31,9 @@ export function ScrapView({ scrap, now, lines }: { scrap: Scrap; now: Date; line
         </View>
       ) : null}
       {scrap.tags.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: 2 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xxs }}>
           {scrap.tags.map((t) => (
-            <View key={t} style={{ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 }}>
+            <View key={t} style={{ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: space.xxs }}>
               <Text style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.medium }}>#{t}</Text>
             </View>
           ))}

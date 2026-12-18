@@ -188,7 +188,7 @@ export function ChordSheet({
       const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xsm, alignSelf: 'flex-start' as const, paddingVertical: space.xs * scale, marginTop: space.sm };
       const heading = <Text style={{ color: c.inkSoft, fontSize: size.small * scale, fontWeight: weight.bold }}>{line.name}</Text>;
       const repeat = repeats.has(i) ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 * scale, marginTop: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs * scale, marginTop: space.sm }}>
           <Icon name="repeat" size={11 * scale} color={c.inkSoft} fallback="↻" />
           <Text style={{ color: c.inkSoft, fontSize: size.tiny * scale, fontWeight: weight.semibold }}>Repeat</Text>
         </View>
@@ -243,7 +243,7 @@ export function ChordSheet({
     const marks = stresses ? lineStresses(raw) : [];
     const note = copy ? null : lineNote?.(raw, i) ?? null;
     const row = (
-      <View style={{ gap: 2 }}>
+      <View style={{ gap: space.xxs }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
           {letters ? schemeMark(letters[i], i, copy) : null}
           {words}

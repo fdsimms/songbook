@@ -208,7 +208,7 @@ function Differences({ name, differences, note }: { name: string; differences: R
   if (!differences) return null;
   if (differences.length === 0) return <Body>Your mix and {name} have much the same balance at every pitch.</Body>;
   return (
-    <View style={{ gap: 2 }}>
+    <View style={{ gap: space.xxs }}>
       <Body>Compared with {name}, your mix has:</Body>
       {differences.map((d) => (
         <Text key={`${d.more}${d.at}`} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>

@@ -72,7 +72,7 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
       <PanelHeader kind="Compare with a reference" onClose={onDone} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <OriginalArt uri={artworkAt(reference.artwork, 168)} side={56} />
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
             {reference.title}
           </Text>

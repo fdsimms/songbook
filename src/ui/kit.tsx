@@ -19,7 +19,7 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import { radius, size, space, tabular, useColors, useWideScale, weight, type Colors } from './theme';
+import { type Colors, radius, shadow, size, space, tabular, tracking, useColors, useWideScale, weight } from './theme';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
 import { useTextEditing } from '../state/textEditing';
@@ -66,7 +66,7 @@ export function Icon({ name, color, size: s = 20, fallback }: { name: SFSymbol; 
  */
 export function Label({ children, style, caps }: { children: React.ReactNode; style?: StyleProp<TextStyle>; caps?: boolean }) {
   const c = useColors();
-  return <Text style={[{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }, caps ? { textTransform: 'uppercase', letterSpacing: 0.6 } : null, style]}>{children}</Text>;
+  return <Text style={[{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }, caps ? { textTransform: 'uppercase', letterSpacing: tracking.caps } : null, style]}>{children}</Text>;
 }
 
 export function Body({ children, soft, style, numberOfLines }: { children: React.ReactNode; soft?: boolean; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
@@ -207,7 +207,7 @@ export function NudgeRow({ label, value, buttons, disabled }: { label: string; v
   return (
     <View style={{ gap: space.xsm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+        <Label>{label}</Label>
         <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{value}</Text>
       </View>
       <Stepper buttons={buttons} disabled={disabled} />
@@ -267,7 +267,7 @@ export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Clos
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, gap: space.xxs }}>
         {mark ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <Label>{kind}</Label>
@@ -395,10 +395,10 @@ export function Field({
   const Input = input.multiline ? TapToFocusInput : TextInput;
   return (
     <View style={[{ gap: space.xs }, style]}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
+      <Label>
         {label}
         {optional ? ' (optional)' : ''}
-      </Text>
+      </Label>
       <Input
         placeholderTextColor={c.inkFaint}
         accessibilityLabel={label}
@@ -424,7 +424,7 @@ export function Field({
 export function Segmented<T extends string>({ options, value, onChange, fit, compact }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */ fit?: boolean; /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */ compact?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
+    <View style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: c.fill, borderRadius: radius.sm, padding: space.xxs }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -442,12 +442,9 @@ export function Segmented<T extends string>({ options, value, onChange, fit, com
               paddingHorizontal: compact ? space.smd : undefined,
               alignItems: 'center',
               justifyContent: 'center',
-              borderRadius: radius.sm - 2,
+              borderRadius: radius.xs,
               backgroundColor: on ? c.raised : 'transparent',
-              shadowColor: '#000',
-              shadowOpacity: on ? 0.08 : 0,
-              shadowRadius: 2,
-              shadowOffset: { width: 0, height: 1 },
+              ...(on ? shadow.knob : null),
             }}
           >
             <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>
@@ -496,7 +493,7 @@ export function Chips<T extends string | number>({
         }}
         style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, opacity: disabled ? 0.4 : 1 }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
           {o.marked ? <View style={{ width: 6, height: 6, borderRadius: radius.pill, backgroundColor: on ? c.onAccent : c.accent }} /> : null}
         </View>
@@ -644,10 +641,7 @@ export function Slider({
           backgroundColor: c.surface,
           borderWidth: 1,
           borderColor: c.border,
-          shadowColor: '#000',
-          shadowOpacity: 0.15,
-          shadowRadius: 3,
-          shadowOffset: { width: 0, height: 1 },
+          ...shadow.knob,
         }}
       />
     </View>
@@ -778,7 +772,7 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
   const body = (pressed: boolean) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressedRow(c, pressed, onPress && hover.hovered ? c.hoverWash : undefined) }}>
       {icon ? <Icon name={icon} color={c.inkSoft} size={18} fallback={fallback} /> : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, gap: space.xxs }}>
         <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body }}>
           {title}
         </Text>
@@ -890,7 +884,7 @@ export function Pills<T extends string>({ options, value, onChange, fill, label 
               opacity: pressed ? 0.75 : 1,
             })}
           >
-            <Text style={{ color: on ? c.bg : c.ink, fontSize: size.small + 1, fontWeight: weight.semibold }}>{o.label}</Text>
+            <Text style={{ color: on ? c.bg : c.ink, fontSize: size.callout, fontWeight: weight.semibold }}>{o.label}</Text>
           </Pressable>
         );
       })}

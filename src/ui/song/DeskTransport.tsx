@@ -57,7 +57,7 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
       style={({ pressed }) => ({
         width: Math.round(BUTTON * wide),
         height: Math.round(BUTTON * wide),
-        borderRadius: radius.sm - 1,
+        borderRadius: radius.xs,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: background ?? (on ? c.accentSoft : pressed ? c.fill : 'transparent'),
@@ -74,7 +74,7 @@ function ToolTabs<T extends string>({ options, value, onChange, disabled }: { op
   const c = useColors();
   const wide = useWideScale();
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 2, borderRadius: radius.sm, backgroundColor: c.fill }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: space.xxs, borderRadius: radius.sm, backgroundColor: c.fill }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -87,7 +87,7 @@ function ToolTabs<T extends string>({ options, value, onChange, disabled }: { op
               if (!on) tap();
               onChange(o.value);
             }}
-            style={{ paddingHorizontal: space.md, height: Math.round((BUTTON - 4) * wide), justifyContent: 'center', borderRadius: radius.sm - 2, backgroundColor: on ? c.raised : 'transparent', opacity: disabled && !on ? 0.5 : 1 }}
+            style={{ paddingHorizontal: space.md, height: Math.round((BUTTON - 4) * wide), justifyContent: 'center', borderRadius: radius.xs, backgroundColor: on ? c.raised : 'transparent', opacity: disabled && !on ? 0.5 : 1 }}
           >
             <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
           </Pressable>
@@ -103,7 +103,7 @@ function Readout({ value, caption, wide, color }: { value: string; caption: stri
   const scale = useWideScale();
   return (
     <View style={{ paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minWidth: wide ? Math.round(104 * scale) : undefined }}>
-      <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.body + 1 : size.small, fontWeight: weight.semibold, ...tabular }}>
+      <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.lead : size.small, fontWeight: weight.semibold, ...tabular }}>
         {value}
       </Text>
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro, ...tabular }}>
@@ -239,7 +239,7 @@ export function DeskToolbar({
 
       {/* The transport, and the readout beside it. */}
       <View onLayout={(e) => setCenterW(Math.ceil(e.nativeEvent.layout.width))} pointerEvents={ready ? 'auto' : 'none'} style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, hold]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: 3, borderRadius: radius.sm + 1, backgroundColor: c.fill }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: space.xxs, borderRadius: radius.sm, backgroundColor: c.fill }}>
           {recording ? (
             <ToolButton
               icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}

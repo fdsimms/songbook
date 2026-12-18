@@ -42,7 +42,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
 import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
-import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
+import { radius, size, space, stroke, tabular, trackColors, tracking, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
 import { Waveform } from '../Waveform';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
@@ -919,7 +919,7 @@ export function LayersPane({
                   // On: tinted with a ring, and a 1 in the arrows. Press and hold for the menu that fills the range in.
                   icon={loopSection ? 'repeat.1' : 'repeat'}
                   kind={loopSection ? 'ghost' : 'secondary'}
-                  style={loopSection ? { backgroundColor: c.accentSoft, borderWidth: 2, borderColor: c.accent } : undefined}
+                  style={loopSection ? { backgroundColor: c.accentSoft, borderWidth: stroke.ring, borderColor: c.accent } : undefined}
                   disabled={loopLocked || (!loopRange && !mixLoop(song))}
                   accessibilityLabel={loopSection ? 'Loop is on. Turn it off.' : loopRange ? 'Loop is off. Turn it on.' : 'Play the whole mix on a loop'}
                   onPress={() => {
@@ -1334,15 +1334,15 @@ function TrackHeader({
       <Pressable accessible={false} onPress={onSelect} style={{ height: rowH, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
         <View style={{ width: 4, backgroundColor: color }} />
         {member ? <MemberLine /> : null}
-        <View style={{ flex: 1, paddingLeft: member ? space.md : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
-          <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flex: 1, paddingLeft: member ? space.md : 6, paddingRight: space.xxs, justifyContent: 'center', gap: space.xsm }}>
+          <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
             <Pressable
               onPress={onSelect}
               accessibilityRole="button"
               accessibilityLabel={`${track.name}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings`}
               accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
-              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
             >
               <KindMark track={track} />
               <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
@@ -1350,7 +1350,7 @@ function TrackHeader({
               </Text>
             </Pressable>
           </View>
-          <View style={{ flexDirection: 'row', gap: 2 }}>
+          <View style={{ flexDirection: 'row', gap: space.xxs }}>
             <LaneToggle
               letter="M"
               label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
@@ -1389,7 +1389,7 @@ function TrackHeader({
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
       {member ? <MemberLine /> : null}
-      <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
+      <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: space.xs }}>
         <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
         <Pressable
@@ -1412,14 +1412,14 @@ function TrackHeader({
             accessibilityRole="button"
             accessibilityLabel={`Effects on ${track.name}, show them`}
             hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
-            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: 5, paddingVertical: 2, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: space.xs, paddingVertical: space.xxs, opacity: pressed ? 0.6 : 1 })}
           >
-            <Text style={{ color: c.inkSoft, fontSize: size.micro, fontWeight: weight.bold, letterSpacing: 0.4 }}>FX</Text>
+            <Text style={{ color: c.inkSoft, fontSize: size.micro, fontWeight: weight.bold, letterSpacing: tracking.caps }}>FX</Text>
           </Pressable>
         ) : null}
         {lanes > 1 ? <LanesToggle count={lanes} open={lanesOpen} name={track.name} onPress={onLanes} /> : null}
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <LaneToggle
             letter="M"
             label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
@@ -1447,7 +1447,7 @@ function TrackHeader({
             />
           )}
         </View>
-        <View style={{ marginTop: 4, marginBottom: 2 }}>
+        <View style={{ marginTop: space.xs, marginBottom: space.xxs }}>
           <TrackPan track={track} selected={selected} edit={onEdit} />
         </View>
       </View>
@@ -1663,7 +1663,7 @@ function Ruler({
     >
       {range && range.on ? <View pointerEvents="none" style={{ position: 'absolute', left: range.start * pps, width: (range.end - range.start) * pps, top: RANGE_STRIP_H, bottom: 0, backgroundColor: c.accentSoft }} /> : null}
       {marks.map((m) => (
-        <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: RANGE_STRIP_H, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
+        <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: RANGE_STRIP_H, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: space.xxs, justifyContent: 'center' }}>
           <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{m.label}</Text>
         </View>
       ))}
@@ -1918,13 +1918,13 @@ function ClipBlock({
             borderRadius: radius.xs,
             // The outline is drawn over the clip (below), not as a border, so selecting a clip
             // can't change the room its contents have. The padding is the selected outline's width.
-            padding: 2,
+            padding: space.xxs,
             backgroundColor: color + '33',
             overflow: 'hidden',
             opacity: dim ? 0.4 : drag ? 0.8 : 1,
           }}
         >
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: 4, paddingTop: 1 }}>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: space.xs, paddingTop: 1 }}>
             {take?.name ?? ''}
           </Text>
           <Waveform
@@ -1945,7 +1945,7 @@ function ClipBlock({
           <ClipWords take={take} clip={shown} pps={pps} />
           <ClipVolumeBadge clip={shown} />
           {drag ? (
-            <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
+            <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: c.accent }}>
               <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{barBeatLabel(Math.max(0, clip.start + snapBy(clip.start, drag / pps, snap)), song)}</Text>
             </View>
           ) : null}
@@ -1986,7 +1986,7 @@ function FadeDot({ side, at, width, handlers }: { side: 'in' | 'out'; at: number
       accessible={false}
       style={{ position: 'absolute', top: -4, width: 44, height: 44, [side === 'in' ? 'left' : 'right']: x - 22, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View style={{ width: 14, height: 14, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.ink }} />
+      <View style={{ width: 14, height: 14, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: stroke.ring, borderColor: c.ink }} />
     </View>
   );
 }

@@ -4,7 +4,7 @@ import { editSong } from '../../core/song';
 import { feltName, isCompound, unitName, beatUnitOf } from '../../core/timeSignature';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Segmented } from '../kit';
+import { Label, Segmented } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 /**
@@ -18,7 +18,7 @@ export function DottedClickRow({ song, change }: { song: Song; change: Change })
   if (!isCompound(song) || !felt) return null;
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Click on</Text>
+      <Label>Click on</Label>
       <Segmented
         options={[
           { value: 'every', label: `Every ${unitName(beatUnitOf(song))}` },

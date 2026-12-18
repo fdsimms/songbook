@@ -203,8 +203,8 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
                   >
                     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: CELL_H / 2, height: 1, backgroundColor: c.border }} />
                     {on || note ? (
-                      <View style={{ minWidth: 22, height: 22, paddingHorizontal: 3, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.surface, borderWidth: on ? 0 : 0 }}>
-                        <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.tiny + 1, fontWeight: weight.bold }}>
+                      <View style={{ minWidth: 22, height: 22, paddingHorizontal: space.xxs, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.surface, borderWidth: on ? 0 : 0 }}>
+                        <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.caption, fontWeight: weight.bold }}>
                           {note ? noteText(note) : ' '}
                         </Text>
                       </View>

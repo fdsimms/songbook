@@ -7,13 +7,13 @@ import type { LineAlternates, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { rhymesFor } from '../../core/words';
 import { Body, Button, Card, Field, IconButton, Label, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 
 /** A radio: filled for the version that is in the lyrics, empty for one that can be switched to. */
 function Radio({ on, label, onPress }: { on: boolean; label: string; onPress?: () => void }) {
   const c = useColors();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={on ? undefined : onPress} hitSlop={10} style={{ width: 24, height: 24, borderRadius: radius.pill, borderWidth: 2, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={on ? undefined : onPress} hitSlop={10} style={{ width: 24, height: 24, borderRadius: radius.pill, borderWidth: stroke.ring, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
       {on ? <View style={{ width: 12, height: 12, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
     </Pressable>
   );
@@ -45,7 +45,7 @@ function VersionRow({ text, lead, onSave, onRemove }: { text: string; lead: Reac
             blurOnSubmit
             onSubmitEditing={save}
             placeholderTextColor={c.inkFaint}
-            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.surface, borderColor: c.accent, borderWidth: 1.5, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd }}
+            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.surface, borderColor: c.accent, borderWidth: stroke.ring, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd }}
           />
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button title="Save" disabled={!draft.trim()} onPress={save} />

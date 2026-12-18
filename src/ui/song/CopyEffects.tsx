@@ -52,7 +52,7 @@ export function CopyEffects({ track, sources, times, onCopy, onCancel }: { track
               onPress={() => toggle(k)}
               style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: space.md, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: c.border, backgroundColor: pressedRow(c, pressed) })}
             >
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: space.xxs }}>
                 <Text style={{ color: c.ink, fontSize: size.body }}>{EFFECT_NAME[k]}</Text>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>{effectSummary(source, k, times)}</Text>
               </View>

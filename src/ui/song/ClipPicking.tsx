@@ -9,7 +9,7 @@ import { isPasting, setClipBoard, setPasting, usePasting } from '../../state/cli
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Button } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, shadow, size, space, useColors, weight } from '../theme';
 
 /** What the Tracks tab says while several clips are being picked: the hint under the timeline, and the empty inspector's. */
 export const PICKING_HINT = 'Tap clips to add or remove them. Drag one to move them all.';
@@ -107,7 +107,7 @@ export function CopiedNote({ copied }: { copied: { count: number; n: number } | 
     <View pointerEvents="none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, alignItems: 'center' }}>
       <View
         accessibilityLiveRegion="polite"
-        style={{ paddingVertical: space.sm, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: c.raised, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}
+        style={{ paddingVertical: space.sm, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: c.raised, ...shadow.float }}
       >
         <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{copied.count === 1 ? '1 clip copied' : `${copied.count} clips copied`}</Text>
       </View>

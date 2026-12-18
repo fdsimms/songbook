@@ -4,7 +4,7 @@ import { applySendDrop, edgeScrollStep, sendBusAt, type SendBus } from '../../co
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { radius, size, space, trackColors, useColors, weight } from '../theme';
+import { radius, shadow, size, space, trackColors, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
 /**
@@ -156,11 +156,7 @@ export function useSendDrag({ song, change, kinds, width, onSent }: { song: Song
           backgroundColor: c.raised,
           borderWidth: 1,
           borderColor: c.border,
-          shadowColor: '#000',
-          shadowOpacity: 0.3,
-          shadowRadius: 12,
-          shadowOffset: { width: 0, height: 6 },
-          elevation: 8,
+          ...shadow.lift,
         }}
       >
         <View style={{ width: 4, height: 18, borderRadius: radius.pill, backgroundColor: track.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(track) % trackColors.length] }} />

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STRING_COUNT, TUNING_PRESETS, noteName, nudgeString, presetOf, sameTuning, tuningName, tuningNotes, tuningOf, type Tuning } from '../../core/tuning';
-import { Icon, tap } from '../kit';
+import { Icon, Label, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -17,7 +17,7 @@ export function TuningField({ value, onChange }: { value: Tuning | undefined; on
   const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Tuning</Text>
+      <Label>Tuning</Label>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Tuning"
@@ -76,7 +76,7 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
           })}
         </View>
         <View style={{ gap: space.xs }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{picked ? 'Move a string' : 'Set by string'}</Text>
+          <Label>{picked ? 'Move a string' : 'Set by string'}</Label>
           <View style={{ flexDirection: 'row', gap: space.xs }}>
             {tuning.map((n, i) => (
               <StringColumn key={i} number={STRING_COUNT - i} note={noteName(n, picked?.name === 'Half step down')} onNudge={(steps) => onChange(nudgeString(tuning, i, steps))} />

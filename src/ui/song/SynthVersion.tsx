@@ -22,7 +22,7 @@ import { HarmonyForm } from './HarmonyForm';
 import { CleanedVersionForm } from './CleanUp';
 import { HelpLabel } from './EffectParts';
 import { TuneControls } from './PitchCorrection';
-import { Body, Button, Segmented, Slider } from '../kit';
+import { Body, Button, Label, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 import type { Change } from '../../state/useSong';
@@ -308,5 +308,5 @@ export function SynthVersion({
 
 export function SubLabel({ children }: { children: string }) {
   const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
+  return <Label>{children}</Label>;
 }

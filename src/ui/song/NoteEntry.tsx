@@ -274,7 +274,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
       <View style={{ backgroundColor: c.song, paddingTop: insets.top + space.sm, paddingBottom: space.md, paddingHorizontal: space.md, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <HeaderButton icon="checkmark" label="Done" text="Done" onBand onPress={onClose} fallback="✓" />
         <View style={{ flex: 1, paddingHorizontal: space.xs }}>
-          <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.onSong, fontSize: size.heading + 1, fontWeight: weight.bold }}>
+          <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.onSong, fontSize: size.heading, fontWeight: weight.bold }}>
             {track.name}
           </Text>
           <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.small, opacity: 0.85 }}>Notes track</Text>

@@ -4,7 +4,7 @@ import { editSong } from '../../core/song';
 import { beatUnitOf, groupingLabel, groupingOptions, groupsOf, signatureLabel, steppedBeats, steppedUnit, unitName } from '../../core/timeSignature';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { NudgeRow, Segmented } from '../kit';
+import { Label, NudgeRow, Segmented } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 /** The Song details' time signature: beats in a bar and the note a beat is, the result written large, and how the beats group when that isn't obvious. */
@@ -44,7 +44,7 @@ export function TimeSignature({ song, change }: { song: Song; change: Change }) 
       <Text style={{ color: c.inkFaint, fontSize: size.small, textAlign: 'center' }}>{`The tempo counts ${unitName(unit, true)}.`}</Text>
       {options.length > 0 ? (
         <View style={{ gap: space.xs }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Grouping</Text>
+          <Label>Grouping</Label>
           <Segmented options={options.map((o) => ({ value: groupingLabel(o), label: groupingLabel(o) }))} value={groupingLabel(groups)} onChange={(v) => edit({ grouping: v.split('+').map(Number) })} />
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>The metronome clicks the first beat of each group a little louder.</Text>
         </View>

@@ -27,7 +27,7 @@ import type { Track, ValueLine } from '../../core/types';
 import { panFromTypedPercent, sendFromTypedPercent, typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
 import { faderOf, lineHeightOf, volumeLabel, volumeOfFader } from '../../core/volume';
 import { editTrack } from '../../core/song';
-import { Body, Button, Chips, NudgeRow, pressPosition, Slider, Switch } from '../kit';
+import { Body, Button, Chips, Label, NudgeRow, pressPosition, Slider, Switch } from '../kit';
 import type { TermId } from '../../core/termHelp';
 import { useTermHelp } from '../TermHelp';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
@@ -121,7 +121,7 @@ export function LineLanes({
         {edited ? <Path d={pathOf(edited)} stroke={c.ink} strokeWidth={2} strokeLinejoin="round" fill="none" /> : null}
       </Svg>
       {edited ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: space.xs, top: 2, backgroundColor: c.bg, borderRadius: radius.xs, paddingHorizontal: 4 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: space.xs, top: 2, backgroundColor: c.bg, borderRadius: radius.xs, paddingHorizontal: space.xs }}>
           <Text style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.medium }}>{edited === 'pan' ? 'Left and right: up is left' : LINE_NAME[edited]}</Text>
         </View>
       ) : null}
@@ -172,7 +172,7 @@ function SliderRow({ label, value, typed, help, children }: { label: string; val
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+          <Label>{label}</Label>
           {note.button}
         </View>
         {typed ?? <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>}
@@ -400,7 +400,7 @@ export function OverTheSong({
 
   return (
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Over the song</Text>
+      <Label>Over the song</Label>
       <Chips
         options={kinds.map((k) => ({ value: k, title: LINE_NAME[k], marked: lineIsOn(track, k) }))}
         value={shown}

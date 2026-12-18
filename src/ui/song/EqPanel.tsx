@@ -22,7 +22,7 @@ import { CUT_DEEPEST, cutFallsShort, cutFor, cutOffered } from '../../core/spect
 import type { Eq, EqBand, EqBandKind } from '../../core/types';
 import { useSpectrum, type SpectrumSource } from '../../state/spectrum';
 import { Button, Segmented } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 import { HelpLabel, Level, SubLabel, Toggle } from './EffectParts';
 import { EqBandChips } from './EqBandChips';
 import { EqGraph } from './EqGraph';
@@ -75,7 +75,7 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
 
       {ring ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.sm, backgroundColor: c.accentSoft }}>
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xxs }}>
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Rings out at {pitchLabel(ring.at)}</Text>
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>
               {full ? 'The EQ has all eight bands already. Remove one to cut this.' : 'Louder than the pitches around it all through the song.'}
@@ -139,7 +139,7 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
       ) : null}
 
       {/* Indented with a rule beside it: it belongs to the EQ above, not to the next effect's row. */}
-      <View style={{ marginLeft: space.sm, paddingLeft: space.md, borderLeftWidth: 2, borderLeftColor: c.border }}>
+      <View style={{ marginLeft: space.sm, paddingLeft: space.md, borderLeftWidth: stroke.ring, borderLeftColor: c.border }}>
         <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ ...eq, lowCut })} />
       </View>
     </>

@@ -47,7 +47,7 @@ export function Activity() {
               {running.map((job) => (
                 <Card key={job.id}>
                   <View style={{ padding: space.lg, gap: space.sm }}>
-                    <Pressable accessibilityRole="button" accessibilityHint="Opens the take" onPress={() => open(job)} style={({ pressed }) => ({ gap: 2, opacity: pressed ? 0.6 : 1 })}>
+                    <Pressable accessibilityRole="button" accessibilityHint="Opens the take" onPress={() => open(job)} style={({ pressed }) => ({ gap: space.xxs, opacity: pressed ? 0.6 : 1 })}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md }}>
                         <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{jobTitle(job)}</Text>
                         {job.done !== null ? <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold, ...tabular }}>{Math.round(job.done * 100)}%</Text> : null}
@@ -78,8 +78,8 @@ export function Activity() {
                     }}
                     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: space.md, padding: space.lg, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: pressedRow(c, pressed) })}
                   >
-                    <View style={{ width: 8, height: 8, borderRadius: radius.pill, marginTop: 7, backgroundColor: job.read ? 'transparent' : c.record }} />
-                    <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: radius.pill, marginTop: space.xsm, backgroundColor: job.read ? 'transparent' : c.record }} />
+                    <View style={{ flex: 1, gap: space.xxs }}>
                       <Text style={{ color: job.state === 'failed' ? c.danger : c.ink, fontSize: size.body, fontWeight: weight.bold }}>{jobTitle(job)}</Text>
                       {job.reason ? <Body soft>{job.reason}</Body> : null}
                       {job.target ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.target}</Text> : null}

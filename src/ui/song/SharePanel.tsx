@@ -207,7 +207,7 @@ function Choice({ label, help, children }: { label: string; /** What the option 
   return (
     <View style={{ gap: space.xsm }}>
       <HelpLabel name={label} text={help}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+        <Label>{label}</Label>
       </HelpLabel>
       {children}
     </View>

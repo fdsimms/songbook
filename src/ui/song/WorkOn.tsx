@@ -31,7 +31,7 @@ function Item({ item, song, change, removable }: { item: WorkItem; song: Song; c
         onPress={() => change((s) => setWorkItemFixed(s, item.id, !fixed, new Date()), { now: true })}
         fallback={fixed ? '✓' : '○'}
       />
-      <View style={{ flex: 1, paddingTop: space.smd, gap: 2 }}>
+      <View style={{ flex: 1, paddingTop: space.smd, gap: space.xxs }}>
         <Text style={{ color: c.ink, fontSize: size.body }}>{item.text}</Text>
         {when ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{fixed ? `Fixed ${when}` : `Added ${when}`}</Text> : null}
       </View>

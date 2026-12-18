@@ -72,7 +72,7 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
           >
             {/* The louder half, shaded so it can be found without looking. */}
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: PAD_H / 2, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, backgroundColor: 'rgba(128,128,128,0.14)' }} />
-            <Text style={{ color: lit === sound ? '#FFFFFF' : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
+            <Text style={{ color: lit === sound ? c.onColor : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
           </Pressable>
         ))}
       </View>

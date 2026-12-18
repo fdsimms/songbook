@@ -535,7 +535,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
       ]}
     >
       {/* The label is mostly lowercase, so its visual middle is the middle of the x-height, which sits below the line box's center; the marginTop lowers the dot to match. */}
-      {record ? <View style={{ width: 10, height: 10, borderRadius: radius.pill, marginTop: 2, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      {record ? <View style={{ width: 10, height: 10, borderRadius: radius.pill, marginTop: space.xxs, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
@@ -613,21 +613,21 @@ function SongRow({
     >
       <SongWaveTile song={song} storage={storage} side={table ? 36 : 48} />
       <View style={{ flex: 1, gap: 1 }}>
-        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body + 1, fontWeight: weight.bold }}>
+        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.bold }}>
           {song.title}
         </Text>
         {song.artist ? (
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.callout, fontWeight: weight.medium }}>
             {song.artist}
           </Text>
         ) : null}
         {song.instrumental ? (
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.callout, fontWeight: weight.medium }}>
             Instrumental
           </Text>
         ) : null}
         {shown ? (
-          <Text numberOfLines={table ? 1 : 2} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
+          <Text numberOfLines={table ? 1 : 2} style={{ color: c.inkSoft, fontSize: size.callout }}>
             <MatchText text={shown} query={query} />
           </Text>
         ) : null}
@@ -691,7 +691,7 @@ function capitalized(text: string): string {
 function TableCell({ width, children }: { width: number; children: string }) {
   const c = useColors();
   return (
-    <Text numberOfLines={1} style={{ width, color: c.inkSoft, fontSize: size.small + 1, fontVariant: ['tabular-nums'] }}>
+    <Text numberOfLines={1} style={{ width, color: c.inkSoft, fontSize: size.callout, fontVariant: ['tabular-nums'] }}>
       {children}
     </Text>
   );
@@ -706,7 +706,7 @@ function TableHeader({ columns, sort, onSort }: { columns: TableColumns; sort: S
   const column = (title: string, width: number | null, by: SongSort | null) => {
     const on = by !== null && sort === by;
     const label = (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Text numberOfLines={1} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>
           {title}
         </Text>

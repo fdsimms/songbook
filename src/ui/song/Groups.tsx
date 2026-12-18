@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { addGroup, canJoinGroup, groupOf, groupSpans, groupsOf, setGroup } from '../../core/groups';
 import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Chips, Icon } from '../kit';
+import { Body, Chips, Icon, Label } from '../kit';
 import { radius, size, space, trackColors, useColors, weight } from '../theme';
 
 /**
@@ -27,7 +27,7 @@ export function TrackGroupPicker({ song, track, change, running }: { song: Song;
   };
   return (
     <View style={{ gap: space.xsm }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Group</Text>
+      <Label>Group</Label>
       <Chips
         // Moving into a group that exists is heard while playing; a new group is only wired in at the next Play, so it isn't offered then.
         options={[{ value: '', title: 'None' }, ...groupsOf(song.tracks).map((g) => ({ value: g.id, title: g.name })), ...(running ? [] : [{ value: NEW, title: 'New group' }])]}
@@ -47,7 +47,7 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
   return (
     <View style={{ gap: space.xs }}>
       <Body soft>The tracks in it play through its volume and effects, as one sound.</Body>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Tracks in this group</Text>
+      <Label>Tracks in this group</Label>
       {choices.length === 0 ? <Body soft>Add a track first.</Body> : null}
       {choices.map((t) => {
         const own = groupOf(song.tracks, t);
@@ -89,7 +89,7 @@ export function GroupLane({ song, group, pps }: { song: Song; group: Track; pps:
           pointerEvents="none"
           style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: radius.xs, borderWidth: 1, borderColor: c.inkFaint, backgroundColor: c.fill, overflow: 'hidden' }}
         >
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: 6, paddingTop: 2 }}>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: space.xsm, paddingTop: space.xxs }}>
             {group.name}
           </Text>
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, flexDirection: 'row' }}>

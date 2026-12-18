@@ -134,17 +134,17 @@ export function Mixer({
       style={({ pressed }) => ({
         flex: 1,
         maxWidth: roomy ? 240 : undefined,
-        paddingVertical: 6,
+        paddingVertical: space.xsm,
         paddingHorizontal: space.sm,
         borderRadius: radius.sm,
         backgroundColor: lit(b.kind) ? c.accentSoft : c.fill,
         borderWidth: 1,
         borderColor: lit(b.kind) ? c.accent : 'transparent',
         opacity: pressed ? 0.6 : 1,
-        gap: 2,
+        gap: space.xxs,
       })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         {/* A phone has room for the words only. */}
         {roomy ? <Icon name={b.icon} size={12} color={c.accent} fallback={b.fallback} /> : null}
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
@@ -228,7 +228,7 @@ function Column({
         width,
         paddingTop: space.sm,
         paddingBottom: space.smd,
-        paddingHorizontal: 6,
+        paddingHorizontal: space.xsm,
         gap: space.sm,
         borderRightWidth: last ? 0 : 1,
         borderRightColor: c.border,
@@ -272,7 +272,7 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
         borderRadius: radius.xs,
         height: CHIP_H,
         justifyContent: 'center',
-        paddingHorizontal: 4,
+        paddingHorizontal: space.xs,
         opacity: pressed ? 0.6 : 1,
       })}
     >
@@ -338,7 +338,7 @@ function TrackColumn({
       onName={() => onOpen({ kind: 'track', id: track.id })}
       lift={track.reference ? undefined : { drag: sendDrag.api, id: track.id, lifted: sendDrag.lifted === track.id, actions: sendActions }}
     >
-      <View style={{ height: fxH, gap: 4, overflow: 'hidden' }}>
+      <View style={{ height: fxH, gap: space.xs, overflow: 'hidden' }}>
         {shown.map((e) => (
           <EffectChip
             key={e.name}
@@ -356,17 +356,17 @@ function TrackColumn({
             accessibilityRole="button"
             accessibilityLabel={`Add an effect to ${track.name}`}
             onPress={() => onOpen({ kind: 'trackEffects', id: track.id })}
-            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: radius.xs, padding: 4, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: radius.xs, padding: space.xs, opacity: pressed ? 0.6 : 1 })}
           >
             <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>Add an effect</Text>
           </Pressable>
         ) : null}
       </View>
-      <View style={{ height: MIDDLE_H, gap: 6, justifyContent: 'flex-end' }}>
+      <View style={{ height: MIDDLE_H, gap: space.xsm, justifyContent: 'flex-end' }}>
         {track.reference ? (
           <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
         ) : (
-          <View style={{ gap: 6, marginBottom: 'auto' }}>
+          <View style={{ gap: space.xsm, marginBottom: 'auto' }}>
             <SendBar name="Reverb" amount={reverb} color={color} heard={busesOn.reverb} follows={lineIsOn(track, 'send')} onSet={(v) => edit({ songReverbSend: v })} />
             <SendBar name="Echo" amount={echo} color={color} heard={busesOn.echo} follows={lineIsOn(track, 'echoSend')} onSet={(v) => edit({ songEchoSend: v })} />
           </View>
@@ -396,7 +396,7 @@ function TrackColumn({
         onCommit={(db) => edit({ volume: volumeFromTypedDb(db) })}
         textStyle={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13, textAlign: 'center', ...tabular }}
       />
-      <View style={{ height: BUTTONS_H, flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
+      <View style={{ height: BUTTONS_H, flexDirection: 'row', justifyContent: 'center', gap: space.xs }}>
         <LaneToggle
           letter="M"
           label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
@@ -431,9 +431,9 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
   const setLevel = (p: number) => change((s) => editSong(s, reverb ? { songReverb: songReverbWithLevel(s, returnOfFader(p)) } : { songEcho: songEchoWithLevel(s, returnOfFader(p)) }, new Date()));
   return (
     <Column color={c.accent} name={name} detail="" label={name} selected={selected} dimmed={!strip.on} width={width} onName={onOpen}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={{ height: fxH, gap: 4 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={{ height: fxH, gap: space.xs }}>
         {settings.map((s, i) => (
-          <Text key={i} numberOfLines={2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: i === 0 ? 11 : 10, lineHeight: i === 0 ? 13 : 12 }}>
+          <Text key={i} numberOfLines={2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>
             {s}
           </Text>
         ))}
@@ -475,7 +475,7 @@ function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onM
   const mix = useMixMeter();
   return (
     <Column color={c.ink} name="Whole mix" detail="" label="Whole mix" bold selected={selected} last width={width} onName={onOpen}>
-      <View style={{ height: fxH, gap: 4, overflow: 'hidden' }}>
+      <View style={{ height: fxH, gap: space.xs, overflow: 'hidden' }}>
         {strip.effects.map((e) => (
           <EffectChip key={e} name={e} open={false} label={`${e} on the whole mix`} onPress={onOpen} />
         ))}
@@ -483,7 +483,7 @@ function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onM
       </View>
       <View style={{ height: MIDDLE_H }} />
       <View style={{ alignItems: 'center' }}>
-        <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ width: 30, height: faderH, borderRadius: radius.sm - 2, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ width: 30, height: faderH, borderRadius: radius.xs, backgroundColor: c.fill, overflow: 'hidden' }}>
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.accent, opacity: 0.7 }} />
         </View>
       </View>

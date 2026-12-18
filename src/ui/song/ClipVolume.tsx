@@ -41,7 +41,7 @@ export function ClipVolumeBadge({ clip }: { clip: Clip }) {
   const db = clipDbOf(clip);
   if (db === 0) return null;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', right: 3, bottom: 3, backgroundColor: c.ink, borderRadius: radius.xs, paddingHorizontal: 4 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', right: 3, bottom: 3, backgroundColor: c.ink, borderRadius: radius.xs, paddingHorizontal: space.xs }}>
       <Text numberOfLines={1} style={{ color: c.bg, fontSize: size.tiny, fontWeight: weight.semibold }}>
         {dbChangeLabel(db)}
       </Text>

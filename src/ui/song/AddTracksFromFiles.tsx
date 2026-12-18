@@ -167,7 +167,7 @@ function TracksSheet({
                 style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: pressedRow(c, pressed) })}
               >
                 <Icon name={r.on ? 'checkmark.circle.fill' : 'circle'} color={r.on ? c.accent : c.inkFaint} size={22} fallback={r.on ? '☑' : '☐'} />
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: space.xxs }}>
                   <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{r.track}</Text>
                   <Text style={soft}>{r.file.name}</Text>
                   {r.duration ? <Text style={soft}>{`Length ${formatTime(r.duration)}`}</Text> : null}

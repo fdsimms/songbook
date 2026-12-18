@@ -35,7 +35,7 @@ export function MarkPad({ transport }: { transport: Transport }) {
       })}
     >
       {({ pressed }) => (
-        <View style={{ alignItems: 'center', gap: 2 }}>
+        <View style={{ alignItems: 'center', gap: space.xxs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Icon name={n > 0 ? 'flag.fill' : 'flag'} color={pressed ? c.onAccent : c.accent} size={20} fallback="⚑" />
             <Text style={{ color: pressed ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Mark this moment</Text>

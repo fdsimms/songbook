@@ -5,7 +5,7 @@ import { usedIn, wordChoices, type Slash, type SlashName } from '../../core/slas
 import type { SongSummary } from '../../core/types';
 import { tap } from '../kit';
 import { StressDots } from './StressDots';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 
 /**
  * Slash commands in Focus writing (src/core/slash.ts): the list that opens under a "/", and the result of a
@@ -109,7 +109,7 @@ export function SlashResult({
                 tap();
                 onPickWord(w);
               }}
-              style={{ minHeight: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accentSoft : c.fill, borderWidth: 1.5, borderColor: on ? c.accent : 'transparent' }}
+              style={{ minHeight: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accentSoft : c.fill, borderWidth: stroke.ring, borderColor: on ? c.accent : 'transparent' }}
             >
               <Text style={{ color: on ? c.accent : c.ink, fontSize: size.body }}>{w}</Text>
             </Pressable>

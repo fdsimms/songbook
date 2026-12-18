@@ -9,7 +9,7 @@ import type { OriginalRecording, Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { canPlayOriginal, pauseOriginal, playOriginal, resumeOriginal, searchOriginals, useOriginalPlayback } from '../../state/appleMusic';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Empty, Notice, SearchField } from '../kit';
+import { Body, Button, Empty, Label, Notice, SearchField } from '../kit';
 import { OriginalArt } from '../OriginalArt';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
@@ -63,7 +63,7 @@ export function OriginalRecordingRow({ song, change }: { song: Song; change: Cha
   }
 
   const find = () => withAppleMusic(() => setFinding(true));
-  const label = (t: string) => <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{t}</Text>;
+  const label = (t: string) => <Label>{t}</Label>;
 
   return (
     <View style={{ gap: space.xs }}>
@@ -72,7 +72,7 @@ export function OriginalRecordingRow({ song, change }: { song: Song; change: Cha
         <View style={{ gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <OriginalArt uri={artworkAt(original.artwork, 168)} side={56} />
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.xxs }}>
               <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
                 {original.title}
               </Text>
@@ -201,7 +201,7 @@ export function FindSheet({ open, initial, title = 'Find the original', action =
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.smd, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}
               >
                 <OriginalArt uri={artworkAt(r.artwork, 156)} side={52} />
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: space.xxs }}>
                   <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
                     {r.title}
                   </Text>

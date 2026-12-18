@@ -4,7 +4,7 @@ import { DRUM_SOUNDS, drumBars, stepGroups, stepsOfBar } from '../../core/drums'
 import type { DrumPlayhead } from '../../core/drums';
 import type { Drums, Song } from '../../core/types';
 import { tap } from '../kit';
-import { radius, size, useColors, weight } from '../theme';
+import { radius, size, space, useColors, weight } from '../theme';
 
 /**
  * Every bar of the song's drums in one row, so what plays before and after the part on screen is
@@ -72,14 +72,14 @@ export function DrumStrip({
   }, [headBar, viewW]);
 
   return (
-    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} onLayout={(e) => setViewW(e.nativeEvent.layout.width)} contentContainerStyle={{ paddingBottom: 2 }}>
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} onLayout={(e) => setViewW(e.nativeEvent.layout.width)} contentContainerStyle={{ paddingBottom: space.xxs }}>
       <View style={{ width: total, flexDirection: 'row' }}>
         {runs.map((r) => {
           const on = r.key === selectedKey;
           const name = nameOf(r.key);
           const width = (r.to - r.from + 1) * (CELL + GAP) - GAP;
           return (
-            <View key={r.from} style={{ width, marginLeft: r.from === 0 ? 0 : RUN_GAP, gap: 4 }}>
+            <View key={r.from} style={{ width, marginLeft: r.from === 0 ? 0 : RUN_GAP, gap: space.xs }}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${name}`}
@@ -87,7 +87,7 @@ export function DrumStrip({
                   tap();
                   onOpen(r.from);
                 }}
-                style={{ borderRadius: radius.xs, paddingVertical: 3, backgroundColor: on ? c.raised : 'transparent' }}
+                style={{ borderRadius: radius.xs, paddingVertical: space.xxs, backgroundColor: on ? c.raised : 'transparent' }}
               >
                 <Text numberOfLines={1} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, textAlign: 'center' }}>
                   {name}
@@ -120,7 +120,7 @@ export function DrumStrip({
                         alignItems: 'flex-end',
                         justifyContent: 'center',
                         gap: 1,
-                        paddingBottom: 4,
+                        paddingBottom: space.xs,
                       }}
                     >
                       {groups.map((_, g) => {

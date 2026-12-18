@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { HIGHEST_BASS, LOWEST_BASS, bassNoteName, bassOf } from '../../core/drums';
-import { tap } from '../kit';
+import { Label, tap } from '../kit';
 import { radius, size, useColors, weight } from '../theme';
 
 const ROW_H = 14;
@@ -29,7 +29,7 @@ export function BassLane({ row, songKey, layout, color, marker, disabled, onSet,
   for (let n = HIGHEST_BASS; n >= LOWEST_BASS; n--) rows.push(n);
   return (
     <View accessibilityLabel="808" style={{ gap: 1 }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>808</Text>
+      <Label>808</Label>
       {rows.map((n) => (
         <View key={n} style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={{ width: layout.labelW, color: n === 0 ? c.ink : c.inkSoft, fontSize: size.tiny, fontWeight: n === 0 ? weight.semibold : weight.regular }}>{bassNoteName(songKey, n)}</Text>
@@ -60,7 +60,7 @@ export function BassLane({ row, songKey, layout, color, marker, disabled, onSet,
                   justifyContent: 'center',
                 }}
               >
-                {on && here!.slide ? <Text style={{ color: '#FFFFFF', fontSize: size.tiny, lineHeight: ROW_H, fontWeight: weight.bold }}>~</Text> : null}
+                {on && here!.slide ? <Text style={{ color: c.onColor, fontSize: size.tiny, lineHeight: ROW_H, fontWeight: weight.bold }}>~</Text> : null}
               </Pressable>
             );
           })}

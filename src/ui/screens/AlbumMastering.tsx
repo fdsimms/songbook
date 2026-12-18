@@ -169,7 +169,7 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
 
 function ChoiceLabel({ children }: { children: string }) {
   const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
+  return <Label>{children}</Label>;
 }
 
 function SongRow({ n, song, mastering, measured, target, onTrim }: { n: number; song: Song; mastering: AlbumMastering; measured: ReturnType<typeof useAlbumMeasures>[string] | undefined; target: number | null; onTrim: (db: number) => void }) {

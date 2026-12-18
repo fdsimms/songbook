@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { parseTypedNumber } from '../core/typedValue';
 import { Button, Icon } from './kit';
-import { radius, size, space, tabular, useColors, weight } from './theme';
+import { radius, size, space, stroke, tabular, useColors, weight } from './theme';
 
 /**
  * A slider's value as a pill that can be tapped to type the number instead (the slider stays for
@@ -100,7 +100,7 @@ export function TypedField({ initial, unit, label, hint, example, onCommit, onCa
           keyboardType="numbers-and-punctuation"
           returnKeyType="done"
           accessibilityLabel={`${label} in ${unit}`}
-          style={{ width: 72, height: 34, paddingHorizontal: space.sm, borderRadius: radius.sm, borderWidth: 2, borderColor: c.accent, backgroundColor: c.bg, color: c.ink, fontSize: size.body, fontWeight: weight.semibold, textAlign: 'right', ...tabular }}
+          style={{ width: 72, height: 34, paddingHorizontal: space.sm, borderRadius: radius.sm, borderWidth: stroke.ring, borderColor: c.accent, backgroundColor: c.bg, color: c.ink, fontSize: size.body, fontWeight: weight.semibold, textAlign: 'right', ...tabular }}
         />
         <Text style={{ color: c.inkSoft, fontSize: size.small }}>{unit}</Text>
         <Button title="Set" small kind="primary" onPress={set} />

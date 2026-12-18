@@ -5,7 +5,7 @@ import { editSong } from '../../core/song';
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { Segmented } from '../kit';
+import { Label, Segmented } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 const SETTINGS = 'settings';
@@ -17,7 +17,7 @@ export function CountInRow({ song, change }: { song: Song; change: Change }) {
   const own = songCountIn(song.countInBars);
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Count-in</Text>
+      <Label>Count-in</Label>
       <Segmented
         options={[{ value: SETTINGS, label: 'Settings' }, ...SONG_COUNT_INS.map((bars) => ({ value: String(bars), label: countInLabel(bars) }))]}
         value={own === null ? SETTINGS : String(own)}

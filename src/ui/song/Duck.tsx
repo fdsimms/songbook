@@ -6,7 +6,7 @@ import { scheduleOf } from '../../core/timeline';
 import type { Song, Track, TrackDuck } from '../../core/types';
 import { drawnLinePoints, lineOn } from '../../core/volume';
 import { clampTyped } from '../../core/typedValue';
-import { Body, Chips, Slider, Switch } from '../kit';
+import { Body, Chips, Label, Slider, Switch } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { size, space, useColors, weight } from '../theme';
 import { lineY } from './OverTheSong';
@@ -40,7 +40,7 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
       {on ? (
         <View style={{ gap: space.md }}>
           <View style={{ gap: space.xsm }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Under</Text>
+            <Label>Under</Label>
             <Chips
               options={others.map((t) => ({ value: t.id, title: t.name }))}
               value={under?.id ?? null}
@@ -50,7 +50,7 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
           </View>
           <View style={{ gap: space.xs }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>By</Text>
+              <Label>By</Label>
               <TypedValue
                 label="By"
                 unit="dB"

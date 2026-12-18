@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { hasDiagram, songChordDiagrams, type ChordDiagram, type NoDiagram } from '../../core/chordShapes';
 import type { Tuning } from '../../core/tuning';
-import { Body, Button, Card } from '../kit';
+import { Body, Button, Card, Label } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 const STRING_GAP = 18;
@@ -71,7 +71,7 @@ function Result({ title, name, result }: { title: string; name: string; result: 
   const c = useColors();
   return (
     <View style={{ gap: space.xs, alignItems: 'center', minWidth: 140 }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{title}</Text>
+      <Label>{title}</Label>
       <Text style={{ color: c.chord, fontSize: size.body, fontWeight: weight.bold }}>{name}</Text>
       {hasDiagram(result) ? (
         <Diagram diagram={result} label={`${name}: ${result.frets.map((f) => (f === null ? 'not played' : f === 0 ? 'open' : `fret ${f}`)).join(', ')}, lowest string first`} />

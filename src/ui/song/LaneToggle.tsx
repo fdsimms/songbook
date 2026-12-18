@@ -48,7 +48,7 @@ export function LaneToggle({
       style={({ pressed }) => ({
         width,
         height,
-        borderRadius: radius.sm - 2,
+        borderRadius: radius.xs,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: on ? onColor : pressed ? c.fill : 'transparent',

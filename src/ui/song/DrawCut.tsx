@@ -128,7 +128,7 @@ function CutLine({ points, at, snapping, ready, fits, clip, pps, height, grid }:
       </Svg>
       {/* Centered on the line by a wide box around it, since the pill's own width isn't known until it's drawn. */}
       <View style={{ position: 'absolute', top: 2, left: pillAt - 100, width: 200, alignItems: 'center' }}>
-        <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: fits ? c.accent : c.fill }}>
+        <View style={{ paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: fits ? c.accent : c.fill }}>
           <Text numberOfLines={1} style={{ color: fits ? c.onAccent : c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>
             {fits ? barBeatLabel(at, grid) : 'Too close to the edge'}
           </Text>

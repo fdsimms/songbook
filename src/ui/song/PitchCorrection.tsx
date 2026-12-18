@@ -20,7 +20,7 @@ import type { Change } from '../../state/useSong';
 import { tuneUnavailable } from '../../state/tune';
 import { useTuneStatus } from '../../state/useTune';
 import { Body, Button, Chips, Segmented } from '../kit';
-import { space, useColors } from '../theme';
+import { space, stroke, useColors } from '../theme';
 import { Effect, HelpLabel, StepLevel, SubLabel, Toggle } from './EffectParts';
 import { MakingRow } from './MakingRow';
 
@@ -107,7 +107,7 @@ export function TrackPitchCorrection({
       <View style={{ gap: space.sm }}>
         <Button title="Edit notes" icon="pianokeys" onPress={() => setEditing(true)} style={{ alignSelf: 'flex-start' }} />
       </View>
-      <View style={{ marginLeft: space.sm, paddingLeft: space.md, borderLeftWidth: 2, borderLeftColor: c.border }}>
+      <View style={{ marginLeft: space.sm, paddingLeft: space.md, borderLeftWidth: stroke.ring, borderLeftColor: c.border }}>
         <Toggle title="Show notes on the Tracks tab" help="showNotes" on={tune.showNotes === true} onToggle={(showNotes) => onChange({ ...tune, showNotes })} />
       </View>
       {unavailable ? (

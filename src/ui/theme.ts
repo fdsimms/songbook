@@ -63,6 +63,8 @@ const light = {
   /** The song's own color, for the band at the top of its screen: dark enough for `onSong` in light and dark alike. */
   song: '#C9501D',
   onSong: '#FFFFFF',
+  /** What sits on any color of its own (a song's tile, a track's clip or drum pad): white in light and dark alike. */
+  onColor: '#FFFFFF',
   /** A pale wash of white on the song's color: a button on the band. */
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
 };
@@ -104,6 +106,7 @@ const dark: typeof light = {
   level: '#4CC585',
   song: '#C9501D',
   onSong: '#FFFFFF',
+  onColor: '#FFFFFF',
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
 };
 
@@ -170,13 +173,34 @@ export const rhymeColors = {
 
 export const trackColors = ['#3E7CB1', '#C0703C', '#4C9A6A', '#9A5BB0', '#B8A23A', '#C24E6A'];
 
-/** `xsm` and `smd` are the half steps for tight places (between an icon and its label, inside a pill or a row's edge). */
-export const space = { xs: 4, xsm: 6, sm: 8, smd: 10, md: 12, lg: 16, xl: 24, xxl: 32 };
+/** `xsm` and `smd` are the half steps for tight places (between an icon and its label, inside a pill or a row's edge); `xxs` is between two lines of one thing (a title and its subtitle) or inside a segmented track. */
+export const space = { xxs: 2, xs: 4, xsm: 6, sm: 8, smd: 10, md: 12, lg: 16, xl: 24, xxl: 32 };
 /** `xxs` for a mark a few points across (a meter's bar, a clip's edge), `xs` for a badge or a key; a circle is half its own size, not a token. */
 export const radius = { xxs: 3, xs: 6, sm: 8, md: 12, lg: 18, pill: 999 };
 /** `micro` is for labels packed onto the timeline (a lane's letters, the ruler); `numeral` is a reading meant to be seen from the music stand (the tuner's note, ear training's answer); `clock` is the transport's time. */
-export const size = { numeral: 56, display: 40, title: 28, clock: 22, heading: 19, body: 16, small: 14, tiny: 12, micro: 11 };
+/**
+ * `lead` is a row's title (a song in the list), `callout` a row's second line and a pill's label, `caption` a badge and the
+ * small facts under a row. Between them they follow iOS's own text sizes (17, 15, 13), which the screens had written as
+ * `body + 1`, `small + 1` and `tiny + 1`.
+ */
+export const size = { numeral: 56, display: 40, title: 28, clock: 22, heading: 19, lead: 17, body: 16, callout: 15, small: 14, caption: 13, tiny: 12, micro: 11 };
 export const weight = { regular: '400', medium: '500', semibold: '600', bold: '700' } as const;
+/** Letter spacing: `display` pulls a big title together, `title` a smaller one, `caps` opens up small capitals. */
+export const tracking = { display: -0.8, title: -0.5, caps: 0.6 };
+
+/**
+ * Shadows, only on what floats over the screen: `knob` under a small raised part (a segmented control's picked choice, a
+ * slider's thumb), `float` under what stays up over the page (a menu, a floating panel, a message at the bottom), `lift`
+ * under what a finger is carrying (a track, a line, a section being dragged).
+ */
+export const shadow = {
+  knob: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  float: { shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  lift: { shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
+} as const;
+
+/** Line widths: `line` around a box, `ring` around what's picked or has the cursor (a focused field, a selected clip). */
+export const stroke = { line: 1, ring: 2 };
 
 /** Lyrics are set a little larger, for reading off the page while playing. */
 export const lyricSize = 18;

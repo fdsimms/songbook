@@ -6,7 +6,7 @@ import { fitPanel, movePanel, resizePanel, startPanel, type PanelArea, type Pane
 import { COLUMN } from '../core/layout';
 import { useApp } from '../state/AppState';
 import { HeldScrollView, ScrollHoldContext, useHoldFlag, type ScrollHolds } from './song/ScrollHold';
-import { radius, size, space, useColors, useContentMax, useRoomy } from './theme';
+import { radius, shadow, size, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
 
 /**
@@ -195,11 +195,7 @@ function PanelFrame({ id, size, header, children }: { id: string; size: PanelAre
         height: rect.height,
         borderRadius: radius.lg,
         backgroundColor: c.bg,
-        shadowColor: '#000',
-        shadowOpacity: 0.3,
-        shadowRadius: 24,
-        shadowOffset: { width: 0, height: 12 },
-        elevation: 12,
+        ...shadow.float,
       }}
     >
       <View style={{ flex: 1, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>

@@ -20,7 +20,7 @@ import type { Section, Song, Track, TrackPlugin } from '../../core/types';
 import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, Icon } from '../kit';
+import { Body, Button, Chips, Icon, Label } from '../kit';
 import { HelpLabel, ListRow, SubLabel, type EffectRow } from './EffectParts';
 import { radius, size, space, useColors, weight } from '../theme';
 
@@ -103,9 +103,9 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
                   opacity: pressed ? 0.6 : 1,
                 })}
               >
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: space.xxs }}>
                   <Text style={{ color: c.ink, fontSize: size.body }}>{p.name}</Text>
-                  {p.maker ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1 }}>{p.maker}</Text> : null}
+                  {p.maker ? <Text style={{ color: c.inkSoft, fontSize: size.caption }}>{p.maker}</Text> : null}
                 </View>
                 <Icon name="plus" color={c.song} size={18} fallback="+" />
               </Pressable>
@@ -133,7 +133,7 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
           })}
         >
           <Icon name="magnifyingglass" color={c.song} size={18} fallback="?" />
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xxs }}>
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Find plugins</Text>
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>Browse effects in the App Store</Text>
           </View>
@@ -244,9 +244,9 @@ export function PluginRow({
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <ListRow title={plugin.name} detail={plugin.maker ? `Plugin by ${plugin.maker}` : 'Plugin'} on={plugin.on} onToggle={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} row={row} />
       {notice ? (
-        <View style={{ flexDirection: 'row', gap: space.smd, padding: space.md, borderRadius: radius.sm + 2, backgroundColor: c.fill }}>
+        <View style={{ flexDirection: 'row', gap: space.smd, padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>
           <Icon name="exclamationmark.triangle" color={c.song} size={18} fallback="!" />
-          <Text style={{ flex: 1, color: c.ink, fontSize: size.small + 1, lineHeight: 20 }}>{notice}</Text>
+          <Text style={{ flex: 1, color: c.ink, fontSize: size.callout, lineHeight: 20 }}>{notice}</Text>
         </View>
       ) : null}
       {open ? (
@@ -259,7 +259,7 @@ export function PluginRow({
           ) : null}
           {usable && presets.length > 0 ? (
             <View style={{ gap: space.xsm }}>
-              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Presets</Text>
+              <Label>Presets</Label>
               <Chips
                 options={presets.map((p) => ({ value: p, title: p }))}
                 value={plugin.preset ?? details?.preset ?? null}

@@ -6,7 +6,7 @@ import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../
 import { cleanUnavailable, useHeard } from '../../state/clean';
 import type { Storage } from '../../state/storage';
 import { useCleanStatus } from '../../state/useClean';
-import { Body, Button, Segmented, Switch } from '../kit';
+import { Body, Button, Label, Segmented, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { CleanPreview } from './CleanPreview';
 import { Effect, HelpLabel } from './EffectParts';
@@ -41,7 +41,7 @@ export function CleanControls({
       </View>
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xxs }}>
             <HelpLabel name="Hum" text={HUM_NOTE}>
               <SubLabel>Hum</SubLabel>
             </HelpLabel>
@@ -155,5 +155,5 @@ export function CleanedVersionForm({
 
 function SubLabel({ children }: { children: string }) {
   const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
+  return <Label>{children}</Label>;
 }

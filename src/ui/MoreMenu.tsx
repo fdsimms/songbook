@@ -3,7 +3,7 @@ import { ActionSheetIOS, findNodeHandle, Modal, Platform, Pressable, Text, View,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'expo-symbols';
 import { IconButton } from './kit';
-import { radius, size, space, useColors } from './theme';
+import { radius, shadow, size, space, useColors } from './theme';
 
 export interface MenuItem {
   title: string;
@@ -93,10 +93,7 @@ export function MoreMenu({
                 backgroundColor: c.surface,
                 borderWidth: 1,
                 borderColor: c.border,
-                shadowColor: '#000',
-                shadowOpacity: 0.15,
-                shadowRadius: 16,
-                shadowOffset: { width: 0, height: 4 },
+                ...shadow.float,
               }}
             >
               {message ? <Text style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, color: c.inkSoft, fontSize: size.small }}>{message}</Text> : null}

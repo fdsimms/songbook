@@ -235,7 +235,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <Label>Drums</Label>
             {help.button}
@@ -442,7 +442,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
       {showing === 'beat' ? (
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Swing</Text>
+          <Label>Swing</Label>
           <TypedValue
             label="Swing"
             unit="%"
@@ -613,7 +613,7 @@ function StepRow({
           tap();
           onHear();
         }}
-        style={{ width: labelW, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: cellH }}
+        style={{ width: labelW, flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: cellH }}
       >
         <Icon name="speaker.wave.2.fill" color={c.inkSoft} size={12} fallback="♪" />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>
@@ -643,7 +643,7 @@ function StepRow({
               width: cellW,
               height: cellH,
               marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
-              borderRadius: cellW > 20 ? radius.sm - 2 : 4,
+              borderRadius: cellW > 20 ? radius.xs : 4,
               backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
               borderWidth: s === marker || s === rolling ? 2 : v === 0 && starts.includes(s) ? 1 : 0,
               borderColor: s === marker || s === rolling ? c.ink : c.border,
@@ -651,7 +651,7 @@ function StepRow({
               justifyContent: 'center',
             }}
           >
-            {v > 0 && rolls[s] > 1 ? <Text style={{ color: '#FFFFFF', fontSize: size.tiny, fontWeight: weight.bold }}>{rolls[s]}</Text> : null}
+            {v > 0 && rolls[s] > 1 ? <Text style={{ color: c.onColor, fontSize: size.tiny, fontWeight: weight.bold }}>{rolls[s]}</Text> : null}
           </Pressable>
         );
       })}
@@ -683,14 +683,14 @@ function PageButton({ first, last, starts, steps, on, color, onPress }: { first:
         borderRadius: radius.sm,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
+        gap: space.xs,
         backgroundColor: on ? c.raised : c.fill,
         borderWidth: 1,
         borderColor: on ? color : 'transparent',
       }}
     >
       <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
-      <View style={{ flexDirection: 'row', gap: 2 }}>
+      <View style={{ flexDirection: 'row', gap: space.xxs }}>
         {Array.from({ length: to - from }, (_, i) => {
           const s = from + i;
           const hit = DRUM_SOUNDS.some((sound) => (steps[sound]?.[s] ?? 0) > 0);

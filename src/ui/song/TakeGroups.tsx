@@ -37,7 +37,7 @@ export function GroupHeader({
   const dark = useIsDark();
   const bar = color ?? c.inkFaint;
   return (
-    <View style={{ backgroundColor: c.bg, marginHorizontal: -space.lg, paddingHorizontal: space.lg, paddingVertical: 2 }}>
+    <View style={{ backgroundColor: c.bg, marginHorizontal: -space.lg, paddingHorizontal: space.lg, paddingVertical: space.xxs }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${count === 1 ? '1 take' : `${count} takes`}`}
@@ -63,7 +63,7 @@ export function GroupHeader({
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: bar }} />
         <Icon name={open ? 'chevron.down' : 'chevron.right'} color={c.inkSoft} size={12} fallback={open ? '▾' : '▸'} />
         <View style={{ flex: 1, gap: 1 }}>
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading - 2, fontWeight: weight.bold }}>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.bold }}>
             {name}
           </Text>
           {note ? (

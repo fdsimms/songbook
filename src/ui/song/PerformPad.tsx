@@ -7,7 +7,7 @@ import type { editTrack } from '../../core/song';
 import type { LinePoint, Track } from '../../core/types';
 import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Segmented } from '../kit';
-import { radius, size, space, useColors, useRoomy } from '../theme';
+import { radius, size, space, stroke, useColors, useRoomy } from '../theme';
 import { Fold, SubLabel } from './EffectParts';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { useScrollHold } from './ScrollHold';
@@ -214,7 +214,7 @@ function PerformPad({ track, playing, position, edit, disabled, pairId, onPair }
                 width: 44,
                 height: 44,
                 borderRadius: radius.pill,
-                borderWidth: 2,
+                borderWidth: stroke.ring,
                 borderColor: c.accent,
                 backgroundColor: dot?.down ? c.accentSoft : 'transparent',
               }}

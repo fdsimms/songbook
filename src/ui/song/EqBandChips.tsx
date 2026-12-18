@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { bandName } from '../../core/eq';
 import type { EqBand } from '../../core/types';
 import { tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 
 /**
  * The EQ's bands as chips (EqPanel.tsx). The dot at the front of each turns that band on or off without
@@ -31,7 +31,7 @@ export function EqBandChips({ bands, selected, onPick, onToggle }: { bands: read
               }}
               style={{ minHeight: 34, paddingLeft: space.md, paddingRight: space.sm, justifyContent: 'center' }}
             >
-              <View style={{ width: 10, height: 10, borderRadius: radius.pill, borderWidth: 1.5, borderColor: ink, backgroundColor: b.on ? ink : 'transparent' }} />
+              <View style={{ width: 10, height: 10, borderRadius: radius.pill, borderWidth: stroke.line, borderColor: ink, backgroundColor: b.on ? ink : 'transparent' }} />
             </Pressable>
             <Pressable
               accessibilityRole="button"

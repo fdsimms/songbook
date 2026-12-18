@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyChoice, keyNames, pickedKey } from '../../core/chords';
-import { Button, Icon, Segmented, tap } from '../kit';
+import { Button, Icon, Label, Segmented, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -19,7 +19,7 @@ export function KeyField({ label, value, onChange, placeholder, style }: { label
   const text = value.trim();
   return (
     <View style={[{ gap: space.xs }, style]}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label} (optional)</Text>
+      <Label>{label} (optional)</Label>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}

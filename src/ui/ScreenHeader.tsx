@@ -9,7 +9,7 @@ import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
-import { radius, size, space, useColors, useContentMax, useWideScale, weight } from './theme';
+import { radius, shadow, size, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
 import { openSpotlight } from './Spotlight';
 
 /**
@@ -33,7 +33,7 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, o
   const c = useColors();
   const diameter = useBandDiameter(onBand);
   const dot = badge ? (
-    <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: space.xs, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: c.onRecord, fontSize: size.micro, fontWeight: weight.bold }}>{badge > 9 ? '9+' : badge}</Text>
     </View>
   ) : null;
@@ -121,7 +121,7 @@ export function BigTitle({ children, fit }: { children: string; /** One line, sh
   const c = useColors();
   const s = size.display;
   return (
-    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: -0.8 }}>
+    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: tracking.display }}>
       {children}
     </Text>
   );
@@ -155,7 +155,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
   const c = useColors();
   const insets = useSafeAreaInsets();
   const small = compact || slim;
-  const titleStyle = (fontSize: number) => ({ color: c.onSong, fontSize, lineHeight: fontSize * 1.1, fontWeight: weight.bold as '700', letterSpacing: -0.5 });
+  const titleStyle = (fontSize: number) => ({ color: c.onSong, fontSize, lineHeight: fontSize * 1.1, fontWeight: weight.bold as '700', letterSpacing: tracking.title });
   // 0 is the full band, 1 the folded one. The big title's height and the small one's opacity follow it
   // together, so the pane under the band moves with it on every frame instead of snapping first.
   const fold = useSharedValue(folded ? 1 : 0);
@@ -221,7 +221,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
                 {title}
               </Text>
               {subtitle ? (
-                <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
+                <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.lead, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
                   {subtitle}
                 </Text>
               ) : null}
@@ -245,10 +245,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
               backgroundColor: c.surface,
               borderWidth: 1,
               borderColor: c.border,
-              shadowColor: '#000',
-              shadowOpacity: 0.15,
-              shadowRadius: 16,
-              shadowOffset: { width: 0, height: 4 },
+              ...shadow.float,
             }}
           >
             <Text style={{ color: c.ink, fontSize: size.heading, lineHeight: size.heading * 1.2, fontWeight: weight.bold }}>{title}</Text>
@@ -265,7 +262,7 @@ export function BandTabs<T extends string>({ options, value, onChange, disabled 
   const slim = React.useContext(SlimBand);
   return (
     // One segmented track on the band, not three separate pills: the picked tab is the only solid piece.
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 3, borderRadius: radius.sm + 2, backgroundColor: 'rgba(0, 0, 0, 0.16)' }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: space.xxs, borderRadius: radius.sm, backgroundColor: 'rgba(0, 0, 0, 0.16)' }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -288,7 +285,7 @@ export function BandTabs<T extends string>({ options, value, onChange, disabled 
               opacity: disabled && !on ? 0.5 : pressed ? 0.75 : 1,
             })}
           >
-            <Text style={{ color: on ? c.ink : c.onSong, fontSize: size.small + 1, fontWeight: on ? weight.bold : weight.semibold }}>{o.label}</Text>
+            <Text style={{ color: on ? c.ink : c.onSong, fontSize: size.callout, fontWeight: on ? weight.bold : weight.semibold }}>{o.label}</Text>
           </Pressable>
         );
       })}

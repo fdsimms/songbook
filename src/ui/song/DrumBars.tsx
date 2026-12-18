@@ -51,7 +51,7 @@ export function DrumBars({
               borderRadius: radius.sm,
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 5,
+              gap: space.xs,
               backgroundColor: on ? c.raised : c.fill,
               borderWidth: 1,
               borderColor: on ? color : 'transparent',
@@ -84,7 +84,7 @@ export function DrumBars({
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 4,
+            gap: space.xs,
             backgroundColor: c.fill,
             opacity: disabled ? 0.4 : 1,
           }}

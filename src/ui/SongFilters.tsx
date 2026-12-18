@@ -71,7 +71,7 @@ export function SongFilters<S extends string, K extends string, O extends string
             })}
           >
             <Icon name="line.3.horizontal.decrease" color={ink} size={Math.round(13 * wide)} fallback="≡" />
-            <Text numberOfLines={1} style={{ color: ink, fontSize: size.small + 1, fontWeight: weight.semibold }}>
+            <Text numberOfLines={1} style={{ color: ink, fontSize: size.callout, fontWeight: weight.semibold }}>
               {text}
             </Text>
           </Pressable>

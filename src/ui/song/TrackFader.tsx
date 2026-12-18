@@ -8,7 +8,7 @@ import type { Track } from '../../core/types';
 import { faderOf, volumeLabel, volumeOfFader } from '../../core/volume';
 import { useTrackMeter } from '../../state/meters';
 import { tap } from '../kit';
-import { radius, size, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
 /** Two taps this close together put the volume back to 0 dB, or the pan back to the center. */
@@ -37,7 +37,7 @@ export type Readout = 'beside' | 'above';
 function ReadoutBubble({ text }: { text: string }) {
   const c = useColors();
   return (
-    <View pointerEvents="none" style={{ height: READOUT_HEIGHT, justifyContent: 'center', paddingHorizontal: 9, borderRadius: radius.sm, backgroundColor: c.ink }}>
+    <View pointerEvents="none" style={{ height: READOUT_HEIGHT, justifyContent: 'center', paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: c.ink }}>
       <Text numberOfLines={1} style={{ color: c.bg, fontSize: size.small, fontWeight: weight.semibold }}>
         {text}
       </Text>
@@ -205,7 +205,7 @@ export function LevelFader({
       }}
       onLayout={(e) => setH(Math.max(1, e.nativeEvent.layout.height))}
       hitSlop={hitSlop}
-      style={{ width: 30, height, borderRadius: radius.sm - 2, backgroundColor: selected ? c.bg : c.fill, opacity: follows ? 0.4 : 1 }}
+      style={{ width: 30, height, borderRadius: radius.xs, backgroundColor: selected ? c.bg : c.fill, opacity: follows ? 0.4 : 1 }}
       onStartShouldSetResponder={touch.claim}
       onResponderTerminationRequest={() => false}
       onTouchStart={touch.onTouchStart}
@@ -218,7 +218,7 @@ export function LevelFader({
       <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, bottom: `${zero * 100}%`, height: 1, backgroundColor: c.inkFaint }} />
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', left: -3, right: -3, bottom: `${fader * 100}%`, marginBottom: -5, height: 10, borderRadius: radius.xxs, backgroundColor: c.bg, borderWidth: 1.5, borderColor: c.ink }}
+        style={{ position: 'absolute', left: -3, right: -3, bottom: `${fader * 100}%`, marginBottom: -space.xs, height: 10, borderRadius: radius.xxs, backgroundColor: c.bg, borderWidth: stroke.ring, borderColor: c.ink }}
       />
       {/* Beside the cap, on the header's side, where the finger isn't. Kept inside the row at the fader's ends. */}
       {dragging ? (

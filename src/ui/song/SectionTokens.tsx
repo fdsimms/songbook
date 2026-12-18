@@ -180,7 +180,7 @@ export function TokenLyricsInput({
         caret={focused ? cursor : null}
         marks={editing.marks}
         pad={{ left: edge, right: edge, top: edge }}
-        text={{ fontSize: flat.fontSize ?? 16, lineHeight: flat.lineHeight ?? 24 }}
+        text={{ fontSize: flat.fontSize ?? size.body, lineHeight: flat.lineHeight ?? 24 }}
       />
     </View>
   );

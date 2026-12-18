@@ -33,12 +33,12 @@ export function StepsList({ mode, progress, onPick, onDone }: { mode: EarMode; p
             })}
           >
             <Text style={{ width: 22, color: c.inkFaint, fontSize: size.small, fontWeight: weight.semibold }}>{i + 1}</Text>
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{s.title}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{s.detail}</Text>
             </View>
             {i === now ? (
-              <View style={{ backgroundColor: c.accent, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 }}>
+              <View style={{ backgroundColor: c.accent, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: space.xxs }}>
                 <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold }}>Now</Text>
               </View>
             ) : i < now ? (

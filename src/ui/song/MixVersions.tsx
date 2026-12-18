@@ -120,7 +120,7 @@ function VersionRow({
           accessibilityLabel={playing ? `${v.name}, playing now` : `Switch to ${v.name}`}
           disabled={disabled || playing}
           onPress={() => change((s) => switchMixVersion(s, v.id, new Date()), { now: true })}
-          style={{ flex: 1, gap: 2 }}
+          style={{ flex: 1, gap: space.xxs }}
         >
           <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{v.name}</Text>
           {saved ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{`Saved ${saved}`}</Text> : null}

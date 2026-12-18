@@ -52,7 +52,7 @@ export function MicrophoneSettingsScreen() {
                     backgroundColor: pressed ? c.fill : undefined,
                   })}
                 >
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, gap: space.xxs }}>
                     <Text style={{ color: c.ink, fontSize: size.body }}>{input.name}</Text>
                     <Text style={{ color: c.inkSoft, fontSize: size.small }}>{inputKindLine(input)}</Text>
                   </View>

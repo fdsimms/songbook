@@ -11,7 +11,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { Icon, IconButton, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 import { Waveform } from '../Waveform';
 
@@ -41,8 +41,8 @@ export function LanesToggle({ count, open, name, onPress }: { count: number; ope
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 2,
-        paddingHorizontal: 5,
+        gap: space.xxs,
+        paddingHorizontal: space.xs,
         paddingVertical: 1,
         borderRadius: radius.pill,
         backgroundColor: open ? c.accentSoft : c.fill,
@@ -226,7 +226,7 @@ function LaneRow({
       {shown ? (
         <View
           pointerEvents="none"
-          style={{ position: 'absolute', left: shown.start * pps, top: 2, width: (shown.end - shown.start) * pps, height: LANE_H - 5, borderRadius: radius.xs, borderWidth: 2, borderColor: color }}
+          style={{ position: 'absolute', left: shown.start * pps, top: 2, width: (shown.end - shown.start) * pps, height: LANE_H - 5, borderRadius: radius.xs, borderWidth: stroke.ring, borderColor: color }}
         />
       ) : null}
     </View>

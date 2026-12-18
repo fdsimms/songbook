@@ -208,7 +208,7 @@ function Result({ what, guess, reason, used, onUse, takeName, extra }: { what: s
     <View style={{ gap: space.xs }}>
       <Text style={{ color: c.inkFaint, fontSize: size.small }}>{`Heard in ${takeName}`}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           {guess ? (
             <>
               <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{guess.value}</Text>
