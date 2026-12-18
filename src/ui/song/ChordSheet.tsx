@@ -2,6 +2,7 @@ import { LyricsFont } from '../AppFont';
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { isChord, letteredSections, parseLine } from '../../core/chords';
+import { chordUnder, lineKeys, sectionKey } from '../../core/keyChanges';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import type { RhymeOverride, Section } from '../../core/types';
 import { repeatsIn, sheetLines } from '../../core/repeats';
@@ -33,7 +34,8 @@ const PLAYING_EDGE = 3;
  * chord's name tappable (as written, with the line it's on). With `follow`, the part playing is marked and scrolled into view,
  * and a heading linked to a section plays from it.
  *
- * `chordText` turns a chord into what's shown (capo shapes or numbers, src/core/chords.ts `showChord`);
+ * `chordText` turns a chord into what's shown (capo shapes or numbers, src/core/chords.ts `showChord`), given the
+ * key the line is in (`songKey`, then each key change above it, src/core/keyChanges.ts);
  * `scale` makes everything larger (the performance view). With `fit`, a line is only as wide as its words
  * rather than the whole width, so the sheet is as wide as its longest line and can be centered as a block
  * (the performance view). `onLine` makes each sung line tappable, and `lineNote` and `after` put something
@@ -51,7 +53,8 @@ export function ChordSheet({
   overrides = [],
   onScheme,
   onChord,
-  chordText = (chord: string) => chord,
+  chordText = (chord: string, _key: string) => chord,
+  songKey = '',
   follow,
   scale = 1,
   fit = false,
@@ -68,7 +71,9 @@ export function ChordSheet({
   overrides?: RhymeOverride[];
   onScheme?: (index: number) => void;
   onChord?: (chord: string, index: number) => void;
-  chordText?: (chord: string) => string;
+  chordText?: (chord: string, key: string) => string;
+  /** The song's key, before any key change in the lyrics; the key each line's chords are shown in. */
+  songKey?: string;
   follow?: Follow;
   scale?: number;
   fit?: boolean;
@@ -105,6 +110,7 @@ export function ChordSheet({
   const sheet = sheetLines(lyrics);
   const repeats = repeatsIn(lyrics);
   const lettered = letteredSections(lyrics);
+  const keys = lineKeys(lyrics, songKey);
   const letters = scheme ? rhymeScheme(lyrics, overrides) : null;
   // The lines in groups: what comes before the first heading, then each heading with its lines.
   const groups: { from: number; to: number; block: number | null }[] = [];
@@ -140,10 +146,10 @@ export function ChordSheet({
                   {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
                   {reorder && l.under === null ? (
                     <ReorderRow reorder={reorder} line={l.index}>
-                      <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, false)}</LyricsFont>
+                      <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null)}</LyricsFont>
                     </ReorderRow>
                   ) : (
-                    <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, l.under !== null)}</LyricsFont>
+                    <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, l.under)}</LyricsFont>
                   )}
                   {l.under === null ? after?.(l.index) : null}
                 </React.Fragment>
@@ -177,10 +183,21 @@ export function ChordSheet({
     );
   }
 
-  /** `copy`: a repeated section's line written out under its bare heading, shown softer and only read. */
-  function sheetLine(raw: string, i: number, section: Section | null, copy = false) {
+  /** `under`: the bare heading a repeated section's line is written out under, shown softer and only read. */
+  function sheetLine(raw: string, i: number, section: Section | null, under: number | null = null) {
+    const copy = under !== null;
     const line = parseLine(raw, lettered);
     if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
+    if (line.kind === 'key') {
+      // A key change as a rule across the sheet with the key in the accent, so it can't be taken for a lyric or a chord.
+      return (
+        <View accessible accessibilityLabel={`Key of ${line.key}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm }}>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.accent, opacity: 0.5 }} />
+          <Text style={{ color: c.accent, fontSize: size.small * scale, fontWeight: weight.bold, paddingHorizontal: space.sm, paddingVertical: 1, borderWidth: 1, borderColor: c.accent, borderRadius: radius.pill }}>{`Key of ${line.key}`}</Text>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.accent, opacity: 0.5 }} />
+        </View>
+      );
+    }
     if (line.kind === 'section') {
       // A section's name as a small heading in the soft ink, so it can't be taken for a chord (chords are in the
       // accent), with the accent's play mark when it plays from its section. Its left edge lines up with the
@@ -209,6 +226,9 @@ export function ChordSheet({
       );
     }
     const hasChords = line.segments.some((s) => s.chord);
+    // A repeated section is played in the key its bare heading starts in, so its chords move there.
+    const shownKey = under !== null ? sectionKey(lyrics, songKey, under) : keys[i] ?? songKey;
+    const shownChord = (chord: string) => (under !== null ? chordUnder(chord, keys, i, shownKey) : chord);
     // Each word can wrap on its own; a chord stays with the first word after it.
     // `offset` is where a piece starts in the line's words with its chords left out (src/core/chordDrop.ts).
     const pieces: { chord: string | null; text: string; offset: number }[] = [];
@@ -231,7 +251,7 @@ export function ChordSheet({
                 {...(onChord && p.chord && isChord(p.chord) && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
                 style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}
               >
-                {p.chord ? chordText(p.chord) : ' '}
+                {p.chord ? chordText(shownChord(p.chord), shownKey) : ' '}
               </Text>
             ) : null}
             <Text style={{ color: copy ? c.inkSoft : c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
@@ -262,7 +282,7 @@ export function ChordSheet({
     );
     if (!onLine || copy) return row;
     // "N.C." stands where a chord does but has nothing to finger, so it isn't one to show.
-    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord && isChord(p.chord) ? [p.chord] : [])) : [], chordText, !!(onScheme && letters));
+    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord && isChord(p.chord) ? [p.chord] : [])) : [], (chord) => chordText(chord, shownKey), !!(onScheme && letters));
     return (
       <Pressable
         accessibilityRole="button"

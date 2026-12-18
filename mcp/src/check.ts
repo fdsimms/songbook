@@ -1,4 +1,5 @@
 import { orphanAlternates } from '../../src/core/alternates';
+import { lineKeys } from '../../src/core/keyChanges';
 import { DEGREES, chordNumber, keyMode, keyTonic, letteredSections, modeSteps, parseLine } from '../../src/core/chords';
 import { surenessFor } from '../../src/core/sureness';
 import type { Song } from '../../src/core/types';
@@ -102,24 +103,24 @@ export function checkSong(song: Song): Finding[] {
     }
   });
 
-  // Chords that aren't in the key's scale. Often on purpose, so only noted.
-  const tonic = keyTonic(song.key);
-  if (tonic !== null) {
+  // Chords that aren't in the key's scale, in the key each line is in (a key change in the lyrics moves it). Often on purpose, so only noted.
+  const keys = lineKeys(song.lyrics, song.key);
+  const outside = new Map<string, { chord: string; key: string; degree: string; line: number }>();
+  parsed.forEach((line, i) => {
+    const key = keys[i];
+    const tonic = keyTonic(key);
+    if (line.kind !== 'lyric' || tonic === null) return;
     // Major and minor as above; another mode (D dorian, G mixolydian) by its own seven notes.
-    const mode = keyMode(song.key);
-    const scale = mode === 'major' || mode === 'ionian' ? MAJOR : mode === 'minor' || mode === 'aeolian' ? MINOR : new Set(modeSteps(song.key).map((s) => DEGREES[s]));
-    const outside = new Map<string, { degree: string; line: number }>();
-    parsed.forEach((line, i) => {
-      if (line.kind !== 'lyric') return;
-      for (const s of line.segments) {
-        if (!s.chord || outside.has(s.chord)) continue;
-        const degree = /^b?\d/.exec(chordNumber(s.chord, tonic))?.[0];
-        if (degree && !scale.has(degree)) outside.set(s.chord, { degree, line: i + 1 });
-      }
-    });
-    for (const [chord, { degree, line }] of outside) {
-      out.push({ kind: 'outside-key', lines: [line], detail: `${chord} is the ${degree} of ${song.key}, which isn't in its scale.` });
+    const mode = keyMode(key);
+    const scale = mode === 'major' || mode === 'ionian' ? MAJOR : mode === 'minor' || mode === 'aeolian' ? MINOR : new Set(modeSteps(key).map((s) => DEGREES[s]));
+    for (const s of line.segments) {
+      if (!s.chord || outside.has(`${key}:${s.chord}`)) continue;
+      const degree = /^b?\d/.exec(chordNumber(s.chord, tonic))?.[0];
+      if (degree && !scale.has(degree)) outside.set(`${key}:${s.chord}`, { chord: s.chord, key, degree, line: i + 1 });
     }
+  });
+  for (const { chord, key, degree, line } of outside.values()) {
+    out.push({ kind: 'outside-key', lines: [line], detail: `${chord} is the ${degree} of ${key}, which isn't in its scale.` });
   }
 
   // Lines the songwriter marked as still being worked on: where the work is, not what to write.

@@ -422,9 +422,10 @@ const PHRASE_MAX = 8;
  * when the song has no key, since the numbers count from it.
  */
 export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>): SongPhrase[] {
-  const tonic = keyTonic(song.key);
-  if (tonic === null) return [];
-  const scale = keyScale(song.key);
+  const first = keyTonic(song.key);
+  if (first === null) return [];
+  let tonic: number = first;
+  let scale = keyScale(song.key);
   const out: SongPhrase[] = [];
   const seen = new Set<string>();
   let section: string | null = null;
@@ -441,6 +442,13 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>)
   const lettered = letteredSections(song.lyrics);
   for (const raw of song.lyrics.split('\n')) {
     const line = parseLine(raw, lettered);
+    if (line.kind === 'key') {
+      // The numbers count from the key the chords are in now (src/core/keyChanges.ts).
+      finish();
+      tonic = keyTonic(line.key)!;
+      scale = keyScale(line.key);
+      continue;
+    }
     if (line.kind === 'section') {
       finish();
       section = line.name;

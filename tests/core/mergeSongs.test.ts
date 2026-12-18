@@ -115,6 +115,9 @@ describe('swapping the merged song for the one it went into', () => {
     expect(swapInSetlist(set, 'from', 'into', LATER)?.songIds).toEqual(['a', 'into', 'b']);
     expect(swapInSetlist(set, 'from', 'a', LATER)?.songIds).toEqual(['a', 'b']);
     expect(swapInSetlist(set, 'other', 'into', LATER)).toBeNull();
+    const gigged = { ...set, gigs: { from: { key: 'D' }, a: { capo: 2 } } };
+    expect(swapInSetlist(gigged, 'from', 'into', LATER)?.gigs).toEqual({ a: { capo: 2 } });
+    expect(swapInSetlist({ ...set, gigs: { from: { key: 'D' } } }, 'from', 'into', LATER)).not.toHaveProperty('gigs');
     const album = addToAlbum(newAlbum(NOW), 'from', NOW);
     expect(swapInAlbum(album, 'from', 'into', LATER)?.songIds).toEqual(['into']);
   });

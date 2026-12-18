@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { CHORD_KINDS, chordRoots, offeredChords } from '../../core/chords';
+import { CHORD_KINDS, chordRoots, keyNames, offeredChords, pickedKey } from '../../core/chords';
 import { SECTION_NAMES } from '../../core/loop';
 import { SURENESS_LABEL, SURENESS_LEVELS } from '../../core/sureness';
 import type { SurenessLevel } from '../../core/types';
 import { repeatableSections } from '../../core/repeats';
 import { pressDim, tap } from '../kit';
+import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SurenessDot } from './Sureness';
 
@@ -24,12 +25,18 @@ export function EditBar({
   lyrics,
   onSection,
   onChord,
+  onKeyChange,
+  mainKey = '',
   sure,
 }: {
+  /** The key at the cursor: the song's, or the last key change above it. The chord buttons are its chords. */
   songKey: string;
   lyrics: string;
   onSection: (name: string) => void;
   onChord: (chord: string) => void;
+  /** Puts a key change at the cursor (src/core/keyChanges.ts). `mainKey` is the song's own key, offered as a way back to it. */
+  onKeyChange?: (key: string) => void;
+  mainKey?: string;
   sure?: { markable: boolean; level: SurenessLevel | null; onPick: (level: SurenessLevel | null) => void };
 }) {
   const c = useColors();
@@ -61,6 +68,15 @@ export function EditBar({
   const offered = mode === 'chords' ? offeredChords(songKey, lyrics) : null;
   const repeatable = mode === 'sections' ? repeatableSections(lyrics) : [];
   const roots = chordRoots(songKey);
+  const keyItems = (): MenuItem[] => {
+    const mode = (minor: boolean): MenuItem => ({
+      title: minor ? 'Minor' : 'Major',
+      onPress: () => {},
+      items: keyNames(minor).map((name, tonic) => ({ title: name, onPress: () => onKeyChange?.(pickedKey(tonic, minor)) })),
+    });
+    const back = mainKey.trim();
+    return [mode(false), mode(true), ...(back && back !== songKey.trim() ? [{ title: `Back to ${back}, the song's key`, icon: 'arrow.uturn.backward' as const, group: true, onPress: () => onKeyChange?.(back) }] : [])];
+  };
 
   return (
     <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs }}>
@@ -108,6 +124,9 @@ export function EditBar({
               {offered ? offered.inKey.map((ch) => pill(ch, () => onChord(ch), { a11y: `Add ${ch} chord` })) : null}
               {offered && offered.others.length > 0 ? <View style={{ width: 1, height: 20, backgroundColor: c.border, marginHorizontal: space.xs }} /> : null}
               {offered ? offered.others.map((ch) => pill(ch, () => onChord(ch), { a11y: `Add ${ch} chord` })) : null}
+              {offered && onKeyChange ? (
+                <MoreMenu label="Add a key change here" title="Key from here on" items={keyItems()} trigger={(open) => pill('Key change', open, { soft: true, a11y: 'Add a key change here' })} />
+              ) : null}
               {offered ? pill('More…', () => setMore(''), { soft: true, a11y: 'Pick any chord' }) : null}
             </>,
           )}

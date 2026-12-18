@@ -805,8 +805,16 @@ export interface Setlist {
   songIds: string[];
   /** Notes on the set as a whole ("ran long, cut a song"); empty when there are none. */
   notes: string;
+  /** The key and capo a song is played in for this setlist, by song id (src/core/setlist.ts `setGig`); a song not here is played as it is. */
+  gigs?: Record<string, SetlistGig>;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What a setlist changes about how one of its songs is played: the key and capo for the gig. A field left out is the song's own. */
+export interface SetlistGig {
+  key?: string;
+  capo?: number;
 }
 
 export type AlbumKind = 'album' | 'ep';

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PITCH_ONE_KEY, hasKeyChanges } from '../../core/keyChanges';
 import { View } from 'react-native';
 import {
   AMOUNT_LABELS,
@@ -34,7 +35,7 @@ import type { PluginPlayback } from './Plugins';
  * hard, as one Strength slider or as Speed and Amount. On a track's effects (`TrackPitchCorrection`)
  * and for a tuned version of a take (SynthVersion.tsx).
  */
-export function TuneControls({ settings: s, songKey, onChange }: { settings: TuneSettings; songKey: string; onChange: (s: TuneSettings) => void }) {
+export function TuneControls({ settings: s, songKey, changesKey, onChange }: { settings: TuneSettings; songKey: string; /** The song changes key (src/core/keyChanges.ts), which pitch correction doesn't follow. */ changesKey: boolean; onChange: (s: TuneSettings) => void }) {
   return (
     <View style={{ gap: space.md }}>
       <View style={{ gap: space.xs }}>
@@ -52,6 +53,7 @@ export function TuneControls({ settings: s, songKey, onChange }: { settings: Tun
         />
         <Chips options={TUNE_SCALES.map((v) => ({ value: v, title: TUNE_SCALE_LABEL[v] }))} value={s.scale} onPick={(scale) => onChange({ ...s, scale })} label={(l) => l} />
         <Body soft>{notesHint(s)}</Body>
+        {changesKey ? <Body soft>{PITCH_ONE_KEY}</Body> : null}
       </View>
       <View style={{ gap: space.sm }}>
         <HelpLabel name="Correction" text={strengthHint(s.detailed)}>
@@ -103,7 +105,7 @@ export function TrackPitchCorrection({
   const [editing, setEditing] = useState(false);
   return (
     <Effect title="Pitch correction" help="pitchCorrection" on={tune.on} onToggle={(on) => onChange({ ...tune, on })}>
-      <TuneControls settings={tune} songKey={song.key} onChange={(s) => onChange({ ...tune, ...s, on: tune.on })} />
+      <TuneControls settings={tune} songKey={song.key} changesKey={hasKeyChanges(song.lyrics)} onChange={(s) => onChange({ ...tune, ...s, on: tune.on })} />
       <View style={{ gap: space.sm }}>
         <Button title="Edit notes" icon="pianokeys" onPress={() => setEditing(true)} style={{ alignSelf: 'flex-start' }} />
       </View>
