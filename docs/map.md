@@ -8,7 +8,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 
 - the model (types.ts)
 - the share inbox (inbox.ts)
-- the rummage bin of loose lines and recordings (scraps.ts)
+- the rummage bin of loose lines and recordings (scraps.ts), and what a scrap needs to be played again: tuning, capo, key, tempo, a note and chords as frets, typed or tapped, carried into a song started from it (scrapPlay.ts)
 - a new song's random name (songNames.ts)
 - a recording left by a crash and where it goes back to (recovery.ts)
 - changes to a song (song.ts), a tempo change moving Keys notes and tab with the beats among them (withTempo)
@@ -225,6 +225,7 @@ Pure TypeScript, tested.
   - RhymePanel
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - ScrapsPanel
+  - ScrapPlay (an open scrap's How it's played: tuning, capo, key, tempo, a note and its chords) with ScrapChordSheet (writing a chord by typing its frets or tapping a fretboard)
   - ChordSheet
   - KeySwipe (the Key pill in the Lyrics tab's View panel: swipe along it to transpose, the chords preview as the finger moves)
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)

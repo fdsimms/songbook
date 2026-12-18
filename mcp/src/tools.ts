@@ -6,13 +6,14 @@ import { stringLetters, tuningOf } from '../../src/core/tab';
 import { describeLevels, takesPlayed, type Decode } from './levels';
 import { lookUp } from './mixGuide';
 import { keyTonic } from '../../src/core/chords';
-import { TUNING_PRESETS, tuningName, tuningNotes } from '../../src/core/tuning';
+import { TUNING_PRESETS, tuningLabel, tuningName, tuningNotes } from '../../src/core/tuning';
 import { change, loadOrThrow, scrapId, str, UNREADABLE } from './access';
 import { FILING_TOOLS } from './filing';
 import { HOUSEKEEPING_TOOLS } from './housekeeping';
 import type { Library } from '../../src/core/library';
 import { mixCheckKey } from '../../src/core/mixCheck';
 import { editScrap } from '../../src/core/scraps';
+import { fretsText, playLines } from '../../src/core/scrapPlay';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake, gridRefusal, newSong } from '../../src/core/song';
 import { barOneOf } from '../../src/core/grid';
@@ -218,7 +219,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'list_scraps',
-    description: 'The rummage bin: loose lines, titles and recordings that are not a song yet, newest first, with their tags and the songs they went into. Optionally only those with a tag.',
+    description: "The rummage bin: loose lines, titles and recordings that are not a song yet, newest first, with their tags, the songs they went into, and (when set) how to play it: tuning, capo, key, tempo, the owner's note and chords as frets (lowest string first, x not played). Optionally only those with a tag.",
     write: false,
     input: { tag: { kind: 'query', description: 'Only scraps with this tag.', optional: true } },
     async run({ library }, { tag }) {
@@ -227,7 +228,7 @@ export const TOOLS: Tool[] = [
       return {
         scraps: scraps
           .filter((s) => !want || s.tags.includes(want))
-          .map((s) => ({ id: s.id, text: s.text, tags: s.tags, recording: s.audio ? { seconds: Math.round(s.duration) } : undefined, createdAt: s.createdAt, usedIn: s.usedIn.map((u) => u.title) })),
+          .map((s) => ({ id: s.id, text: s.text, tags: s.tags, recording: s.audio ? { seconds: Math.round(s.duration) } : undefined, createdAt: s.createdAt, usedIn: s.usedIn.map((u) => u.title), ...(playLines(s).length || s.howTo ? { play: { tuning: s.tuning ? tuningLabel(s.tuning) : undefined, capo: s.capo, key: s.key, bpm: s.bpm, howItGoes: s.howTo, chords: s.chords?.map((c) => ({ name: c.name, frets: fretsText(c.frets) })) } } : {}) })),
         ...(unreadable > 0 ? { unreadable } : {}),
       };
     },

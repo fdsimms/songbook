@@ -14,7 +14,7 @@ const DOT = 14;
  * played, an O over an open one, a dot for each finger and a bar where one finger lays across the
  * strings. Shapes up the neck say which fret they start at (src/core/chordShapes.ts).
  */
-function Diagram({ diagram, label }: { diagram: ChordDiagram; label: string }) {
+export function Diagram({ diagram, label }: { diagram: ChordDiagram; label: string }) {
   const c = useColors();
   const held = diagram.frets.filter((f): f is number => f !== null && f > 0);
   const rows = Math.max(4, ...held.map((f) => f - diagram.baseFret + 1));

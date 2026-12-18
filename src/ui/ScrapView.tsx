@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { relativeDay } from '../core/dates';
+import { playLines } from '../core/scrapPlay';
 import type { Scrap } from '../core/scraps';
 import { formatTime } from '../core/timeline';
 import { Icon } from './kit';
@@ -29,6 +30,16 @@ export function ScrapView({ scrap, now, lines }: { scrap: Scrap; now: Date; line
           <Icon name="waveform" color={c.inkSoft} size={13} fallback="∿" />
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>Recording, {formatTime(scrap.duration)}</Text>
         </View>
+      ) : null}
+      {playLines(scrap).map((line) => (
+        <Text key={line} numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
+          {line}
+        </Text>
+      ))}
+      {scrap.howTo ? (
+        <Text numberOfLines={lines} style={{ color: c.inkSoft, fontSize: size.small }}>
+          {scrap.howTo}
+        </Text>
       ) : null}
       {scrap.tags.length > 0 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xxs }}>

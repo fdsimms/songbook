@@ -1,5 +1,6 @@
 import { newId } from './id';
 import { storedTakeDb } from './boost';
+import { scrapPlayOf, withScrapPlay, type ScrapChord } from './scrapPlay';
 import { editSong, newSong } from './song';
 import type { Song } from './types';
 
@@ -34,6 +35,18 @@ export interface Scrap {
   usedIn: ScrapUse[];
   /** How far its recording plays turned up, in dB, with the file left as recorded (`Take.db`, src/core/boost.ts); the take it's put in as keeps it. Absent is 0. */
   db?: number;
+  /** How to play it again later (src/core/scrapPlay.ts), all absent when never set. The six open strings as pitch classes, lowest first; absent is standard tuning. */
+  tuning?: number[];
+  /** The fret the capo is on, 1 to 11. Absent is none. */
+  capo?: number;
+  /** The key it's played in, e.g. "Bm". */
+  key?: string;
+  /** Beats a minute, counting quarter notes. */
+  bpm?: number;
+  /** What the person wrote about how it goes, e.g. "Fingerpicked, thumb on the low string". */
+  howTo?: string;
+  /** Chords written as the fret held on each string, in the tuning and capo above. */
+  chords?: ScrapChord[];
 }
 
 export function newScrap(text: string, tags: string[], now: Date, audio: { file: string; duration: number } | null = null): Scrap {
@@ -148,6 +161,7 @@ export function parseScrap(text: string): Scrap {
         }))
       : [],
     ...scrapDb(raw.db),
+    ...scrapPlayOf(raw),
   };
 }
 
@@ -173,6 +187,7 @@ export function scrapTakeName(scrap: Scrap): string {
  */
 export function songFromScrap(scrap: Scrap, name: string, now: Date): Song {
   const song = newSong(name, now);
-  if (scrap.audio) return scrap.text.trim() ? { ...song, title: scrapTakeName(scrap) } : song;
-  return editSong(song, { lyrics: scrap.text }, now);
+  // What was needed to play it again (tuning, capo, key, tempo, its note) goes with it, whichever way it started.
+  if (scrap.audio) return withScrapPlay(scrap.text.trim() ? { ...song, title: scrapTakeName(scrap) } : song, scrap, now);
+  return withScrapPlay(editSong(song, { lyrics: scrap.text }, now), scrap, now);
 }
