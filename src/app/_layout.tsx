@@ -11,6 +11,7 @@ import { NowPlayingDock } from '../ui/NowPlayingBar';
 import { isSidebarRoute } from '../core/sidebar';
 import { Sidebar, SIDEBAR_W, useSidebarVisible } from '../ui/Sidebar';
 import { SpotlightHost } from '../ui/Spotlight';
+import { AppKeys } from '../ui/AppKeys';
 import { View } from 'react-native';
 import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
@@ -55,6 +56,7 @@ function Screens() {
       <RecordRequests />
       <ActivityFile />
       <SpotlightHost />
+      <AppKeys />
       {/* A roomy window lists the sections in a sidebar beside the song list, Scraps, Settings and the rest (src/ui/Sidebar.tsx). */}
       <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ flex: 1, minWidth: 0 }}>

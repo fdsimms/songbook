@@ -16,7 +16,9 @@ import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
 import { StartSongFromScrap } from '../StartSongFromScrap';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
-import { ScreenHeader } from '../ScreenHeader';
+import { HeaderButton, ScreenHeader } from '../ScreenHeader';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 import { size, space, tabular, useColors, useContentMax, weight } from '../theme';
 
 /**
@@ -159,7 +161,11 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Scraps" column={COLUMN.form} />
+      <ScreenHeader
+        title="Scraps"
+        column={COLUMN.form}
+        actions={canPickAudioFiles ? <HeaderButton icon="square.and.arrow.down" label="Add audio files" onPress={() => void addFromFiles()} disabled={!storage || importing} fallback="+" /> : undefined}
+      />
       <ScrollView
         scrollEnabled={!selection.painting}
         keyboardShouldPersistTaps="handled"
@@ -168,7 +174,12 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
       >
         <Card style={{ padding: space.lg, gap: space.md }}>
           <Field inputRef={newScrapBox} label="New scrap" value={text} onChangeText={setText} multiline placeholder="A line or a title that isn't a song yet" />
-          <Field label="Tags" optional value={tagsText} onChangeText={setTagsText} placeholder="e.g. title, chorus" autoCapitalize="none" autoCorrect={false} />
+          {/* Tags once there's something to tag, so an empty composer is one box and the two buttons. */}
+          {text.trim() || tagsText || recording ? (
+            <Animated.View entering={appear}>
+              <Field label="Tags" optional value={tagsText} onChangeText={setTagsText} placeholder="e.g. title, chorus" autoCapitalize="none" autoCorrect={false} />
+            </Animated.View>
+          ) : null}
           {recording ? (
             <View style={{ alignItems: 'center', gap: space.sm }}>
               <Text style={{ color: c.ink, fontSize: size.title, fontWeight: weight.semibold, ...tabular }}>{formatTime(audio.position)}</Text>
@@ -188,9 +199,6 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
               />
             </View>
           )}
-          {canPickAudioFiles && !recording ? (
-            <Button title="Add audio files" icon="plus" busy={importing} disabled={!storage} onPress={() => void addFromFiles()} />
-          ) : null}
           {!audio.available ? (
             <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center' }}>
               <Icon name="info.circle" color={c.inkFaint} size={14} fallback="i" />

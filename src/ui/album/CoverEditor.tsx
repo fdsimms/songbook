@@ -61,7 +61,7 @@ export function CoverEditor({ album, change, flush }: { album: Album; change(fn:
   return (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg }}>
-        <CoverArt file={album.cover} side={120} />
+        <CoverArt album={album} side={120} />
         <View style={{ flex: 1, gap: space.sm, alignItems: 'flex-start' }}>
           <Button title={album.cover ? 'Change cover art' : 'Choose cover art'} icon="photo" busy={busy} disabled={!storage} onPress={() => void choose()} />
           {album.cover ? <Button title="Remove cover art" kind="ghost" onPress={() => void remove()} /> : null}

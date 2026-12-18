@@ -35,5 +35,7 @@ describe('the sidebar', () => {
     expect(sidebarMove('/activity', '/ear')).toBe('closeToTab');
     expect(sidebarMove('/ear', '/ear')).toBe('none');
     expect(sidebarMove('/', '/')).toBe('none');
+    expect(sidebarMove('/song/abc', '/settings')).toBe('push');
+    expect(sidebarMove('/song/abc', '/scraps')).toBe('closeToTab');
   });
 });

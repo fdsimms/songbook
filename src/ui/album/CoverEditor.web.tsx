@@ -9,7 +9,7 @@ import { CoverArt } from './CoverArt';
 export function CoverEditor({ album }: { album: Album; change(fn: (a: Album) => Album): void; flush(): Promise<void> }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg }}>
-      <CoverArt file={album.cover} side={120} />
+      <CoverArt album={album} side={120} />
       <Body soft style={{ flex: 1 }}>
         Cover art is chosen on the iPhone or the Mac.
       </Body>

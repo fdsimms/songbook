@@ -73,7 +73,13 @@ export function SpotlightHost() {
       listeners.delete(setVisible);
     };
   }, []);
-  useKeyCommands([{ input: 'k', modifiers: ['command'], title: 'Search', run: openSpotlight }], { priority: -1, active: !visible });
+  useKeyCommands(
+    [
+      { input: 'k', modifiers: ['command'], title: 'Search', run: openSpotlight },
+      { input: 'f', modifiers: ['command'], title: 'Find', run: openSpotlight },
+    ],
+    { priority: -1, active: !visible },
+  );
   useAppCommands();
   return <SpotlightSheet visible={visible} onClose={() => setSheetOpen(false)} />;
 }

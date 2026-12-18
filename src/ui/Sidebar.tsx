@@ -40,21 +40,11 @@ export function useSidebarVisible(): boolean {
   return visible;
 }
 
-/**
- * The app's sections down the left of a roomy window (src/core/sidebar.ts), in place of the song list's
- * row of buttons: Songs, Scraps, Albums and setlists, Ear training, Activity while there's something in
- * it, and Settings at the bottom.
- */
-export function Sidebar() {
-  const c = useColors();
+/** Moves to one of the app's sections the way the sidebar does (`sidebarMove`): its rows, and ⌘1 to ⌘4 and ⌘, (AppKeys.tsx). */
+export function useGoToSection(): (to: SidebarSection) => void {
   const router = useRouter();
   const pathname = usePathname();
-  const insets = useSafeAreaInsets();
-  const { songs } = useApp();
-  const jobs = useJobs();
-  const unread = unreadCount(jobs);
-
-  function go(to: SidebarSection) {
+  return (to) => {
     const move = sidebarMove(pathname, to);
     if (move === 'none') return;
     if (move === 'switchTab') router.navigate(to);
@@ -64,7 +54,22 @@ export function Sidebar() {
       router.navigate(to);
     } else if (move === 'push') router.push(to);
     else router.replace(to);
-  }
+  };
+}
+
+/**
+ * The app's sections down the left of a roomy window (src/core/sidebar.ts), in place of the song list's
+ * row of buttons: Songs, Scraps, Albums and setlists, Ear training, Activity while there's something in
+ * it, and Settings at the bottom.
+ */
+export function Sidebar() {
+  const c = useColors();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const { songs } = useApp();
+  const jobs = useJobs();
+  const unread = unreadCount(jobs);
+  const go = useGoToSection();
 
   const item = (to: SidebarSection, title: string, icon: SFSymbol, fallback: string, trailing?: React.ReactNode) => {
     const on = pathname === to;

@@ -174,7 +174,13 @@ export function Songs() {
     { active: focused && !!storage && !busy },
   );
   // Command-K opens the search sheet everywhere else; here, the list's own field is the search.
-  useKeyCommands([{ input: 'k', modifiers: ['command'], title: 'Search', run: () => searchField.current?.focus() }], { active: focused });
+  useKeyCommands(
+    [
+      { input: 'k', modifiers: ['command'], title: 'Search', run: () => searchField.current?.focus() },
+      { input: 'f', modifiers: ['command'], title: 'Find', run: () => searchField.current?.focus() },
+    ],
+    { active: focused },
+  );
 
   async function start() {
     if (!storage) return;
