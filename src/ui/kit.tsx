@@ -946,7 +946,7 @@ export function Mark({ kind, on, size: s = 22 }: { kind: 'radio' | 'check' | 'ti
     );
   }
   if (kind === 'check') return <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={s} fallback={on ? '\u2611' : '\u2610'} />;
-  return <View style={{ width: s, alignItems: 'center' }}>{on ? <Icon name="checkmark" color={c.accent} size={s * 0.78} fallback="\u2713" /> : null}</View>;
+  return <View style={{ width: s, alignItems: 'center' }}>{on ? <Icon name="checkmark" color={c.accent} size={s * 0.78} fallback="✓" /> : null}</View>;
 }
 
 /** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */

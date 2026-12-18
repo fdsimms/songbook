@@ -138,7 +138,7 @@ export function SelectionDot({ picked, onColor }: { picked: boolean; /** On a so
       importantForAccessibility="no-hide-descendants"
       style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: picked ? 0 : stroke.ring, borderColor: onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
     >
-      {picked ? <Icon name="checkmark.circle.fill" color={ring} size={DOT} fallback="\u2611" /> : null}
+      {picked ? <Icon name="checkmark.circle.fill" color={ring} size={DOT} fallback="☑" /> : null}
     </View>
   );
 }

@@ -87,4 +87,17 @@ describe('design tokens in screens', () => {
     );
     expect(hits).toEqual([]);
   });
+
+  // A JSX attribute in quotes is taken as written, so fallback="\u2713" draws those six characters on the web.
+  it('writes no escaped character in a quoted JSX attribute', () => {
+    const escaped = /="[^"]*\\u[0-9a-fA-F]{4}/;
+    expect(escaped.test('<Icon fallback="\\u2713" />')).toBe(true);
+    expect(escaped.test("<Icon fallback={'\\u2713'} />")).toBe(false);
+    const hits = files.flatMap((f) =>
+      readFileSync(f, 'utf8')
+        .split('\n')
+        .flatMap((line, i) => (f.endsWith('.tsx') && escaped.test(line) ? [`${relative(ROOT, f)}:${i + 1}`] : [])),
+    );
+    expect(hits).toEqual([]);
+  });
 });
