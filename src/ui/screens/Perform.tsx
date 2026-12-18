@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showChord, usableView } from '../../core/chords';
 import { fitScroll, nudgeScroll, nudgeSize, PERFORM_SIZES, scrollLabel } from '../../core/perform';
-import { setlistStep } from '../../core/setlist';
+import { gigLines, gigOf, gigSong, setlistStep } from '../../core/setlist';
 import { UNTITLED } from '../../core/song';
 import { formatTime, songLength } from '../../core/timeline';
 import { useApp } from '../../state/AppState';
@@ -119,7 +119,11 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
     );
   }
   if (!song) return <View style={{ flex: 1 }}>{header}</View>;
-  const view = usableView(settings.chordView, song);
+  // A setlist can play the song in another key or with another capo; the song itself is as it was.
+  const gig = setlist ? gigOf(setlist, id) : {};
+  const played = gigSong(song, gig);
+  const gigText = gigLines(gig);
+  const view = usableView(settings.chordView, played);
 
   return (
     <SongColorContext.Provider value={songColor}>
@@ -145,6 +149,16 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
             fallback={running ? '❚❚' : '▶'}
           />
         </View>
+        {gigText.length > 0 ? (
+          <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.xxs }}>
+            {gigText.map((line) => (
+              <Text key={line} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+                {line}
+              </Text>
+            ))}
+            {gig.key ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{`The song is in ${song.key.trim()}.`}</Text> : null}
+          </View>
+        ) : null}
         {length > 0 ? (
           <View style={{ flexDirection: 'row', paddingHorizontal: space.lg, paddingTop: space.sm }}>
             <Button
@@ -175,7 +189,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
                 {/* The lyrics as one block in the middle, each line still starting at its left edge so chords read as
                     on the song screen; the whole width stays the place to tap. */}
                 <View style={{ alignSelf: 'center', maxWidth: '100%' }}>
-                  <ChordSheet lyrics={song.lyrics} scale={scale} fit chordText={(chord) => showChord(chord, view, song)} />
+                  <ChordSheet lyrics={played.lyrics} scale={scale} fit chordText={(chord) => showChord(chord, view, played)} />
                 </View>
               </NoTextScale>
             ) : (

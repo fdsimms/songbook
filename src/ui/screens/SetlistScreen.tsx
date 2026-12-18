@@ -3,13 +3,14 @@ import { COLUMN } from '../../core/layout';
 import React, { useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addToSetlist, moveInSetlist, removeFromSetlist, renameSetlist, setlistSongs, setSetlistNotes } from '../../core/setlist';
+import { addToSetlist, gigLines, gigOf, moveInSetlist, removeFromSetlist, renameSetlist, setlistSongs, setSetlistNotes } from '../../core/setlist';
 import { searchSongs } from '../../core/search';
 import { useApp } from '../../state/AppState';
 import { useSetlist } from '../../state/useSetlists';
 import { Body, Button, Card, Divider, Field, Gone, IconButton, Label, Notice } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
+import { SetlistGigSheet } from '../SetlistGigSheet';
 import { SongTile } from '../SongTile';
 import { size, space, useColors, useContentMax, weight } from '../theme';
 import { errorDetail } from '../../core/failure';
@@ -24,6 +25,7 @@ export function SetlistScreen({ id }: { id: string }) {
   const { setlist, missing, saveError, change, flush } = useSetlist(id);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
+  const [gigFor, setGigFor] = useState<string | null>(null);
 
   if (missing) {
     return (
@@ -86,9 +88,17 @@ export function SetlistScreen({ id }: { id: string }) {
                     <View style={{ marginRight: space.sm }}>
                       <SongTile color={song.color} text={String(n + 1)} side={36} />
                     </View>
-                    <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.medium }} numberOfLines={2} onPress={() => void perform(index)}>
-                      {song.title}
-                    </Text>
+                    <View style={{ flex: 1, gap: space.xxs }}>
+                      <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }} numberOfLines={2} onPress={() => void perform(index)}>
+                        {song.title}
+                      </Text>
+                      {gigLines(gigOf(setlist, song.id)).map((line) => (
+                        <Text key={line} style={{ color: c.inkSoft, fontSize: size.small }}>
+                          {line}
+                        </Text>
+                      ))}
+                    </View>
+                    <IconButton icon="music.note" label={`Key and capo for ${song.title}`} color={gigLines(gigOf(setlist, song.id)).length > 0 ? c.accent : c.inkSoft} onPress={() => setGigFor(song.id)} fallback="♯" />
                     <IconButton icon="arrow.up" label={`Move ${song.title} up`} disabled={n === 0} onPress={() => change((s) => moveInSetlist(s, index, live[n - 1].index, now()))} fallback="↑" />
                     <IconButton icon="arrow.down" label={`Move ${song.title} down`} disabled={n === live.length - 1} onPress={() => change((s) => moveInSetlist(s, index, live[n + 1].index, now()))} fallback="↓" />
                     <IconButton icon="minus.circle" label={`Take ${song.title} out`} color={c.danger} onPress={() => change((s) => removeFromSetlist(s, index, now()))} fallback="−" />
@@ -124,6 +134,7 @@ export function SetlistScreen({ id }: { id: string }) {
           <Button title="Delete setlist" icon="trash" kind="danger" onPress={confirmDelete} />
         </View>
       </ScrollView>
+      <SetlistGigSheet songId={gigFor} onClose={() => setGigFor(null)} setlist={setlist} change={change} />
     </View>
   );
 }

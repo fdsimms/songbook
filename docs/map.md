@@ -316,6 +316,7 @@ Pure TypeScript, tested.
 - TabScreen.tsx (a tab's screen: the now-playing bar under it, above the tab bar)
 - MatchText.tsx (a song list row's lyric line with the searched words in bold)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
+- SetlistGigSheet.tsx (the key and capo one song of a setlist is played in, from its row)
 - PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
 - SwipeDismiss.tsx (swiping a floating card, the undo toast, sideways or down to dismiss it; the thresholds are src/core/swipeDismiss.ts)

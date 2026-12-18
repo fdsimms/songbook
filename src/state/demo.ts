@@ -434,9 +434,9 @@ export function demoInstrumental(now: Date): Song {
   };
 }
 
-/** A setlist with both songs in it. */
+/** A setlist with both songs in it, the first played in A with no capo (src/core/setlist.ts `setGig`) where the song is in G with a capo on 2. */
 export function demoSetlist(now: Date, songIds: string[]): Setlist {
-  return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.' };
+  return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.', gigs: { [songIds[0]]: { key: 'A', capo: 0 } } };
 }
 
 /** Scraps for the web preview's rummage bin: words only, since it has no recordings to play. */

@@ -102,10 +102,16 @@ export function mergeFiles(from: Song): { needed: string[]; trashed: string[][] 
   return { needed: [...needed], trashed: (from.deletedTakes ?? []).map((d) => [trashedFile(d.take.file), d.take.file]) };
 }
 
-/** The setlist with `from` swapped for `into`: in its place, or left out where `into` is already on it. Null when `from` isn't on it. */
+/**
+ * The setlist with `from` swapped for `into`: in its place, or left out where `into` is already on it. Null when `from` isn't on it.
+ * The key and capo set for `from` are dropped: they were set against its key, not `into`'s.
+ */
 export function swapInSetlist(setlist: Setlist, fromId: string, intoId: string, now: Date): Setlist | null {
   const songIds = swapped(setlist.songIds, fromId, intoId);
-  return songIds ? { ...setlist, songIds, updatedAt: now.toISOString() } : null;
+  if (!songIds) return null;
+  const { gigs, ...rest } = setlist;
+  const { [fromId]: _dropped, ...kept } = gigs ?? {};
+  return { ...rest, ...(Object.keys(kept).length > 0 ? { gigs: kept } : {}), songIds, updatedAt: now.toISOString() };
 }
 
 /** The album with `from` swapped for `into`, as `swapInSetlist` does. Null when `from` isn't on it. */
