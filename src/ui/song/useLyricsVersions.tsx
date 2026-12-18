@@ -278,7 +278,8 @@ function SidePicker({ label, choice, choices, onPick }: { label: string; choice:
       <MoreMenu
         label={`${label}: ${choice.name}`}
         title={`Compare ${label.toLowerCase()}`}
-        items={choices.map((x) => ({ title: x.name, onPress: () => onPick(x.key), disabled: x.key === choice.key }))}
+        stretch
+        items={choices.map((x) => ({ title: x.name, checked: x.key === choice.key, onPress: () => onPick(x.key) }))}
         trigger={(show) => (
           <Pressable
             accessibilityRole="button"

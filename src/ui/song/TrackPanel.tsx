@@ -106,7 +106,7 @@ export function TrackPanel({
 
   // Merge and Delete, out of the way of the controls: Spotlight has both too (TrackCommands.ts).
   const actions: MenuItem[] = [
-    ...(onMerge && !track.isGroup ? [{ title: 'Merge with other tracks', disabled, onPress: onMerge }] : []),
+    ...(onMerge && !track.isGroup ? [{ title: 'Merge with other tracks', icon: 'arrow.triangle.merge' as const, disabled, onPress: onMerge }] : []),
     { title: track.isGroup ? 'Delete group' : 'Delete track', destructive: true, disabled, onPress: () => confirmDeleteTrack(track, change, onDone) },
   ];
 

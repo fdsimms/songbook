@@ -65,13 +65,13 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
         title="Drafts"
         message="The main lyrics are the ones Perform, printing and Learn use."
         items={[
-          { title: 'Main lyrics', onPress: () => onDraft(null), disabled: !draft },
-          ...drafts.map((d) => ({ title: d.name, onPress: () => onDraft(d.id), disabled: d.id === draft?.id })),
-          { title: draft ? 'New draft from this draft' : 'New draft from these lyrics', onPress: () => setNaming({ kind: 'new', name: '' }) },
+          { title: 'Main lyrics', checked: !draft, onPress: () => onDraft(null) },
+          ...drafts.map((d) => ({ title: d.name, checked: d.id === draft?.id, onPress: () => onDraft(d.id) })),
+          { title: draft ? 'New draft from this draft' : 'New draft from these lyrics', icon: 'plus' as const, group: true, onPress: () => setNaming({ kind: 'new', name: '' }) },
           ...(draft
             ? [
-                { title: 'Rename this draft', onPress: () => setNaming({ kind: 'rename', name: draft.name }) },
-                { title: 'Delete this draft', onPress: confirmDelete, destructive: true },
+                { title: 'Rename this draft', icon: 'pencil' as const, onPress: () => setNaming({ kind: 'rename', name: draft.name }) },
+                { title: 'Delete this draft', icon: 'trash' as const, onPress: confirmDelete, destructive: true },
               ]
             : []),
         ]}

@@ -230,14 +230,14 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   // The More menu, on the band on a phone and in the toolbar in a roomy window.
   const moreItems: MenuItem[] = song
     ? [
-        { title: 'Song details', onPress: () => openDetails() },
-        { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
-        { title: 'Tuner', onPress: () => setTunerOpen(true) },
-        { title: 'Perform', onPress: perform },
+        { title: 'Song details', icon: 'info.circle' as const, onPress: () => openDetails() },
+        { title: 'Speed and key', icon: 'speedometer' as const, onPress: () => setPracticeOpen((o) => !o) },
+        { title: 'Tuner', icon: 'tuningfork' as const, onPress: () => setTunerOpen(true) },
+        { title: 'Perform', icon: 'music.mic' as const, onPress: perform },
         // The web preview's print would print the page itself.
-        ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
-        { title: 'Merge into another song', disabled: busy, onPress: () => void openMerge() },
-        { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
+        ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', icon: 'printer' as const, onPress: () => void print() }]),
+        { title: 'Merge into another song', icon: 'arrow.triangle.merge' as const, group: true, disabled: busy, onPress: () => void openMerge() },
+        { title: 'Delete song', icon: 'trash' as const, destructive: true, disabled: busy, onPress: confirmDelete },
       ]
     : [];
   const actions = song ? (

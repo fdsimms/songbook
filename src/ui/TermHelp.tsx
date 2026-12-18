@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import { TERM_HELP, type TermId } from '../core/termHelp';
 import { Group, Icon } from './kit';
 import { dim, radius, size, space, useColors } from './theme';

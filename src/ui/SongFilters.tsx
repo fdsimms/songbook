@@ -40,8 +40,9 @@ export function SongFilters<S extends string, K extends string, O extends string
   const text = filtered && shown ? shown.label : 'Filter';
   const ink = filtered ? c.bg : c.ink;
   const items = [
-    ...kinds.map((k) => ({ title: k.value === kind ? `${k.label} (shown)` : k.label, disabled: k.value === kind, onPress: () => onKind(k.value) })),
-    ...sorts.map((o) => ({ title: o.value === sort ? `${o.menu} (in use)` : o.menu, disabled: o.value === sort, onPress: () => onSort(o.value) })),
+    ...kinds.map((k) => ({ title: k.label, checked: k.value === kind, onPress: () => onKind(k.value) })),
+    // The sorts are a second choice of their own, under a line.
+    ...sorts.map((o, n) => ({ title: o.menu, checked: o.value === sort, group: n === 0, onPress: () => onSort(o.value) })),
   ];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm }}>

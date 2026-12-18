@@ -321,8 +321,8 @@ export function Songs() {
             fallback="+"
             label="New song or import audio"
             items={[
-              { title: 'New song', disabled: !storage || busy, onPress: () => void start() },
-              { title: 'Import audio', disabled: busy, onPress: () => void importAudio() },
+              { title: 'New song', icon: 'square.and.pencil' as const, disabled: !storage || busy, onPress: () => void start() },
+              { title: 'Import audio', icon: 'square.and.arrow.down' as const, disabled: busy, onPress: () => void importAudio() },
             ]}
           />
         ) : (

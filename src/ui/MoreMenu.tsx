@@ -1,120 +1,73 @@
 import React, { useRef, useState } from 'react';
-import { ActionSheetIOS, findNodeHandle, Modal, Platform, Pressable, Text, View, type HostInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SFSymbol } from 'expo-symbols';
-import { IconButton } from './kit';
-import { dim, radius, shadow, size, space, useColors } from './theme';
+import { Modal, Pressable, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { Icon, IconButton } from './kit';
+import type { MenuItem, MoreMenuProps } from './menu';
+import { dim, radius, shadow, size, space, useColors, weight } from './theme';
 
-export interface MenuItem {
-  title: string;
-  onPress: () => void;
-  destructive?: boolean;
-  disabled?: boolean;
-}
+export type { MenuItem } from './menu';
+
+/** The menu's width in the web preview. */
+const WIDTH = 240;
 
 /**
- * A button that opens a short list of actions: the system's action sheet on iPhone and the Mac (a
- * popover from the button on the Mac and iPad), and a small list under the button elsewhere (the web preview).
- * The button is an icon, or whatever `trigger` draws given the function that opens the menu; `title`
- * heads the action sheet, and `message` is a line under it (above the list on the web).
+ * A button that opens a short list of actions. On iPhone and the Mac it is the system's own menu
+ * (MoreMenu.ios.tsx); this is the web preview's: a list under the button, with the same symbols, checks and
+ * lines between groups.
  */
-export function MoreMenu({
-  items,
-  label,
-  icon = 'ellipsis.circle',
-  fallback = '⋯',
-  color,
-  background,
-  diameter,
-  title,
-  message,
-  trigger,
-}: {
-  items: MenuItem[];
-  label: string;
-  icon?: SFSymbol;
-  fallback?: string;
-  color?: string;
-  /** A round button's fill (the buttons at the top of a screen); none by default. */
-  background?: string;
-  diameter?: number;
-  title?: string;
-  message?: string;
-  trigger?: (open: () => void) => React.ReactNode;
-}) {
+export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = '⋯', color, background, diameter, title, message, trigger }: MoreMenuProps) {
   const c = useColors();
-  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const anchor = useRef<HostInstance>(null);
-  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  // A menu inside this one, opened in its place.
+  const [inner, setInner] = useState<MenuItem[] | null>(null);
+  const close = () => {
+    setAt(null);
+    setInner(null);
+  };
+  const list = inner ?? items;
 
   function show() {
-    if (Platform.OS !== 'ios') {
-      setOpen(true);
-      return;
-    }
-    const titles = items.map((i) => i.title);
-    const destructive = items.flatMap((i, n) => (i.destructive ? [n] : []));
-    const disabled = items.flatMap((i, n) => (i.disabled ? [n] : []));
-    const handle = anchor.current ? findNodeHandle(anchor.current) : null;
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title,
-        message,
-        options: [...titles, 'Cancel'],
-        cancelButtonIndex: titles.length,
-        destructiveButtonIndex: destructive,
-        disabledButtonIndices: disabled,
-        anchor: handle ?? undefined,
-      },
-      (n) => {
-        if (n < items.length) items[n].onPress();
-      },
-    );
+    const node = anchor.current as unknown as { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
+    if (!node?.measureInWindow) return setAt({ top: 52, left: window.width - WIDTH - space.md });
+    node.measureInWindow((x, y, w, h) => setAt({ top: y + h + space.xs, left: Math.max(space.md, Math.min(x + w - WIDTH, window.width - WIDTH - space.md)) }));
   }
+  const checks = list.some((i) => i.checked !== undefined);
 
   return (
     <View ref={anchor} collapsable={false}>
-      {trigger ? (
-        trigger(show)
-      ) : (
-        <IconButton icon={icon} label={label} color={color ?? c.accent} background={background} diameter={diameter} onPress={show} fallback={fallback} />
-      )}
-      {Platform.OS !== 'ios' ? (
-        <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-          <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} accessibilityLabel="Close the menu">
-            <View
-              style={{
-                position: 'absolute',
-                top: insets.top + 52,
-                right: space.md,
-                minWidth: 220,
-                paddingVertical: space.xs,
-                borderRadius: radius.md,
-                backgroundColor: c.surface,
-                borderWidth: 1,
-                borderColor: c.border,
-                ...shadow.float,
-              }}
-            >
-              {message ? <Text style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, color: c.inkSoft, fontSize: size.small }}>{message}</Text> : null}
-              {items.map((item) => (
+      {trigger ? trigger(show) : <IconButton icon={icon} label={label} color={color ?? c.accent} background={background} diameter={diameter} onPress={show} fallback={fallback} />}
+      <Modal visible={at !== null} transparent animationType="fade" onRequestClose={close}>
+        <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close the menu">
+          <View
+            accessibilityRole="menu"
+            style={{ position: 'absolute', top: at?.top ?? 0, left: at?.left ?? 0, width: WIDTH, paddingVertical: space.xs, borderRadius: radius.md, backgroundColor: c.raised, borderWidth: 1, borderColor: c.border, ...shadow.float }}
+          >
+            {title && !inner ? <Text style={{ paddingHorizontal: space.lg, paddingTop: space.sm, color: c.inkSoft, fontSize: size.caption, fontWeight: weight.semibold }}>{title}</Text> : null}
+            {message && !inner ? <Text style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, color: c.inkSoft, fontSize: size.small }}>{message}</Text> : null}
+            {list.map((item, n) => (
+              <View key={`${n}-${item.title}`}>
+                {item.group && n > 0 ? <View style={{ height: 1, marginVertical: space.xs, backgroundColor: c.border }} /> : null}
                 <Pressable
-                  key={item.title}
                   accessibilityRole="menuitem"
+                  accessibilityState={{ disabled: !!item.disabled, checked: item.checked }}
                   disabled={item.disabled}
                   onPress={() => {
-                    setOpen(false);
+                    if (item.items) return setInner(item.items);
+                    close();
                     item.onPress();
                   }}
-                  style={({ pressed }) => ({ paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: pressed ? c.fill : 'transparent', opacity: item.disabled ? dim.disabled : 1 })}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.smd, backgroundColor: pressed ? c.fill : 'transparent', cursor: 'pointer', opacity: item.disabled ? dim.disabled : 1 })}
                 >
-                  <Text style={{ color: item.destructive ? c.danger : c.ink, fontSize: size.body }}>{item.title}</Text>
+                  {checks ? <View style={{ width: 18, alignItems: 'center' }}>{item.checked ? <Icon name="checkmark" color={c.ink} size={14} fallback="✓" /> : null}</View> : null}
+                  <Text style={{ flex: 1, color: item.destructive ? c.danger : c.ink, fontSize: size.body }}>{item.title}</Text>
+                  {item.items ? <Icon name="chevron.right" color={c.inkFaint} size={13} fallback="›" /> : item.icon ? <Icon name={item.icon} color={item.destructive ? c.danger : c.inkSoft} size={16} /> : null}
                 </Pressable>
-              ))}
-            </View>
-          </Pressable>
-        </Modal>
-      ) : null}
+              </View>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }

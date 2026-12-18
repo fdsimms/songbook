@@ -52,7 +52,7 @@ import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
-import { SnapButton, snapValueOf } from './SnapButton';
+import { snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
@@ -805,7 +805,6 @@ export function LayersPane({
   // A phone's toolbar is one row of round icons (`TracksChrome.oneRowToolbar`), the open clip's too: Share and zoom are in More.
   const words = !chrome.oneRowToolbar;
   // Filled in by a phone's Snap button with what opens its menu, for More's Snap to.
-  const snapMenu = useRef<(() => void) | null>(null);
 
   return (
     <ScrollHoldContext.Provider value={holds}>
@@ -870,11 +869,11 @@ export function LayersPane({
                 label="Add an audio track, synth track, drums or files"
                 title="Add"
                 items={[
-                  { title: 'Add audio track', disabled: running, onPress: addPlainTrack },
-                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
-                  { title: 'Add synth track', disabled: running, onPress: addKeys },
+                  { title: 'Add audio track', icon: 'waveform' as const, disabled: running, onPress: addPlainTrack },
+                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
+                  { title: 'Add synth track', icon: 'pianokeys' as const, disabled: running, onPress: addKeys },
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
-                  ...(grouping.offered ? [{ title: 'Group tracks', disabled: running, onPress: grouping.open }] : []),
+                  ...(grouping.offered ? [{ title: 'Group tracks', icon: 'rectangle.stack' as const, group: true, disabled: running, onPress: grouping.open }] : []),
                 ]}
                 trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={running} onPress={open} />}
               />
@@ -895,7 +894,7 @@ export function LayersPane({
             )}
             {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
-            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} openMenu={snapMenu} /> : null}
+            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} /> : null}
             {chrome.oneRowToolbar || mixing ? null : (
               <Button
                 title="Bars"
@@ -910,12 +909,18 @@ export function LayersPane({
             <MoreMenu
               label="Loop range"
               title="Loop range"
+              disabled={loopLocked}
+              onPress={() => {
+                const mix = mixLoop(song);
+                if (loopRange) setLoop({ ...loopRange, on: !loopRange.on });
+                else if (mix) loopOver(mix.start, mix.end);
+              }}
               items={[
-                ...(selectedSection ? [{ title: 'Loop this section', onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
-                ...(mixLoop(song) ? [{ title: 'Loop the whole mix', onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
+                ...(selectedSection ? [{ title: 'Loop this section', icon: 'repeat' as const, onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
+                ...(mixLoop(song) ? [{ title: 'Loop the whole mix', icon: 'repeat' as const, onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
                 // Punching in over the range replaces just that part of the armed track, as a section's Record over this does.
                 ...(loopRange && armedTrack && !running ? [{ title: `Record over the range on ${armedTrack.name}`, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
-                ...(loopRange ? [{ title: 'Clear the range', destructive: true, onPress: () => setLoop(null) }] : []),
+                ...(loopRange ? [{ title: 'Clear the range', icon: 'xmark' as const, group: true, destructive: true, onPress: () => setLoop(null) }] : []),
               ]}
               trigger={(openMenu) => (
                 <Button
@@ -945,15 +950,15 @@ export function LayersPane({
                 background={c.fill}
                 diameter={34}
                 items={[
-                  ...(mixing ? [] : [{ title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars }]),
+                  ...(mixing ? [] : [{ title: 'Insert or delete bars', icon: 'plus.forwardslash.minus' as const, disabled: running || song.tracks.length === 0, onPress: toggleBars }]),
                   // The Snap button's own menu, also on touch and hold, which isn't something a person finds by looking.
-                  ...(song.bpm && !mixing ? [{ title: `Snap to: ${snapValueOf(settings).title}`, onPress: () => setTimeout(() => snapMenu.current?.(), 0) }] : []),
-                  { title: 'Share', disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
+                  ...(song.bpm && !mixing ? [{ title: `Snap to: ${snapValueOf(settings).title}`, icon: 'square.grid.3x3' as const, onPress: () => {}, items: snapMenuItems(settings, (changes) => void updateSettings(changes)) }] : []),
+                  { title: 'Share', icon: 'square.and.arrow.up' as const, disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
                   ...(mixing
                     ? []
                     : [
-                        { title: 'Zoom in', onPress: () => zoomBy(1.5) },
-                        { title: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
+                        { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, group: true, onPress: () => zoomBy(1.5) },
+                        { title: 'Zoom out', icon: 'minus.magnifyingglass' as const, onPress: () => zoomBy(1 / 1.5) },
                         { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
                       ]),
                 ]}
