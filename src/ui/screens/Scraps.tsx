@@ -5,6 +5,7 @@ import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
 import { allTags, editScrap, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
+import { editScrapPlay, type ScrapPlayChanges } from '../../core/scrapPlay';
 import { formatTime } from '../../core/timeline';
 import { useKeyCommands } from '../../state/keyCommands';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
@@ -14,6 +15,7 @@ import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Notice, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
+import { ScrapPlay } from '../ScrapPlay';
 import { StartSongFromScrap } from '../StartSongFromScrap';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { HeaderButton, ScreenHeader } from '../ScreenHeader';
@@ -309,6 +311,7 @@ function ScrapRow({
   const c = useColors();
   const [text, setText] = useState(scrap.text);
   const [tagsText, setTagsText] = useState(scrap.tags.join(', '));
+  const [startError, setStartError] = useState<string | null>(null);
 
   const latest = useRef({ text, tagsText, scrap, onSave });
   latest.current = { text, tagsText, scrap, onSave };
@@ -391,6 +394,8 @@ function ScrapRow({
             <SelectionDot picked={picked} />
           </View>
         ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {!open ? <StartSongFromScrap compact latest={() => save().scrap} onSave={onSave} disabled={removing} onError={setStartError} /> : null}
           <IconButton
             icon={open ? 'chevron.up' : 'chevron.down'}
             label={open ? 'Done changing this scrap' : 'Change this scrap'}
@@ -401,8 +406,10 @@ function ScrapRow({
             }}
             fallback={open ? '⌃' : '⌄'}
           />
+          </View>
         )}
       </View>
+      {startError ? <Notice text={startError} onDismiss={() => setStartError(null)} /> : null}
       {open ? (
         <View style={{ gap: space.md }}>
           <Field
@@ -423,6 +430,7 @@ function ScrapRow({
             autoCapitalize="none"
             autoCorrect={false}
           />
+          <ScrapPlay scrap={scrap} edit={(changes: ScrapPlayChanges) => onSave(editScrapPlay(save().scrap, changes, new Date()))} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'flex-start' }}>
             <StartSongFromScrap latest={() => save().scrap} onSave={onSave} disabled={removing} />
             <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} />

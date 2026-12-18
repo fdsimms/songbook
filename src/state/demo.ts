@@ -11,6 +11,7 @@ import { endWith, lineKey } from '../core/alternates';
 import { lyricsVersionFile, serializeVersion, type LyricsVersion } from '../core/lyricsHistory';
 import type { SavedLyrics } from '../core/savedLyrics';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
+import { editScrapPlay } from '../core/scrapPlay';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
 import { saveMixVersion } from '../core/mixVersions';
@@ -448,6 +449,12 @@ export function demoScraps(now: Date, songId: string): Scrap[] {
     newScrap("Every radio I own still plays your songs", ['line'], at(60 * 24)),
     newScrap('G  Em  C  D, but the D rings on into the next bar', ['chords'], at(90)),
     newScrap('The Last Warm Day', ['title', 'sad'], at(20)),
+    // How to play it again: the tuning, capo, key, tempo, a note and two chords as frets.
+    editScrapPlay(
+      newScrap('Porch light, still on when you are gone', ['chorus'], at(45)),
+      { tuning: [2, 9, 2, 7, 11, 4], capo: 2, key: 'Bm', bpm: 92, howTo: 'Fingerpicked, thumb on the low D.', chords: [{ name: 'Dsus2', frets: [null, 0, 0, 2, 3, 0] }, { name: 'Bm', frets: [null, 0, 2, 2, 1, 0] }] },
+      at(45),
+    ),
   ];
 }
 
