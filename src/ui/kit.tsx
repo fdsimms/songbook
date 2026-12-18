@@ -20,7 +20,7 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import { type Colors, dim, radius, shadow, size, space, tabular, tracking, useColors, useWideScale, weight } from './theme';
+import { type Colors, dim, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
 import { duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
@@ -149,7 +149,7 @@ export function Button({
           justifyContent: 'center',
           gap: small ? space.xsm : space.sm,
           opacity: disabled ? dim.disabled : pressed ? dim.pressed : lit && solid ? 0.88 : 1,
-          transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+          transform: [{ scale: pressed && !disabled ? dim.squeeze : 1 }],
         },
         style,
       ]}
@@ -171,8 +171,11 @@ export function IconButton({
   disabled,
   fallback,
   on,
+  square,
+  hitSlop = 6,
+  children,
 }: {
-  icon: SFSymbol;
+  icon?: SFSymbol;
   onPress: () => void;
   label: string;
   color?: string;
@@ -182,6 +185,11 @@ export function IconButton({
   fallback?: string;
   /** Something it turns on is on (the metronome): the icon in the accent, the same fill as off, so it never reads as another kind of button. */
   on?: boolean;
+  /** A rounded square instead of a circle, for a toolbar of tools (the desk's). */
+  square?: boolean;
+  hitSlop?: number;
+  /** Drawn in place of the icon, for a face no symbol has (the text size "A", "A/B"). */
+  children?: React.ReactNode;
 }) {
   const c = useColors();
   const diameter = Math.round(phoneDiameter * useWideScale());
@@ -193,12 +201,12 @@ export function IconButton({
       accessibilityLabel={label}
       accessibilityState={{ selected: on, disabled: !!disabled }}
       disabled={disabled}
-      hitSlop={6}
+      hitSlop={hitSlop}
       onPress={onPress}
       style={({ pressed }) => ({
         width: diameter,
         height: diameter,
-        borderRadius: diameter / 2,
+        borderRadius: square ? radius.xs : diameter / 2,
         backgroundColor: background ?? (hover.hovered && !disabled ? c.hoverWash : 'transparent'),
         cursor: 'pointer',
         alignItems: 'center',
@@ -206,7 +214,7 @@ export function IconButton({
         opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
-      <Icon name={icon} color={on ? c.accent : (color ?? c.ink)} size={diameter * 0.45} fallback={fallback} />
+      {children ?? (icon ? <Icon name={icon} color={on ? c.accent : (color ?? c.ink)} size={diameter * (square ? 0.53 : 0.45)} fallback={fallback} /> : null)}
     </Pressable>
   );
 }
@@ -804,7 +812,7 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
         backgroundColor: hover.hovered && !disabled ? c.hoverWash : on ? c.accentSoft : 'transparent',
         cursor: 'pointer',
         opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
-        transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+        transform: [{ scale: pressed && !disabled ? dim.squeeze : 1 }],
       })}
     >
       {icon ? <Icon name={icon} color={fg} size={14} fallback={fallback} /> : null}
@@ -853,6 +861,33 @@ export function Group({ title, footer, children, onLayout, mark, note }: { title
  */
 export function pressedRow(c: Colors, pressed: boolean, rest?: string): string | undefined {
   return pressed ? c.fill : rest;
+}
+
+/**
+ * A small tappable's style: `style`, dimmed while a finger is on it, with a pointer on the Mac. For the
+ * buttons, chips and keys drawn by hand; a list row washes instead (`pressedRow`).
+ */
+export function pressDim(style?: StyleProp<ViewStyle>): (state: { pressed: boolean }) => StyleProp<ViewStyle> {
+  return ({ pressed }) => [style, { cursor: 'pointer' } as ViewStyle, pressed ? { opacity: dim.pressed } : null];
+}
+
+/**
+ * What's picked in a list, drawn the same everywhere. `radio`: a ring with a dot, leading a row that is
+ * one of a few (a line's versions, a track's takes). `check`: a filled circle with a check, for picking
+ * several. `tick`: a check at the row's end for the one picked from a long list, its space kept when off
+ * so nothing moves. Only a picture: the row it's in is the control and carries the role and state.
+ */
+export function Mark({ kind, on, size: s = 22 }: { kind: 'radio' | 'check' | 'tick'; on: boolean; size?: number }) {
+  const c = useColors();
+  if (kind === 'radio') {
+    return (
+      <View style={{ width: s, height: s, borderRadius: radius.pill, borderWidth: stroke.ring, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
+        {on ? <View style={{ width: s / 2, height: s / 2, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
+      </View>
+    );
+  }
+  if (kind === 'check') return <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={s} fallback={on ? '\u2611' : '\u2610'} />;
+  return <View style={{ width: s, alignItems: 'center' }}>{on ? <Icon name="checkmark" color={c.accent} size={s * 0.78} fallback="\u2713" /> : null}</View>;
 }
 
 /** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */
@@ -917,7 +952,7 @@ export function SearchField({
           onPress={chip.onRemove}
           accessibilityRole="button"
           accessibilityLabel={`Search all of the song, not only ${chip.title}`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: c.surface, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.xs, maxWidth: 140 }}
+          style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: c.surface, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.xs, maxWidth: 140 })}
         >
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.small, fontWeight: '600', flexShrink: 1 }}>{chip.title}</Text>
           <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
@@ -943,10 +978,10 @@ export function SearchField({
 }
 
 /**
- * Choices as a wrapping row of pills, the picked one filled with the accent (ink outside a song): the song list's filters, Scraps' tags,
- * ear training's drills. `fill` stretches them across the row (a few short choices).
+ * Choices as a wrapping row of pills, the picked one filled with the accent: the song list's filters, Scraps' tags.
+ * A few choices that switch what the whole screen shows are `Segmented` instead.
  */
-export function Pills<T extends string>({ options, value, onChange, fill, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; fill?: boolean; label?: (option: string) => string }) {
+export function Pills<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label?: (option: string) => string }) {
   const c = useColors();
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
@@ -956,7 +991,6 @@ export function Pills<T extends string>({ options, value, onChange, fill, label 
           <Capsule
             key={o.value}
             on={on}
-            fill={fill}
             accessibilityRole="tab"
             accessibilityLabel={label?.(o.label)}
             onPress={() => {
@@ -973,10 +1007,10 @@ export function Pills<T extends string>({ options, value, onChange, fill, label 
 }
 
 /**
- * One choice of `Pills` or `Chips`: filled with the accent while it's picked, `fill` otherwise, with the same press,
+ * One choice of `Pills` or `Chips`: filled with the accent while it's picked, the fill color otherwise, with the same press,
  * hover and disabled look as every other control. `small` is a chip's size.
  */
-function Capsule({ on, small, fill, disabled, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; fill?: boolean; disabled?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
+function Capsule({ on, small, disabled, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; disabled?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
   const c = useColors();
   const wide = useWideScale();
   const hover = useHover();
@@ -989,8 +1023,7 @@ function Capsule({ on, small, fill, disabled, accessibilityRole, accessibilityLa
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: fill ? 1 : undefined,
-        minHeight: small ? 34 : Math.round((fill ? 38 : 36) * wide),
+        minHeight: small ? 34 : Math.round(36 * wide),
         paddingHorizontal: space.md,
         borderRadius: radius.pill,
         alignItems: 'center',

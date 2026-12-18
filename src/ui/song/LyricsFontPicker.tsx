@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { FONTS, fontOption, lyricsFontOf, resolveFontFace, type FontId } from '../../core/appearance';
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
-import { Icon, Label } from '../kit';
+import { Icon, Label, Mark } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -51,7 +51,7 @@ export function LyricsFontPicker({ value, onChange, title }: { value: FontId | u
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: space.md, opacity: pressed ? dim.pressed : 1 })}
               >
                 <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontFamily: r.face ? resolveFontFace(r.face, weight.regular) : undefined }}>{r.label}</Text>
-                {on ? <Icon name="checkmark" color={c.ink} size={15} fallback="✓" /> : null}
+                <Mark kind="tick" on={on} size={20} />
               </Pressable>
             );
           })}

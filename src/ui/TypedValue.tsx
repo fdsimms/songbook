@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { parseTypedNumber } from '../core/typedValue';
-import { Button, Icon } from './kit';
+import { Button, Icon, pressDim } from './kit';
 import { radius, size, space, stroke, tabular, useColors, weight } from './theme';
 
 /**
@@ -45,7 +45,7 @@ export function TypedValue({
         onPress={() => {
           setText(initial);
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.xs })}
       >
         <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{shown}</Text>
         <Icon name="pencil" size={12} color={c.inkFaint} fallback="✎" />
@@ -125,7 +125,7 @@ export function TypedReadout({ shown, initial, unit, label, hint, example, disab
   if (disabled) return <Text numberOfLines={1} style={textStyle}>{shown}</Text>;
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${shown}. Type a number.`} hitSlop={6} onPress={() => setOpen(true)}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${shown}. Type a number.`} hitSlop={6} onPress={() => setOpen(true)} style={pressDim()}>
         <Text numberOfLines={1} style={[textStyle, { textDecorationLine: 'underline', textDecorationStyle: 'dashed', textDecorationColor: c.inkFaint }]}>
           {shown}
         </Text>

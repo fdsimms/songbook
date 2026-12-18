@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, PanResponder, Platform, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { inPaintGutter, rowAtY, rowsBetween, swipeSelects, toggled, withSelected, type RowBand } from '../core/selection';
 import { Button, Icon, tap } from './kit';
-import { radius, size, space, stroke, useColors, weight } from './theme';
+import { size, space, stroke, useColors, weight } from './theme';
 
 /**
  * Picking several rows to delete at once, for a list of takes, scraps or songs. Swipe a row left to start,
@@ -129,13 +129,14 @@ const DOT = 22;
 export function SelectionDot({ picked, onColor }: { picked: boolean; /** On a song's own color, where the accent would not show. */ onColor?: boolean }) {
   const c = useColors();
   const ring = onColor ? c.onColor : c.accent;
+  // Picked is the filled check every list that picks several uses (kit's `Mark`); its check is cut out, so on a song's color the color shows through.
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: stroke.ring, borderColor: picked ? ring : onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: picked ? 0 : stroke.ring, borderColor: onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
     >
-      {picked ? <View style={{ width: 12, height: 12, borderRadius: radius.pill, backgroundColor: ring }} /> : null}
+      {picked ? <Icon name="checkmark.circle.fill" color={ring} size={DOT} fallback="\u2611" /> : null}
     </View>
   );
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Pills } from '../kit';
+import { Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { space } from '../theme';
 import { AlbumList } from './Albums';
@@ -13,8 +13,7 @@ export function AlbumsAndSetlists() {
   const [tab, setTab] = useState<Tab>('albums');
   const top = (
     <View style={{ paddingBottom: space.sm }}>
-      <Pills<Tab>
-        fill
+      <Segmented<Tab>
         options={[
           { value: 'albums', label: 'Albums' },
           { value: 'setlists', label: 'Setlists' },

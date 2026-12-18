@@ -6,7 +6,7 @@ import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
 import { Label, Segmented } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors } from '../theme';
 
 const SETTINGS = 'settings';
 

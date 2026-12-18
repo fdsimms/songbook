@@ -5,7 +5,7 @@ import { shortDateTime } from '../../core/dates';
 import { COLUMN } from '../../core/layout';
 import { formatTime } from '../../core/timeline';
 import type { Take } from '../../core/types';
-import { Icon, Label } from '../kit';
+import { Icon, Label, Mark, pressDim } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -30,7 +30,7 @@ export function DetectTakePicker({ takes, value, onPick, disabled }: { takes: Ta
         onPress={() => {
           setOpen(true);
         }}
-        style={{ opacity: disabled ? dim.disabled : 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}
+        style={pressDim({ opacity: disabled ? dim.disabled : 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface })}
       >
         <View style={{ flex: 1 }}>
           <TakeLines take={chosen} />
@@ -98,9 +98,9 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
               onPress={() => {
                 onPick(t.id);
               }}
-              style={{ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}
+              style={pressDim({ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border })}
             >
-              <View style={{ width: 20, paddingTop: space.xxs }}>{t.id === value ? <Icon name="checkmark" color={c.ink} size={16} fallback="✓" /> : null}</View>
+              <View style={{ paddingTop: space.xxs }}><Mark kind="tick" on={t.id === value} size={20} /></View>
               <View style={{ flex: 1 }}>
                 <TakeLines take={t} starred={t.starred} />
               </View>

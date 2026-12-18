@@ -4,7 +4,8 @@ import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, IconButton, Segmented, tap } from './kit';
+import { Icon, IconButton, Segmented } from './kit';
+import { useHover } from './useHover';
 import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
@@ -67,8 +68,10 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, o
 function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { icon: SFSymbol; label: string; text: string; fallback?: string; onPress: () => void; disabled?: boolean }) {
   const c = useColors();
   const wide = useWideScale();
+  const hover = useHover();
   return (
     <Pressable
+      {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
@@ -76,7 +79,7 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
       onPress={() => {
         onPress();
       }}
-      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
+      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: hover.hovered && !disabled ? c.hover : c.fill, cursor: 'pointer', opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
     >
       <Icon name={icon} color={c.ink} size={Math.round(18 * wide)} fallback={fallback} />
       <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>

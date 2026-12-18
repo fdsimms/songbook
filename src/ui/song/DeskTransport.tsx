@@ -1,7 +1,7 @@
 import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
@@ -11,11 +11,11 @@ import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Icon, Segmented, tap } from '../kit';
+import { Icon, IconButton, Segmented, tap } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
-import { dim, radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
+import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
 import { backToStart, backToStartDisabled, PlayheadSteps } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
@@ -42,30 +42,23 @@ const BUTTON = 32;
 /** A square button in the toolbar: an icon, tinted and washed when it's on. */
 function ToolButton({ icon, fallback, label, onPress, disabled, on, color, background }: { icon: SFSymbol; fallback: string; label: string; onPress: () => void; disabled?: boolean; /** A toggle that's on: the accent on its pale wash. */ on?: boolean; color?: string; background?: string }) {
   const c = useColors();
-  const wide = useWideScale();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={on === undefined ? { disabled } : { selected: on, disabled }}
+    <IconButton
+      square
+      icon={icon}
+      fallback={fallback}
+      label={label}
+      on={on}
       disabled={disabled}
       hitSlop={4}
+      diameter={BUTTON}
+      color={color ?? c.inkSoft}
+      background={background ?? (on ? c.accentSoft : undefined)}
       onPress={() => {
         tap();
         onPress();
       }}
-      style={({ pressed }) => ({
-        width: Math.round(BUTTON * wide),
-        height: Math.round(BUTTON * wide),
-        borderRadius: radius.xs,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: background ?? (on ? c.accentSoft : pressed ? c.fill : 'transparent'),
-        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
-      })}
-    >
-      <Icon name={icon} size={Math.round(17 * wide)} color={color ?? (on ? c.accent : c.inkSoft)} fallback={fallback} />
-    </Pressable>
+    />
   );
 }
 

@@ -1,9 +1,9 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { dateOfDayKey, dayKeyOf } from '../../core/dates';
 import { Button, Label } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { space, useColors } from '../theme';
 
 /** The album's release date, planned or past: a button to add one, then the system's date picker and a way to clear it. */
 export function ReleaseDate({ value, onChange }: { value: string | null; onChange(value: string | null): void }) {

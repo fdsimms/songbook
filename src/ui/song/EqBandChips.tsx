@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { bandName } from '../../core/eq';
 import type { EqBand } from '../../core/types';
-import { tap } from '../kit';
+import { pressDim, tap } from '../kit';
 import { radius, size, space, stroke, useColors, weight } from '../theme';
 
 /**
@@ -29,7 +29,7 @@ export function EqBandChips({ bands, selected, onPick, onToggle }: { bands: read
                 tap();
                 onToggle(i, !b.on);
               }}
-              style={{ minHeight: 34, paddingLeft: space.md, paddingRight: space.sm, justifyContent: 'center' }}
+              style={pressDim({ minHeight: 34, paddingLeft: space.md, paddingRight: space.sm, justifyContent: 'center' })}
             >
               <View style={{ width: 10, height: 10, borderRadius: radius.pill, borderWidth: stroke.line, borderColor: ink, backgroundColor: b.on ? ink : 'transparent' }} />
             </Pressable>
@@ -41,7 +41,7 @@ export function EqBandChips({ bands, selected, onPick, onToggle }: { bands: read
                 tap();
                 onPick(i);
               }}
-              style={{ minHeight: 34, paddingRight: space.md, justifyContent: 'center' }}
+              style={pressDim({ minHeight: 34, paddingRight: space.md, justifyContent: 'center' })}
             >
               <Text style={{ color: ink, fontSize: size.small, fontWeight: weight.medium, textDecorationLine: b.on ? 'none' : 'line-through' }}>{name}</Text>
             </Pressable>

@@ -41,7 +41,7 @@ import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
-import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
+import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressDim, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
 import { dim, radius, size, space, stroke, tabular, trackColors, tracking, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
 import { Waveform } from '../Waveform';
@@ -998,7 +998,7 @@ export function LayersPane({
               accessibilityLabel="Add a section at the playhead"
               disabled={running}
               onPress={addSectionAtPlayhead}
-              style={{ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? dim.disabled : 1 }}
+              style={pressDim({ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? dim.disabled : 1 })}
             >
               <Icon name="plus" size={14} color={c.accent} fallback="+" />
               <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Section</Text>

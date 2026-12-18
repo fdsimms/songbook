@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STRING_COUNT, TUNING_PRESETS, noteName, nudgeString, presetOf, sameTuning, tuningName, tuningNotes, tuningOf, type Tuning } from '../../core/tuning';
-import { Icon, Label, tap } from '../kit';
+import { Icon, Label, Mark, pressDim, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -24,7 +24,7 @@ export function TuningField({ value, onChange }: { value: Tuning | undefined; on
         accessibilityValue={{ text: tuningName(value) }}
         accessibilityHint="Opens the tuning choices"
         onPress={() => setOpen(true)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 44 }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 44 })}
       >
         <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.body }}>
           {tuningName(value)}
@@ -64,13 +64,13 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
                   tap();
                   onChange(p.tuning);
                 }}
-                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 52, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}
+                style={pressDim({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 52, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border })}
               >
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{p.name}</Text>
                   <Text style={{ color: c.inkFaint, fontSize: size.small }}>{tuningNotes(p.tuning)}</Text>
                 </View>
-                {on ? <Icon name="checkmark" color={c.accent} size={16} fallback="✓" /> : null}
+                <Mark kind="tick" on={on} size={20} />
               </Pressable>
             );
           })}

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TermId } from '../../core/termHelp';
 import { clampTyped } from '../../core/typedValue';
-import { Icon, Label, Slider, Switch } from '../kit';
+import { Icon, Label, pressDim, Slider, Switch } from '../kit';
 import { MARK_SIZE, useNoteHelp, useTermHelp } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
@@ -35,7 +35,6 @@ export const typedSeconds: Typing = { unit: 's', initial: (v) => String(Math.rou
 export const typedMs: Typing = { unit: 'ms', initial: (v) => String(Math.round(v * 1000)), toValue: (n) => n / 1000, example: '20' };
 
 export function SubLabel({ children }: { children: string }) {
-  const c = useColors();
   return <Label>{children}</Label>;
 }
 
@@ -118,7 +117,7 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
           accessibilityHint={row.open ? undefined : row.summary}
           accessibilityState={{ expanded: row.open }}
           onPress={() => row.onOpen(!row.open)}
-          style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.smd, minHeight: 44 }}
+          style={pressDim({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.smd, minHeight: 44 })}
         >
           {row.ordered ? <View
             style={{
@@ -172,7 +171,7 @@ export function Fold({ title, summary, open, onOpen, plain, children }: { title:
         accessibilityHint={summary}
         accessibilityState={{ expanded: open }}
         onPress={() => onOpen(!open)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 })}
       >
         <View style={{ flex: 1, gap: space.xxs }}>
           <Text style={{ color: plain ? c.inkSoft : c.ink, fontSize: plain ? size.small : size.body, fontWeight: plain ? weight.medium : weight.semibold }}>{title}</Text>

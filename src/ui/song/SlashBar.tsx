@@ -3,9 +3,9 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { rhymesFor, lineStresses, lineSyllables } from '../../core/words';
 import { usedIn, wordChoices, type Slash, type SlashName } from '../../core/slash';
 import type { SongSummary } from '../../core/types';
-import { tap } from '../kit';
+import { pressDim, tap } from '../kit';
 import { StressDots } from './StressDots';
-import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
  * Slash commands in Focus writing (src/core/slash.ts): the list that opens under a "/", and the result of a
@@ -40,7 +40,7 @@ export function SlashMenu({ slash, typed, onPick }: { slash: Slash; /** Opened b
             tap();
             onPick(m.name);
           }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' }}
+          style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' })}
         >
           <Text style={{ width: 68, color: i === 0 ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>/{m.name}</Text>
           <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{m.hint}</Text>
@@ -181,7 +181,7 @@ export function SlashResult({
     <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
         {heading}
-        <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={{ minHeight: 40, paddingHorizontal: space.lg, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.fill }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={pressDim({ minHeight: 40, paddingHorizontal: space.lg, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.fill })}>
           <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{closeLabel}</Text>
         </Pressable>
       </View>

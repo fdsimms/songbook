@@ -5,7 +5,7 @@ import { inputKindLine, stereoOffered } from '../../core/recordingInput';
 import { useApp } from '../../state/AppState';
 import { useInputs } from '../../state/useInputs';
 import { InterfaceInputs } from '../InterfaceInputs';
-import { Body, Group, Icon, Row, Switch } from '../kit';
+import { Body, Group, Mark, Row, Switch } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, useColors, useContentMax } from '../theme';
@@ -56,7 +56,7 @@ export function MicrophoneSettingsScreen() {
                     <Text style={{ color: c.ink, fontSize: size.body }}>{input.name}</Text>
                     <Text style={{ color: c.inkSoft, fontSize: size.small }}>{inputKindLine(input)}</Text>
                   </View>
-                  {on ? <Icon name="checkmark" color={c.ink} size={17} fallback="✓" /> : null}
+                  <Mark kind="tick" on={on} />
                 </Pressable>
               );
             })

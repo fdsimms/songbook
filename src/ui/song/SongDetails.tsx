@@ -238,7 +238,6 @@ export function SongSummary({ song }: { song: Song }) {
  * performance view. A song starts with one picked from its id (src/core/songColor.ts).
  */
 function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (color: SongColorKey) => void }) {
-  const c = useColors();
   const dark = useIsDark();
   return (
     <View style={{ gap: space.xs }}>

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 /**
- * Corners, text sizes, gaps, line widths, letter spacing and shadows come from the scales in src/ui/theme.ts (`radius`,
- * `size`, `space`, `stroke`, `tracking`, `shadow`), never a number or a token nudged by a point written in a screen.
+ * Corners, text sizes, gaps, line widths, letter spacing, shadows and a pressed or unavailable control's fade come from the
+ * scales in src/ui/theme.ts (`radius`, `size`, `space`, `stroke`, `tracking`, `shadow`, `dim`), never a number or a token nudged by a point written in a screen.
  * Corners that are nearly the same (5 here, 6 there) and gaps of "8 + 2" are what make a screen look slightly off
  * without anyone being able to say why. A circle or a capsule is `radius.pill`, which is drawn as half the
  * view's own size; a value worked out from a size (`DOT / 2`) is fine, as is an offset past another element (`space.sm + 48`).
@@ -24,6 +24,8 @@ const LOOSE = [
   /\bborder[A-Za-z]*Width: ?(1\.5|[2-9])\b/,
   /\bletterSpacing: ?-?\d/,
   /\bshadowColor:/,
+  // A control's pressed or unavailable look is `dim`, so every button fades the same amount.
+  /\b(pressed|disabled|off|running)( &&[^?:]{0,20})? \? ?0\.\d+ ?:/,
 ];
 const loose = (line: string) => LOOSE.some((r) => r.test(line));
 
@@ -56,6 +58,10 @@ describe('design tokens in screens', () => {
     expect(loose('borderWidth: 2,')).toBe(true);
     expect(loose('letterSpacing: -0.5,')).toBe(true);
     expect(loose("shadowColor: '#000',")).toBe(true);
+    expect(loose('opacity: pressed ? 0.6 : 1,')).toBe(true);
+    expect(loose('opacity: disabled && !row.playing ? 0.5 : 1,')).toBe(true);
+    expect(loose('opacity: pressed ? dim.pressed : 1,')).toBe(false);
+    expect(loose('transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],')).toBe(true);
     expect(loose('gap: space.xxs,')).toBe(false);
     expect(loose('marginTop: 1,')).toBe(false);
     expect(loose('borderWidth: 1,')).toBe(false);

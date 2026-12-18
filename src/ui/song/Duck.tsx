@@ -8,7 +8,7 @@ import { drawnLinePoints, lineOn } from '../../core/volume';
 import { clampTyped } from '../../core/typedValue';
 import { Body, Chips, Label, Slider, Switch } from '../kit';
 import { TypedValue } from '../TypedValue';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors } from '../theme';
 import { lineY } from './OverTheSong';
 
 /**

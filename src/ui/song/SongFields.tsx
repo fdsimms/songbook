@@ -5,7 +5,7 @@ import { isCover } from '../../core/cover';
 import type { Song } from '../../core/types';
 import { editSong } from '../../core/song';
 import { Field, Label, NudgeRow, Segmented, Switch } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors } from '../theme';
 import { KeyField } from './KeyPicker';
 import { TuningField } from './TuningPicker';
 
@@ -13,7 +13,6 @@ import { TuningField } from './TuningPicker';
 type Edit = (changes: Parameters<typeof editSong>[1]) => void;
 
 export function WhoseSongField({ song, edit }: { song: Song; edit: Edit }) {
-  const c = useColors();
   return (
     <View style={{ gap: space.xs }}>
       <Label>Whose song</Label>

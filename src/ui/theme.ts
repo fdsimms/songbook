@@ -203,8 +203,11 @@ export const shadow = {
   lift: { shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
 } as const;
 
-/** How faded a control is while a finger is on it, and while it can't be used. One of each, so every control answers alike. */
-export const dim = { pressed: 0.6, disabled: 0.4 };
+/**
+ * How faded a control is while a finger is on it, and while it can't be used, and how far a filled button or card
+ * shrinks under a press (`squeeze`). One of each, so every control answers alike.
+ */
+export const dim = { pressed: 0.6, disabled: 0.4, squeeze: 0.97 };
 
 /** Line widths: `line` around a box, `ring` around what's picked or has the cursor (a focused field, a selected clip). */
 export const stroke = { line: 1, ring: 2 };

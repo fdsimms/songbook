@@ -18,7 +18,7 @@ import { useMixMeter } from '../../state/meters';
 import { useMixCheck } from '../../state/mixCheck';
 import type { Change } from '../../state/useSong';
 import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
-import { Icon } from '../kit';
+import { Icon, pressDim } from '../kit';
 import { TypedReadout } from '../TypedValue';
 import { typedReturnDb } from './ReturnVolume';
 import { dim, radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
@@ -431,7 +431,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
   const setLevel = (p: number) => change((s) => editSong(s, reverb ? { songReverb: songReverbWithLevel(s, returnOfFader(p)) } : { songEcho: songEchoWithLevel(s, returnOfFader(p)) }, new Date()));
   return (
     <Column color={c.accent} name={name} detail="" label={name} selected={selected} dimmed={!strip.on} width={width} onName={onOpen}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={{ height: fxH, gap: space.xs }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={pressDim({ height: fxH, gap: space.xs })}>
         {settings.map((s, i) => (
           <Text key={i} numberOfLines={2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>
             {s}

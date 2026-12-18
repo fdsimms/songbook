@@ -6,7 +6,7 @@ import { tracksTuning } from '../../core/tune';
 import type { MixVersion, Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { useTuneStatus } from '../../state/useTune';
-import { Body, Button, Card, Field, IconButton, PanelHeader } from '../kit';
+import { Body, Button, Card, Field, IconButton, PanelHeader, pressDim } from '../kit';
 import { MakingRow } from './MakingRow';
 import { size, space, useColors, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
@@ -120,7 +120,7 @@ function VersionRow({
           accessibilityLabel={playing ? `${v.name}, playing now` : `Switch to ${v.name}`}
           disabled={disabled || playing}
           onPress={() => change((s) => switchMixVersion(s, v.id, new Date()), { now: true })}
-          style={{ flex: 1, gap: space.xxs }}
+          style={pressDim({ flex: 1, gap: space.xxs })}
         >
           <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{v.name}</Text>
           {saved ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{`Saved ${saved}`}</Text> : null}

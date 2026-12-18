@@ -670,7 +670,6 @@ function TakeDetails({
   /** In the inspector: closes it. */
   onClose?: () => void;
 }) {
-  const c = useColors();
   const ownPeaks = usePeaks(rowPeaks === undefined && storage ? storage.library.path(song.id, take.file) : null, storage?.ensureDownloaded ?? noDownload);
   const peaks = rowPeaks === undefined ? ownPeaks : rowPeaks;
   const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));

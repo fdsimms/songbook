@@ -43,7 +43,7 @@ import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
 import { swipeTarget } from '../../core/drumPaging';
-import { Body, Button, Card, Chips, Icon, Label, Segmented, Slider, tap } from '../kit';
+import { Body, Button, Card, Chips, Icon, Label, pressDim, Segmented, Slider, tap } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { useTermHelp } from '../TermHelp';
 import { BeatboxPanel } from './BeatboxPanel';
@@ -613,7 +613,7 @@ function StepRow({
           tap();
           onHear();
         }}
-        style={{ width: labelW, flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: cellH }}
+        style={pressDim({ width: labelW, flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: cellH })}
       >
         <Icon name="speaker.wave.2.fill" color={c.inkSoft} size={12} fallback="♪" />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>
@@ -677,7 +677,7 @@ function PageButton({ first, last, starts, steps, on, color, onPress }: { first:
         if (!on) tap();
         onPress();
       }}
-      style={{
+      style={pressDim({
         flex: 1,
         minHeight: 44,
         borderRadius: radius.sm,
@@ -687,7 +687,7 @@ function PageButton({ first, last, starts, steps, on, color, onPress }: { first:
         backgroundColor: on ? c.raised : c.fill,
         borderWidth: 1,
         borderColor: on ? color : 'transparent',
-      }}
+      })}
     >
       <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
       <View style={{ flexDirection: 'row', gap: space.xxs }}>

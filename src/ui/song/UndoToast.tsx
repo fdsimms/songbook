@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { StepDone } from '../../state/useSong';
-import { IconButton } from '../kit';
+import { IconButton, pressDim } from '../kit';
 import { SwipeDismiss } from '../SwipeDismiss';
 import { dim, radius, shadow, size, space, useColors, weight } from '../theme';
 
@@ -37,7 +37,7 @@ export function UndoToast({ step, bottom, disabled, onUndo, onRedo }: { step: St
           <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.bold }}>{undone ? 'Undid' : 'Redid'}</Text>
           <Text style={{ color: c.ink, fontSize: size.small }}>{step.what}</Text>
         </View>
-        <Pressable onPress={undone ? onRedo : onUndo} disabled={disabled} accessibilityRole="button" accessibilityLabel={undone ? 'Redo' : 'Undo'} hitSlop={8} style={{ paddingVertical: space.sm, paddingHorizontal: space.xs, opacity: disabled ? dim.disabled : 1 }}>
+        <Pressable onPress={undone ? onRedo : onUndo} disabled={disabled} accessibilityRole="button" accessibilityLabel={undone ? 'Redo' : 'Undo'} hitSlop={8} style={pressDim({ paddingVertical: space.sm, paddingHorizontal: space.xs, opacity: disabled ? dim.disabled : 1 })}>
           <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.bold }}>{undone ? 'Redo' : 'Undo'}</Text>
         </Pressable>
         <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={() => setShown(false)} fallback="×" />

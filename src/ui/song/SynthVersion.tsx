@@ -307,6 +307,5 @@ export function SynthVersion({
 }
 
 export function SubLabel({ children }: { children: string }) {
-  const c = useColors();
   return <Label>{children}</Label>;
 }

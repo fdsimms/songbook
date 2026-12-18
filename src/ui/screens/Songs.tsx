@@ -17,7 +17,7 @@ import { createSong } from '../../state/startSong';
 import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, IconButton, Label, Pills, SearchField, tap } from '../kit';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
@@ -529,7 +529,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
           backgroundColor: record ? c.ink : hover.hovered && !disabled ? c.hover : c.fill,
           cursor: 'pointer',
           opacity: disabled ? dim.disabled : pressed ? dim.pressed : hover.hovered && record ? 0.88 : 1,
-          transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+          transform: [{ scale: pressed && !disabled ? dim.squeeze : 1 }],
         },
         style,
       ]}
@@ -668,18 +668,18 @@ function SongRow({
 function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; playing: boolean; onPlay: () => void; onPause: () => void }) {
   const c = useColors();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={playing ? `Pause ${song.title}` : `Play ${song.title}`}
-      hitSlop={6}
+    <IconButton
+      icon={playing ? 'pause.fill' : 'play.fill'}
+      fallback={playing ? '❚❚' : '▶'}
+      label={playing ? `Pause ${song.title}` : `Play ${song.title}`}
+      diameter={36}
+      color={playing ? c.bg : c.ink}
+      background={playing ? c.ink : c.fill}
       onPress={() => {
         if (playing) onPause();
         else onPlay();
       }}
-      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.pill, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? dim.pressed : 1 })}
-    >
-      <Icon name={playing ? 'pause.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '❚❚' : '▶'} />
-    </Pressable>
+    />
   );
 }
 

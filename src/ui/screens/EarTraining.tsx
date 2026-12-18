@@ -7,7 +7,7 @@ import { useEarProgress } from '../../state/useEarProgress';
 import { EarDrill } from '../ear/EarDrill';
 import { SongDrill } from '../ear/SongDrill';
 import { StepsList } from '../ear/StepsList';
-import { Body, Pills } from '../kit';
+import { Body, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { space, useContentMax } from '../theme';
 
@@ -32,8 +32,7 @@ export function EarTrainingScreen() {
       <ScrollView
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <Pills<Tab>
-          fill
+        <Segmented<Tab>
           options={[
             { value: 'notes', label: 'Notes' },
             { value: 'chords', label: 'Chords' },

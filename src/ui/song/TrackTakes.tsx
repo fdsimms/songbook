@@ -7,8 +7,8 @@ import { formatTime } from '../../core/timeline';
 import type { Song, Take, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, IconButton, Label, pressedRow } from '../kit';
-import { radius, size, space, stroke, useColors, weight } from '../theme';
+import { Body, IconButton, Label, Mark, pressedRow } from '../kit';
+import { dim, size, space, useColors, weight } from '../theme';
 import { SuggestComp } from './SuggestComp';
 import { ShowMore } from './TakeGroups';
 
@@ -63,11 +63,9 @@ export function TrackTakes({ song, track, change, disabled, onHear, storage }: {
                 onPress={() => {
                   use(row);
                 }}
-                style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, backgroundColor: pressedRow(c, pressed), opacity: disabled && !row.playing ? 0.5 : 1 })}
+                style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, backgroundColor: pressedRow(c, pressed), opacity: disabled && !row.playing ? dim.disabled : 1 })}
               >
-                <View style={{ width: 20, height: 20, borderRadius: radius.pill, borderWidth: stroke.ring, borderColor: row.playing ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
-                  {row.playing ? <View style={{ width: 10, height: 10, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
-                </View>
+                <Mark kind="radio" on={row.playing} size={20} />
                 <View style={{ flex: 1, gap: 1 }}>
                   <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.callout, fontWeight: weight.semibold }}>
                     {row.take.name}

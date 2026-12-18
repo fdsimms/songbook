@@ -91,7 +91,7 @@ export function LatestSongCard({
         accessibilityLabel={`${song.title}, ${STATUS_LABEL[song.status]}`}
         accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
         onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
-        style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: CARD_SIDE_PADDING, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }], cursor: 'pointer' })}
+        style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: CARD_SIDE_PADDING, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? dim.squeeze : 1 }], cursor: 'pointer' })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ backgroundColor: c.onSongSoft, borderRadius: radius.pill, paddingHorizontal: space.smd, paddingVertical: space.xxs }}>

@@ -5,7 +5,7 @@ import { barOneOf } from '../../core/grid';
 import { gridLines } from '../../core/timeline';
 import { applyDrag, bubbleSpot, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
 import type { Note, Song } from '../../core/types';
-import { pressPosition, tap } from '../kit';
+import { pressDim, pressPosition, tap } from '../kit';
 import { NoteBubble } from './NoteBubble';
 import { radius, selectionWash, size, space, stroke, useColors, weight } from '../theme';
 import { HeldScrollView, useHoldFlag, useScrollHold } from './ScrollHold';
@@ -182,7 +182,7 @@ export function NotePianoRoll({
             accessibilityRole="button"
             accessibilityLabel={`Hear ${nameOf(pitch)}`}
             onPress={() => onKey(pitch)}
-            style={{
+            style={pressDim({
               position: 'absolute',
               top: pitchToY(g, pitch),
               height: g.rowH,
@@ -195,7 +195,7 @@ export function NotePianoRoll({
               alignItems: 'flex-end',
               paddingRight: space.xs,
               zIndex: isBlackKey(pitch) ? 1 : 0,
-            }}
+            })}
           >
             {pitch % 12 === 0 ? <Text style={{ color: c.keyLabel, fontSize: size.micro, fontWeight: weight.semibold }}>{nameOf(pitch)}</Text> : null}
           </Pressable>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { referenceTakes } from '../../core/cover';
 import { errorDetail } from '../../core/failure';
 import { compareTrack, compareTracks, differenceLabel, linedUp, matchLabel, spectrumDifferences, startComparing, type Comparing } from '../../core/reference';
@@ -10,7 +10,7 @@ import { useMixAverage, useSpectrum } from '../../state/spectrum';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Chips, Label, PanelHeader, Segmented } from '../kit';
+import { Body, Button, Card, Chips, IconButton, Label, PanelHeader, Segmented } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { CompareGraph } from './CompareGraph';
 import { CompareMatch, matchKey } from './CompareMatch';
@@ -230,15 +230,13 @@ export function ABButton({ song, transport }: { song: Song; transport: Transport
   if (!name) return null;
   const onRef = streamed ? stream.playing : comparing?.hearing === 'reference';
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={onRef ? 'Hear your mix' : `Hear ${name}, the reference`}
-      accessibilityState={{ selected: onRef }}
+    <IconButton
+      label={onRef ? 'Hear your mix' : `Hear ${name}, the reference`}
+      background={onRef ? c.reference : c.fill}
       onPress={() => (streamed ? void stream.flip() : setComparing((cur) => (cur ? { ...cur, hearing: cur.hearing === 'reference' ? 'mix' : 'reference' } : startComparing('reference'))))}
-      style={{ width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: onRef ? c.reference : c.fill }}
     >
       <Text style={{ color: onRef ? c.onReference : c.ink, fontSize: size.small, fontWeight: weight.bold }}>A/B</Text>
-    </Pressable>
+    </IconButton>
   );
 }
 

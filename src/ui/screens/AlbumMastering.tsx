@@ -1,6 +1,6 @@
 import { useIsFocused } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editMastering, masteringOf, PREVIEW_SECONDS, songOutcome, trimOf, type AlbumMastering } from '../../core/albumMaster';
 import { editAlbum } from '../../core/album';
@@ -19,7 +19,7 @@ import { ShareAlbumSheet } from '../album/ShareAlbumSheet';
 import { Body, Button, Card, Divider, Empty, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { LOUDNESS_HINT, LOUDNESS_OPTIONS } from '../song/ShareChoices';
-import { size, space, useColors, useContentMax, weight } from '../theme';
+import { size, space, useColors, useContentMax } from '../theme';
 
 /**
  * Mastering an album (src/core/albumMaster.ts): one loudness for every song, a trim for each, what goes

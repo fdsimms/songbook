@@ -3,8 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { addGroup, canJoinGroup, groupOf, groupSpans, groupsOf, setGroup } from '../../core/groups';
 import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Chips, Icon, Label } from '../kit';
-import { dim, radius, size, space, trackColors, useColors, weight } from '../theme';
+import { Body, Chips, Label, Mark } from '../kit';
+import { dim, radius, size, space, trackColors, useColors } from '../theme';
 
 /**
  * Group tracks on Layers (src/core/groups.ts): which group a track plays through, in its panel; which
@@ -17,7 +17,6 @@ const NEW = '+new';
 
 /** A track's group, in its panel: None, each group, or a new one with this track in it. */
 export function TrackGroupPicker({ song, track, change, running }: { song: Song; track: Track; change: Change; running: boolean }) {
-  const c = useColors();
   if (!canJoinGroup(track)) return null;
   const group = groupOf(song.tracks, track);
   const pick = (id: string) => {
@@ -61,7 +60,7 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
             onPress={() => change((s) => setGroup(s, t.id, on ? null : group.id, new Date()), { now: true })}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? dim.pressed : 1 })}
           >
-            <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
+            <Mark kind="check" on={on} />
             <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>

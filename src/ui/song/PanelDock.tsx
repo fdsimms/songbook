@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
-import { Icon } from '../kit';
+import { Icon, pressDim } from '../kit';
 import { PaneContext, radius, size, space, useColors, weight } from '../theme';
 import { clampDock, DOCK_STEP, dockDrag, dockDrop, type DockRange, type SheetEdge } from '../../core/layout';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
@@ -132,7 +132,7 @@ export function Disclosure({ title, children }: { title: string; children: React
         accessibilityState={{ expanded: open }}
         accessibilityLabel={open ? `Hide ${title.toLowerCase()}` : `Show ${title.toLowerCase()}`}
         onPress={() => setOpen((o) => !o)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36 }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36 })}
       >
         <Icon name={open ? 'chevron.down' : 'chevron.right'} size={14} color={c.inkSoft} fallback={open ? 'v' : '>'} />
         <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{title}</Text>

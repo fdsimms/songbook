@@ -5,7 +5,7 @@ import { SECTION_NAMES } from '../../core/loop';
 import { SURENESS_LABEL, SURENESS_LEVELS } from '../../core/sureness';
 import type { SurenessLevel } from '../../core/types';
 import { repeatableSections } from '../../core/repeats';
-import { tap } from '../kit';
+import { pressDim, tap } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SurenessDot } from './Sureness';
 
@@ -94,7 +94,7 @@ export function EditBar({
                           tap();
                           sure.onPick(on ? null : level);
                         }}
-                        style={{ minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: on ? c.accentSoft : c.fill }}
+                        style={pressDim({ minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: on ? c.accentSoft : c.fill })}
                       >
                         <SurenessDot level={level} />
                         <Text style={{ color: on ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{SURENESS_LABEL[level]}</Text>

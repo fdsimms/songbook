@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyChoice, keyNames, pickedKey } from '../../core/chords';
-import { Button, Icon, Label, Segmented, tap } from '../kit';
+import { Button, Icon, Label, pressDim, Segmented, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -26,7 +26,7 @@ export function KeyField({ label, value, onChange, placeholder, style }: { label
         accessibilityValue={{ text: text || 'None' }}
         accessibilityHint="Opens the key choices"
         onPress={() => setOpen(true)}
-        style={{
+        style={pressDim({
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.sm,
@@ -37,7 +37,7 @@ export function KeyField({ label, value, onChange, placeholder, style }: { label
           paddingHorizontal: space.md,
           paddingVertical: space.smd,
           minHeight: 44,
-        }}
+        })}
       >
         <Text numberOfLines={1} style={{ flex: 1, color: text ? c.ink : c.inkFaint, fontSize: size.body }}>
           {text || placeholder}
@@ -79,7 +79,7 @@ function KeySheet({ open, onClose, title, value, onChange }: { open: boolean; on
                   tap();
                   onChange(pickedKey(tonic, minor));
                 }}
-                style={{ width: '15%', flexGrow: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: on ? c.accent : c.surface, borderWidth: 1, borderColor: on ? c.accent : c.border }}
+                style={pressDim({ width: '15%', flexGrow: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: on ? c.accent : c.surface, borderWidth: 1, borderColor: on ? c.accent : c.border })}
               >
                 <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{name}</Text>
               </Pressable>

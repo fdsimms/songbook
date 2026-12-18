@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { recentScore, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
-import { Icon, Label, tap, pressedRow } from '../kit';
+import { IconButton, Label, pressedRow, tap } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
@@ -13,18 +13,7 @@ export function spoken(label: string): string {
 /** The big round button that plays the question. */
 export function PlayButton({ onPress, label, diameter = 88 }: { onPress: () => void; label: string; diameter?: number }) {
   const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => {
-        onPress();
-      }}
-      style={({ pressed }) => ({ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? dim.pressed : 1 })}
-    >
-      <Icon name="play.fill" color={c.onAccent} size={diameter * 0.38} fallback="▶" />
-    </Pressable>
-  );
+  return <IconButton icon="play.fill" fallback="▶" label={label} diameter={diameter} color={c.onAccent} background={c.accent} onPress={onPress} />;
 }
 
 /** How a pad button shows once the answer is checked: the right one, the one picked wrong, or neither. */
@@ -63,7 +52,7 @@ export function Pad({ choices, columns, onPick, marks, disabled, big }: { choice
                     backgroundColor: mark === 'right' ? c.accent : c.surface,
                     borderWidth: mark === 'wrong' ? 2 : 1,
                     borderColor: mark === 'wrong' ? c.inkFaint : c.border,
-                    opacity: disabled && !checked ? 0.4 : pressed ? dim.pressed : 1,
+                    opacity: disabled && !checked ? dim.disabled : pressed ? dim.pressed : 1,
                   })}
                 >
                   <Text style={{ color: mark === 'right' ? c.onAccent : checked && mark === 'none' ? c.inkFaint : c.ink, fontSize: big ? size.clock : size.heading, fontWeight: weight.semibold }}>{label}</Text>

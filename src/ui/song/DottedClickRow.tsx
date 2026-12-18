@@ -1,11 +1,11 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { editSong } from '../../core/song';
 import { feltName, isCompound, unitName, beatUnitOf } from '../../core/timeSignature';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Label, Segmented } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { space } from '../theme';
 
 /**
  * Song details' click in 6/8, 9/8 and 12/8 (src/core/timeSignature.ts `isCompound`): every beat, or only the
@@ -13,7 +13,6 @@ import { size, space, useColors, weight } from '../theme';
  * are accented as before. Not shown in any other meter, where it would do nothing.
  */
 export function DottedClickRow({ song, change }: { song: Song; change: Change }) {
-  const c = useColors();
   const felt = feltName(song);
   if (!isCompound(song) || !felt) return null;
   return (

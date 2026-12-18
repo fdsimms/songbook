@@ -15,7 +15,7 @@ import { TempoFileRow } from './TempoFileRow';
 import { LeftOutNotice } from './LeftOutNotice';
 import { useNoteHelp, useTermHelp } from '../TermHelp';
 import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
-import { dim, radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
+import { dim, radius, size, space, tabular, trackColors, useColors } from '../theme';
 
 /**
  * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), each
@@ -203,7 +203,6 @@ export function SharePanel({
 }
 
 function Choice({ label, help, children }: { label: string; /** What the option picked does, behind a mark beside the label. */ help?: string; children: React.ReactNode }) {
-  const c = useColors();
   return (
     <View style={{ gap: space.xsm }}>
       <HelpLabel name={label} text={help}>

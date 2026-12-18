@@ -13,7 +13,7 @@ import { Body, Button, Card, Divider, Label, Notice, Row, Segmented, Switch } fr
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { FORMAT_OPTIONS } from '../song/ShareChoices';
 import { AlbumLeftOut } from './AlbumLeftOut';
-import { size, space, useColors, useContentMax, weight } from '../theme';
+import { size, space, useColors, useContentMax } from '../theme';
 
 /**
  * Share album: the file each song becomes, in the format picked (this device's, as for Share mix), the

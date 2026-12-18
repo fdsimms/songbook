@@ -6,15 +6,14 @@ import { LyricsFont } from '../AppFont';
 import type { LineAlternates, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { rhymesFor } from '../../core/words';
-import { Body, Button, Card, Field, IconButton, Label, tap } from '../kit';
+import { Body, Button, Card, Field, IconButton, Label, Mark, pressDim, tap } from '../kit';
 import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 
 /** A radio: filled for the version that is in the lyrics, empty for one that can be switched to. */
 function Radio({ on, label, onPress }: { on: boolean; label: string; onPress?: () => void }) {
-  const c = useColors();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={on ? undefined : onPress} hitSlop={10} style={{ width: 24, height: 24, borderRadius: radius.pill, borderWidth: stroke.ring, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
-      {on ? <View style={{ width: 12, height: 12, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={on ? undefined : onPress} hitSlop={10} style={pressDim()}>
+      <Mark kind="radio" on={on} size={24} />
     </Pressable>
   );
 }
@@ -139,7 +138,7 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
                             tap();
                             change((s) => toggleEndingVersion(s, raw, w, new Date()), { now: true });
                           }}
-                          style={{ paddingHorizontal: space.smd, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: added ? c.accentSoft : c.fill }}
+                          style={pressDim({ paddingHorizontal: space.smd, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: added ? c.accentSoft : c.fill })}
                         >
                           <Text style={{ color: added ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{added ? `${w} ✓` : w}</Text>
                         </Pressable>

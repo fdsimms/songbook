@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'reac
 import { DRUM_SOUNDS, drumBars, stepGroups, stepsOfBar } from '../../core/drums';
 import type { DrumPlayhead } from '../../core/drums';
 import type { Drums, Song } from '../../core/types';
-import { tap } from '../kit';
+import { pressDim, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -87,7 +87,7 @@ export function DrumStrip({
                   tap();
                   onOpen(r.from);
                 }}
-                style={{ borderRadius: radius.xs, paddingVertical: space.xxs, backgroundColor: on ? c.raised : 'transparent' }}
+                style={pressDim({ borderRadius: radius.xs, paddingVertical: space.xxs, backgroundColor: on ? c.raised : 'transparent' })}
               >
                 <Text numberOfLines={1} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, textAlign: 'center' }}>
                   {name}

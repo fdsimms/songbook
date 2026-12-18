@@ -5,7 +5,7 @@ import { canGroupTracks, canJoinGroup, groupOf, groupTracks, nextGroupName } fro
 import { COLUMN } from '../../core/layout';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Field, Icon, tap, pressedRow } from '../kit';
+import { Body, Button, Field, Mark, pressedRow, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, trackColors, useColors, useContentMax } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -72,7 +72,7 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
                 onPress={() => toggle(t.id)}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: pressedRow(c, pressed) })}
               >
-                <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
+                <Mark kind="check" on={on} />
                 <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
                 <View style={{ flex: 1, gap: space.xxs }}>
                   <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>

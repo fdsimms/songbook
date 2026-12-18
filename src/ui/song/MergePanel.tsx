@@ -4,7 +4,7 @@ import type { Song } from '../../core/types';
 import { mergeTracks } from '../../state/mergeTracks';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Icon, PanelHeader } from '../kit';
+import { Body, Button, Card, Mark, PanelHeader } from '../kit';
 import { useNoteHelp } from '../TermHelp';
 import { dim, size, space, useColors } from '../theme';
 import { failureText } from '../../core/failure';
@@ -67,7 +67,7 @@ export function MergePanel({
               onPress={() => setPicked((p) => (on ? p.filter((id) => id !== t.id) : [...p, t.id]))}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? dim.pressed : 1 })}
             >
-              <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
+              <Mark kind="check" on={on} />
               <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{t.name}</Text>
               {t.clips.length === 0 ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Empty</Text> : null}
             </Pressable>
