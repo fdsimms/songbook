@@ -6,9 +6,9 @@ import { COLUMN } from '../../core/layout';
 import { formatTime } from '../../core/timeline';
 import type { Take } from '../../core/types';
 import { Icon, Label, Mark, pressDim } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Which take "Work out from a take" listens to (DetectPanel): a row naming the chosen take, and a sheet
@@ -78,16 +78,11 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Choose a take" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Choose a take</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
           {takes.map((t, i) => (
             <Pressable

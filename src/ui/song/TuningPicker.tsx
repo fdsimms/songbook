@@ -3,9 +3,9 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STRING_COUNT, TUNING_PRESETS, noteName, nudgeString, presetOf, sameTuning, tuningName, tuningNotes, tuningOf, type Tuning } from '../../core/tuning';
 import { Icon, Label, Mark, pressDim, tap } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * The song's guitar tuning, as a field that shows it and opens a sheet of the usual tunings with the
@@ -44,13 +44,8 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
   const picked = presetOf(tuning);
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Tuning" onDone={onClose} />
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Tuning</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <View style={{ backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' }}>
           {TUNING_PRESETS.map((p, i) => {
             const on = sameTuning(p.tuning, tuning);

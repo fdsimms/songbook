@@ -16,28 +16,24 @@ export function TimeSignature({ song, change }: { song: Song; change: Change }) 
   const groups = groupsOf(song);
   return (
     <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', gap: space.md }}>
-        <View style={{ flex: 1 }}>
-          <NudgeRow
-            label="Beats in a bar"
-            value={String(song.beatsPerBar)}
-            buttons={[
-              { title: 'Fewer', label: 'One beat fewer in a bar', onPress: () => edit({ beatsPerBar: steppedBeats(song.beatsPerBar, -1), beatUnit: unit }) },
-              { title: 'More', label: 'One beat more in a bar', onPress: () => edit({ beatsPerBar: steppedBeats(song.beatsPerBar, 1), beatUnit: unit }) },
-            ]}
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <NudgeRow
-            label="Beat is a"
-            value={unitName(unit)}
-            buttons={[
-              { title: 'Longer', label: 'A longer note for each beat', onPress: () => edit({ beatUnit: steppedUnit(unit, -1) }) },
-              { title: 'Shorter', label: 'A shorter note for each beat', onPress: () => edit({ beatUnit: steppedUnit(unit, 1) }) },
-            ]}
-          />
-        </View>
-      </View>
+      <NudgeRow
+        inline
+        label="Beats in a bar"
+        value={String(song.beatsPerBar)}
+        buttons={[
+          { title: '\u2212', label: 'One beat fewer in a bar', onPress: () => edit({ beatsPerBar: steppedBeats(song.beatsPerBar, -1), beatUnit: unit }) },
+          { title: '+', label: 'One beat more in a bar', onPress: () => edit({ beatsPerBar: steppedBeats(song.beatsPerBar, 1), beatUnit: unit }) },
+        ]}
+      />
+      <NudgeRow
+        inline
+        label="Beat is a"
+        value={unitName(unit)}
+        buttons={[
+          { title: 'Longer', label: 'A longer note for each beat', onPress: () => edit({ beatUnit: steppedUnit(unit, -1) }) },
+          { title: 'Shorter', label: 'A shorter note for each beat', onPress: () => edit({ beatUnit: steppedUnit(unit, 1) }) },
+        ]}
+      />
       <Text accessibilityLabel={`Time signature ${song.beatsPerBar} over ${unit}`} style={{ color: c.ink, fontSize: size.title, fontWeight: weight.bold, textAlign: 'center' }}>
         {signatureLabel(song)}
       </Text>

@@ -132,7 +132,7 @@ export function TypedReadout({ shown, initial, unit, label, hint, example, disab
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <Pressable accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: space.lg }}>
+          <Pressable accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: c.scrim, justifyContent: 'center', padding: space.lg }}>
             {/* A tap on the card itself isn't a tap on the backdrop. */}
             <Pressable accessible={false} style={{ alignSelf: 'center', gap: space.sm, padding: space.lg, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{label}</Text>

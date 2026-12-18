@@ -14,9 +14,9 @@ import type { Change } from '../../state/useSong';
 import { LyricsFont } from '../AppFont';
 import { Body, Button, Icon, Label } from '../kit';
 import { MoreMenu } from '../MoreMenu';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { SheetModal } from '../SheetModal';
 import { dim, lyricSize, radius, size, space, useColors, weight } from '../theme';
+import { SheetHeader } from '../SheetHeader';
 
 /** One version of the lyrics Compare can show: the main lyrics, a draft, a saved version or a day's copy. */
 export interface LyricsChoice {
@@ -222,13 +222,8 @@ function CompareLyrics({
   const act = action(from, to);
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Compare lyrics" onDone={onClose} />
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Compare lyrics</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <SidePicker label="From" choice={from} choices={choices} onPick={(key) => onPick('from', key)} />
           <SidePicker label="To" choice={to} choices={choices} onPick={(key) => onPick('to', key)} />

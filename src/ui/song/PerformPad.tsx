@@ -9,8 +9,8 @@ import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Segmented } from '../kit';
 import { radius, size, space, stroke, useColors, useRoomy } from '../theme';
 import { Fold, SubLabel } from './EffectParts';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { useScrollHold } from './ScrollHold';
+import { SheetHeader } from '../SheetHeader';
 
 type Edit = (changes: Parameters<typeof editTrack>[2]) => void;
 
@@ -59,15 +59,7 @@ export function PerformFold({ track, playing, position, edit, disabled }: { trac
           open={floating}
           onClose={() => setFloating(false)}
           size={{ width: 360, height: 560 }}
-          header={
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <View style={{ flex: 1, gap: space.xs }}>
-                <BigTitle>Perform</BigTitle>
-                <Body soft>{track.name}</Body>
-              </View>
-              <HeaderButton icon="checkmark" label="Done" onPress={() => setFloating(false)} fallback="✓" />
-            </View>
-          }
+          header={<SheetHeader title="Perform" subtitle={track.name} onDone={() => setFloating(false)} />}
         >
           {pad}
         </PanelSheet>

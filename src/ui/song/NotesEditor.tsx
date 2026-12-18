@@ -37,7 +37,6 @@ import { useTuneStatus } from '../../state/useTune';
 import type { Change } from '../../state/useSong';
 import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Chips, NudgeRow } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 import { DraggableNote } from './DraggableNote';
 import { StepLevel } from './EffectParts';
@@ -45,6 +44,7 @@ import { MakingRow } from './MakingRow';
 import { NoteLoopControls, useNoteLoop, useNoteLoopId } from './NoteLoop';
 import type { PluginPlayback } from './Plugins';
 import { useSongUndo } from './SongUndo';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * The Notes editor: a track's pitch correction one note at a time (src/core/notes.ts decides what an
@@ -173,16 +173,7 @@ export function NotesEditor({
       open={open}
       onClose={onClose}
       size={{ width: 560, height: 700 }}
-      header={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1, gap: space.xs }}>
-            <BigTitle>Notes</BigTitle>
-            <Body soft>{track.name}</Body>
-          </View>
-          <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={!undo} onPress={() => undo?.()} fallback="↶" />
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
-      }
+      header={<SheetHeader title="Notes" subtitle={track.name} undo={undo} onDone={onClose} />}
     >
         {tuneUnavailable() ? <Body soft>{tuneUnavailable()!}</Body> : null}
         {takes.length > 1 && take ? (

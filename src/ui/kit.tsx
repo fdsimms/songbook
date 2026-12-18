@@ -223,8 +223,19 @@ export function IconButton({
  * A value with a stepper under it that moves it in steps (a clip's position, the playback speed): the
  * buttons sit side by side in one rounded group, smaller than a full button, so several rows fit a panel.
  */
-export function NudgeRow({ label, value, buttons, disabled }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[]; disabled?: boolean }) {
+export function NudgeRow({ label, value, buttons, disabled, inline }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[]; disabled?: boolean; /** One row, as Settings' rows are: the name and its value at the left, a small stepper at the right (a form, such as Song details). */ inline?: boolean }) {
   const c = useColors();
+  if (inline) {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
+          <Text style={{ color: c.ink, fontSize: size.body }}>{label}</Text>
+          <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{value}</Text>
+        </View>
+        <Stepper compact buttons={buttons} disabled={disabled} />
+      </View>
+    );
+  }
   return (
     <View style={{ gap: space.xsm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>

@@ -190,7 +190,9 @@ function DetectRow({ detect, what, title, label, children }: { detect: Detect; w
       <Button
         title={busy === what ? 'Listening' : title}
         icon="waveform"
-        kind="primary"
+        small
+        // A helper beside the field it fills in, so a quiet button sized to its words, not the form's main action.
+        style={{ alignSelf: 'flex-start' }}
         accessibilityLabel={take ? `${label} ${take.name}` : `${label} a take`}
         disabled={!take || !storage || !!busy || disabled || !!unavailable}
         onPress={() => void detect.listen(what)}

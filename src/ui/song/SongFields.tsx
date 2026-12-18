@@ -61,11 +61,12 @@ export function SongKeyField({ song, edit, style }: { song: Song; edit: Edit; st
 export function CapoRow({ song, edit }: { song: Song; edit: Edit }) {
   return (
     <NudgeRow
+      inline
       label="Capo"
       value={capoOf(song.capo) > 0 ? `Fret ${capoOf(song.capo)}` : 'None'}
       buttons={[
-        { title: 'Lower', label: 'Move the capo down a fret', onPress: () => edit({ capo: capoOf(song.capo) - 1 }) },
-        { title: 'Higher', label: 'Move the capo up a fret', onPress: () => edit({ capo: capoOf(song.capo) + 1 }) },
+        { title: '\u2212', label: 'Move the capo down a fret', onPress: () => edit({ capo: capoOf(song.capo) - 1 }) },
+        { title: '+', label: 'Move the capo up a fret', onPress: () => edit({ capo: capoOf(song.capo) + 1 }) },
       ]}
     />
   );

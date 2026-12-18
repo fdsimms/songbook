@@ -12,7 +12,6 @@ import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
 import { Button, Field, Icon, Label, Segmented } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
 import { CountInRow } from './CountInRow';
 import { BarOneRow } from './BarOneRow';
@@ -26,6 +25,7 @@ import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColo
 import { dim, radius, size, space, stroke, useColors, useContentMax, useIsDark, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 import type { Change } from '../../state/useSong';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Where the Song details sheet opens: `title` with the name selected (a new song), or one of the
@@ -48,18 +48,13 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Song details" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Song details</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <DetailsForm song={song} change={change} transport={transport} at={at} />
       </ScrollView>
     </SheetModal>

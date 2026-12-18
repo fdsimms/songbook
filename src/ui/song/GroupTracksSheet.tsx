@@ -6,9 +6,9 @@ import { COLUMN } from '../../core/layout';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Field, Mark, pressedRow, tap } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, trackColors, useColors, useContentMax } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Group tracks, on the Tracks tab: check the tracks, name the group, and they're in it in one edit
@@ -46,17 +46,12 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
   };
   return (
     <SheetModal visible onClose={onClose}>
+      <SheetHeader title="Group tracks" onCancel={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Group tracks</BigTitle>
-          </View>
-          <HeaderButton icon="xmark" label="Cancel" onPress={onClose} fallback="×" />
-        </View>
         <Body soft>The tracks in a group play through its volume and effects, as one sound.</Body>
         <Field label="Name" optional value={name} onChangeText={setName} placeholder={`e.g. ${nextGroupName(song.tracks)}`} />
         <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>

@@ -36,9 +36,9 @@ import type { Change } from '../../state/useSong';
 import { usePlayKeys } from '../../state/usePlayKeys';
 import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, pressDim, tap } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { useSongUndo } from './SongUndo';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * The Tab editor, opened from a track's Tab section (TabSection.tsx) or by tapping its row on the Tracks tab
@@ -62,16 +62,7 @@ export function TabEditor({ open, onClose, song, track, storage, change, startBa
       open={open}
       onClose={onClose}
       size={{ width: 560, height: 720 }}
-      header={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1, gap: space.xs }}>
-            <BigTitle>Tab</BigTitle>
-            <Body soft>{track.name}</Body>
-          </View>
-          <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={!undo} onPress={() => undo?.()} fallback="↶" />
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
-      }
+      header={<SheetHeader title="Tab" subtitle={track.name} undo={undo} onDone={onClose} />}
     >
       {open ? <TabBody song={song} track={track} storage={storage} change={change} startBar={startBar} /> : null}
     </PanelSheet>

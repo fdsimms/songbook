@@ -13,9 +13,9 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Mark, pressedRow } from '../kit';
 import { useNoteHelp } from '../TermHelp';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Add tracks from files, on the Tracks tab: audio files picked in Files (or Finder on the Mac), each put on a
@@ -143,17 +143,11 @@ function TracksSheet({
   const help = useNoteHelp('Add tracks from files', 'Each file goes on a new track of its own, starting at the beginning of the song, the way Logic exports them.');
   return (
     <SheetModal visible={rows !== null} onClose={onClose}>
+      <SheetHeader title="Add tracks from files" onCancel={onClose} trailing={help.button} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Add tracks from files</BigTitle>
-          </View>
-          {help.button}
-          <HeaderButton icon="xmark" label="Cancel" onPress={onClose} fallback="×" />
-        </View>
         {help.panel}
         {rows && rows.length > 0 ? (
           <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>

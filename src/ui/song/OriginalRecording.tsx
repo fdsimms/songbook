@@ -11,9 +11,9 @@ import { canPlayOriginal, pauseOriginal, playOriginal, resumeOriginal, searchOri
 import type { Change } from '../../state/useSong';
 import { Body, Button, Empty, Label, Notice, SearchField } from '../kit';
 import { OriginalArt } from '../OriginalArt';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * A cover's original recording on Apple Music, in Song details (src/core/original.ts): find it, play it
@@ -168,17 +168,12 @@ export function FindSheet({ open, initial, title = 'Find the original', action =
 
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title={title} onCancel={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>{title}</BigTitle>
-          </View>
-          <HeaderButton icon="xmark" label="Cancel" onPress={onClose} fallback="×" />
-        </View>
         <View>
           <SearchField value={term} onChangeText={setTerm} placeholder="e.g. Through My Sails Neil Young" label="Search Apple Music" />
           <View style={{ flexDirection: 'row', marginTop: space.sm }}>

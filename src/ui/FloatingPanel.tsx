@@ -80,7 +80,7 @@ const NONE: Entry[] = [];
 const noEntries = () => NONE;
 
 /**
- * The sheet: `header` is the row at the top (title and buttons), which is the panel's handle; `children` is what
+ * The sheet: `header` is its `SheetHeader`, which is the panel's handle; `children` is what
  * scrolls under it. `id` names the panel for remembering where it was left; `size` is how big it opens the first time.
  */
 export function PanelSheet({
@@ -121,11 +121,11 @@ export function PanelSheet({
   if (floating) return null;
   return (
     <SheetModal visible={open} onClose={onClose}>
+      {header}
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        {header}
         {children}
       </ScrollView>
     </SheetModal>
@@ -199,7 +199,7 @@ function PanelFrame({ id, size, header, children }: { id: string; size: PanelAre
       }}
     >
       <View style={{ flex: 1, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
-        <View {...drag.panHandlers} accessibilityLabel="Move panel" style={{ paddingTop: space.lg, paddingHorizontal: space.lg, paddingBottom: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
+        <View {...drag.panHandlers} accessibilityLabel="Move panel" style={{ paddingTop: space.md, backgroundColor: c.bg }}>
           <View pointerEvents="none" style={{ position: 'absolute', top: space.sm, alignSelf: 'center', width: 44, height: 5, borderRadius: radius.xxs, backgroundColor: c.inkFaint }} />
           {header}
         </View>
