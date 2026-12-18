@@ -4,7 +4,7 @@ import { DRUM_SOUNDS, drumBars, stepGroups, stepsOfBar } from '../../core/drums'
 import type { DrumPlayhead } from '../../core/drums';
 import type { Drums, Song } from '../../core/types';
 import { pressDim, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 
 /**
  * Every bar of the song's drums in one row, so what plays before and after the part on screen is
@@ -114,7 +114,7 @@ export function DrumStrip({
                         height: CELL_H,
                         borderRadius: radius.xs,
                         backgroundColor: here ? c.raised : c.fill,
-                        borderWidth: fill ? 1.5 : 0,
+                        borderWidth: fill ? stroke.line : 0,
                         borderColor: color,
                         flexDirection: 'row',
                         alignItems: 'flex-end',

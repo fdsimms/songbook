@@ -22,6 +22,8 @@ const LOOSE = [
   // A gap, padding or margin under 20 written as a number: 1 (a hairline's nudge) and 0 are fine.
   /\b(gap|rowGap|columnGap|padding[A-Za-z]*|margin[A-Za-z]*): ?-?([2-9]|1\d)(?![\d.])/,
   /\bborder[A-Za-z]*Width: ?(1\.5|[2-9])\b/,
+  // A width picked by a condition: each side is `stroke` too.
+  /\bborder[A-Za-z]*Width: [^,}]*[?:] ?(1\.5|[2-9])\b/,
   /\bletterSpacing: ?-?\d/,
   /\bshadowColor:/,
   // A control's pressed or unavailable look is `dim`, so every button fades the same amount.
@@ -56,6 +58,9 @@ describe('design tokens in screens', () => {
     expect(loose('marginTop: -5,')).toBe(true);
     expect(loose('borderWidth: 1.5,')).toBe(true);
     expect(loose('borderWidth: 2,')).toBe(true);
+    expect(loose('borderWidth: selected ? 2 : 1,')).toBe(true);
+    expect(loose('borderWidth: over ? stroke.ring : 1.5,')).toBe(true);
+    expect(loose('borderWidth: selected ? stroke.ring : 0,')).toBe(false);
     expect(loose('letterSpacing: -0.5,')).toBe(true);
     expect(loose("shadowColor: '#000',")).toBe(true);
     expect(loose('opacity: pressed ? 0.6 : 1,')).toBe(true);

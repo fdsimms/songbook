@@ -53,7 +53,7 @@ import { DrumPads } from './DrumPads';
 import { DrumStrip } from './DrumStrip';
 import { RollStrip } from './RollStrip';
 import { SwipePages } from './SwipePages';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 import { songIsPlaying } from './LayerTransport';
 import { LoopSoloBar } from './LoopSoloBar';
 import { SetTempo } from './SetTempo';
@@ -645,7 +645,7 @@ function StepRow({
               marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
               borderRadius: cellW > 20 ? radius.xs : 4,
               backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
-              borderWidth: s === marker || s === rolling ? 2 : v === 0 && starts.includes(s) ? 1 : 0,
+              borderWidth: s === marker || s === rolling ? stroke.ring : v === 0 && starts.includes(s) ? 1 : 0,
               borderColor: s === marker || s === rolling ? c.ink : c.border,
               alignItems: 'center',
               justifyContent: 'center',

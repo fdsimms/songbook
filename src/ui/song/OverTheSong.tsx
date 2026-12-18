@@ -30,7 +30,7 @@ import { editTrack } from '../../core/song';
 import { Body, Button, Chips, Label, NudgeRow, pressPosition, Slider, Switch } from '../kit';
 import type { TermId } from '../../core/termHelp';
 import { useTermHelp } from '../TermHelp';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 import { TypedValue } from '../TypedValue';
 
 /**
@@ -145,7 +145,7 @@ export function LineLanes({
                 height: dot,
                 borderRadius: dot / 2,
                 backgroundColor: on ? c.accent : edited ? c.bg : color,
-                borderWidth: edited ? 2 : 0,
+                borderWidth: edited ? stroke.ring : 0,
                 borderColor: on ? c.bg : c.ink,
               }}
             />

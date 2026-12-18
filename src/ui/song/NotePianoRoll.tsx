@@ -260,7 +260,7 @@ export function NotePianoRoll({
                     borderRadius: radius.xs,
                     backgroundColor: c.accent,
                     opacity: 0.45 + 0.55 * (n.velocity / 127),
-                    borderWidth: on ? 2 : 0,
+                    borderWidth: on ? stroke.ring : 0,
                     borderColor: c.ink,
                   }}
                 >

@@ -187,7 +187,7 @@ export function SectionBlock({
         alignItems: 'center',
         gap: space.xs,
         backgroundColor: moving || looping ? c.accent : c.fill,
-        borderWidth: selected ? 2 : 0,
+        borderWidth: selected ? stroke.ring : 0,
         borderColor: looping ? c.ink : c.accent,
         overflow: 'hidden',
         ...(moving ? { ...shadow.lift, transform: [{ translateY: -3 }] } : null),

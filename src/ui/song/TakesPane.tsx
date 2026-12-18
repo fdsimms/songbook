@@ -26,7 +26,7 @@ import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButto
 import { dim, radius, size, space, stroke, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
-import { EmptyInspector, PanelDock } from './PanelDock';
+import { PanelDock } from './PanelDock';
 import { useDrumInspector } from './DrumInspector';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
@@ -454,6 +454,7 @@ export function TakesPane({
         <RecordBar transport={transport} bottom={insets.bottom} />
       )}
       </View>
+      {/* With no take open, the list has the whole width: an empty inspector would hold a third of the window for one sentence. */}
       {openTake ? (
         <PanelDock key={openTake.id} edge="right" extent={dock.size} range={dock.range} fixed onResize={() => {}} onClose={() => setOpen(null)}>
           <TakeDetails
@@ -471,8 +472,6 @@ export function TakesPane({
             onClose={() => setOpen(null)}
           />
         </PanelDock>
-      ) : inspector ? (
-        <EmptyInspector width={dock.size} text={rows.length === 0 ? 'Record a take, and its details show here when you tap it.' : 'Tap a take to rename it, add a note, write it down, compare it or make a synth version. Its details show here.'} />
       ) : null}
     </View>
   );

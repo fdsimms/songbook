@@ -10,7 +10,7 @@ import { canTune, tuneOf } from '../../core/tune';
 import type { Song, Take, Track, TrackPanelSection } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Card, PanelHeader } from '../kit';
+import { Body, PanelBody, PanelHeader } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { space, useColors } from '../theme';
 import { TrackCleanUp } from './CleanUp';
@@ -113,7 +113,7 @@ export function TrackPanel({
   const cleanUp = canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} disabled={disabled} onChange={(clean) => edit({ clean })} /> : null;
 
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader
         kind={track.isGroup ? 'Group' : 'Track'}
         title={track.name}
@@ -169,6 +169,6 @@ export function TrackPanel({
         <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       </Fold>
 
-    </Card>
+    </PanelBody>
   );
 }

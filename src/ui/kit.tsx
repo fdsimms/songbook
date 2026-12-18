@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
-import React, { forwardRef, useRef, useState } from 'react';
+import React, { forwardRef, useContext, useRef, useState } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   ActivityIndicator,
@@ -20,7 +20,7 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import { type Colors, dim, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
+import { type Colors, dim, PaneContext, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
 import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
@@ -359,6 +359,16 @@ export function Switch({ value, onValueChange, disabled, accessibilityLabel, sty
       </View>
     </Pressable>
   );
+}
+
+/**
+ * A panel's contents (a track's, an effect's, a section's): a card where it stands on its own, and plain inside
+ * the dock under the timeline, which is already the panel's frame, so the controls aren't boxed twice.
+ */
+export function PanelBody({ children }: { children: React.ReactNode }) {
+  const docked = useContext(PaneContext);
+  if (docked) return <View style={{ gap: space.lg }}>{children}</View>;
+  return <Card style={{ padding: space.lg, gap: space.lg }}>{children}</Card>;
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {

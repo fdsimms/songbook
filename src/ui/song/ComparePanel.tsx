@@ -10,7 +10,7 @@ import { useMixAverage, useSpectrum } from '../../state/spectrum';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Chips, IconButton, Label, PanelHeader, Segmented } from '../kit';
+import { Body, Button, Chips, IconButton, Label, PanelBody, PanelHeader, Segmented } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { CompareGraph } from './CompareGraph';
 import { CompareMatch, matchKey } from './CompareMatch';
@@ -122,7 +122,7 @@ export function ComparePanel({
 
   if (!ref) {
     return (
-      <Card style={{ padding: space.lg, gap: space.lg }}>
+      <PanelBody>
         <PanelHeader kind="Compare with a reference" onClose={onDone} />
         <Body soft>Add a finished song you'd like yours to sound like, then switch between it and your mix while the song plays.</Body>
         {streamButton}
@@ -130,14 +130,14 @@ export function ComparePanel({
         {placeButtons}
         {!canPickFromMusicLibrary && unplaced.length === 0 ? <Body soft>Share a song to Tinpan from another app and choose As a reference.</Body> : null}
         <Body soft>A reference stays out of Share mix.</Body>
-      </Card>
+      </PanelBody>
     );
   }
 
   const differences = mix && refSpectrum ? spectrumDifferences(mix, refSpectrum) : null;
 
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Compare with a reference" onClose={onDone} />
       {refs.length > 1 ? (
         <Chips
@@ -187,7 +187,7 @@ export function ComparePanel({
       {addButton}
       {placeButtons}
       <Button title="Stop comparing" kind="ghost" onPress={stop} />
-    </Card>
+    </PanelBody>
   );
 }
 

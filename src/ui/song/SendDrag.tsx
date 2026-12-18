@@ -4,7 +4,7 @@ import { applySendDrop, edgeScrollStep, sendBusAt, type SendBus } from '../../co
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { dim, radius, shadow, size, space, trackColors, useColors, weight } from '../theme';
+import { dim, radius, shadow, size, space, stroke, trackColors, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
 /**
@@ -306,7 +306,7 @@ export function DropOutline({ dragging, over }: { dragging: boolean; over: boole
       {over ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.accentSoft, opacity: 0.3 }} /> : null}
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: radius.sm, borderWidth: over ? 2 : 1.5, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
+        style={{ position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: radius.sm, borderWidth: over ? stroke.ring : stroke.line, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
       />
     </>
   );

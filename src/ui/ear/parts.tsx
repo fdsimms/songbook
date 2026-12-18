@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { recentScore, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
 import { IconButton, Label, pressedRow, tap } from '../kit';
 import { NoTextScale } from '../AppFont';
-import { dim, radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 
 /** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor". */
 export function spoken(label: string): string {
@@ -50,7 +50,7 @@ export function Pad({ choices, columns, onPick, marks, disabled, big }: { choice
                     alignItems: 'center',
                     justifyContent: 'center',
                     backgroundColor: mark === 'right' ? c.accent : c.surface,
-                    borderWidth: mark === 'wrong' ? 2 : 1,
+                    borderWidth: mark === 'wrong' ? stroke.ring : stroke.line,
                     borderColor: mark === 'wrong' ? c.inkFaint : c.border,
                     opacity: disabled && !checked ? dim.disabled : pressed ? dim.pressed : 1,
                   })}
@@ -93,7 +93,7 @@ export function Slots({ slots }: { slots: Slot[] }) {
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: right || next ? c.accentSoft : c.fill,
-              borderWidth: next ? 2 : 0,
+              borderWidth: next ? stroke.ring : 0,
               borderColor: c.accent,
             }}
           >

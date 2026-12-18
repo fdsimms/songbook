@@ -41,7 +41,7 @@ import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
-import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressDim, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
+import { Body, Button, Icon, NudgeRow, PanelBody, PanelHeader, pressDim, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
 import { dim, radius, size, space, stroke, tabular, trackColors, tracking, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
 import { Waveform } from '../Waveform';
@@ -1960,7 +1960,7 @@ function ClipBlock({
           ) : null}
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.xs, borderWidth: selected ? 2 : 1, borderColor: selected ? c.ink : color }}
+            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.xs, borderWidth: selected ? stroke.ring : stroke.line, borderColor: selected ? c.accent : color }}
           />
         </Pressable>
       </CutSurface>
@@ -2026,7 +2026,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
   // holds the timeline still, so it gets a panel with the one thing left to do with it.
   if (!take) {
     return (
-      <Card style={{ padding: space.lg, gap: space.lg }}>
+      <PanelBody>
         <PanelHeader kind="Clip" onClose={onDone} />
         <Body soft>This clip's recording isn't in the song anymore, so it plays nothing.</Body>
         <Button
@@ -2040,7 +2040,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
             onDone();
           }}
         />
-      </Card>
+      </PanelBody>
     );
   }
   // A Drums or note track's clip is a window onto its sound: it reaches no further than what's played of it, and plays it from where it is.
@@ -2050,7 +2050,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
   const place = (next: Clip) => change((s) => laidOver(replaceClip(s, played === null ? next : moveMade(next, 0, played), new Date()), [next.id], newId));
   const reach = played === null ? take : { duration: played };
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} mark={help.button} onClose={onDone} />
       {help.panel}
       {scopeSwitch}
@@ -2119,6 +2119,6 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
           ]}
         />
       </Disclosure>
-    </Card>
+    </PanelBody>
   );
 }

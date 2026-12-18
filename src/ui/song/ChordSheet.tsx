@@ -247,7 +247,12 @@ export function ChordSheet({
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
           {letters ? schemeMark(letters[i], i, copy) : null}
           {words}
-          {note ? <Text style={{ color: c.accent, fontSize: size.small, lineHeight: wordSize * 1.4 }}>{note}</Text> : null}
+          {note ? (
+            // A small soft badge at the line's end, sitting on the words' baseline, so it reads as a note on the line and not as one of its words.
+            <View style={{ marginBottom: wordSize * 0.2, paddingHorizontal: space.xsm, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: c.accentSoft }}>
+              <Text style={{ color: c.accent, fontSize: size.micro, fontWeight: weight.semibold }}>{note}</Text>
+            </View>
+          ) : null}
           {syllables && count > 0 ? (
             <Text style={{ width: 28, textAlign: 'right', color: c.inkFaint, fontSize: size.small, lineHeight: wordSize * 1.4, fontVariant: ['tabular-nums'] }}>{count}</Text>
           ) : null}

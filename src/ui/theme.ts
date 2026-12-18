@@ -141,7 +141,8 @@ export function songPalette(base: Colors, color: SongColor, isDark: boolean): Co
     accentSoft: mix(color.light, base.bg, isDark ? 0.22 : 0.1),
     chord: accent,
     switchOn: color.light,
-    song: color.light,
+    // A step deeper on a dark screen, so the band at the top sits back with the dark around it instead of glowing.
+    song: isDark ? mix(color.light, '#000000', 0.82) : color.light,
   };
 }
 
