@@ -113,7 +113,7 @@ const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUN
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   useICloud: true,
-  extraDelay: { speaker: 0, wired: 0, bluetooth: 0, airplay: 0, other: 0 },
+  extraDelay: { speaker: 0, wired: 0, usb: 0, bluetooth: 0, airplay: 0, other: 0 },
   countInBars: 1,
   metronome: true,
   snapToGrid: true,

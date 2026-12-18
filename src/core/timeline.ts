@@ -185,11 +185,12 @@ export function placeRecording(args: { firstSampleAt: number; duration: number; 
 }
 
 /**
- * Whether to send the microphone to the headphones while recording. Only wired headphones: on the
- * speaker the microphone would hear itself and howl, and Bluetooth arrives too late to sing along to.
+ * Whether to send the microphone to the headphones while recording. Only wired headphones and a USB
+ * audio interface (headphones plugged into it): on the speaker the microphone would hear itself and
+ * howl, and Bluetooth arrives too late to sing along to.
  */
 export function shouldMonitor(setting: boolean, output: OutputKind): boolean {
-  return setting && output === 'wired';
+  return setting && (output === 'wired' || output === 'usb');
 }
 
 // ==== Editing clips ====

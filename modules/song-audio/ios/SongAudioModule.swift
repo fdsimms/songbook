@@ -2279,7 +2279,8 @@ public class SongAudioModule: Module {
     guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType else { return "other" }
     switch port {
     case .builtInSpeaker, .builtInReceiver: return "speaker"
-    case .headphones, .usbAudio, .lineOut, .HDMI: return "wired"
+    case .headphones: return "wired"
+    case .usbAudio, .lineOut: return "usb"
     case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: return "bluetooth"
     case .airPlay: return "airplay"
     default: return "other"

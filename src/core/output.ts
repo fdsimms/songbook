@@ -6,7 +6,7 @@
  */
 
 /** Every kind of output the engine reports, in the order Settings, Recording delay lists them. */
-export const OUTPUT_KINDS = ['speaker', 'wired', 'bluetooth', 'airplay', 'other'] as const;
+export const OUTPUT_KINDS = ['speaker', 'wired', 'usb', 'bluetooth', 'airplay', 'other'] as const;
 
 /** The kind of output the sound was going to, as the engine reports it. Each has its own recording delay (`Settings.extraDelay`). */
 export type OutputKind = (typeof OUTPUT_KINDS)[number];
@@ -20,6 +20,7 @@ export function outputKindOf(raw: unknown): OutputKind {
 export const OUTPUT_LABEL: Record<OutputKind, string> = {
   speaker: 'Speaker',
   wired: 'Wired headphones',
+  usb: 'USB audio interface',
   bluetooth: 'Bluetooth headphones',
   airplay: 'AirPlay',
   other: 'Other outputs',
