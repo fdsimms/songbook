@@ -7,10 +7,10 @@ import type { editTrack } from '../../core/song';
 import type { LinePoint, Track } from '../../core/types';
 import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Segmented } from '../kit';
-import { radius, size, space, useColors, useRoomy } from '../theme';
+import { radius, size, space, stroke, useColors, useRoomy } from '../theme';
 import { Fold, SubLabel } from './EffectParts';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { useScrollHold } from './ScrollHold';
+import { SheetHeader } from '../SheetHeader';
 
 type Edit = (changes: Parameters<typeof editTrack>[2]) => void;
 
@@ -59,15 +59,7 @@ export function PerformFold({ track, playing, position, edit, disabled }: { trac
           open={floating}
           onClose={() => setFloating(false)}
           size={{ width: 360, height: 560 }}
-          header={
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <View style={{ flex: 1, gap: space.xs }}>
-                <BigTitle>Perform</BigTitle>
-                <Body soft>{track.name}</Body>
-              </View>
-              <HeaderButton icon="checkmark" label="Done" onPress={() => setFloating(false)} fallback="✓" />
-            </View>
-          }
+          header={<SheetHeader title="Perform" subtitle={track.name} onDone={() => setFloating(false)} />}
         >
           {pad}
         </PanelSheet>
@@ -214,14 +206,14 @@ function PerformPad({ track, playing, position, edit, disabled, pairId, onPair }
                 width: 44,
                 height: 44,
                 borderRadius: radius.pill,
-                borderWidth: 2,
+                borderWidth: stroke.ring,
                 borderColor: c.accent,
                 backgroundColor: dot?.down ? c.accentSoft : 'transparent',
               }}
             />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Button title="Record" icon={armed ? 'record.circle.fill' : 'record.circle'} kind={armed ? 'primary' : 'secondary'} onPress={() => setArmed(!armed)} />
+            <Button title="Record" icon={armed ? 'record.circle.fill' : 'record.circle'} on={armed} onPress={() => setArmed(!armed)} />
             <View style={{ flex: 1 }} />
           </View>
           <View style={{ gap: space.xs }}>

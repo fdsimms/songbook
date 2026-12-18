@@ -5,7 +5,7 @@ import { SongAudio } from '../../../modules/song-audio';
 import { COLUMN } from '../../core/layout';
 import { OUTPUT_KINDS, OUTPUT_LABEL, outputKindOf, type OutputKind } from '../../core/output';
 import { useApp } from '../../state/AppState';
-import { Row, Stepper } from '../kit';
+import { Row, Stepper, usePageEnd } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, useContentMax } from '../theme';
@@ -30,6 +30,7 @@ export function useRoute() {
  * Measuring sets it too, from Settings. This device only.
  */
 export function DelaySettingsScreen() {
+  const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const { settings, updateSettings } = useApp();
@@ -39,8 +40,8 @@ export function DelaySettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Adjust by hand" column={COLUMN.form} />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+      <ScreenHeader title="Adjust by hand" small column={COLUMN.form} />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <HelpGroup title="Extra delay" help={{ name: 'Extra delay', text: 'Added to what the phone reports for each output. If new recordings still sound late, add a little; if they sound early, take some away. A single clip can also be moved on the Tracks tab.' }}>
           {OUTPUT_KINDS.map((kind) => (
             <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={route && outputKindOf(route.output) === kind ? 'In use now' : undefined}>

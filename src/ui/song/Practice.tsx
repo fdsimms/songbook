@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { isAsRecorded, nudgeShift, nudgeSpeed, shiftLabel, shiftedKey, speedLabel, AS_RECORDED } from '../../core/speed';
 import type { Transport } from '../../state/useTransport';
-import { Button, Card, Icon, NudgeRow, PanelHeader } from '../kit';
+import { Button, Card, Icon, NudgeRow, PanelHeader, pressDim } from '../kit';
 import { useNoteHelp } from '../TermHelp';
 import { radius, size, space, useColors, weight } from '../theme';
 
@@ -56,11 +56,11 @@ export function PracticeBadge({ transport, onPress }: { transport: Transport; on
       accessibilityLabel={parts.join(', ')}
       accessibilityHint="Shows speed and key"
       onPress={onPress}
-      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginHorizontal: space.lg, marginBottom: space.sm }}
+      style={pressDim({ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginHorizontal: space.lg, marginBottom: space.sm })}
     >
       {/* One badge per change, so each reads on its own. */}
       {parts.map((part, i) => (
-        <View key={part} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: c.accentSoft }}>
+        <View key={part} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.accentSoft }}>
           {i === 0 ? <Icon name="speedometer" color={c.accent} size={14} fallback="⏱" /> : null}
           <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>{part}</Text>
         </View>

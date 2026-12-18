@@ -1,6 +1,7 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
-import React, { forwardRef, useRef, useState } from 'react';
+import React, { forwardRef, useContext, useEffect, useRef, useState } from 'react';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   ActivityIndicator,
   PanResponder,
@@ -19,9 +20,11 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import { radius, size, space, tabular, useColors, useWideScale, weight, type Colors } from './theme';
+import { type Colors, dim, PaneContext, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
+import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextEditing } from '../state/textEditing';
 
 /** The shared pieces every screen is built from. */
@@ -66,7 +69,7 @@ export function Icon({ name, color, size: s = 20, fallback }: { name: SFSymbol; 
  */
 export function Label({ children, style, caps }: { children: React.ReactNode; style?: StyleProp<TextStyle>; caps?: boolean }) {
   const c = useColors();
-  return <Text style={[{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }, caps ? { textTransform: 'uppercase', letterSpacing: 0.6 } : null, style]}>{children}</Text>;
+  return <Text style={[{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }, caps ? { textTransform: 'uppercase', letterSpacing: tracking.caps } : null, style]}>{children}</Text>;
 }
 
 export function Body({ children, soft, style, numberOfLines }: { children: React.ReactNode; soft?: boolean; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
@@ -91,10 +94,16 @@ export function Button({
   style,
   accessibilityLabel,
   onLongPress,
+  on,
 }: {
   title?: string;
   icon?: SFSymbol;
   onPress: () => void;
+  /**
+   * A button that turns something on and off (Loop, Snap, AirPlay): washed in the accent while it's on. Its title stays
+   * the same either way ("Loop", not "Stop loop"), the way a switch's label does.
+   */
+  on?: boolean;
   /** Press and hold, for a menu of more ways to use the button. */
   onLongPress?: () => void;
   kind?: ButtonKind;
@@ -106,16 +115,17 @@ export function Button({
   accessibilityLabel?: string;
 }) {
   const c = useColors();
-  const bg = { primary: c.accent, secondary: c.fill, ghost: 'transparent', danger: c.fill, record: c.record }[kind];
-  const fg = { primary: c.onAccent, secondary: c.ink, ghost: c.accent, danger: c.danger, record: c.onRecord }[kind];
+  const bg = on ? c.accentSoft : { primary: c.accent, secondary: c.fill, ghost: 'transparent', danger: c.fill, record: c.record }[kind];
+  const fg = on ? c.accent : { primary: c.onAccent, secondary: c.ink, ghost: c.accent, danger: c.danger, record: c.onRecord }[kind];
   const hover = useHover();
   const lit = hover.hovered && !disabled && !busy;
-  const solid = kind === 'primary' || kind === 'record';
+  const solid = !on && (kind === 'primary' || kind === 'record');
   return (
     <Pressable
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ selected: on, disabled: !!(disabled || busy), busy }}
       disabled={disabled || busy}
       onLongPress={onLongPress}
       // VoiceOver can't touch and hold, so the menu is one of the button's actions there.
@@ -139,8 +149,8 @@ export function Button({
           alignItems: 'center',
           justifyContent: 'center',
           gap: small ? space.xsm : space.sm,
-          opacity: disabled ? 0.4 : pressed ? 0.75 : lit && solid ? 0.88 : 1,
-          transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+          opacity: disabled ? dim.disabled : pressed ? dim.pressed : lit && solid ? 0.88 : 1,
+          transform: [{ scale: pressed && !disabled ? dim.squeeze : 1 }],
         },
         style,
       ]}
@@ -161,8 +171,12 @@ export function IconButton({
   diameter: phoneDiameter = 44,
   disabled,
   fallback,
+  on,
+  square,
+  hitSlop = 6,
+  children,
 }: {
-  icon: SFSymbol;
+  icon?: SFSymbol;
   onPress: () => void;
   label: string;
   color?: string;
@@ -170,6 +184,13 @@ export function IconButton({
   diameter?: number;
   disabled?: boolean;
   fallback?: string;
+  /** Something it turns on is on (the metronome): the icon in the accent, the same fill as off, so it never reads as another kind of button. */
+  on?: boolean;
+  /** A rounded square instead of a circle, for a toolbar of tools (the desk's). */
+  square?: boolean;
+  hitSlop?: number;
+  /** Drawn in place of the icon, for a face no symbol has (the text size "A", "A/B"). */
+  children?: React.ReactNode;
 }) {
   const c = useColors();
   const diameter = Math.round(phoneDiameter * useWideScale());
@@ -179,21 +200,22 @@ export function IconButton({
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected: on, disabled: !!disabled }}
       disabled={disabled}
-      hitSlop={6}
+      hitSlop={hitSlop}
       onPress={onPress}
       style={({ pressed }) => ({
         width: diameter,
         height: diameter,
-        borderRadius: diameter / 2,
+        borderRadius: square ? radius.xs : diameter / 2,
         backgroundColor: background ?? (hover.hovered && !disabled ? c.hoverWash : 'transparent'),
         cursor: 'pointer',
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
-      <Icon name={icon} color={color ?? c.ink} size={diameter * 0.45} fallback={fallback} />
+      {children ?? (icon ? <Icon name={icon} color={on ? c.accent : (color ?? c.ink)} size={diameter * (square ? 0.53 : 0.45)} fallback={fallback} /> : null)}
     </Pressable>
   );
 }
@@ -202,12 +224,23 @@ export function IconButton({
  * A value with a stepper under it that moves it in steps (a clip's position, the playback speed): the
  * buttons sit side by side in one rounded group, smaller than a full button, so several rows fit a panel.
  */
-export function NudgeRow({ label, value, buttons, disabled }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[]; disabled?: boolean }) {
+export function NudgeRow({ label, value, buttons, disabled, inline }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[]; disabled?: boolean; /** One row, as Settings' rows are: the name and its value at the left, a small stepper at the right (a form, such as Song details). */ inline?: boolean }) {
   const c = useColors();
+  if (inline) {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
+          <Text style={{ color: c.ink, fontSize: size.body }}>{label}</Text>
+          <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{value}</Text>
+        </View>
+        <Stepper compact buttons={buttons} disabled={disabled} />
+      </View>
+    );
+  }
   return (
     <View style={{ gap: space.xsm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+        <Label>{label}</Label>
         <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{value}</Text>
       </View>
       <Stepper buttons={buttons} disabled={disabled} />
@@ -223,7 +256,7 @@ export function NudgeRow({ label, value, buttons, disabled }: { label: string; v
 export function Stepper({ buttons, compact, tight, short, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; tight?: boolean; /** Buttons 24 points tall instead of 34, for a row only 28 tall (the ruler's corner). */ short?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? 0.4 : 1 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? dim.disabled : 1 }}>
       {buttons.map((b, i) => (
         <StepperButton key={b.title} button={b} first={i === 0} compact={compact} tight={tight} short={short} disabled={disabled} />
       ))}
@@ -267,7 +300,7 @@ export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Clos
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, gap: space.xxs }}>
         {mark ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <Label>{kind}</Label>
@@ -327,6 +360,16 @@ export function Switch({ value, onValueChange, disabled, accessibilityLabel, sty
       </View>
     </Pressable>
   );
+}
+
+/**
+ * A panel's contents (a track's, an effect's, a section's): a card where it stands on its own, and plain inside
+ * the dock under the timeline, which is already the panel's frame, so the controls aren't boxed twice.
+ */
+export function PanelBody({ children }: { children: React.ReactNode }) {
+  const docked = useContext(PaneContext);
+  if (docked) return <View style={{ gap: space.lg }}>{children}</View>;
+  return <Card style={{ padding: space.lg, gap: space.lg }}>{children}</Card>;
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -395,10 +438,10 @@ export function Field({
   const Input = input.multiline ? TapToFocusInput : TextInput;
   return (
     <View style={[{ gap: space.xs }, style]}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
+      <Label>
         {label}
         {optional ? ' (optional)' : ''}
-      </Text>
+      </Label>
       <Input
         placeholderTextColor={c.inkFaint}
         accessibilityLabel={label}
@@ -420,43 +463,117 @@ export function Field({
   );
 }
 
-/** A row of choices where one is picked. */
-export function Segmented<T extends string>({ options, value, onChange, fit, compact }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */ fit?: boolean; /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */ compact?: boolean }) {
+/**
+ * A row of choices where one is picked: iOS's segmented control. The picked choice is a raised piece that slides to the
+ * one tapped. `tone="band"` sets it on a song's band (a dark wash for the track, white labels); `disabled` keeps the
+ * picked one and greys the rest out.
+ */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  fit,
+  compact,
+  disabled,
+  tone,
+  height,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */
+  fit?: boolean;
+  /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */
+  compact?: boolean;
+  disabled?: boolean;
+  tone?: 'band';
+  /** Each choice's height, where the row it sits in sets it (the song band, the desk's toolbar). */
+  height?: number;
+}) {
   const c = useColors();
+  const band = tone === 'band';
+  const [boxes, setBoxes] = useState<Partial<Record<T, { x: number; width: number }>>>({});
+  const picked = boxes[value];
+  const x = useSharedValue(0);
+  const w = useSharedValue(0);
+  const shown = useRef<T | null>(null);
+  React.useEffect(() => {
+    if (!picked) return;
+    // Slides only when the choice changed; a new width for the same choice (the window resized) puts it in place.
+    if (shown.current === value) {
+      x.value = picked.x;
+      w.value = picked.width;
+    } else {
+      const first = shown.current === null;
+      x.value = first ? picked.x : withTiming(picked.x, { duration: duration.quick, easing: ease });
+      w.value = first ? picked.width : withTiming(picked.width, { duration: duration.quick, easing: ease });
+      shown.current = value;
+    }
+  }, [picked?.x, picked?.width, value]);
+  const piece = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: w.value }));
   return (
-    <View style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => {
-              if (!on) tap();
-              onChange(o.value);
-            }}
-            style={{
-              flex: compact ? undefined : 1,
-              minHeight: compact ? 30 : 34,
-              paddingHorizontal: compact ? space.smd : undefined,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: radius.sm - 2,
-              backgroundColor: on ? c.raised : 'transparent',
-              shadowColor: '#000',
-              shadowOpacity: on ? 0.08 : 0,
-              shadowRadius: 2,
-              shadowOffset: { width: 0, height: 1 },
-            }}
-          >
-            <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: band ? c.bandTrack : c.fill, borderRadius: radius.sm, padding: space.xxs }}
+    >
+      {picked ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[{ position: 'absolute', top: space.xxs, bottom: space.xxs, left: 0, borderRadius: radius.xs, backgroundColor: band ? c.bg : c.raised, ...shadow.knob }, piece]}
+        />
+      ) : null}
+      {options.map((o) => (
+        <Segment
+          key={o.value}
+          label={o.label}
+          on={o.value === value}
+          band={band}
+          fit={fit}
+          compact={compact}
+          height={height}
+          disabled={disabled && o.value !== value}
+          onLayout={(e) => {
+            const { x: left, width } = e.nativeEvent.layout;
+            setBoxes((b) => (b[o.value]?.x === left && b[o.value]?.width === width ? b : { ...b, [o.value]: { x: left, width } }));
+          }}
+          onPress={() => {
+            if (o.value !== value) tap();
+            onChange(o.value);
+          }}
+        />
+      ))}
     </View>
+  );
+}
+
+function Segment({ label, on, band, fit, compact, height, disabled, onLayout, onPress }: { label: string; on: boolean; band: boolean; fit?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
+  const c = useColors();
+  const hover = useHover();
+  const off = band ? c.onSong : c.inkSoft;
+  return (
+    <Pressable
+      {...hover.props}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on, disabled: !!disabled }}
+      disabled={disabled}
+      onLayout={onLayout}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: compact ? undefined : 1,
+        minHeight: height ?? (compact ? 30 : 34),
+        paddingHorizontal: compact || height ? space.md : undefined,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.xs,
+        backgroundColor: !on && hover.hovered && !disabled ? (band ? c.onSongSoft : c.hoverWash) : 'transparent',
+        cursor: 'pointer',
+        opacity: disabled ? dim.disabled : pressed && !on ? dim.pressed : 1,
+      })}
+    >
+      <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? c.ink : off, fontSize: band ? size.callout : size.small, fontWeight: on ? weight.semibold : weight.medium }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -484,23 +601,23 @@ export function Chips<T extends string | number>({
   const chips = options.map((o) => {
     const on = o.value === value;
     return (
-      <Pressable
+      <Capsule
         key={String(o.value)}
-        accessibilityRole="button"
-        accessibilityState={{ selected: on, disabled: !!disabled }}
-        accessibilityLabel={o.marked ? `${label(o.title)}, in use` : label(o.title)}
+        on={on}
+        small
         disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={o.marked ? `${label(o.title)}, in use` : label(o.title)}
         onPress={() => {
           tap();
           onPick(o.value);
         }}
-        style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, opacity: disabled ? 0.4 : 1 }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
           {o.marked ? <View style={{ width: 6, height: 6, borderRadius: radius.pill, backgroundColor: on ? c.onAccent : c.accent }} /> : null}
         </View>
-      </Pressable>
+      </Capsule>
     );
   });
   return wrap ? (
@@ -627,7 +744,7 @@ export function Slider({
         onDone?.(v);
       }}
       onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}
-      style={{ height: 32, justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
+      style={{ height: 32, justifyContent: 'center', opacity: disabled ? dim.disabled : 1 }}
       {...(disabled ? {} : responder.panHandlers)}
     >
       <View pointerEvents="none" style={{ height: 4, borderRadius: radius.pill, backgroundColor: c.fill }}>
@@ -644,10 +761,7 @@ export function Slider({
           backgroundColor: c.surface,
           borderWidth: 1,
           borderColor: c.border,
-          shadowColor: '#000',
-          shadowOpacity: 0.15,
-          shadowRadius: 3,
-          shadowOffset: { width: 0, height: 1 },
+          ...shadow.knob,
         }}
       />
     </View>
@@ -662,11 +776,11 @@ export function Slider({
 export function Notice({ text, done, onDismiss, style }: { text: string; done?: boolean; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
+    <Animated.View entering={appear} exiting={disappear} style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
       {done ? <Icon name="checkmark.circle" color={c.inkSoft} size={18} fallback="✓" /> : <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />}
       <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{text}</Text>
       {onDismiss ? <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={onDismiss} fallback="×" /> : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -683,6 +797,43 @@ export function Empty({ title, body, icon, fallback, children }: { title: string
       <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold, textAlign: 'center' }}>{title}</Text>
       {body ? <Text style={{ color: c.inkSoft, fontSize: size.body, lineHeight: size.body * 1.4, textAlign: 'center', maxWidth: 340 }}>{body}</Text> : null}
       {children}
+    </View>
+  );
+}
+
+/** The space under a pushed page's last row, so it can scroll clear of the home indicator (there's no tab bar under it). */
+export function usePageEnd(): number {
+  return space.xxl + useSafeAreaInsets().bottom;
+}
+
+/** In place of a song, album or setlist that was opened but isn't there: the one way the app says it. */
+export function Gone({ what, children }: { what: 'song' | 'album' | 'setlist'; children?: React.ReactNode }) {
+  const body = what === 'song' ? 'It may have been deleted on another device. Check Recently Deleted in Settings.' : 'It may have been deleted on another device.';
+  return (
+    <Empty icon="questionmark.folder" fallback="?" title={`This ${what} isn't here anymore`} body={body}>
+      {children}
+    </Empty>
+  );
+}
+
+/**
+ * In place of a list or a page still being read (iCloud can take a moment at launch). Nothing for the first moment, so
+ * a quick read doesn't flash a spinner, and the space is kept so the content doesn't land under a jump.
+ */
+export function Loading({ label = 'Loading' }: { label?: string }) {
+  const c = useColors();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), 400);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxl, minHeight: 64 }}>
+      {shown ? (
+        <Animated.View entering={appear}>
+          <ActivityIndicator color={c.inkSoft} accessibilityLabel={label} />
+        </Animated.View>
+      ) : null}
     </View>
   );
 }
@@ -719,8 +870,8 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
         borderColor: on ? c.accent : c.border,
         backgroundColor: hover.hovered && !disabled ? c.hoverWash : on ? c.accentSoft : 'transparent',
         cursor: 'pointer',
-        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
-        transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
+        transform: [{ scale: pressed && !disabled ? dim.squeeze : 1 }],
       })}
     >
       {icon ? <Icon name={icon} color={fg} size={14} fallback={fallback} /> : null}
@@ -771,6 +922,33 @@ export function pressedRow(c: Colors, pressed: boolean, rest?: string): string |
   return pressed ? c.fill : rest;
 }
 
+/**
+ * A small tappable's style: `style`, dimmed while a finger is on it, with a pointer on the Mac. For the
+ * buttons, chips and keys drawn by hand; a list row washes instead (`pressedRow`).
+ */
+export function pressDim(style?: StyleProp<ViewStyle>): (state: { pressed: boolean }) => StyleProp<ViewStyle> {
+  return ({ pressed }) => [style, { cursor: 'pointer' } as ViewStyle, pressed ? { opacity: dim.pressed } : null];
+}
+
+/**
+ * What's picked in a list, drawn the same everywhere. `radio`: a ring with a dot, leading a row that is
+ * one of a few (a line's versions, a track's takes). `check`: a filled circle with a check, for picking
+ * several. `tick`: a check at the row's end for the one picked from a long list, its space kept when off
+ * so nothing moves. Only a picture: the row it's in is the control and carries the role and state.
+ */
+export function Mark({ kind, on, size: s = 22 }: { kind: 'radio' | 'check' | 'tick'; on: boolean; size?: number }) {
+  const c = useColors();
+  if (kind === 'radio') {
+    return (
+      <View style={{ width: s, height: s, borderRadius: radius.pill, borderWidth: stroke.ring, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
+        {on ? <View style={{ width: s / 2, height: s / 2, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
+      </View>
+    );
+  }
+  if (kind === 'check') return <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={s} fallback={on ? '\u2611' : '\u2610'} />;
+  return <View style={{ width: s, alignItems: 'center' }}>{on ? <Icon name="checkmark" color={c.accent} size={s * 0.78} fallback="✓" /> : null}</View>;
+}
+
 /** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */
 export function Row({ title, subtitle, children, onPress, icon, fallback }: { title: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void; icon?: SFSymbol; fallback?: string }) {
   const c = useColors();
@@ -778,7 +956,7 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
   const body = (pressed: boolean) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressedRow(c, pressed, onPress && hover.hovered ? c.hoverWash : undefined) }}>
       {icon ? <Icon name={icon} color={c.inkSoft} size={18} fallback={fallback} /> : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, gap: space.xxs }}>
         <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body }}>
           {title}
         </Text>
@@ -833,7 +1011,7 @@ export function SearchField({
           onPress={chip.onRemove}
           accessibilityRole="button"
           accessibilityLabel={`Search all of the song, not only ${chip.title}`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: c.surface, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.xs, maxWidth: 140 }}
+          style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: c.surface, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.xs, maxWidth: 140 })}
         >
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.small, fontWeight: '600', flexShrink: 1 }}>{chip.title}</Text>
           <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
@@ -859,42 +1037,63 @@ export function SearchField({
 }
 
 /**
- * Choices as a wrapping row of pills, the picked one in ink: the song list's filters, Scraps' tags,
- * ear training's drills. `fill` stretches them across the row (a few short choices).
+ * Choices as a wrapping row of pills, the picked one filled with the accent: the song list's filters, Scraps' tags.
+ * A few choices that switch what the whole screen shows are `Segmented` instead.
  */
-export function Pills<T extends string>({ options, value, onChange, fill, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; fill?: boolean; label?: (option: string) => string }) {
+export function Pills<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label?: (option: string) => string }) {
   const c = useColors();
-  const wide = useWideScale();
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable
+          <Capsule
             key={o.value}
+            on={on}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
             accessibilityLabel={label?.(o.label)}
             onPress={() => {
               if (!on) tap();
               onChange(o.value);
             }}
-            style={({ pressed }) => ({
-              flex: fill ? 1 : undefined,
-              minHeight: Math.round((fill ? 38 : 36) * wide),
-              paddingHorizontal: space.md,
-              borderRadius: radius.pill,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: on ? c.ink : c.fill,
-              opacity: pressed ? 0.75 : 1,
-            })}
           >
-            <Text style={{ color: on ? c.bg : c.ink, fontSize: size.small + 1, fontWeight: weight.semibold }}>{o.label}</Text>
-          </Pressable>
+            <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.callout, fontWeight: weight.semibold }}>{o.label}</Text>
+          </Capsule>
         );
       })}
     </View>
+  );
+}
+
+/**
+ * One choice of `Pills` or `Chips`: filled with the accent while it's picked, the fill color otherwise, with the same press,
+ * hover and disabled look as every other control. `small` is a chip's size.
+ */
+function Capsule({ on, small, disabled, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; disabled?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
+  const c = useColors();
+  const wide = useWideScale();
+  const hover = useHover();
+  return (
+    <Pressable
+      {...hover.props}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={{ selected: on, disabled: !!disabled }}
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: small ? 34 : Math.round(36 * wide),
+        paddingHorizontal: space.md,
+        borderRadius: radius.pill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: on ? c.accent : hover.hovered && !disabled ? c.hover : c.fill,
+        cursor: 'pointer',
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
+      })}
+    >
+      {children}
+    </Pressable>
   );
 }
 

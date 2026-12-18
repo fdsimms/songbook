@@ -5,7 +5,7 @@ import { writtenLines } from '../../core/focus';
 import { chipMenu, commandWord, gutters, lineAbove, replaceWord, slashAt, slashSubmitted, withoutSlash, type Slash, type SlashName } from '../../core/slash';
 import type { RhymeOverride, SongSummary } from '../../core/types';
 import { LyricsFont } from '../AppFont';
-import { Chip, tap } from '../kit';
+import { Chip, pressDim, tap } from '../kit';
 import { LyricsTokens } from './SectionTokens';
 import { useTextEditing } from '../../state/textEditing';
 import { HeaderButton } from '../ScreenHeader';
@@ -135,7 +135,7 @@ export function FocusWriting({
           tap();
           setChipOpen(!chipOpen);
         }}
-        style={{ minHeight: 40, minWidth: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: chipOpen ? c.accent : c.fill }}
+        style={pressDim({ minHeight: 40, minWidth: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: chipOpen ? c.accent : c.fill })}
       >
         <Text style={{ color: chipOpen ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.bold }}>/</Text>
       </Pressable>

@@ -6,7 +6,7 @@ import { tuningName, tuningOf } from '../../core/tuning';
 import { useApp } from '../../state/AppState';
 import { useTuner } from '../../state/useTuner';
 import { Body, Card, IconButton, PanelHeader } from '../kit';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 
 /**
  * A chromatic tuner, for a guitar or a voice before recording (src/core/tuner.ts). It listens only
@@ -73,7 +73,7 @@ function Needle({ cents, inTune }: { cents: number | null; inTune: boolean }) {
             left: `${50 + cents}%`,
             width: 6,
             height: 28,
-            marginLeft: -3,
+            marginLeft: -space.xxs,
             borderRadius: radius.pill,
             backgroundColor: inTune ? c.accent : c.ink,
           }}
@@ -99,7 +99,7 @@ function Strings({ name, targets, nearest }: { name: string; targets: StringTarg
           const marked = nearest?.index === i;
           return (
             // Marked by an outline, so nothing moves when the string being played changes.
-            <View key={i} style={{ minWidth: 36, alignItems: 'center', paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1.5, borderColor: marked ? c.accent : 'transparent', backgroundColor: c.fill }}>
+            <View key={i} style={{ minWidth: 36, alignItems: 'center', paddingVertical: space.xs, borderRadius: radius.pill, borderWidth: stroke.ring, borderColor: marked ? c.accent : 'transparent', backgroundColor: c.fill }}>
               <Text style={{ color: marked ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{t.name}</Text>
             </View>
           );

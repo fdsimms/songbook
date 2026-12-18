@@ -5,10 +5,10 @@ import { shortDateTime } from '../../core/dates';
 import { COLUMN } from '../../core/layout';
 import { formatTime } from '../../core/timeline';
 import type { Take } from '../../core/types';
-import { Icon } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { Icon, Label, Mark, pressDim } from '../kit';
+import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Which take "Work out from a take" listens to (DetectPanel): a row naming the chosen take, and a sheet
@@ -22,7 +22,7 @@ export function DetectTakePicker({ takes, value, onPick, disabled }: { takes: Ta
   if (!chosen) return null;
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Listen to</Text>
+      <Label>Listen to</Label>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Listen to ${chosen.name}. Choose another take`}
@@ -30,7 +30,7 @@ export function DetectTakePicker({ takes, value, onPick, disabled }: { takes: Ta
         onPress={() => {
           setOpen(true);
         }}
-        style={{ opacity: disabled ? 0.5 : 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}
+        style={pressDim({ opacity: disabled ? dim.disabled : 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface })}
       >
         <View style={{ flex: 1 }}>
           <TakeLines take={chosen} />
@@ -57,7 +57,7 @@ function TakeLines({ take, starred }: { take: Take; starred?: boolean }) {
   const when = shortDateTime(take.recordedAt);
   const soft = { color: c.inkSoft, fontSize: size.small } as const;
   return (
-    <View style={{ gap: 2 }}>
+    <View style={{ gap: space.xxs }}>
       <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
         {starred ? `${take.name} ★` : take.name}
       </Text>
@@ -78,16 +78,11 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Choose a take" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Choose a take</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
           {takes.map((t, i) => (
             <Pressable
@@ -98,9 +93,9 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
               onPress={() => {
                 onPick(t.id);
               }}
-              style={{ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}
+              style={pressDim({ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border })}
             >
-              <View style={{ width: 20, paddingTop: 2 }}>{t.id === value ? <Icon name="checkmark" color={c.ink} size={16} fallback="✓" /> : null}</View>
+              <View style={{ paddingTop: space.xxs }}><Mark kind="tick" on={t.id === value} size={20} /></View>
               <View style={{ flex: 1 }}>
                 <TakeLines take={t} starred={t.starred} />
               </View>

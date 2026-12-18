@@ -4,7 +4,7 @@ import { editSong, editTrack } from '../../core/song';
 import { sendOf, songReverbLevelOf, songReverbOf, songReverbWithLevel } from '../../core/songReverb';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Card, Label, PanelHeader } from '../kit';
+import { Label, PanelBody, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { space } from '../theme';
 import { Effect, Level, typedPercent } from './EffectParts';
@@ -24,7 +24,7 @@ export function SongReverbPanel({ song, change, onDone }: { song: Song; change: 
   const tracks = song.tracks.filter((t) => !t.reference);
   const help = useTermHelp('songReverb');
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Song reverb" mark={help.button} onClose={onDone} />
       {help.panel}
       <Effect title="Song reverb" on={room.on} onToggle={(on) => change((s) => editSong(s, { songReverb: { ...songReverbOf(s), on } }, new Date()))}>
@@ -47,6 +47,6 @@ export function SongReverbPanel({ song, change, onDone }: { song: Song; change: 
           ))}
         </View>
       </Effect>
-    </Card>
+    </PanelBody>
   );
 }

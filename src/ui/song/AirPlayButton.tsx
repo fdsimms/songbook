@@ -19,7 +19,7 @@ export function AirPlayButton({ disabled, iconOnly }: { disabled: boolean; /** T
   return (
     <View>
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Button title={iconOnly ? undefined : label} icon="airplayaudio" small kind={route.airplay ? 'primary' : 'secondary'} disabled={disabled} onPress={() => {}} />
+        <Button title={iconOnly ? undefined : label} icon="airplayaudio" small on={route.airplay} disabled={disabled} onPress={() => {}} />
       </View>
       {disabled ? null : <AirPlayPicker accessible accessibilityRole="button" accessibilityLabel={route.airplay ? `AirPlay, playing on ${route.name || 'an AirPlay speaker'}. Choose another speaker.` : 'AirPlay'} style={StyleSheet.absoluteFill} />}
     </View>

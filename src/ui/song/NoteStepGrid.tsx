@@ -5,6 +5,7 @@ import { cellState, playheadStep, stepColumns, stepInSong, stepX, type EntryKey 
 import { noteName } from '../../core/tune';
 import type { Note, Song } from '../../core/types';
 import { radius, size, space, useColors, weight } from '../theme';
+import { pressDim } from '../kit';
 
 /**
  * The step grid (src/core/noteEntry.ts): one row for each note of the song's scale, a square for each
@@ -65,7 +66,7 @@ export function NoteStepGrid({
                 accessibilityRole="button"
                 accessibilityLabel={`Hear ${noteName(pitch, entryKey.tonic, entryKey.scale)}`}
                 onPress={() => onRow(pitch)}
-                style={{ width: LABEL_W, height: ROW_H, justifyContent: 'center', alignItems: 'flex-end', paddingRight: space.sm }}
+                style={pressDim({ width: LABEL_W, height: ROW_H, justifyContent: 'center', alignItems: 'flex-end', paddingRight: space.sm })}
               >
                 <Text style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold }}>{noteName(pitch, entryKey.tonic, entryKey.scale)}</Text>
               </Pressable>

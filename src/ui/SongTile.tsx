@@ -5,7 +5,7 @@ import { SONG_COLORS, type SongColorKey } from '../core/songColor';
 import type { SongSummary } from '../core/types';
 import { canReadPeaks, useSongPeaks } from '../state/peaks';
 import type { Storage } from '../state/storage';
-import { radius, useWideScale, weight } from './theme';
+import { radius, useColors, useWideScale, weight } from './theme';
 
 /** The plain color for a song color key, for a tile or a band. */
 export function songTileColor(key: SongColorKey): string {
@@ -22,6 +22,7 @@ const TILE_BARS = 7;
  * is the plain color, so the tile never swaps a letter for a waveform.
  */
 export function SongTile({ color, text, side: phoneSide = 48, wave }: { color: SongColorKey; text: string; side?: number; wave?: readonly number[] | null }) {
+  const c = useColors();
   const side = Math.round(phoneSide * useWideScale());
   const bars = wave ? tileBars(wave, TILE_BARS) : [];
   const barW = Math.max(2, Math.round(side / 16));
@@ -32,7 +33,7 @@ export function SongTile({ color, text, side: phoneSide = 48, wave }: { color: S
       style={{ width: side, height: side, borderRadius: Math.round(side * 0.29), backgroundColor: songTileColor(color), alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: barW - 1 }}
     >
       {wave === undefined ? (
-        <Text style={{ color: '#FFFFFF', fontSize: Math.round(phoneSide * 0.45), fontWeight: weight.bold }}>{text}</Text>
+        <Text style={{ color: c.onColor, fontSize: Math.round(phoneSide * 0.45), fontWeight: weight.bold }}>{text}</Text>
       ) : (
         bars.map((h, i) => <View key={i} style={{ width: barW, height: Math.max(barW, Math.round(h * side * 0.52)), borderRadius: radius.pill, backgroundColor: 'rgba(255, 255, 255, 0.9)' }} />)
       )}

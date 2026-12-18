@@ -15,7 +15,7 @@ import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
-import { Body, Field, NudgeRow, Segmented } from '../kit';
+import { Field, NudgeRow, Segmented } from '../kit';
 import { useLyricsDrag } from './ChordDrag';
 import { ChordSheet } from './ChordSheet';
 import { KeySwipe } from './KeySwipe';
@@ -46,6 +46,7 @@ import { lyricSize, radius, size, space, useColors } from '../theme';
 
 const EDIT_BAR_ID = 'lyrics-edit-bar';
 import type { Change } from '../../state/useSong';
+import { Tips } from '../TermHelp';
 
 /**
  * What the song is played in (`SongSummary`), its lyrics (typed, or read with chords over the words) and notes. While writing,
@@ -353,7 +354,7 @@ export function LyricsPane({
               onLine={(i) => reorder.justDropped() || setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
                 const n = alternatesFor(song, raw)?.options.length ?? 0;
-                return n > 0 ? `+${n}` : null;
+                return n > 0 ? `${n} more` : null;
               }}
               after={(i) => (
                 <>
@@ -374,11 +375,18 @@ export function LyricsPane({
               }}
             />
             {orphans.length > 0 ? <OrphanVersions orphans={orphans} song={song} change={change} attachTo={versionsOf} /> : null}
-            {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it.{settings.rhymeScheme ? ' Tap a rhyme letter to change what it rhymes with.' : ''}{hasChords ? ' Tap a chord to see how to play it.' : ''}</Body> : null}
-            {lyricBlocks(song.lyrics).length > 0 && blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? (
-              <Text style={{ color: c.inkFaint, fontSize: size.small }}>
-                Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.
-              </Text>
+            {song.lyrics.trim() ? (
+              <Tips
+                title="What you can tap"
+                text={[
+                  'Tap a line to keep other versions of it.',
+                  settings.rhymeScheme ? 'Tap a rhyme letter to change what it rhymes with.' : '',
+                  hasChords ? 'Tap a chord to see how to play it.' : '',
+                  blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? 'Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              />
             ) : null}
             {hasChords && !drafted ? (
               <View style={{ marginTop: space.sm }}>

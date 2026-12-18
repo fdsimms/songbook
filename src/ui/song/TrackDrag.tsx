@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useSyncExternalStore } from 'react';
 import { Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { groupDrop, type GroupDrop } from '../../core/groups';
 import type { Track } from '../../core/types';
-import { radius, size, useColors, weight } from '../theme';
+import { radius, shadow, size, space, stroke, useColors, weight } from '../theme';
 
 /**
  * Touch and hold a track's name in Layers and drag it onto a group's row (or one of its tracks') to put it
@@ -155,8 +155,8 @@ export function TrackDragLayer({ drag, tracks, colorOf }: { drag: TrackDrag; tra
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       {over && drop ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, top: over.y, height: over.h, borderWidth: 2, borderStyle: 'dashed', borderColor: c.accent, backgroundColor: c.accentSoft, justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 6 }}>
-          <Text numberOfLines={1} style={{ color: c.onAccent, backgroundColor: c.accent, fontSize: size.tiny, fontWeight: weight.bold, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden', maxWidth: '96%' }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, top: over.y, height: over.h, borderWidth: stroke.ring, borderStyle: 'dashed', borderColor: c.accent, backgroundColor: c.accentSoft, justifyContent: 'flex-end', alignItems: 'center', paddingBottom: space.xsm }}>
+          <Text numberOfLines={1} style={{ color: c.onAccent, backgroundColor: c.accent, fontSize: size.tiny, fontWeight: weight.bold, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: space.xxs, overflow: 'hidden', maxWidth: '96%' }}>
             {dropLabel(drop)}
           </Text>
         </View>
@@ -170,17 +170,13 @@ export function TrackDragLayer({ drag, tracks, colorOf }: { drag: TrackDrag; tra
           height: from.h,
           flexDirection: 'row',
           backgroundColor: c.fill,
-          borderWidth: 2,
+          borderWidth: stroke.ring,
           borderColor: c.accent,
-          shadowColor: '#000',
-          shadowOpacity: 0.5,
-          shadowRadius: 10,
-          shadowOffset: { width: 0, height: 6 },
-          elevation: 8,
+          ...shadow.lift,
         }}
       >
         <View style={{ width: 4, backgroundColor: colorOf(track) }} />
-        <Text numberOfLines={1} style={{ flex: 1, alignSelf: 'center', paddingHorizontal: 8, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+        <Text numberOfLines={1} style={{ flex: 1, alignSelf: 'center', paddingHorizontal: space.sm, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {track.name}
         </Text>
       </View>

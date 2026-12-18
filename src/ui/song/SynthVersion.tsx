@@ -22,7 +22,7 @@ import { HarmonyForm } from './HarmonyForm';
 import { CleanedVersionForm } from './CleanUp';
 import { HelpLabel } from './EffectParts';
 import { TuneControls } from './PitchCorrection';
-import { Body, Button, Segmented, Slider } from '../kit';
+import { Body, Button, Label, Notice, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 import type { Change } from '../../state/useSong';
@@ -133,7 +133,7 @@ export function SynthVersion({
           <SubLabel>Sound</SubLabel>
         </HelpLabel>
         <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ ...state, voice })} />
-        {refusal ? <Body soft>{refusal}</Body> : null}
+        {refusal ? <Notice text={refusal} /> : null}
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button
             title="Make the synth version"
@@ -181,7 +181,7 @@ export function SynthVersion({
       <View style={{ gap: space.md }}>
         <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Tuned version</Text>
         <TuneControls settings={state.settings} songKey={song.key} onChange={(settings) => setState({ kind: 'tune', settings })} />
-        {refusal ? <Body soft>{refusal}</Body> : null}
+        {refusal ? <Notice text={refusal} /> : null}
         <View style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button
@@ -307,6 +307,5 @@ export function SynthVersion({
 }
 
 export function SubLabel({ children }: { children: string }) {
-  const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
+  return <Label>{children}</Label>;
 }

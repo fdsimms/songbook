@@ -8,14 +8,14 @@ import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
+import { Body, Button, Card, Icon, Label, Notice, PanelHeader, Segmented } from '../kit';
 import type { TermId } from '../../core/termHelp';
 import { HelpLabel } from './EffectParts';
 import { TempoFileRow } from './TempoFileRow';
 import { LeftOutNotice } from './LeftOutNotice';
 import { useNoteHelp, useTermHelp } from '../TermHelp';
 import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
-import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
+import { dim, radius, size, space, tabular, trackColors, useColors } from '../theme';
 
 /**
  * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), each
@@ -130,7 +130,7 @@ export function SharePanel({
             />
           </Choice>
           <LeftOutNotice song={song} />
-          {note ? <Body>{note}</Body> : null}
+          {note ? <Notice text={note} /> : null}
           <Button title="Share mix" icon="square.and.arrow.up" kind="primary" busy={busy} disabled={disabled || !storage} onPress={() => void shareWith(() => shareMix(song, storage!, settings))} />
           {report ? <LastMix report={report} /> : null}
         </>
@@ -149,7 +149,7 @@ export function SharePanel({
               onPress={() => void shareWith(() => shareSection(song, section, labels[i], storage!, settings))}
             />
           ))}
-          {note ? <Body>{note}</Body> : null}
+          {note ? <Notice text={note} /> : null}
           {report ? <LastMix report={report} /> : null}
         </>
       ) : (
@@ -173,7 +173,7 @@ export function SharePanel({
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={t.name}
                   onPress={() => setPicked((p) => (on ? p.filter((id) => id !== t.id) : [...p, t.id]))}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? dim.pressed : 1 })}
                 >
                   <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
                   <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: color }} />
@@ -187,7 +187,7 @@ export function SharePanel({
             })}
           </View>
           <TempoFileRow song={song} on={withTempo} onChange={setWithTempo} />
-          {note ? <Body>{note}</Body> : null}
+          {note ? <Notice text={note} /> : null}
           <Button
             title={fileCount === 0 ? 'Pick a track' : fileCount === 1 ? 'Share 1 file' : `Share ${fileCount} files`}
             icon="square.and.arrow.up"
@@ -203,11 +203,10 @@ export function SharePanel({
 }
 
 function Choice({ label, help, children }: { label: string; /** What the option picked does, behind a mark beside the label. */ help?: string; children: React.ReactNode }) {
-  const c = useColors();
   return (
     <View style={{ gap: space.xsm }}>
       <HelpLabel name={label} text={help}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+        <Label>{label}</Label>
       </HelpLabel>
       {children}
     </View>

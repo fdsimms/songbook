@@ -6,7 +6,7 @@ import { echoSendOf } from '../../core/songEcho';
 import { sendOf } from '../../core/songReverb';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { radius, size, tabular, trackColors, useColors, weight } from '../theme';
+import { dim, radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { SendBar } from './SendBar';
 
 /**
@@ -25,7 +25,7 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
   const set = (id: string, value: number) => change((s) => editTrack(s, id, reverb ? { songReverbSend: value } : { songEchoSend: value }, new Date()));
   return (
     // Off, the sends are kept and not heard.
-    <View style={{ height, gap: 3, opacity: strip.on ? 1 : 0.4 }}>
+    <View style={{ height, gap: space.xxs, opacity: strip.on ? 1 : 0.4 }}>
       {track ? (
         <View style={{ flex: 1, justifyContent: 'space-between' }}>
           <SendBar
@@ -48,11 +48,11 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
                 set(track.id, 0);
                 setEditing(null);
               }}
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}
             >
               <Text style={{ color: c.accent, fontSize: size.micro, lineHeight: 13, fontWeight: weight.semibold }}>Remove</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Done with ${track.name}'s send`} hitSlop={6} onPress={() => setEditing(null)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Done with ${track.name}'s send`} hitSlop={6} onPress={() => setEditing(null)} style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}>
               <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>Done</Text>
             </Pressable>
           </View>
@@ -70,7 +70,7 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
                 disabled={line}
                 hitSlop={{ top: 2, bottom: 2 }}
                 onPress={() => setEditing(f.id)}
-                style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', gap: 2, opacity: pressed ? 0.6 : 1 })}
+                style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', gap: space.xxs, opacity: pressed ? dim.pressed : 1 })}
               >
                 <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.micro, lineHeight: 12 }}>
                   {f.name}
@@ -83,7 +83,7 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
         </>
       )}
       {veil ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: -2, right: -2, bottom: 0, paddingVertical: 6, paddingHorizontal: 4, borderRadius: radius.sm, backgroundColor: c.accent }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: -2, right: -2, bottom: 0, paddingVertical: space.xsm, paddingHorizontal: space.xs, borderRadius: radius.sm, backgroundColor: c.accent }}>
           <Text style={{ color: c.onAccent, fontSize: size.micro, lineHeight: 13, fontWeight: weight.semibold, textAlign: 'center' }}>{veil}</Text>
         </View>
       ) : null}

@@ -7,8 +7,8 @@ import type { DrumSound, Song, Track } from '../../core/types';
 import { playDrum } from '../../state/drumAudio';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Body, Label, pressPosition, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { Body, Label, Notice, pressPosition, tap } from '../kit';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /** A pad's height: its top half is the louder hit (`padLevel`). */
 const PAD_H = 64;
@@ -68,15 +68,15 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
             accessibilityLabel={DRUM_SOUND_LABEL[sound]}
             disabled={disabled}
             onPressIn={(e) => press(sound, e)}
-            style={{ width: '31%', flexGrow: 1, height: PAD_H, borderRadius: radius.md, justifyContent: 'flex-end', padding: space.sm, backgroundColor: lit === sound ? color : c.fill, opacity: disabled ? 0.4 : 1 }}
+            style={{ width: '31%', flexGrow: 1, height: PAD_H, borderRadius: radius.md, justifyContent: 'flex-end', padding: space.sm, backgroundColor: lit === sound ? color : c.fill, opacity: disabled ? dim.disabled : 1 }}
           >
             {/* The louder half, shaded so it can be found without looking. */}
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: PAD_H / 2, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, backgroundColor: 'rgba(128,128,128,0.14)' }} />
-            <Text style={{ color: lit === sound ? '#FFFFFF' : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
+            <Text style={{ color: lit === sound ? c.onColor : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
           </Pressable>
         ))}
       </View>
-      {failed ? <Body soft style={{ fontSize: size.small }}>{failed}</Body> : null}
+      {failed ? <Notice text={failed} /> : null}
     </View>
   );
 }

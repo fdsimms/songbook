@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { parseTypedNumber } from '../core/typedValue';
-import { Button, Icon } from './kit';
-import { radius, size, space, tabular, useColors, weight } from './theme';
+import { Button, Icon, pressDim } from './kit';
+import { radius, size, space, stroke, tabular, useColors, weight } from './theme';
 
 /**
  * A slider's value as a pill that can be tapped to type the number instead (the slider stays for
@@ -45,7 +45,7 @@ export function TypedValue({
         onPress={() => {
           setText(initial);
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.xs })}
       >
         <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{shown}</Text>
         <Icon name="pencil" size={12} color={c.inkFaint} fallback="✎" />
@@ -100,7 +100,7 @@ export function TypedField({ initial, unit, label, hint, example, onCommit, onCa
           keyboardType="numbers-and-punctuation"
           returnKeyType="done"
           accessibilityLabel={`${label} in ${unit}`}
-          style={{ width: 72, height: 34, paddingHorizontal: space.sm, borderRadius: radius.sm, borderWidth: 2, borderColor: c.accent, backgroundColor: c.bg, color: c.ink, fontSize: size.body, fontWeight: weight.semibold, textAlign: 'right', ...tabular }}
+          style={{ width: 72, height: 34, paddingHorizontal: space.sm, borderRadius: radius.sm, borderWidth: stroke.ring, borderColor: c.accent, backgroundColor: c.bg, color: c.ink, fontSize: size.body, fontWeight: weight.semibold, textAlign: 'right', ...tabular }}
         />
         <Text style={{ color: c.inkSoft, fontSize: size.small }}>{unit}</Text>
         <Button title="Set" small kind="primary" onPress={set} />
@@ -125,14 +125,14 @@ export function TypedReadout({ shown, initial, unit, label, hint, example, disab
   if (disabled) return <Text numberOfLines={1} style={textStyle}>{shown}</Text>;
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${shown}. Type a number.`} hitSlop={6} onPress={() => setOpen(true)}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${shown}. Type a number.`} hitSlop={6} onPress={() => setOpen(true)} style={pressDim()}>
         <Text numberOfLines={1} style={[textStyle, { textDecorationLine: 'underline', textDecorationStyle: 'dashed', textDecorationColor: c.inkFaint }]}>
           {shown}
         </Text>
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <Pressable accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: space.lg }}>
+          <Pressable accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: c.scrim, justifyContent: 'center', padding: space.lg }}>
             {/* A tap on the card itself isn't a tap on the backdrop. */}
             <Pressable accessible={false} style={{ alignSelf: 'center', gap: space.sm, padding: space.lg, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{label}</Text>

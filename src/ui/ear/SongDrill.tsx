@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   askedSound,
   bassSound,
@@ -20,7 +20,7 @@ import {
 import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { playSound, stopSound } from '../../state/earAudio';
-import { Body, Button, Empty, Label } from '../kit';
+import { Body, Button, Empty, Label, Loading, Notice } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { Pad, PlayButton, Slots, type Slot } from './parts';
@@ -72,7 +72,7 @@ export function SongDrill() {
 
   useEffect(() => () => void stopSound(), []);
 
-  if (!phrases) return <ActivityIndicator style={{ marginTop: space.xxl }} />;
+  if (!phrases) return <Loading />;
   if (!phrases.length) {
     return (
       <Empty
@@ -122,14 +122,14 @@ export function SongDrill() {
         {!checked ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <PlayButton diameter={56} label={heard ? 'Hear the chords again' : 'Hear the key, then the chords'} onPress={() => (heard ? play(askedSound(q)) : (setHeard(true), play(questionSound(q))))} />
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>A line from one of your songs</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>In the key of {keyName(phrase.tonic, phrase.scale)}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{q.answer.length} chords</Text>
             </View>
           </View>
         ) : (
-          <View style={{ gap: 2 }}>
+          <View style={{ gap: space.xxs }}>
             <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
               {rights} of {q.answer.length} right
             </Text>
@@ -179,7 +179,7 @@ export function SongDrill() {
           </Body>
         </>
       )}
-      {error ? <Body soft>{error}</Body> : null}
+      {error ? <Notice text={error} /> : null}
     </View>
   );
 }

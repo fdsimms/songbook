@@ -73,7 +73,13 @@ export function SpotlightHost() {
       listeners.delete(setVisible);
     };
   }, []);
-  useKeyCommands([{ input: 'k', modifiers: ['command'], title: 'Search', run: openSpotlight }], { priority: -1, active: !visible });
+  useKeyCommands(
+    [
+      { input: 'k', modifiers: ['command'], title: 'Search', run: openSpotlight },
+      { input: 'f', modifiers: ['command'], title: 'Find', run: openSpotlight },
+    ],
+    { priority: -1, active: !visible },
+  );
   useAppCommands();
   return <SpotlightSheet visible={visible} onClose={() => setSheetOpen(false)} />;
 }
@@ -88,7 +94,7 @@ function ResultRow({ icon, fallback, tile, title, subtitle, bold, onPress, inPla
           <Icon name={icon ?? 'magnifyingglass'} color={c.inkSoft} size={16} fallback={fallback} />
         </View>
       )}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, gap: space.xxs }}>
         <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body }}>
           {title}
         </Text>
@@ -279,7 +285,7 @@ function KeyBadge({ command }: { command: CommandSpec }) {
   const roomy = useRoomy();
   if (!roomy || !command.key || liveShortcutTitle(command.key) !== command.key.title) return null;
   return (
-    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.xs, paddingHorizontal: 6, paddingVertical: 2 }}>
+    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.xs, paddingHorizontal: space.xsm, paddingVertical: space.xxs }}>
       <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{shortcutLabel(command.key)}</Text>
     </View>
   );

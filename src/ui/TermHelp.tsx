@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { TERM_HELP, type TermId } from '../core/termHelp';
 import { Group, Icon } from './kit';
-import { radius, size, space, useColors } from './theme';
+import { dim, radius, size, space, useColors } from './theme';
+import Animated from 'react-native-reanimated';
+import { appear } from './motion';
 
 /**
  * How an audio term says it has an explanation, and where the explanation opens. The mark is a small
@@ -46,7 +48,7 @@ function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; 
       onPress={() => {
         onPress();
       }}
-      style={({ pressed }) => ({ width: MARK_SIZE, height: MARK_SIZE, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ width: MARK_SIZE, height: MARK_SIZE, alignItems: 'center', justifyContent: 'center', opacity: pressed ? dim.pressed : 1 })}
     >
       <Icon name={open ? 'info.circle.fill' : 'info.circle'} color={open ? c.ink : c.inkFaint} size={17} fallback="ⓘ" />
     </Pressable>
@@ -56,8 +58,33 @@ function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; 
 function TermHelpNote({ text }: { text: string }) {
   const c = useColors();
   return (
-    <View style={{ backgroundColor: c.fill, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.smd }}>
+    <Animated.View entering={appear} style={{ backgroundColor: c.fill, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.smd }}>
       <Text style={{ color: c.ink, fontSize: size.small, lineHeight: size.small * 1.45 }}>{text}</Text>
+    </Animated.View>
+  );
+}
+
+/**
+ * How to use what's on screen, behind one quiet line instead of written out under it every time: a tap on
+ * the line opens the note, a second tap shuts it. For instructions a person reads once (what tapping a
+ * lyric line does), not for a state or a warning, which stay in view.
+ */
+export function Tips({ title, text }: { title: string; text: string }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: space.sm }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={8}
+        onPress={() => setOpen((o) => !o)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'flex-start', minHeight: MARK_SIZE, cursor: 'pointer', opacity: pressed ? dim.pressed : 1 })}
+      >
+        <Icon name={open ? 'info.circle.fill' : 'info.circle'} color={open ? c.ink : c.inkFaint} size={15} fallback="ⓘ" />
+        <Text style={{ color: c.inkSoft, fontSize: size.small }}>{title}</Text>
+      </Pressable>
+      {open ? <TermHelpNote text={text} /> : null}
     </View>
   );
 }

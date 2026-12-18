@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { masteringOf, trackFileName } from '../../core/albumMaster';
 import { failureText } from '../../core/failure';
@@ -9,11 +9,12 @@ import { loudnessTarget } from '../../core/mixdown';
 import type { Album, Song } from '../../core/types';
 import { shareAlbum } from '../../state/albumMaster';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Card, Divider, Notice, Row, Segmented, Switch } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
+import { Body, Button, Card, Divider, Label, Notice, Row, Segmented, Switch } from '../kit';
 import { FORMAT_OPTIONS } from '../song/ShareChoices';
 import { AlbumLeftOut } from './AlbumLeftOut';
-import { size, space, useColors, useContentMax, weight } from '../theme';
+import { size, space, useColors, useContentMax } from '../theme';
+import { SheetHeader } from '../SheetHeader';
+import { SheetModal } from '../SheetModal';
 
 /**
  * Share album: the file each song becomes, in the format picked (this device's, as for Share mix), the
@@ -46,25 +47,20 @@ export function ShareAlbumSheet({ open, onClose, album, songs }: { open: boolean
   }
 
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Share album" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Share album</BigTitle>
-          </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
-        </View>
 
         <View style={{ gap: space.xsm }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>File</Text>
+          <Label>File</Label>
           <Segmented options={FORMAT_OPTIONS} value={settings.mixFormat} onChange={(mixFormat) => void updateSettings({ mixFormat })} />
         </View>
 
         <View style={{ gap: space.sm }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Files</Text>
+          <Label>Files</Label>
           <Card>
             {songs.map((song, i) => (
               <View key={song.id}>
@@ -98,6 +94,6 @@ export function ShareAlbumSheet({ open, onClose, album, songs }: { open: boolean
           </Body>
         ) : null}
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }

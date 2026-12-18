@@ -296,14 +296,18 @@ Pure TypeScript, tested.
   - SynthVersion
   - SongAlbums
   - TrackCommands (a picked track's commands in Spotlight)
-- MoreMenu.tsx
+- MoreMenu.ios.tsx and MoreMenu.tsx (a button that opens a menu: iOS's own menu on the phone and the Mac, a dropdown in the web preview); menu.ts is what an item can be (a symbol, a check, a group, a submenu)
 - Spotlight.tsx (search results above the song list, and the search sheet every other screen opens)
 - RowSelection.tsx (swiping a take, a scrap or a song to pick several, tapping or painting a run, and deleting them together)
 - StartSongFromScrap.tsx (Start a song on an open scrap in the rummage bin)
 - FloatingPanel.tsx (PanelSheet: a sheet that floats over the song screen in a roomy window, dragged by its header and resized by its corner, and a page sheet elsewhere; the Notes editor uses it)
+- SheetHeader.tsx (every sheet's bar: Cancel or Undo on the left, the title, Done on the right)
 - SheetModal.tsx (every page sheet: iOS's page sheet on a phone, a centered card over a dimmed backdrop in a roomy window, where a click outside closes it)
 - kit.tsx (shared pieces)
 - theme.ts (every color and size)
+- motion.ts (how things move: a panel, a fold, a message, alike everywhere and still with Reduce Motion)
+- Toast.tsx (a message floating over the bottom of a screen: Undo, Copied, background work)
+- AppKeys.tsx (the Mac's shortcuts everywhere: Command-1 to Command-4 for the sections, Command-comma for Settings, Command-[ for Back)
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import type { Stress } from '../../core/words';
-import { useColors } from '../theme';
+import { stroke, useColors } from '../theme';
 
 /**
  * A line's stresses as dots of one size: filled for stressed, an outline for unstressed, a small
@@ -19,7 +19,7 @@ export function StressDots({ stresses, dot = 10 }: { stresses: readonly Stress[]
             style={
               s === 'unknown'
                 ? { width: dot / 3, height: dot / 3, borderRadius: dot, backgroundColor: c.inkFaint }
-                : { width: dot, height: dot, borderRadius: dot, borderWidth: 1.5, borderColor: c.inkSoft, backgroundColor: s === 'strong' ? c.inkSoft : 'transparent' }
+                : { width: dot, height: dot, borderRadius: dot, borderWidth: stroke.line, borderColor: c.inkSoft, backgroundColor: s === 'strong' ? c.inkSoft : 'transparent' }
             }
           />
         </View>

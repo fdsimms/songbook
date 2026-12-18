@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { howSaid } from '../../core/wordLookup';
 import { rhymesFor } from '../../core/words';
-import { Body, Card, Field, IconButton, Label, tap } from '../kit';
+import { Body, Card, Field, IconButton, Label, pressDim, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -71,7 +71,7 @@ function WordGroup({ title, words, onPick }: { title: string; words: string[]; o
               tap();
               onPick(w);
             }}
-            style={{ paddingHorizontal: space.smd, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.fill }}
+            style={pressDim({ paddingHorizontal: space.smd, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.fill })}
           >
             <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.medium }}>{w}</Text>
           </Pressable>

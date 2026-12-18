@@ -43,7 +43,7 @@ export function MasteringSongRow({
     <View style={{ padding: space.md, gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <SongTile color={color} text={String(n)} side={34} />
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>
             {title}
           </Text>
@@ -66,7 +66,7 @@ export function MasteringSongRow({
         <View
           accessible
           accessibilityLabel={`${title}: mixed at ${dbLabel(outcome.mixed)} LUFS, shared at ${dbLabel(outcome.out)} LUFS`}
-          style={{ height: 10, borderRadius: radius.pill, backgroundColor: c.fill, marginVertical: 4 }}
+          style={{ height: 10, borderRadius: radius.pill, backgroundColor: c.fill, marginVertical: space.xs }}
         >
           <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${barPosition(outcome.out) * 100}%`, borderRadius: radius.pill, backgroundColor: c.level }} />
           <View style={{ position: 'absolute', top: -3, bottom: -3, width: 2, left: `${barPosition(outcome.mixed) * 100}%`, backgroundColor: c.inkFaint }} />

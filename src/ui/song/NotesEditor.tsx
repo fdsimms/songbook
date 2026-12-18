@@ -37,14 +37,14 @@ import { useTuneStatus } from '../../state/useTune';
 import type { Change } from '../../state/useSong';
 import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Chips, NudgeRow } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 import { DraggableNote } from './DraggableNote';
 import { StepLevel } from './EffectParts';
 import { MakingRow } from './MakingRow';
 import { NoteLoopControls, useNoteLoop, useNoteLoopId } from './NoteLoop';
 import type { PluginPlayback } from './Plugins';
 import { useSongUndo } from './SongUndo';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * The Notes editor: a track's pitch correction one note at a time (src/core/notes.ts decides what an
@@ -173,16 +173,7 @@ export function NotesEditor({
       open={open}
       onClose={onClose}
       size={{ width: 560, height: 700 }}
-      header={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1, gap: space.xs }}>
-            <BigTitle>Notes</BigTitle>
-            <Body soft>{track.name}</Body>
-          </View>
-          <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={!undo} onPress={() => undo?.()} fallback="↶" />
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
-      }
+      header={<SheetHeader title="Notes" subtitle={track.name} undo={undo} onDone={onClose} />}
     >
         {tuneUnavailable() ? <Body soft>{tuneUnavailable()!}</Body> : null}
         {takes.length > 1 && take ? (
@@ -385,8 +376,8 @@ function NoteRoll({
                 top: yOf(shownTo) - rowH / 2 + 3,
                 width: w,
                 height: rowH - 6,
-                borderRadius: radius.sm - 2,
-                borderWidth: 1.5,
+                borderRadius: radius.xs,
+                borderWidth: stroke.ring,
                 borderColor: c.accent,
                 borderStyle: edited[i] || isDragged ? 'solid' : 'dashed',
                 backgroundColor: isPicked ? c.accent : c.accentSoft,
@@ -429,7 +420,7 @@ function NoteRoll({
           {band ? (
             <View
               pointerEvents="none"
-              style={{ position: 'absolute', top: 0, bottom: 0, left: band.start * PPS, width: Math.max(4, (band.end - band.start) * PPS), backgroundColor: c.accentSoft, opacity: 0.6, borderLeftWidth: 2, borderRightWidth: 2, borderColor: c.accent }}
+              style={{ position: 'absolute', top: 0, bottom: 0, left: band.start * PPS, width: Math.max(4, (band.end - band.start) * PPS), backgroundColor: c.accentSoft, opacity: 0.6, borderLeftWidth: stroke.ring, borderRightWidth: stroke.ring, borderColor: c.accent }}
             />
           ) : null}
           {drawn}
@@ -517,7 +508,7 @@ function NotePanel({
   return (
     <View style={{ gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold, ...tabular }}>{name(target)}</Text>
           <Body soft>{noteAbout(note.centre, edit, snap, name)}</Body>
         </View>

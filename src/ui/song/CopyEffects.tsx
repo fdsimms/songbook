@@ -4,7 +4,7 @@ import { copyTitle, copyableEffects, effectsCopied } from '../../core/copyEffect
 import type { EffectStep } from '../../core/effectOrder';
 import { EFFECT_NAME, effectSummary, type SummaryTimes } from '../../core/trackPanel';
 import type { Track, TrackEffects } from '../../core/types';
-import { Body, Button, Chips, Icon, tap, pressedRow } from '../kit';
+import { Body, Button, Chips, Mark, pressedRow, tap } from '../kit';
 import { radius, size, space, useColors } from '../theme';
 import { SubLabel } from './EffectParts';
 
@@ -52,11 +52,11 @@ export function CopyEffects({ track, sources, times, onCopy, onCancel }: { track
               onPress={() => toggle(k)}
               style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: space.md, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: c.border, backgroundColor: pressedRow(c, pressed) })}
             >
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: space.xxs }}>
                 <Text style={{ color: c.ink, fontSize: size.body }}>{EFFECT_NAME[k]}</Text>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>{effectSummary(source, k, times)}</Text>
               </View>
-              <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={24} fallback={on ? '●' : '○'} />
+              <Mark kind="check" on={on} size={24} />
             </Pressable>
           );
         })}

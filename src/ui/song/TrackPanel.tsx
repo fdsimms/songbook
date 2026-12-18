@@ -10,7 +10,7 @@ import { canTune, tuneOf } from '../../core/tune';
 import type { Song, Take, Track, TrackPanelSection } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Card, PanelHeader } from '../kit';
+import { Body, PanelBody, PanelHeader } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { space, useColors } from '../theme';
 import { TrackCleanUp } from './CleanUp';
@@ -33,7 +33,7 @@ export function confirmDeleteTrack(track: Track, change: Change, onDone: () => v
     onDone();
   };
   if (Platform.OS === 'web') return remove();
-  Alert.alert(`Delete ${track.name}?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
+  Alert.alert(`Delete "${track.name}"?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: remove },
   ]);
@@ -106,14 +106,14 @@ export function TrackPanel({
 
   // Merge and Delete, out of the way of the controls: Spotlight has both too (TrackCommands.ts).
   const actions: MenuItem[] = [
-    ...(onMerge && !track.isGroup ? [{ title: 'Merge with other tracks', disabled, onPress: onMerge }] : []),
+    ...(onMerge && !track.isGroup ? [{ title: 'Merge with other tracks', icon: 'arrow.triangle.merge' as const, disabled, onPress: onMerge }] : []),
     { title: track.isGroup ? 'Delete group' : 'Delete track', destructive: true, disabled, onPress: () => confirmDeleteTrack(track, change, onDone) },
   ];
 
   const cleanUp = canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} disabled={disabled} onChange={(clean) => edit({ clean })} /> : null;
 
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader
         kind={track.isGroup ? 'Group' : 'Track'}
         title={track.name}
@@ -169,6 +169,6 @@ export function TrackPanel({
         <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       </Fold>
 
-    </Card>
+    </PanelBody>
   );
 }

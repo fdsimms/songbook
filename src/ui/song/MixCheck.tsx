@@ -6,7 +6,7 @@ import type { Settings, Song } from '../../core/types';
 import { acceptMixChange, fixId, startMixCheck, stopMixCheck, useMixCheck, type AppliedFixes, type MixCheckState } from '../../state/mixCheck';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Icon, PanelHeader } from '../kit';
+import { Body, Button, Icon, PanelBody, PanelHeader } from '../kit';
 import { checkTerm } from '../../core/termHelp';
 import { useTermHelp } from '../TermHelp';
 import { radius, size, space, useColors, weight } from '../theme';
@@ -55,7 +55,7 @@ export function MixCheckPanel({
   const checking = state.kind === 'checking';
   const changed = state.kind === 'done' && state.key !== mixCheckKey(song);
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Check the mix" onClose={onDone} />
       {state.kind === 'idle' ? (
         <Body soft>Plays each track and the whole mix through once without sound, then goes through six checks.</Body>
@@ -86,7 +86,7 @@ export function MixCheckPanel({
       ) : null}
       {state.kind === 'failed' ? <Body soft>{state.reason}</Body> : null}
       {state.kind === 'done' ? <Results song={song} state={state} change={change} onOpen={onOpen} disabled={recording} /> : null}
-    </Card>
+    </PanelBody>
   );
 }
 

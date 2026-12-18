@@ -1,7 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import type { SurenessLevel } from '../../core/types';
-import { useColors } from '../theme';
+import { stroke, useColors } from '../theme';
 
 /** How far a level fills its dot, from the bottom: nothing for a placeholder, all of it for done. */
 const FILL: Record<SurenessLevel, number> = { placeholder: 0, unsure: 0.34, mostly: 0.67, done: 1 };
@@ -20,7 +20,7 @@ export function SurenessDot({ level, scale = 1 }: { level: SurenessLevel | null;
         width: d,
         height: d,
         borderRadius: d / 2,
-        borderWidth: 1.5,
+        borderWidth: stroke.ring,
         borderColor: level ? c.ink : c.inkFaint,
         borderStyle: level === null ? 'dotted' : level === 'placeholder' ? 'dashed' : 'solid',
         overflow: 'hidden',

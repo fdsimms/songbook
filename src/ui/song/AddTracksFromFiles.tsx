@@ -11,11 +11,11 @@ import type { Song } from '../../core/types';
 import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pickAudio';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Icon, pressedRow } from '../kit';
+import { Button, Mark, Notice, pressedRow } from '../kit';
 import { useNoteHelp } from '../TermHelp';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Add tracks from files, on the Tracks tab: audio files picked in Files (or Finder on the Mac), each put on a
@@ -143,17 +143,11 @@ function TracksSheet({
   const help = useNoteHelp('Add tracks from files', 'Each file goes on a new track of its own, starting at the beginning of the song, the way Logic exports them.');
   return (
     <SheetModal visible={rows !== null} onClose={onClose}>
+      <SheetHeader title="Add tracks from files" onCancel={onClose} trailing={help.button} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Add tracks from files</BigTitle>
-          </View>
-          {help.button}
-          <HeaderButton icon="xmark" label="Cancel" onPress={onClose} fallback="×" />
-        </View>
         {help.panel}
         {rows && rows.length > 0 ? (
           <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
@@ -166,8 +160,8 @@ function TracksSheet({
                 onPress={() => onToggle(i)}
                 style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: pressedRow(c, pressed) })}
               >
-                <Icon name={r.on ? 'checkmark.circle.fill' : 'circle'} color={r.on ? c.accent : c.inkFaint} size={22} fallback={r.on ? '☑' : '☐'} />
-                <View style={{ flex: 1, gap: 2 }}>
+                <Mark kind="check" on={r.on} />
+                <View style={{ flex: 1, gap: space.xxs }}>
                   <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{r.track}</Text>
                   <Text style={soft}>{r.file.name}</Text>
                   {r.duration ? <Text style={soft}>{`Length ${formatTime(r.duration)}`}</Text> : null}
@@ -177,8 +171,8 @@ function TracksSheet({
             ))}
           </View>
         ) : null}
-        {skipped ? <Body>{skipped}</Body> : null}
-        {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+        {skipped ? <Notice text={skipped} /> : null}
+        {error ? <Notice text={error} /> : null}
         {rows && rows.length > 0 ? (
           <Button
             title={count === 0 ? 'Pick a file' : count === 1 ? 'Add 1 track' : `Add ${count} tracks`}

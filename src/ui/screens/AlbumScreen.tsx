@@ -12,7 +12,7 @@ import { useAlbum } from '../../state/useAlbums';
 import { CoverEditor } from '../album/CoverEditor';
 import { MasteringRow } from '../album/MasteringRow';
 import { ReleaseDate } from '../album/ReleaseDate';
-import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice, Segmented } from '../kit';
+import { Body, Button, Card, Divider, Field, Gone, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
 import { SongTile } from '../SongTile';
@@ -36,7 +36,7 @@ export function AlbumScreen({ id }: { id: string }) {
     return (
       <View style={{ flex: 1 }}>
         <ScreenHeader />
-        <Empty title="This album isn't here anymore" body="It may have been deleted on another device." />
+        <Gone what="album" />
       </View>
     );
   }
@@ -97,7 +97,7 @@ export function AlbumScreen({ id }: { id: string }) {
             returnKeyType="done"
           />
           <View style={{ gap: space.xs }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Album or EP</Text>
+            <Label>Album or EP</Label>
             <Segmented options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} value={album.kind} onChange={(kind) => change((a) => editAlbum(a, { kind }, now()))} />
           </View>
           <ReleaseDate value={album.releaseDate} onChange={(releaseDate) => change((a) => editAlbum(a, { releaseDate }, now()))} />

@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { COLUMN } from '../../core/layout';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { EarMode } from '../../core/ear';
 import { useEarProgress } from '../../state/useEarProgress';
 import { EarDrill } from '../ear/EarDrill';
 import { SongDrill } from '../ear/SongDrill';
 import { StepsList } from '../ear/StepsList';
-import { Body, Pills } from '../kit';
+import { Body, Loading, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { space, useContentMax } from '../theme';
 
@@ -32,8 +32,7 @@ export function EarTrainingScreen() {
       <ScrollView
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <Pills<Tab>
-          fill
+        <Segmented<Tab>
           options={[
             { value: 'notes', label: 'Notes' },
             { value: 'chords', label: 'Chords' },
@@ -48,7 +47,7 @@ export function EarTrainingScreen() {
         {tab === 'songs' ? (
           <SongDrill />
         ) : !progress ? (
-          <ActivityIndicator style={{ marginTop: space.xxl }} />
+          <Loading />
         ) : steps ? (
           <StepsList
             mode={tab}

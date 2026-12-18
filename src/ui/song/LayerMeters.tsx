@@ -18,7 +18,7 @@ export function MeterBar({ meter, color }: { meter: MeterState; color: string })
   return (
     <>
       <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${fill * 100}%`, backgroundColor: tooLoud(meter.level) ? c.record : color }} />
-      {peak > 0 ? <View style={{ position: 'absolute', top: 0, bottom: 0, width: 2, left: `${peak * 100}%`, marginLeft: -2, backgroundColor: over ? c.record : c.inkSoft }} /> : null}
+      {peak > 0 ? <View style={{ position: 'absolute', top: 0, bottom: 0, width: 2, left: `${peak * 100}%`, marginLeft: -space.xxs, backgroundColor: over ? c.record : c.inkSoft }} /> : null}
     </>
   );
 }

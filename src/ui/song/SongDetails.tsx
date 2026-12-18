@@ -12,7 +12,6 @@ import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
 import { Button, Field, Icon, Label, Segmented } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
 import { CountInRow } from './CountInRow';
 import { BarOneRow } from './BarOneRow';
@@ -23,9 +22,10 @@ import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { useTempoEntry } from './useTempoEntry';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
-import { radius, size, space, useColors, useContentMax, useIsDark, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, useContentMax, useIsDark, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 import type { Change } from '../../state/useSong';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Where the Song details sheet opens: `title` with the name selected (a new song), or one of the
@@ -48,18 +48,13 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Song details" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Song details</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <DetailsForm song={song} change={change} transport={transport} at={at} />
       </ScrollView>
     </SheetModal>
@@ -127,7 +122,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
         </>
       ) : null}
       <View style={{ gap: space.xs }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Status</Text>
+        <Label>Status</Label>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
       <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
@@ -224,7 +219,7 @@ export function SongSummary({ song }: { song: Song }) {
           disabled={!open}
           hitSlop={{ top: space.sm, bottom: space.sm, left: space.sm, right: space.sm }}
           onPress={() => open?.(b.at)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, cursor: 'pointer' })}
+          style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1, cursor: 'pointer' })}
         >
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
         </Pressable>
@@ -238,11 +233,10 @@ export function SongSummary({ song }: { song: Song }) {
  * performance view. A song starts with one picked from its id (src/core/songColor.ts).
  */
 function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (color: SongColorKey) => void }) {
-  const c = useColors();
   const dark = useIsDark();
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Color</Text>
+      <Label>Color</Label>
       <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {SONG_COLORS.map((color) => {
           const on = color.key === value;
@@ -260,9 +254,9 @@ function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (colo
                 borderRadius: radius.pill,
                 alignItems: 'center',
                 justifyContent: 'center',
-                borderWidth: 2,
+                borderWidth: stroke.ring,
                 borderColor: on ? (dark ? color.dark : color.light) : 'transparent',
-                opacity: pressed ? 0.7 : 1,
+                opacity: pressed ? dim.pressed : 1,
               })}
             >
               <View style={{ width: 28, height: 28, borderRadius: radius.pill, backgroundColor: color.light, alignItems: 'center', justifyContent: 'center' }}>

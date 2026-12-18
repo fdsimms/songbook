@@ -7,9 +7,9 @@ import type { Song, WorkItem } from '../../core/types';
 import { addWorkItem, fixedWorkItems, openWorkItems, removeWorkItem, setWorkItemFixed } from '../../core/workOn';
 import type { Change } from '../../state/useSong';
 import { Button, Card, Field, IconButton, Label } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { size, space, useColors, useContentMax } from '../theme';
+import { dim, size, space, useColors, useContentMax } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * The song's "To work on" list (src/core/workOn.ts). `WorkOnList` is the whole of it, for adding,
@@ -23,7 +23,7 @@ function Item({ item, song, change, removable }: { item: WorkItem; song: Song; c
   const fixed = !!item.fixedAt;
   const when = fixed ? relativeDay(item.fixedAt, new Date()) : relativeDay(item.addedAt, new Date());
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, opacity: fixed ? 0.6 : 1 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, opacity: fixed ? dim.pressed : 1 }}>
       <IconButton
         icon={fixed ? 'checkmark.circle.fill' : 'circle'}
         label={fixed ? `Put "${item.text}" back on the list` : `Mark "${item.text}" as fixed`}
@@ -31,7 +31,7 @@ function Item({ item, song, change, removable }: { item: WorkItem; song: Song; c
         onPress={() => change((s) => setWorkItemFixed(s, item.id, !fixed, new Date()), { now: true })}
         fallback={fixed ? '✓' : '○'}
       />
-      <View style={{ flex: 1, paddingTop: space.smd, gap: 2 }}>
+      <View style={{ flex: 1, paddingTop: space.smd, gap: space.xxs }}>
         <Text style={{ color: c.ink, fontSize: size.body }}>{item.text}</Text>
         {when ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{fixed ? `Fixed ${when}` : `Added ${when}`}</Text> : null}
       </View>
@@ -107,17 +107,12 @@ export function WorkOnSheet({ open, onClose, song, change }: { open: boolean; on
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="To work on" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>To work on</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <WorkOnList song={song} change={change} heading={false} autoFocus />
       </ScrollView>
     </SheetModal>

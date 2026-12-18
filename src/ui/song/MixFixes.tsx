@@ -8,8 +8,8 @@ import type { Song, TrackEffects } from '../../core/types';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { DEFAULT_WHOLE_MIX, wholeMixOf, type WholeMix } from '../../core/wholeMix';
 import type { AppliedFixes } from '../../state/mixCheck';
-import { Body, Button } from '../kit';
-import { radius, size, space, useColors } from '../theme';
+import { Button, Notice } from '../kit';
+import { dim, radius, space, useColors } from '../theme';
 import { Level, strengthReadout, Toggle } from './EffectParts';
 
 /**
@@ -56,7 +56,7 @@ export function FixSlot({
   const open = openFrom(fix, song);
   return (
     <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
-      {done ? <Body style={{ fontSize: size.small }}>{done}</Body> : null}
+      {done ? <Notice text={done} done /> : null}
       <FixControls fix={fix} song={song} edit={edit} disabled={disabled} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {applied[id] ? <Button title="Undo" small disabled={disabled} onPress={() => onUndo(id)} /> : null}
@@ -89,7 +89,7 @@ function openFrom(fix: MixFix, song: Song): { title: string; target: OpenFromChe
 function FixControls({ fix, song, edit, disabled }: { fix: MixFix; song: Song; edit: Edit; disabled: boolean }) {
   const c = useColors();
   const box = (children: React.ReactNode) => (
-    <View pointerEvents={disabled ? 'none' : 'auto'} style={{ gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: disabled ? 0.5 : 1 }}>
+    <View pointerEvents={disabled ? 'none' : 'auto'} style={{ gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: disabled ? dim.disabled : 1 }}>
       {children}
     </View>
   );

@@ -2,8 +2,8 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { DRUM_SOUNDS, MAX_BEAT_BARS } from '../../core/drums';
 import type { DrumSteps } from '../../core/types';
-import { Icon, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { Icon, pressDim, tap } from '../kit';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
  * A beat's bars (src/core/drums.ts `barsOf`), one button each with a dot for every step that has a
@@ -44,18 +44,18 @@ export function DrumBars({
               if (!on) tap();
               onShow(b);
             }}
-            style={{
+            style={pressDim({
               flexGrow: 1,
               flexBasis: 72,
               minHeight: 48,
               borderRadius: radius.sm,
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 5,
+              gap: space.xs,
               backgroundColor: on ? c.raised : c.fill,
               borderWidth: 1,
               borderColor: on ? color : 'transparent',
-            }}
+            })}
           >
             <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>Bar {b + 1}</Text>
             <View style={{ flexDirection: 'row', gap: 1 }}>
@@ -76,7 +76,7 @@ export function DrumBars({
             tap();
             onAdd();
           }}
-          style={{
+          style={pressDim({
             flexGrow: 1,
             flexBasis: 72,
             minHeight: 48,
@@ -84,10 +84,10 @@ export function DrumBars({
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 4,
+            gap: space.xs,
             backgroundColor: c.fill,
-            opacity: disabled ? 0.4 : 1,
-          }}
+            opacity: disabled ? dim.disabled : 1,
+          })}
         >
           <Icon name="plus" color={c.ink} size={14} fallback="+" />
           <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>Add a bar</Text>

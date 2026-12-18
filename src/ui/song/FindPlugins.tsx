@@ -4,7 +4,7 @@ import { FIND_PLUGIN_KINDS, appStoreUrl, findPluginsOf, isInstalled, type FindPl
 import { failureText } from '../../core/failure';
 import type { PluginInfo } from '../../core/plugins';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Chips } from '../kit';
+import { Body, Button, Chips, Notice } from '../kit';
 import { radius, size, space, useColors } from '../theme';
 import { SubLabel } from './EffectParts';
 
@@ -56,7 +56,7 @@ export function FindPlugins({ installed, onDone }: { installed: PluginInfo[] | n
             key={p.appStoreId}
             style={{ minHeight: 76, paddingVertical: space.sm, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < entries.length - 1 ? 1 : 0, borderBottomColor: c.border }}
           >
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.body }}>{p.name}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{p.maker}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{p.does}</Text>
@@ -69,7 +69,7 @@ export function FindPlugins({ installed, onDone }: { installed: PluginInfo[] | n
           </View>
         ))}
       </View>
-      {note ? <Body soft>{note}</Body> : null}
+      {note ? <Notice text={note} /> : null}
       <Text style={{ color: c.inkSoft, fontSize: size.small }}>View opens the app's App Store page. Tinpan doesn't install anything itself.</Text>
       <Button title="Done" kind="ghost" onPress={onDone} style={{ alignSelf: 'flex-start' }} />
     </View>

@@ -189,8 +189,10 @@ export function LayerTransport({
         <IconButton
           icon="metronome"
           label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
-          color={metronome && song.bpm ? c.accent : c.inkFaint}
-          background={metronome && song.bpm ? c.accentSoft : undefined}
+          // Gray like the transport's other round buttons, its symbol in the accent while it's on (IconButton's `on`), so it never reads as Record.
+          on={!!(metronome && song.bpm)}
+          color={c.inkSoft}
+          background={c.fill}
           onPress={onMetronome}
           fallback="♩"
         />

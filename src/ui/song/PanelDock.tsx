@@ -1,6 +1,8 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
-import { Icon } from '../kit';
+import { Animated, Easing, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import Reanimated, { useReducedMotion } from 'react-native-reanimated';
+import { appear, duration } from '../motion';
+import { Icon, pressDim } from '../kit';
 import { PaneContext, radius, size, space, useColors, weight } from '../theme';
 import { clampDock, DOCK_STEP, dockDrag, dockDrop, type DockRange, type SheetEdge } from '../../core/layout';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
@@ -23,6 +25,7 @@ export function PanelDock({
   extent,
   range,
   fixed,
+  rise,
   onResize,
   onClose,
   children,
@@ -33,6 +36,8 @@ export function PanelDock({
   /** The sizes its handle moves it between. */
   range: DockRange;
   fixed?: boolean;
+  /** It is coming into view (nothing was docked a moment ago), so it grows from nothing instead of appearing at full size. A panel that only changes what it shows stays put. */
+  rise?: boolean;
   /** The size its handle left it at. */
   onResize: (size: number) => void;
   onClose: () => void;
@@ -48,8 +53,17 @@ export function PanelDock({
   // What the panel is drawn at right now: its height at the bottom, its width at the right. It follows
   // the finger (layout can't use the native driver) and goes back to the props' size once the parent
   // has applied the result.
-  const drawn = useRef(new Animated.Value(extent)).current;
-  useEffect(() => drawn.setValue(extent), [extent, drawn]);
+  const reduceMotion = useReducedMotion();
+  const growing = !!rise && !fixed && !reduceMotion;
+  const drawn = useRef(new Animated.Value(growing ? 0 : extent)).current;
+  const grown = useRef(!growing);
+  useEffect(() => {
+    if (grown.current) drawn.setValue(extent);
+    else {
+      grown.current = true;
+      Animated.timing(drawn, { toValue: extent, duration: duration.standard, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    }
+  }, [extent, drawn]);
   const live = useRef({ edge, extent, range, onResize, onClose });
   live.current = { edge, extent, range, onResize, onClose };
 
@@ -132,12 +146,12 @@ export function Disclosure({ title, children }: { title: string; children: React
         accessibilityState={{ expanded: open }}
         accessibilityLabel={open ? `Hide ${title.toLowerCase()}` : `Show ${title.toLowerCase()}`}
         onPress={() => setOpen((o) => !o)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36 }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 36 })}
       >
         <Icon name={open ? 'chevron.down' : 'chevron.right'} size={14} color={c.inkSoft} fallback={open ? 'v' : '>'} />
         <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{title}</Text>
       </Pressable>
-      {open ? children : null}
+      {open ? <Reanimated.View entering={appear}>{children}</Reanimated.View> : null}
     </View>
   );
 }

@@ -4,12 +4,13 @@ import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconButton, Icon, tap } from './kit';
+import { Icon, IconButton, Segmented } from './kit';
+import { useHover } from './useHover';
 import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
-import { radius, size, space, useColors, useContentMax, useWideScale, weight } from './theme';
+import { dim, radius, shadow, size, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
 import { openSpotlight } from './Spotlight';
 
 /**
@@ -33,7 +34,7 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, o
   const c = useColors();
   const diameter = useBandDiameter(onBand);
   const dot = badge ? (
-    <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: space.xs, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: c.onRecord, fontSize: size.micro, fontWeight: weight.bold }}>{badge > 9 ? '9+' : badge}</Text>
     </View>
   ) : null;
@@ -67,8 +68,10 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, o
 function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { icon: SFSymbol; label: string; text: string; fallback?: string; onPress: () => void; disabled?: boolean }) {
   const c = useColors();
   const wide = useWideScale();
+  const hover = useHover();
   return (
     <Pressable
+      {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
@@ -76,7 +79,7 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
       onPress={() => {
         onPress();
       }}
-      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: hover.hovered && !disabled ? c.hover : c.fill, cursor: 'pointer', opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
     >
       <Icon name={icon} color={c.ink} size={Math.round(18 * wide)} fallback={fallback} />
       <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>
@@ -93,21 +96,28 @@ export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '
   return <MoreMenu items={items} label={label} {...round} />;
 }
 
-function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
+/** Whether this screen has a back button: not on a tab, nor beside the sidebar that is the way back. */
+function useBackShown(): boolean {
   const router = useRouter();
   const pathname = usePathname();
   const canGoBack = router.canGoBack();
   const sidebar = useSidebarShown();
   const state = useNavigation().getState();
   // A tab (src/app/(tabs)): the tab bar, or the sidebar, is the way to the others.
-  if (state?.type === 'tab') return null;
+  if (state?.type === 'tab') return false;
   // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
   // no screen but the list itself is ever one there's no way out of.
-  if (!canGoBack && pathname === '/') return null;
+  if (!canGoBack && pathname === '/') return false;
   // A section beside the sidebar, with only the tabs under it: the sidebar is the way back. Opened over a
   // song (Activity from a job's bar), Back still returns to the song.
   const below = state && state.index > 0 ? state.routes[state.index - 1] : null;
-  if (sidebar && (!below || below.name === '(tabs)')) return null;
+  return !(sidebar && (!below || below.name === '(tabs)'));
+}
+
+function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
+  const router = useRouter();
+  const canGoBack = router.canGoBack();
+  if (!useBackShown()) return null;
   // Kept in place while hidden, so the title doesn't jump when it comes back.
   return (
     <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>
@@ -121,22 +131,60 @@ export function BigTitle({ children, fit }: { children: string; /** One line, sh
   const c = useColors();
   const s = size.display;
   return (
-    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: -0.8 }}>
+    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: tracking.display }}>
       {children}
     </Text>
   );
 }
 
-/** The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. */
-export function ScreenHeader({ title, actions, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
+/**
+ * The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. A
+ * section's own screen (a tab, or one beside the sidebar) has its large title; `small` is for a page opened from
+ * another (Settings' pages), whose title sits in the button row, as iOS draws a page pushed onto another. With no
+ * back button and no buttons of its own, search sits beside the large title rather than on a row of its own.
+ */
+export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; small?: boolean; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
   const maxWidth = useContentMax(column);
+  const c = useColors();
+  const back = useBackShown();
+  const search = <HeaderButton icon="magnifyingglass" label="Search" onPress={openSpotlight} fallback="⌕" />;
+  if (title && small) {
+    return (
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, maxWidth, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
+          <View style={{ flex: 1, flexDirection: 'row' }}>
+            <BackButton />
+          </View>
+          <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>
+            {title}
+          </Text>
+          <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: space.xsm }}>
+            {search}
+            {actions}
+          </View>
+        </View>
+      </View>
+    );
+  }
+  if (title && !back && !actions) {
+    return (
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, maxWidth, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+          <View style={{ flex: 1 }}>
+            <BigTitle>{title}</BigTitle>
+          </View>
+          {search}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.smd, maxWidth, width: '100%', alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
         <BackButton />
         <View style={{ flex: 1 }} />
-        <HeaderButton icon="magnifyingglass" label="Search" onPress={openSpotlight} fallback="⌕" />
+        {search}
         {actions}
       </View>
       {title ? <BigTitle>{title}</BigTitle> : null}
@@ -155,7 +203,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
   const c = useColors();
   const insets = useSafeAreaInsets();
   const small = compact || slim;
-  const titleStyle = (fontSize: number) => ({ color: c.onSong, fontSize, lineHeight: fontSize * 1.1, fontWeight: weight.bold as '700', letterSpacing: -0.5 });
+  const titleStyle = (fontSize: number) => ({ color: c.onSong, fontSize, lineHeight: fontSize * 1.1, fontWeight: weight.bold as '700', letterSpacing: tracking.title });
   // 0 is the full band, 1 the folded one. The big title's height and the small one's opacity follow it
   // together, so the pane under the band moves with it on every frame instead of snapping first.
   const fold = useSharedValue(folded ? 1 : 0);
@@ -221,7 +269,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
                 {title}
               </Text>
               {subtitle ? (
-                <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
+                <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.lead, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
                   {subtitle}
                 </Text>
               ) : null}
@@ -245,10 +293,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
               backgroundColor: c.surface,
               borderWidth: 1,
               borderColor: c.border,
-              shadowColor: '#000',
-              shadowOpacity: 0.15,
-              shadowRadius: 16,
-              shadowOffset: { width: 0, height: 4 },
+              ...shadow.float,
             }}
           >
             <Text style={{ color: c.ink, fontSize: size.heading, lineHeight: size.heading * 1.2, fontWeight: weight.bold }}>{title}</Text>
@@ -259,39 +304,8 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
   );
 }
 
-/** Tabs on the song's band: the picked one in the screen's background with its text in `ink` (white in dark, black in light), the rest washed white. */
+/** Tabs on the song's band: kit's segmented control in the band's tone, the picked tab in the screen's background. */
 export function BandTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
-  const c = useColors();
   const slim = React.useContext(SlimBand);
-  return (
-    // One segmented track on the band, not three separate pills: the picked tab is the only solid piece.
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 3, borderRadius: radius.sm + 2, backgroundColor: 'rgba(0, 0, 0, 0.16)' }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on, disabled: !!disabled && !on }}
-            disabled={disabled && !on}
-            onPress={() => {
-              if (!on) tap();
-              onChange(o.value);
-            }}
-            style={({ pressed }) => ({
-              flex: 1,
-              minHeight: slim ? 28 : 32,
-              borderRadius: radius.sm,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: on ? c.bg : 'transparent',
-              opacity: disabled && !on ? 0.5 : pressed ? 0.75 : 1,
-            })}
-          >
-            <Text style={{ color: on ? c.ink : c.onSong, fontSize: size.small + 1, fontWeight: on ? weight.bold : weight.semibold }}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  return <Segmented options={options} value={value} onChange={onChange} disabled={disabled} tone="band" height={slim ? 28 : 32} />;
 }

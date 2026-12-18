@@ -40,21 +40,11 @@ export function useSidebarVisible(): boolean {
   return visible;
 }
 
-/**
- * The app's sections down the left of a roomy window (src/core/sidebar.ts), in place of the song list's
- * row of buttons: Songs, Scraps, Albums and setlists, Ear training, Activity while there's something in
- * it, and Settings at the bottom.
- */
-export function Sidebar() {
-  const c = useColors();
+/** Moves to one of the app's sections the way the sidebar does (`sidebarMove`): its rows, and ⌘1 to ⌘4 and ⌘, (AppKeys.tsx). */
+export function useGoToSection(): (to: SidebarSection) => void {
   const router = useRouter();
   const pathname = usePathname();
-  const insets = useSafeAreaInsets();
-  const { songs } = useApp();
-  const jobs = useJobs();
-  const unread = unreadCount(jobs);
-
-  function go(to: SidebarSection) {
+  return (to) => {
     const move = sidebarMove(pathname, to);
     if (move === 'none') return;
     if (move === 'switchTab') router.navigate(to);
@@ -64,7 +54,22 @@ export function Sidebar() {
       router.navigate(to);
     } else if (move === 'push') router.push(to);
     else router.replace(to);
-  }
+  };
+}
+
+/**
+ * The app's sections down the left of a roomy window (src/core/sidebar.ts), in place of the song list's
+ * row of buttons: Songs, Scraps, Albums and setlists, Ear training, Activity while there's something in
+ * it, and Settings at the bottom.
+ */
+export function Sidebar() {
+  const c = useColors();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const { songs } = useApp();
+  const jobs = useJobs();
+  const unread = unreadCount(jobs);
+  const go = useGoToSection();
 
   const item = (to: SidebarSection, title: string, icon: SFSymbol, fallback: string, trailing?: React.ReactNode) => {
     const on = pathname === to;
@@ -86,7 +91,7 @@ export function Sidebar() {
         })}
       >
         <Icon name={icon} size={17} color={on ? c.ink : c.inkSoft} fallback={fallback} />
-        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small + 1, fontWeight: on ? weight.semibold : weight.medium }}>
+        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.callout, fontWeight: on ? weight.semibold : weight.medium }}>
           {title}
         </Text>
         {trailing}
@@ -101,7 +106,7 @@ export function Sidebar() {
   );
 
   return (
-    <View accessibilityRole="tablist" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_W, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.md, paddingLeft: insets.left + space.sm, paddingRight: space.sm, backgroundColor: c.surface, borderRightWidth: 1, borderRightColor: c.border, gap: 2 }}>
+    <View accessibilityRole="tablist" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_W, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.md, paddingLeft: insets.left + space.sm, paddingRight: space.sm, backgroundColor: c.surface, borderRightWidth: 1, borderRightColor: c.border, gap: space.xxs }}>
       {heading('Library')}
       {item('/', 'Songs', 'music.note', '♪', <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{songs.length}</Text>)}
       {item('/scraps', 'Scraps', 'tray.full', '▤')}
@@ -115,7 +120,7 @@ export function Sidebar() {
             'bell',
             '🔔',
             unread > 0 ? (
-              <View style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ minWidth: 18, height: 18, paddingHorizontal: space.xs, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ color: c.onRecord, fontSize: size.micro, fontWeight: weight.bold }}>{unread > 9 ? '9+' : unread}</Text>
               </View>
             ) : null,

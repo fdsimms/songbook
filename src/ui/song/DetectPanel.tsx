@@ -190,7 +190,9 @@ function DetectRow({ detect, what, title, label, children }: { detect: Detect; w
       <Button
         title={busy === what ? 'Listening' : title}
         icon="waveform"
-        kind="primary"
+        small
+        // A helper beside the field it fills in, so a quiet button sized to its words, not the form's main action.
+        style={{ alignSelf: 'flex-start' }}
         accessibilityLabel={take ? `${label} ${take.name}` : `${label} a take`}
         disabled={!take || !storage || !!busy || disabled || !!unavailable}
         onPress={() => void detect.listen(what)}
@@ -208,7 +210,7 @@ function Result({ what, guess, reason, used, onUse, takeName, extra }: { what: s
     <View style={{ gap: space.xs }}>
       <Text style={{ color: c.inkFaint, fontSize: size.small }}>{`Heard in ${takeName}`}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           {guess ? (
             <>
               <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{guess.value}</Text>

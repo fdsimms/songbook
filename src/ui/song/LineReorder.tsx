@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { Platform, View, type GestureResponderEvent, type HostInstance } from 'react-native';
 import { givesWay, slotFor, unitAt, type LineUnit } from '../../core/lineMove';
-import { radius, space, useColors } from '../theme';
+import { radius, shadow, space, useColors } from '../theme';
 import type { DragStore } from './ChordDrag';
 
 /**
@@ -200,7 +200,7 @@ export function ReorderRow({ reorder, line, children }: { reorder: LineReorder; 
       style={{
         transform: offset ? [{ translateY: offset }] : undefined,
         zIndex: lifted ? 10 : 0,
-        ...(lifted ? { backgroundColor: c.bg, borderRadius: radius.sm, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 8 } : null),
+        ...(lifted ? { backgroundColor: c.bg, borderRadius: radius.sm, ...shadow.lift } : null),
       }}
     >
       {children}

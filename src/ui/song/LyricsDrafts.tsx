@@ -6,7 +6,7 @@ import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Field, Icon } from '../kit';
 import { MoreMenu } from '../MoreMenu';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import type { LyricsVersions } from './useLyricsVersions';
 
 /**
@@ -38,7 +38,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
       change((s) => deleteDraft(s, draft.id, new Date()), { now: true });
     };
     if (Platform.OS === 'web') return remove();
-    Alert.alert(`Delete ${draft.name}?`, 'The main lyrics stay as they are. Undo brings the draft back.', [
+    Alert.alert(`Delete "${draft.name}"?`, 'The main lyrics stay as they are. Undo brings the draft back.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: remove },
     ]);
@@ -65,13 +65,13 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
         title="Drafts"
         message="The main lyrics are the ones Perform, printing and Learn use."
         items={[
-          { title: 'Main lyrics', onPress: () => onDraft(null), disabled: !draft },
-          ...drafts.map((d) => ({ title: d.name, onPress: () => onDraft(d.id), disabled: d.id === draft?.id })),
-          { title: draft ? 'New draft from this draft' : 'New draft from these lyrics', onPress: () => setNaming({ kind: 'new', name: '' }) },
+          { title: 'Main lyrics', checked: !draft, onPress: () => onDraft(null) },
+          ...drafts.map((d) => ({ title: d.name, checked: d.id === draft?.id, onPress: () => onDraft(d.id) })),
+          { title: draft ? 'New draft from this draft' : 'New draft from these lyrics', icon: 'plus' as const, group: true, onPress: () => setNaming({ kind: 'new', name: '' }) },
           ...(draft
             ? [
-                { title: 'Rename this draft', onPress: () => setNaming({ kind: 'rename', name: draft.name }) },
-                { title: 'Delete this draft', onPress: confirmDelete, destructive: true },
+                { title: 'Rename this draft', icon: 'pencil' as const, onPress: () => setNaming({ kind: 'rename', name: draft.name }) },
+                { title: 'Delete this draft', icon: 'trash' as const, onPress: confirmDelete, destructive: true },
               ]
             : []),
         ]}
@@ -82,7 +82,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
             accessibilityHint="Opens the drafts of these lyrics"
             onPress={show}
             // Plain text on the main lyrics, as a menu's title reads; washed in the accent on a draft, so it's plain which is showing.
-            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36, paddingHorizontal: draft ? space.md : 0, borderRadius: radius.pill, backgroundColor: draft ? c.accentSoft : 'transparent', opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36, paddingHorizontal: draft ? space.md : 0, borderRadius: radius.pill, backgroundColor: draft ? c.accentSoft : 'transparent', opacity: pressed ? dim.pressed : 1 })}
           >
             <Text numberOfLines={1} style={{ flexShrink: 1, color: draft ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
               {name}

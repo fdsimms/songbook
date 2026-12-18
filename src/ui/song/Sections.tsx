@@ -6,7 +6,7 @@ import { editSection, moveSection, moveSectionEdge, passesOf, passLengthOf, remo
 import { replaceClip } from '../../core/song';
 import { formatTenths, songLength } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
-import { Body, Button, Card, Chips, Field, Icon, Label, NudgeRow, PanelHeader } from '../kit';
+import { Body, Button, Chips, Field, Icon, Label, NudgeRow, PanelBody, PanelHeader } from '../kit';
 import { useNoteHelp } from '../TermHelp';
 import { space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
@@ -130,13 +130,13 @@ export function SectionPanel({
     }`,
   );
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Section" title={section.name} mark={help.button} onClose={onDone} />
       {help.panel}
       <Button
-        title={looping ? 'Stop looping' : 'Loop this section'}
+        title="Loop this section"
         icon="repeat"
-        kind={looping ? 'secondary' : 'primary'}
+        on={looping}
         disabled={loopDisabled}
         onPress={() => onLoop(!looping)}
       />
@@ -195,7 +195,7 @@ export function SectionPanel({
           }}
         />
       </View>
-    </Card>
+    </PanelBody>
   );
 }
 

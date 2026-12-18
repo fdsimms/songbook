@@ -1,7 +1,7 @@
 import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
@@ -11,7 +11,7 @@ import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Icon, tap } from '../kit';
+import { Icon, IconButton, Segmented, tap } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
@@ -42,60 +42,26 @@ const BUTTON = 32;
 /** A square button in the toolbar: an icon, tinted and washed when it's on. */
 function ToolButton({ icon, fallback, label, onPress, disabled, on, color, background }: { icon: SFSymbol; fallback: string; label: string; onPress: () => void; disabled?: boolean; /** A toggle that's on: the accent on its pale wash. */ on?: boolean; color?: string; background?: string }) {
   const c = useColors();
-  const wide = useWideScale();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={on === undefined ? { disabled } : { selected: on, disabled }}
+    <IconButton
+      square
+      icon={icon}
+      fallback={fallback}
+      label={label}
+      on={on}
       disabled={disabled}
       hitSlop={4}
+      diameter={BUTTON}
+      color={color ?? c.inkSoft}
+      background={background ?? (on ? c.accentSoft : undefined)}
       onPress={() => {
         tap();
         onPress();
       }}
-      style={({ pressed }) => ({
-        width: Math.round(BUTTON * wide),
-        height: Math.round(BUTTON * wide),
-        borderRadius: radius.sm - 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: background ?? (on ? c.accentSoft : pressed ? c.fill : 'transparent'),
-        opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
-      })}
-    >
-      <Icon name={icon} size={Math.round(17 * wide)} color={color ?? (on ? c.accent : c.inkSoft)} fallback={fallback} />
-    </Pressable>
+    />
   );
 }
 
-/** Two choices side by side in the toolbar: Takes and Tracks. */
-function ToolTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
-  const c = useColors();
-  const wide = useWideScale();
-  return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 2, borderRadius: radius.sm, backgroundColor: c.fill }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on, disabled: !!disabled && !on }}
-            disabled={disabled && !on}
-            onPress={() => {
-              if (!on) tap();
-              onChange(o.value);
-            }}
-            style={{ paddingHorizontal: space.md, height: Math.round((BUTTON - 4) * wide), justifyContent: 'center', borderRadius: radius.sm - 2, backgroundColor: on ? c.raised : 'transparent', opacity: disabled && !on ? 0.5 : 1 }}
-          >
-            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 
 /** One cell of the readout: a value over what it is. */
 function Readout({ value, caption, wide, color }: { value: string; caption: string; wide?: boolean; color?: string }) {
@@ -103,7 +69,7 @@ function Readout({ value, caption, wide, color }: { value: string; caption: stri
   const scale = useWideScale();
   return (
     <View style={{ paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minWidth: wide ? Math.round(104 * scale) : undefined }}>
-      <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.body + 1 : size.small, fontWeight: weight.semibold, ...tabular }}>
+      <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.lead : size.small, fontWeight: weight.semibold, ...tabular }}>
         {value}
       </Text>
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro, ...tabular }}>
@@ -239,7 +205,7 @@ export function DeskToolbar({
 
       {/* The transport, and the readout beside it. */}
       <View onLayout={(e) => setCenterW(Math.ceil(e.nativeEvent.layout.width))} pointerEvents={ready ? 'auto' : 'none'} style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, hold]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: 3, borderRadius: radius.sm + 1, backgroundColor: c.fill }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: space.xxs, borderRadius: radius.sm, backgroundColor: c.fill }}>
           {recording ? (
             <ToolButton
               icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
@@ -307,7 +273,9 @@ export function DeskToolbar({
       {/* What's shown, and what to do to the song. */}
       <View pointerEvents={ready ? 'auto' : 'none'} style={[{ flex: 1, minWidth: actionsW, flexDirection: 'row', justifyContent: 'flex-end' }, hold]}>
       <View onLayout={(e) => setActionsW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <ToolTabs
+        <Segmented
+          compact
+          height={Math.round((BUTTON - 4) * wide)}
           options={[
             { value: 'takes', label: 'Takes' },
             { value: 'layers', label: 'Tracks' },

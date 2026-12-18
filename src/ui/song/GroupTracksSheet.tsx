@@ -5,10 +5,10 @@ import { canGroupTracks, canJoinGroup, groupOf, groupTracks, nextGroupName } fro
 import { COLUMN } from '../../core/layout';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Field, Icon, tap, pressedRow } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
+import { Body, Button, Field, Mark, pressedRow, tap } from '../kit';
 import { radius, size, space, trackColors, useColors, useContentMax } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Group tracks, on the Tracks tab: check the tracks, name the group, and they're in it in one edit
@@ -46,17 +46,12 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
   };
   return (
     <SheetModal visible onClose={onClose}>
+      <SheetHeader title="Group tracks" onCancel={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Group tracks</BigTitle>
-          </View>
-          <HeaderButton icon="xmark" label="Cancel" onPress={onClose} fallback="×" />
-        </View>
         <Body soft>The tracks in a group play through its volume and effects, as one sound.</Body>
         <Field label="Name" optional value={name} onChangeText={setName} placeholder={`e.g. ${nextGroupName(song.tracks)}`} />
         <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
@@ -72,9 +67,9 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
                 onPress={() => toggle(t.id)}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: pressedRow(c, pressed) })}
               >
-                <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
+                <Mark kind="check" on={on} />
                 <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: space.xxs }}>
                   <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
                   {own ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{on ? `Moves out of ${own.name}` : `In ${own.name}`}</Text> : null}
                 </View>

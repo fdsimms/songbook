@@ -5,9 +5,9 @@ import { barOneOf } from '../../core/grid';
 import { gridLines } from '../../core/timeline';
 import { applyDrag, bubbleSpot, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
 import type { Note, Song } from '../../core/types';
-import { pressPosition, tap } from '../kit';
+import { pressDim, pressPosition, tap } from '../kit';
 import { NoteBubble } from './NoteBubble';
-import { radius, selectionWash, size, useColors, weight } from '../theme';
+import { radius, selectionWash, size, space, stroke, useColors, weight } from '../theme';
 import { HeldScrollView, useHoldFlag, useScrollHold } from './ScrollHold';
 
 /**
@@ -182,7 +182,7 @@ export function NotePianoRoll({
             accessibilityRole="button"
             accessibilityLabel={`Hear ${nameOf(pitch)}`}
             onPress={() => onKey(pitch)}
-            style={{
+            style={pressDim({
               position: 'absolute',
               top: pitchToY(g, pitch),
               height: g.rowH,
@@ -193,11 +193,11 @@ export function NotePianoRoll({
               borderBottomColor: c.border,
               justifyContent: 'center',
               alignItems: 'flex-end',
-              paddingRight: 4,
+              paddingRight: space.xs,
               zIndex: isBlackKey(pitch) ? 1 : 0,
-            }}
+            })}
           >
-            {pitch % 12 === 0 ? <Text style={{ color: c.keyLabel, fontSize: size.tiny - 2, fontWeight: weight.semibold }}>{nameOf(pitch)}</Text> : null}
+            {pitch % 12 === 0 ? <Text style={{ color: c.keyLabel, fontSize: size.micro, fontWeight: weight.semibold }}>{nameOf(pitch)}</Text> : null}
           </Pressable>
         ))}
       </View>
@@ -239,7 +239,7 @@ export function NotePianoRoll({
               <View key={l.at} pointerEvents="none" style={{ position: 'absolute', left: l.at * g.pps, top: 0, width: 1, height, backgroundColor: l.bar ? c.inkFaint : c.border }} />
             ))}
             {loop ? (
-              <View pointerEvents="none" style={{ position: 'absolute', left: loop.start * g.pps, width: (loop.end - loop.start) * g.pps, top: 0, height, backgroundColor: selectionWash(c), borderLeftWidth: 2, borderRightWidth: 2, borderColor: c.accent }} />
+              <View pointerEvents="none" style={{ position: 'absolute', left: loop.start * g.pps, width: (loop.end - loop.start) * g.pps, top: 0, height, backgroundColor: selectionWash(c), borderLeftWidth: stroke.ring, borderRightWidth: stroke.ring, borderColor: c.accent }} />
             ) : null}
             {notes.map((n0) => {
               const n = shown(n0);
@@ -260,7 +260,7 @@ export function NotePianoRoll({
                     borderRadius: radius.xs,
                     backgroundColor: c.accent,
                     opacity: 0.45 + 0.55 * (n.velocity / 127),
-                    borderWidth: on ? 2 : 0,
+                    borderWidth: on ? stroke.ring : 0,
                     borderColor: c.ink,
                   }}
                 >

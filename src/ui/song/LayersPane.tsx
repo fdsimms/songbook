@@ -41,8 +41,8 @@ import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
-import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
-import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
+import { Body, Button, Icon, NudgeRow, PanelBody, PanelHeader, pressDim, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
+import { dim, radius, size, space, stroke, tabular, trackColors, tracking, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
 import { Waveform } from '../Waveform';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
@@ -52,7 +52,7 @@ import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
-import { SnapButton, snapValueOf } from './SnapButton';
+import { snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
@@ -678,6 +678,11 @@ export function LayersPane({
   // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
   const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
   const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip && clipPanelShown : selection.kind === 'clips' ? false : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'effect' ? !!effectTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
+  // Whether a panel was docked at the last render: one coming into view grows in, one that only changes what it shows stays put.
+  const dockWas = useRef(false);
+  useEffect(() => {
+    dockWas.current = hasPanel;
+  });
   // With a panel open the timeline is shorter, so the selected clip's or track's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
   // How far the page is scrolled, and the row (in rows, so 2.5 is halfway down the third) that a height pinch holds under the fingers.
@@ -800,7 +805,6 @@ export function LayersPane({
   // A phone's toolbar is one row of round icons (`TracksChrome.oneRowToolbar`), the open clip's too: Share and zoom are in More.
   const words = !chrome.oneRowToolbar;
   // Filled in by a phone's Snap button with what opens its menu, for More's Snap to.
-  const snapMenu = useRef<(() => void) | null>(null);
 
   return (
     <ScrollHoldContext.Provider value={holds}>
@@ -843,7 +847,7 @@ export function LayersPane({
               <Button
                 icon="slider.vertical.3"
                 small
-                kind={mixing ? 'primary' : 'secondary'}
+                on={mixing}
                 accessibilityLabel={mixing ? 'Showing the mixer. Show the timeline.' : 'Show the mixer'}
                 onPress={() => showView(mixing ? 'timeline' : 'mixer')}
               />
@@ -865,11 +869,11 @@ export function LayersPane({
                 label="Add an audio track, synth track, drums or files"
                 title="Add"
                 items={[
-                  { title: 'Add audio track', disabled: running, onPress: addPlainTrack },
-                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
-                  { title: 'Add synth track', disabled: running, onPress: addKeys },
+                  { title: 'Add audio track', icon: 'waveform' as const, disabled: running, onPress: addPlainTrack },
+                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
+                  { title: 'Add synth track', icon: 'pianokeys' as const, disabled: running, onPress: addKeys },
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
-                  ...(grouping.offered ? [{ title: 'Group tracks', disabled: running, onPress: grouping.open }] : []),
+                  ...(grouping.offered ? [{ title: 'Group tracks', icon: 'rectangle.stack' as const, group: true, disabled: running, onPress: grouping.open }] : []),
                 ]}
                 trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={running} onPress={open} />}
               />
@@ -890,13 +894,13 @@ export function LayersPane({
             )}
             {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
-            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} openMenu={snapMenu} /> : null}
+            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} /> : null}
             {chrome.oneRowToolbar || mixing ? null : (
               <Button
                 title="Bars"
                 icon="rectangle.split.3x1"
                 small
-                kind={selection?.kind === 'bars' ? 'primary' : 'secondary'}
+                on={selection?.kind === 'bars'}
                 disabled={running || song.tracks.length === 0}
                 accessibilityLabel="Insert or delete bars at the playhead"
                 onPress={toggleBars}
@@ -905,21 +909,26 @@ export function LayersPane({
             <MoreMenu
               label="Loop range"
               title="Loop range"
+              disabled={loopLocked}
+              onPress={() => {
+                const mix = mixLoop(song);
+                if (loopRange) setLoop({ ...loopRange, on: !loopRange.on });
+                else if (mix) loopOver(mix.start, mix.end);
+              }}
               items={[
-                ...(selectedSection ? [{ title: 'Loop this section', onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
-                ...(mixLoop(song) ? [{ title: 'Loop the whole mix', onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
+                ...(selectedSection ? [{ title: 'Loop this section', icon: 'repeat' as const, onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
+                ...(mixLoop(song) ? [{ title: 'Loop the whole mix', icon: 'repeat' as const, onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
                 // Punching in over the range replaces just that part of the armed track, as a section's Record over this does.
                 ...(loopRange && armedTrack && !running ? [{ title: `Record over the range on ${armedTrack.name}`, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
-                ...(loopRange ? [{ title: 'Clear the range', destructive: true, onPress: () => setLoop(null) }] : []),
+                ...(loopRange ? [{ title: 'Clear the range', icon: 'xmark' as const, group: true, destructive: true, onPress: () => setLoop(null) }] : []),
               ]}
               trigger={(openMenu) => (
                 <Button
                   title={words ? 'Loop' : undefined}
                   small
-                  // On: tinted with a ring, and a 1 in the arrows. Press and hold for the menu that fills the range in.
-                  icon={loopSection ? 'repeat.1' : 'repeat'}
-                  kind={loopSection ? 'ghost' : 'secondary'}
-                  style={loopSection ? { backgroundColor: c.accentSoft, borderWidth: 2, borderColor: c.accent } : undefined}
+                  // On: washed in the accent, like every button that turns something on. Press and hold for the menu that fills the range in.
+                  icon="repeat"
+                  on={!!loopSection}
                   disabled={loopLocked || (!loopRange && !mixLoop(song))}
                   accessibilityLabel={loopSection ? 'Loop is on. Turn it off.' : loopRange ? 'Loop is off. Turn it on.' : 'Play the whole mix on a loop'}
                   onPress={() => {
@@ -941,15 +950,15 @@ export function LayersPane({
                 background={c.fill}
                 diameter={34}
                 items={[
-                  ...(mixing ? [] : [{ title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars }]),
+                  ...(mixing ? [] : [{ title: 'Insert or delete bars', icon: 'plus.forwardslash.minus' as const, disabled: running || song.tracks.length === 0, onPress: toggleBars }]),
                   // The Snap button's own menu, also on touch and hold, which isn't something a person finds by looking.
-                  ...(song.bpm && !mixing ? [{ title: `Snap to: ${snapValueOf(settings).title}`, onPress: () => setTimeout(() => snapMenu.current?.(), 0) }] : []),
-                  { title: 'Share', disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
+                  ...(song.bpm && !mixing ? [{ title: `Snap to: ${snapValueOf(settings).title}`, icon: 'square.grid.3x3' as const, onPress: () => {}, items: snapMenuItems(settings, (changes) => void updateSettings(changes)) }] : []),
+                  { title: 'Share', icon: 'square.and.arrow.up' as const, disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
                   ...(mixing
                     ? []
                     : [
-                        { title: 'Zoom in', onPress: () => zoomBy(1.5) },
-                        { title: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
+                        { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, group: true, onPress: () => zoomBy(1.5) },
+                        { title: 'Zoom out', icon: 'minus.magnifyingglass' as const, onPress: () => zoomBy(1 / 1.5) },
                         { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
                       ]),
                 ]}
@@ -999,7 +1008,7 @@ export function LayersPane({
               accessibilityLabel="Add a section at the playhead"
               disabled={running}
               onPress={addSectionAtPlayhead}
-              style={{ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? 0.4 : 1 }}
+              style={pressDim({ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? dim.disabled : 1 })}
             >
               <Icon name="plus" size={14} color={c.accent} fallback="+" />
               <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Section</Text>
@@ -1245,7 +1254,7 @@ export function LayersPane({
         ) : null}
       </HeldScrollView>
       {hasPanel && (!keysTrack || inspector) ? (
-        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={closePanel}>
+        <PanelDock key={selectedKey} rise={!dockWas.current} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={closePanel}>
           {panel}
         </PanelDock>
       ) : inspector ? (
@@ -1334,15 +1343,15 @@ function TrackHeader({
       <Pressable accessible={false} onPress={onSelect} style={{ height: rowH, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
         <View style={{ width: 4, backgroundColor: color }} />
         {member ? <MemberLine /> : null}
-        <View style={{ flex: 1, paddingLeft: member ? space.md : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
-          <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flex: 1, paddingLeft: member ? space.md : 6, paddingRight: space.xxs, justifyContent: 'center', gap: space.xsm }}>
+          <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
             <Pressable
               onPress={onSelect}
               accessibilityRole="button"
               accessibilityLabel={`${track.name}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings`}
               accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
-              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
             >
               <KindMark track={track} />
               <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
@@ -1350,7 +1359,7 @@ function TrackHeader({
               </Text>
             </Pressable>
           </View>
-          <View style={{ flexDirection: 'row', gap: 2 }}>
+          <View style={{ flexDirection: 'row', gap: space.xxs }}>
             <LaneToggle
               letter="M"
               label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
@@ -1389,7 +1398,7 @@ function TrackHeader({
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
       {member ? <MemberLine /> : null}
-      <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
+      <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: space.xs }}>
         <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
         <Pressable
@@ -1397,7 +1406,7 @@ function TrackHeader({
           accessibilityRole="button"
           accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
           accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
-          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
         >
           <KindMark track={track} />
           <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
@@ -1412,14 +1421,14 @@ function TrackHeader({
             accessibilityRole="button"
             accessibilityLabel={`Effects on ${track.name}, show them`}
             hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
-            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: 5, paddingVertical: 2, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: space.xs, paddingVertical: space.xxs, opacity: pressed ? dim.pressed : 1 })}
           >
-            <Text style={{ color: c.inkSoft, fontSize: size.micro, fontWeight: weight.bold, letterSpacing: 0.4 }}>FX</Text>
+            <Text style={{ color: c.inkSoft, fontSize: size.micro, fontWeight: weight.bold, letterSpacing: tracking.caps }}>FX</Text>
           </Pressable>
         ) : null}
         {lanes > 1 ? <LanesToggle count={lanes} open={lanesOpen} name={track.name} onPress={onLanes} /> : null}
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <LaneToggle
             letter="M"
             label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
@@ -1447,7 +1456,7 @@ function TrackHeader({
             />
           )}
         </View>
-        <View style={{ marginTop: 4, marginBottom: 2 }}>
+        <View style={{ marginTop: space.xs, marginBottom: space.xxs }}>
           <TrackPan track={track} selected={selected} edit={onEdit} />
         </View>
       </View>
@@ -1482,7 +1491,7 @@ function MemberLine() {
 function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={folded ? `Show the tracks in ${name}` : `Hide the tracks in ${name}`} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={folded ? `Show the tracks in ${name}` : `Hide the tracks in ${name}`} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}>
       <Icon name={folded ? 'chevron.right' : 'chevron.down'} size={12} color={c.inkSoft} fallback={folded ? '▸' : '▾'} />
     </Pressable>
   );
@@ -1663,7 +1672,7 @@ function Ruler({
     >
       {range && range.on ? <View pointerEvents="none" style={{ position: 'absolute', left: range.start * pps, width: (range.end - range.start) * pps, top: RANGE_STRIP_H, bottom: 0, backgroundColor: c.accentSoft }} /> : null}
       {marks.map((m) => (
-        <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: RANGE_STRIP_H, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
+        <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: RANGE_STRIP_H, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: space.xxs, justifyContent: 'center' }}>
           <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{m.label}</Text>
         </View>
       ))}
@@ -1918,13 +1927,13 @@ function ClipBlock({
             borderRadius: radius.xs,
             // The outline is drawn over the clip (below), not as a border, so selecting a clip
             // can't change the room its contents have. The padding is the selected outline's width.
-            padding: 2,
+            padding: space.xxs,
             backgroundColor: color + '33',
             overflow: 'hidden',
             opacity: dim ? 0.4 : drag ? 0.8 : 1,
           }}
         >
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: 4, paddingTop: 1 }}>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: space.xs, paddingTop: 1 }}>
             {take?.name ?? ''}
           </Text>
           <Waveform
@@ -1945,13 +1954,13 @@ function ClipBlock({
           <ClipWords take={take} clip={shown} pps={pps} />
           <ClipVolumeBadge clip={shown} />
           {drag ? (
-            <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
+            <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: c.accent }}>
               <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{barBeatLabel(Math.max(0, clip.start + snapBy(clip.start, drag / pps, snap)), song)}</Text>
             </View>
           ) : null}
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.xs, borderWidth: selected ? 2 : 1, borderColor: selected ? c.ink : color }}
+            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.xs, borderWidth: selected ? stroke.ring : stroke.line, borderColor: selected ? c.accent : color }}
           />
         </Pressable>
       </CutSurface>
@@ -1986,7 +1995,7 @@ function FadeDot({ side, at, width, handlers }: { side: 'in' | 'out'; at: number
       accessible={false}
       style={{ position: 'absolute', top: -4, width: 44, height: 44, [side === 'in' ? 'left' : 'right']: x - 22, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View style={{ width: 14, height: 14, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.ink }} />
+      <View style={{ width: 14, height: 14, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: stroke.ring, borderColor: c.ink }} />
     </View>
   );
 }
@@ -2017,7 +2026,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
   // holds the timeline still, so it gets a panel with the one thing left to do with it.
   if (!take) {
     return (
-      <Card style={{ padding: space.lg, gap: space.lg }}>
+      <PanelBody>
         <PanelHeader kind="Clip" onClose={onDone} />
         <Body soft>This clip's recording isn't in the song anymore, so it plays nothing.</Body>
         <Button
@@ -2031,7 +2040,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
             onDone();
           }}
         />
-      </Card>
+      </PanelBody>
     );
   }
   // A Drums or note track's clip is a window onto its sound: it reaches no further than what's played of it, and plays it from where it is.
@@ -2041,7 +2050,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
   const place = (next: Clip) => change((s) => laidOver(replaceClip(s, played === null ? next : moveMade(next, 0, played), new Date()), [next.id], newId));
   const reach = played === null ? take : { duration: played };
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} mark={help.button} onClose={onDone} />
       {help.panel}
       {scopeSwitch}
@@ -2110,6 +2119,6 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
           ]}
         />
       </Disclosure>
-    </Card>
+    </PanelBody>
   );
 }

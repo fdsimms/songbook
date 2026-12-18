@@ -5,7 +5,7 @@ import { TUNE_KEYS, TUNE_SCALE_LABEL } from '../../core/tune';
 import type { Song, Take } from '../../core/types';
 import { harmonyUnavailable } from '../../state/harmony';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Chips } from '../kit';
+import { Body, Button, Chips, Notice } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 /**
@@ -64,7 +64,7 @@ export function HarmonyForm({
         ) : null}
       </View>
       <Body soft>{harmonyHint(s)}</Body>
-      {refusal ? <Body soft>{refusal}</Body> : null}
+      {refusal ? <Notice text={refusal} /> : null}
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button title="Make the harmony" icon="music.quarternote.3" kind="primary" disabled={!!refusal || !storage || disabled} onPress={onMake} />

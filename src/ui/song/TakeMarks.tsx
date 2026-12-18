@@ -4,7 +4,7 @@ import { editMark, removeMark } from '../../core/marks';
 import { formatTime } from '../../core/timeline';
 import type { Song, Take } from '../../core/types';
 import { IconButton } from '../kit';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { dim, radius, size, space, tabular, useColors, weight } from '../theme';
 import type { Change } from '../../state/useSong';
 
 /**
@@ -24,7 +24,7 @@ export function TakeMarks({ take, editing, change, onPlayFrom, disabled }: { tak
             accessibilityLabel={`Play ${take.name} from ${formatTime(m.at)}`}
             disabled={disabled}
             onPress={() => onPlayFrom(m.at)}
-            style={({ pressed }) => ({ paddingHorizontal: space.sm, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: c.accentSoft, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.accentSoft, opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
           >
             <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{formatTime(m.at)}</Text>
           </Pressable>

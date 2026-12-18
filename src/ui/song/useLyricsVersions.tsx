@@ -14,9 +14,9 @@ import type { Change } from '../../state/useSong';
 import { LyricsFont } from '../AppFont';
 import { Body, Button, Icon, Label } from '../kit';
 import { MoreMenu } from '../MoreMenu';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { SheetModal } from '../SheetModal';
-import { lyricSize, radius, size, space, useColors, weight } from '../theme';
+import { dim, lyricSize, radius, size, space, useColors, weight } from '../theme';
+import { SheetHeader } from '../SheetHeader';
 
 /** One version of the lyrics Compare can show: the main lyrics, a draft, a saved version or a day's copy. */
 export interface LyricsChoice {
@@ -139,7 +139,7 @@ export function useLyricsVersions({ song, change, saves, onLeaveDraft }: { song:
       }
     };
     if (Platform.OS === 'web') return void remove();
-    Alert.alert(`Delete ${v.name}?`, "The lyrics now stay as they are. A saved version can't be brought back once it's deleted.", [
+    Alert.alert(`Delete "${v.name}"?`, "The lyrics now stay as they are. A saved version can't be brought back once it's deleted.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);
@@ -222,13 +222,8 @@ function CompareLyrics({
   const act = action(from, to);
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Compare lyrics" onDone={onClose} />
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Compare lyrics</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <SidePicker label="From" choice={from} choices={choices} onPick={(key) => onPick('from', key)} />
           <SidePicker label="To" choice={to} choices={choices} onPick={(key) => onPick('to', key)} />
@@ -247,7 +242,7 @@ function CompareLyrics({
                   key={i}
                   accessible
                   accessibilityLabel={`${removed ? 'Taken out: ' : added ? 'Added: ' : ''}${line.text || 'Blank line'}`}
-                  style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingVertical: 2, backgroundColor: added ? c.accentSoft : 'transparent', minHeight: parsed.kind === 'blank' ? space.md : undefined }}
+                  style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.xxs, backgroundColor: added ? c.accentSoft : 'transparent', minHeight: parsed.kind === 'blank' ? space.md : undefined }}
                 >
                   <Text style={{ width: 12, color: added ? c.accent : c.inkFaint, fontSize: lyricSize, lineHeight: lyricSize * 1.4 }}>{mark}</Text>
                   {parsed.kind === 'section' ? (
@@ -278,14 +273,15 @@ function SidePicker({ label, choice, choices, onPick }: { label: string; choice:
       <MoreMenu
         label={`${label}: ${choice.name}`}
         title={`Compare ${label.toLowerCase()}`}
-        items={choices.map((x) => ({ title: x.name, onPress: () => onPick(x.key), disabled: x.key === choice.key }))}
+        stretch
+        items={choices.map((x) => ({ title: x.name, checked: x.key === choice.key, onPress: () => onPick(x.key) }))}
         trigger={(show) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${label}: ${choice.name}`}
             accessibilityHint="Picks another version"
             onPress={show}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? dim.pressed : 1 })}
           >
             <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.body }}>
               {choice.name}

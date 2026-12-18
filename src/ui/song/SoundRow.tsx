@@ -10,7 +10,7 @@ import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { useSavedSounds } from '../../state/useSavedSounds';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, Field } from '../kit';
+import { Button, Chips, Field, Notice } from '../kit';
 import { radius, space, useColors } from '../theme';
 import { HelpLabel, SubLabel } from './EffectParts';
 
@@ -83,7 +83,7 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
   function remove() {
     if (!saved || !storage) return;
     const gone = saved;
-    Alert.alert(`Delete ${gone.name}?`, 'Tracks that use it keep their effects. It goes from the Sound row in every song, on iPhone and Mac.', [
+    Alert.alert(`Delete "${gone.name}"?`, 'Tracks that use it keep their effects. It goes from the Sound row in every song, on iPhone and Mac.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -144,7 +144,7 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
             returnKeyType="done"
             onSubmitEditing={() => void save()}
           />
-          {problem ? <Body>{problem}</Body> : null}
+          {problem ? <Notice text={problem} /> : null}
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button title={mode === 'saving' ? 'Save sound' : 'Rename'} kind="primary" busy={busy} disabled={!name.trim()} onPress={() => void save()} />
             <Button title="Cancel" kind="ghost" onPress={() => setMode('idle')} />

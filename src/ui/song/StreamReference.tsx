@@ -7,7 +7,7 @@ import type { Song, StreamReference } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Label, NudgeRow, PanelHeader, Segmented, Slider } from '../kit';
+import { Body, Button, Label, NudgeRow, PanelBody, PanelHeader, Segmented, Slider } from '../kit';
 import { OriginalArt } from '../OriginalArt';
 import { size, space, useColors, weight } from '../theme';
 import { FindSheet } from './OriginalRecording';
@@ -68,11 +68,11 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
   const canPlay = stream.available && settings.appleMusic;
 
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Compare with a reference" onClose={onDone} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <OriginalArt uri={artworkAt(reference.artwork, 168)} side={56} />
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
             {reference.title}
           </Text>
@@ -149,6 +149,6 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
         <Button title="Remove" kind="danger" accessibilityLabel="Remove the Apple Music reference" disabled={disabled} onPress={() => change((s) => editSong(s, { streamReference: undefined }, new Date()), { now: true })} />
       </View>
       {sheet}
-    </Card>
+    </PanelBody>
   );
 }

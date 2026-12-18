@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Reanimated from 'react-native-reanimated';
 import { Animated, PanResponder, Platform, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { inPaintGutter, rowAtY, rowsBetween, swipeSelects, toggled, withSelected, type RowBand } from '../core/selection';
 import { Button, Icon, tap } from './kit';
-import { radius, size, space, useColors, weight } from './theme';
+import { size, space, stroke, useColors, weight } from './theme';
+import { rise, sink } from './motion';
 
 /**
  * Picking several rows to delete at once, for a list of takes, scraps or songs. Swipe a row left to start,
@@ -128,14 +130,15 @@ const DOT = 22;
 /** The circle at a row's right edge: an empty ring while the row isn't picked, a filled one when it is. */
 export function SelectionDot({ picked, onColor }: { picked: boolean; /** On a song's own color, where the accent would not show. */ onColor?: boolean }) {
   const c = useColors();
-  const ring = onColor ? '#FFFFFF' : c.accent;
+  const ring = onColor ? c.onColor : c.accent;
+  // Picked is the filled check every list that picks several uses (kit's `Mark`); its check is cut out, so on a song's color the color shows through.
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: picked ? ring : onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: picked ? 0 : stroke.ring, borderColor: onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
     >
-      {picked ? <View style={{ width: 12, height: 12, borderRadius: radius.pill, backgroundColor: ring }} /> : null}
+      {picked ? <Icon name="checkmark.circle.fill" color={ring} size={DOT} fallback="☑" /> : null}
     </View>
   );
 }
@@ -303,7 +306,7 @@ export function SelectBar({
 }) {
   const c = useColors();
   return (
-    <View
+    <Reanimated.View entering={rise} exiting={sink}
       style={{
         gap: space.sm,
         paddingTop: space.md,
@@ -322,6 +325,6 @@ export function SelectBar({
         <Button title="Cancel" onPress={onCancel} style={{ flex: 1 }} />
         <Button title="Delete" icon="trash" kind="danger" disabled={count === 0} onPress={onDelete} style={{ flex: 1 }} />
       </View>
-    </View>
+    </Reanimated.View>
   );
 }

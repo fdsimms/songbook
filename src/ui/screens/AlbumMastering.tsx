@@ -1,6 +1,6 @@
 import { useIsFocused } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editMastering, masteringOf, PREVIEW_SECONDS, songOutcome, trimOf, type AlbumMastering } from '../../core/albumMaster';
 import { editAlbum } from '../../core/album';
@@ -16,10 +16,10 @@ import { useFilePlayer } from '../../state/useFilePlayer';
 import { BETWEEN_HINT, BETWEEN_OPTIONS, TRIM_HINT } from '../album/MasteringChoices';
 import { MasteringSongRow } from '../album/MasteringSongRow';
 import { ShareAlbumSheet } from '../album/ShareAlbumSheet';
-import { Body, Button, Card, Divider, Empty, Label, Notice, Segmented } from '../kit';
+import { Body, Button, Card, Divider, Gone, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { LOUDNESS_HINT, LOUDNESS_OPTIONS } from '../song/ShareChoices';
-import { size, space, useColors, useContentMax, weight } from '../theme';
+import { size, space, useColors, useContentMax } from '../theme';
 
 /**
  * Mastering an album (src/core/albumMaster.ts): one loudness for every song, a trim for each, what goes
@@ -60,7 +60,7 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
     return (
       <View style={{ flex: 1 }}>
         <ScreenHeader />
-        <Empty title="This album isn't here anymore" body="It may have been deleted on another device." />
+        <Gone what="album" />
       </View>
     );
   }
@@ -169,7 +169,7 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
 
 function ChoiceLabel({ children }: { children: string }) {
   const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
+  return <Label>{children}</Label>;
 }
 
 function SongRow({ n, song, mastering, measured, target, onTrim }: { n: number; song: Song; mastering: AlbumMastering; measured: ReturnType<typeof useAlbumMeasures>[string] | undefined; target: number | null; onTrim: (db: number) => void }) {

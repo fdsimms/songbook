@@ -1,8 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 import type { TermId } from '../../core/termHelp';
 import { clampTyped } from '../../core/typedValue';
-import { Icon, Slider, Switch } from '../kit';
+import { Icon, Label, pressDim, Slider, Switch } from '../kit';
 import { MARK_SIZE, useNoteHelp, useTermHelp } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
@@ -35,8 +37,7 @@ export const typedSeconds: Typing = { unit: 's', initial: (v) => String(Math.rou
 export const typedMs: Typing = { unit: 'ms', initial: (v) => String(Math.round(v * 1000)), toValue: (n) => n / 1000, example: '20' };
 
 export function SubLabel({ children }: { children: string }) {
-  const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
+  return <Label>{children}</Label>;
 }
 
 /**
@@ -118,7 +119,7 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
           accessibilityHint={row.open ? undefined : row.summary}
           accessibilityState={{ expanded: row.open }}
           onPress={() => row.onOpen(!row.open)}
-          style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.smd, minHeight: 44 }}
+          style={pressDim({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.smd, minHeight: 44 })}
         >
           {row.ordered ? <View
             style={{
@@ -132,11 +133,11 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
               justifyContent: 'center',
             }}
           >
-            {row.number ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1, fontWeight: weight.semibold, ...tabular }}>{row.number}</Text> : null}
+            {row.number ? <Text style={{ color: c.inkSoft, fontSize: size.caption, fontWeight: weight.semibold, ...tabular }}>{row.number}</Text> : null}
           </View> : null}
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xxs }}>
             <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
-            {detail ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1 }}>{detail}</Text> : null}
+            {detail ? <Text style={{ color: c.inkSoft, fontSize: size.caption }}>{detail}</Text> : null}
             {row.open ? null : (
               <Text style={{ color: c.inkSoft, fontSize: size.small }} numberOfLines={2}>
                 {row.summary}
@@ -172,15 +173,15 @@ export function Fold({ title, summary, open, onOpen, plain, children }: { title:
         accessibilityHint={summary}
         accessibilityState={{ expanded: open }}
         onPress={() => onOpen(!open)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 })}
       >
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <Text style={{ color: plain ? c.inkSoft : c.ink, fontSize: plain ? size.small : size.body, fontWeight: plain ? weight.medium : weight.semibold }}>{title}</Text>
           {open ? null : <Text style={{ color: c.inkSoft, fontSize: size.small }}>{summary}</Text>}
         </View>
         <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkSoft} size={16} fallback={open ? '▴' : '▾'} />
       </Pressable>
-      {open ? children : null}
+      {open ? <Animated.View entering={appear} style={{ gap: space.md }}>{children}</Animated.View> : null}
     </View>
   );
 }
@@ -191,7 +192,7 @@ export function Toggle({ title, help, on, onToggle, strong }: { title: string; /
   return (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
             {note.button}

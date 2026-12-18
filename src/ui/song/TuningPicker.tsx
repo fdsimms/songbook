@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STRING_COUNT, TUNING_PRESETS, noteName, nudgeString, presetOf, sameTuning, tuningName, tuningNotes, tuningOf, type Tuning } from '../../core/tuning';
-import { Icon, tap } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, useColors, weight } from '../theme';
+import { Icon, Label, Mark, pressDim, tap } from '../kit';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * The song's guitar tuning, as a field that shows it and opens a sheet of the usual tunings with the
@@ -17,14 +17,14 @@ export function TuningField({ value, onChange }: { value: Tuning | undefined; on
   const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Tuning</Text>
+      <Label>Tuning</Label>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Tuning"
         accessibilityValue={{ text: tuningName(value) }}
         accessibilityHint="Opens the tuning choices"
         onPress={() => setOpen(true)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 44 }}
+        style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 44 })}
       >
         <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.body }}>
           {tuningName(value)}
@@ -44,13 +44,8 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
   const picked = presetOf(tuning);
   return (
     <SheetModal visible={open} onClose={onClose}>
+      <SheetHeader title="Tuning" onDone={onClose} />
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <BigTitle>Tuning</BigTitle>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
         <View style={{ backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' }}>
           {TUNING_PRESETS.map((p, i) => {
             const on = sameTuning(p.tuning, tuning);
@@ -64,19 +59,19 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
                   tap();
                   onChange(p.tuning);
                 }}
-                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 52, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}
+                style={pressDim({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 52, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border })}
               >
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{p.name}</Text>
                   <Text style={{ color: c.inkFaint, fontSize: size.small }}>{tuningNotes(p.tuning)}</Text>
                 </View>
-                {on ? <Icon name="checkmark" color={c.accent} size={16} fallback="✓" /> : null}
+                <Mark kind="tick" on={on} size={20} />
               </Pressable>
             );
           })}
         </View>
         <View style={{ gap: space.xs }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{picked ? 'Move a string' : 'Set by string'}</Text>
+          <Label>{picked ? 'Move a string' : 'Set by string'}</Label>
           <View style={{ flexDirection: 'row', gap: space.xs }}>
             {tuning.map((n, i) => (
               <StringColumn key={i} number={STRING_COUNT - i} note={noteName(n, picked?.name === 'Half step down')} onNudge={(steps) => onChange(nudgeString(tuning, i, steps))} />
@@ -99,7 +94,7 @@ function StringColumn({ number, note, onNudge }: { number: number; note: string;
         tap();
         onNudge(steps);
       }}
-      style={({ pressed }) => ({ minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: c.fill, opacity: pressed ? dim.pressed : 1 })}
     >
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{glyph}</Text>
     </Pressable>

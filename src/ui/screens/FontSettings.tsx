@@ -5,16 +5,17 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { APP_FONTS, FONTS, fontOption, resolveFontFace, TEXT_SIZES, togglePoolFont, type AppearanceSettings, type FontOption } from '../../core/appearance';
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
-import { Group, Icon, Row, Segmented, Switch } from '../kit';
+import { Group, Mark, Row, Segmented, Switch, usePageEnd } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
-import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
  * Settings, Font and text size: how large the text is, the app's font (or a different one of several
  * each time it opens), and the lyrics' own font, picked on a screen of its own (`LyricsFontScreen`). This device only.
  */
 export function FontSettingsScreen() {
+  const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const { settings, updateSettings } = useApp();
@@ -26,8 +27,8 @@ export function FontSettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Font and text size" column={COLUMN.form} />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+      <ScreenHeader title="Font and text size" small column={COLUMN.form} />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <HelpGroup title="Text size" help={{ name: 'Text size', text: 'Makes the text larger on every screen, on top of the text size in iOS Settings. Applies to this device only.' }}>
           <View style={inset}>
             <Segmented options={TEXT_SIZES.map((t) => ({ value: t.value, label: t.label }))} value={a.textSize} onChange={(textSize) => save({ textSize })} />
@@ -77,6 +78,7 @@ export function FontSettingsScreen() {
 
 /** Settings, Font and text size, Lyrics font: the font lyrics, the chord sheet and the performance view use. */
 export function LyricsFontScreen() {
+  const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
   const { settings, updateSettings } = useApp();
   const a = settings.appearance;
@@ -85,8 +87,8 @@ export function LyricsFontScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Lyrics font" column={COLUMN.form} />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+      <ScreenHeader title="Lyrics font" small column={COLUMN.form} />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <Group footer="A song can have its own lyrics font, picked under its lyrics.">
           <FontRow font={{ id: showing, label: 'Same as the app', hint: fontOption(showing).label, weights: [] }} kind="radio" on={a.lyricsFont === 'app'} onPress={() => save('app')} />
           {FONTS.map((f) => (
@@ -112,18 +114,12 @@ function FontRow({ font, kind, on, onPress }: { font: FontOption; kind: 'radio' 
     >
       {({ pressed }) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 56, backgroundColor: pressed ? c.fill : undefined }}>
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xxs }}>
             {/* The name in its own face: a style naming the family is left alone by the app's font (src/ui/AppFont.tsx). */}
-            <Text style={{ color: c.ink, fontSize: size.body + 1, fontFamily: resolveFontFace(font.id, weight.semibold), fontWeight: font.id === 'system' ? weight.semibold : undefined }}>{font.label}</Text>
+            <Text style={{ color: c.ink, fontSize: size.lead, fontFamily: resolveFontFace(font.id, weight.semibold), fontWeight: font.id === 'system' ? weight.semibold : undefined }}>{font.label}</Text>
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>{font.hint}</Text>
           </View>
-          {kind === 'checkbox' ? (
-            <View style={{ width: 22, height: 22, borderRadius: radius.xs, borderWidth: 2, borderColor: on ? c.ink : c.inkFaint, backgroundColor: on ? c.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              {on ? <Icon name="checkmark" color={c.bg} size={13} fallback="✓" /> : null}
-            </View>
-          ) : on ? (
-            <Icon name="checkmark" color={c.ink} size={17} fallback="✓" />
-          ) : null}
+          <Mark kind={kind === 'checkbox' ? 'check' : 'tick'} on={on} />
         </View>
       )}
     </Pressable>

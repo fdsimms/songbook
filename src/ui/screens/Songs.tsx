@@ -17,7 +17,7 @@ import { createSong } from '../../state/startSong';
 import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, IconButton, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
@@ -37,7 +37,7 @@ import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongWaveTile } from '../SongTile';
 import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
-import { radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
+import { dim, radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
 import { useHover } from '../useHover';
 import { openRoute } from '../../state/openRoute';
 
@@ -174,7 +174,13 @@ export function Songs() {
     { active: focused && !!storage && !busy },
   );
   // Command-K opens the search sheet everywhere else; here, the list's own field is the search.
-  useKeyCommands([{ input: 'k', modifiers: ['command'], title: 'Search', run: () => searchField.current?.focus() }], { active: focused });
+  useKeyCommands(
+    [
+      { input: 'k', modifiers: ['command'], title: 'Search', run: () => searchField.current?.focus() },
+      { input: 'f', modifiers: ['command'], title: 'Find', run: () => searchField.current?.focus() },
+    ],
+    { active: focused },
+  );
 
   async function start() {
     if (!storage) return;
@@ -321,8 +327,8 @@ export function Songs() {
             fallback="+"
             label="New song or import audio"
             items={[
-              { title: 'New song', disabled: !storage || busy, onPress: () => void start() },
-              { title: 'Import audio', disabled: busy, onPress: () => void importAudio() },
+              { title: 'New song', icon: 'square.and.pencil' as const, disabled: !storage || busy, onPress: () => void start() },
+              { title: 'Import audio', icon: 'square.and.arrow.down' as const, disabled: busy, onPress: () => void importAudio() },
             ]}
           />
         ) : (
@@ -376,7 +382,7 @@ export function Songs() {
                       {shown.length > 0 ? <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>Songs</Label> : null}
                     </View>
                   ) : null}
-                  {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
+                  {error || failed || player.message ? <Notice text={(error ?? failed ?? player.message)!} /> : null}
                   <InboxCard reloadKey={inboxKey} />
                   {unreadable > 0 ? (
                     <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
@@ -387,7 +393,9 @@ export function Songs() {
               }
               ListEmptyComponent={
                 // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
-                !listed || error || featured ? undefined : songs.length === 0 ? (
+                error || featured ? undefined : !listed ? (
+                  <Loading label="Loading songs" />
+                ) : songs.length === 0 ? (
                   <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
                 ) : (
                   <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
@@ -528,14 +536,14 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
           // Record an idea is the screen's one filled button; New song and Import audio are tinted, like the kit's secondary Button.
           backgroundColor: record ? c.ink : hover.hovered && !disabled ? c.hover : c.fill,
           cursor: 'pointer',
-          opacity: disabled ? 0.4 : pressed ? 0.75 : hover.hovered && record ? 0.88 : 1,
-          transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+          opacity: disabled ? dim.disabled : pressed ? dim.pressed : hover.hovered && record ? 0.88 : 1,
+          transform: [{ scale: pressed && !disabled ? dim.squeeze : 1 }],
         },
         style,
       ]}
     >
       {/* The label is mostly lowercase, so its visual middle is the middle of the x-height, which sits below the line box's center; the marginTop lowers the dot to match. */}
-      {record ? <View style={{ width: 10, height: 10, borderRadius: radius.pill, marginTop: 2, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      {record ? <View style={{ width: 10, height: 10, borderRadius: radius.pill, marginTop: space.xxs, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
@@ -613,21 +621,21 @@ function SongRow({
     >
       <SongWaveTile song={song} storage={storage} side={table ? 36 : 48} />
       <View style={{ flex: 1, gap: 1 }}>
-        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body + 1, fontWeight: weight.bold }}>
+        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.bold }}>
           {song.title}
         </Text>
         {song.artist ? (
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.callout, fontWeight: weight.medium }}>
             {song.artist}
           </Text>
         ) : null}
         {song.instrumental ? (
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.callout, fontWeight: weight.medium }}>
             Instrumental
           </Text>
         ) : null}
         {shown ? (
-          <Text numberOfLines={table ? 1 : 2} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
+          <Text numberOfLines={table ? 1 : 2} style={{ color: c.inkSoft, fontSize: size.callout }}>
             <MatchText text={shown} query={query} />
           </Text>
         ) : null}
@@ -668,18 +676,18 @@ function SongRow({
 function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; playing: boolean; onPlay: () => void; onPause: () => void }) {
   const c = useColors();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={playing ? `Pause ${song.title}` : `Play ${song.title}`}
-      hitSlop={6}
+    <IconButton
+      icon={playing ? 'pause.fill' : 'play.fill'}
+      fallback={playing ? '❚❚' : '▶'}
+      label={playing ? `Pause ${song.title}` : `Play ${song.title}`}
+      diameter={36}
+      color={playing ? c.bg : c.ink}
+      background={playing ? c.ink : c.fill}
       onPress={() => {
         if (playing) onPause();
         else onPlay();
       }}
-      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.pill, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
-    >
-      <Icon name={playing ? 'pause.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '❚❚' : '▶'} />
-    </Pressable>
+    />
   );
 }
 
@@ -691,7 +699,7 @@ function capitalized(text: string): string {
 function TableCell({ width, children }: { width: number; children: string }) {
   const c = useColors();
   return (
-    <Text numberOfLines={1} style={{ width, color: c.inkSoft, fontSize: size.small + 1, fontVariant: ['tabular-nums'] }}>
+    <Text numberOfLines={1} style={{ width, color: c.inkSoft, fontSize: size.callout, fontVariant: ['tabular-nums'] }}>
       {children}
     </Text>
   );
@@ -706,7 +714,7 @@ function TableHeader({ columns, sort, onSort }: { columns: TableColumns; sort: S
   const column = (title: string, width: number | null, by: SongSort | null) => {
     const on = by !== null && sort === by;
     const label = (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Text numberOfLines={1} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>
           {title}
         </Text>
@@ -725,7 +733,7 @@ function TableHeader({ columns, sort, onSort }: { columns: TableColumns; sort: S
           tap();
           onSort(by);
         }}
-        style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}
+        style={({ pressed }) => [style, { opacity: pressed ? dim.pressed : 1 }]}
       >
         {label}
       </Pressable>

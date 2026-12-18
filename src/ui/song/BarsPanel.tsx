@@ -4,7 +4,7 @@ import { barNumberAt, barsHint, barStartAt, deleteBars, insertBars } from '../..
 import { newId } from '../../core/id';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, NudgeRow, PanelHeader } from '../kit';
+import { Body, Button, NudgeRow, PanelBody, PanelHeader } from '../kit';
 import { space } from '../theme';
 import { SetTempo } from './SetTempo';
 
@@ -21,7 +21,7 @@ export function BarsPanel({ song, position, change, disabled, onDone }: { song: 
   const count = bars === 1 ? '1 bar' : `${bars} bars`;
   const apply = (edit: typeof insertBars) => change((s) => edit(s, barStartAt(s, position), bars, newId, new Date()), { now: true });
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Bars" title={at ? `Bars at bar ${at}` : undefined} onClose={onDone} />
       {at === null ? (
         <>
@@ -47,6 +47,6 @@ export function BarsPanel({ song, position, change, disabled, onDone }: { song: 
           {hasReference ? <Body soft>The reference track stays where it is.</Body> : null}
         </>
       )}
-    </Card>
+    </PanelBody>
   );
 }

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newSetlist, nextSetlistName, setlistSongs } from '../../core/setlist';
 import { useApp } from '../../state/AppState';
 import { useSetlists } from '../../state/useSetlists';
-import { Body, Button, Empty, Icon, pressedRow } from '../kit';
+import { Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
 import { initialOf, SongTile } from '../SongTile';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { failureText } from '../../core/failure';
@@ -55,10 +55,10 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
           <View style={{ flexDirection: 'row' }}>
             <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} onPress={() => void add()} />
           </View>
-          {failed ? <Body>{failed}</Body> : null}
+          {failed ? <Notice text={failed} /> : null}
         </View>
       }
-      ListEmptyComponent={setlists ? <Empty title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : undefined}
+      ListEmptyComponent={setlists ? <Empty icon="music.note.list" fallback="≡" title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : <Loading label="Loading setlists" />}
       renderItem={({ item }) => {
         const live = setlistSongs(item, songs);
         const count = live.length;
@@ -77,7 +77,7 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
               borderColor: c.border,
             })}
           >
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{item.name}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{count === 1 ? '1 song' : `${count} songs`}</Text>
               {count > 0 ? (

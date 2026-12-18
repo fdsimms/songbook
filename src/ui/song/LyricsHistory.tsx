@@ -4,9 +4,11 @@ import { lineChanges } from '../../core/lyricsHistory';
 import type { Song } from '../../core/types';
 import { LyricsFont } from '../AppFont';
 import { Body, Button, Card, Field, Label } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { ChordSheet } from './ChordSheet';
 import { keptDay, type LyricsVersions } from './useLyricsVersions';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 
 /** "1 line" or "3 lines". */
 function lines(n: number): string {
@@ -62,6 +64,7 @@ export function LyricsHistory({ song, versions }: { song: Song; versions: Lyrics
     <View style={{ gap: space.sm }}>
       <Button title="History" icon="clock.arrow.circlepath" kind="ghost" onPress={() => setOpen(!open)} accessibilityLabel={open ? 'Hide earlier lyrics' : 'Show earlier lyrics'} />
       {open ? (
+        <Animated.View entering={appear}>
         <Card style={{ padding: space.md, gap: space.md }}>
           {note ? <Body soft>{note}</Body> : null}
           {available && song.lyrics.trim() ? (
@@ -97,6 +100,7 @@ export function LyricsHistory({ song, versions }: { song: Song; versions: Lyrics
             </LyricsFont>
           )}
         </Card>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -135,7 +139,7 @@ function VersionRow({
   return (
     <View style={{ gap: space.sm, paddingVertical: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: reading }} accessibilityLabel={`Read ${title}`} onPress={onRead} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 160, opacity: pressed ? 0.6 : 1 })}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: reading }} accessibilityLabel={`Read ${title}`} onPress={onRead} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 160, opacity: pressed ? dim.pressed : 1 })}>
           <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{title}</Text>
           {subtitle ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{subtitle}</Text> : null}
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{change}</Text>
@@ -146,12 +150,14 @@ function VersionRow({
         </View>
       </View>
       {reading ? (
+        <Animated.View entering={appear}>
         <View style={{ gap: space.sm }}>
           <View style={{ padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>
             <ChordSheet lyrics={lyrics} />
           </View>
           {extra ? <View style={{ alignSelf: 'flex-start' }}>{extra}</View> : null}
         </View>
+        </Animated.View>
       ) : null}
     </View>
   );

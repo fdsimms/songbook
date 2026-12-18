@@ -23,10 +23,10 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { HelpLabel } from './EffectParts';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, pressedRow, SearchField } from '../kit';
-import { radius, size, space, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
+import { dim, radius, size, space, stroke, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
-import { EmptyInspector, PanelDock } from './PanelDock';
+import { PanelDock } from './PanelDock';
 import { useDrumInspector } from './DrumInspector';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
@@ -39,6 +39,8 @@ import { jobTitle, runningOnTake } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { WriteDown } from './WriteDown';
 import type { Change } from '../../state/useSong';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
@@ -268,7 +270,7 @@ export function TakesPane({
     const clips = list.reduce((n, t) => n + clipsUsingTake(song, t.id), 0);
     const kept = 'You can put them back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
-      list.length === 1 ? `Delete ${list[0].name}?` : `Delete ${list.length} takes?`,
+      list.length === 1 ? `Delete "${list[0].name}"?` : `Delete ${list.length} takes?`,
       clips > 0 ? `Their ${clips === 1 ? 'clip' : `${clips} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -398,7 +400,7 @@ export function TakesPane({
         {references.length > 0 ? (
           <View style={{ gap: space.sm }}>
             <HelpLabel name="Reference" text="Speed and key work on a reference, like a take. Put it on a track to loop a section with it, or to compare your mix with it. It stays out of Share mix.">
-              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Reference</Text>
+              <Label>Reference</Label>
             </HelpLabel>
             <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
               {(rowLayout) => (
@@ -452,6 +454,7 @@ export function TakesPane({
         <RecordBar transport={transport} bottom={insets.bottom} />
       )}
       </View>
+      {/* With no take open, the list has the whole width: an empty inspector would hold a third of the window for one sentence. */}
       {openTake ? (
         <PanelDock key={openTake.id} edge="right" extent={dock.size} range={dock.range} fixed onResize={() => {}} onClose={() => setOpen(null)}>
           <TakeDetails
@@ -469,8 +472,6 @@ export function TakesPane({
             onClose={() => setOpen(null)}
           />
         </PanelDock>
-      ) : inspector ? (
-        <EmptyInspector width={dock.size} text={rows.length === 0 ? 'Record a take, and its details show here when you tap it.' : 'Tap a take to rename it, add a note, write it down, compare it or make a synth version. Its details show here.'} />
       ) : null}
     </View>
   );
@@ -567,7 +568,7 @@ function TakeRow({
           accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
           onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
         >
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xxs }}>
             <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
               {take.name}
             </Text>
@@ -620,7 +621,7 @@ function TakeRow({
           accessibilityHint="Plays from the first place it was too loud"
           disabled={disabled}
           onPress={() => onPlayFrom(Math.max(0, loud[0] - 1))}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
         >
           <Icon name="exclamationmark.triangle" color={c.record} size={13} fallback="!" />
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{loud.length === 1 ? 'Too loud in one place, so it may sound distorted there' : `Too loud in ${loud.length} places, so it may sound distorted there`}</Text>
@@ -628,7 +629,7 @@ function TakeRow({
       ) : null}
       <TakeMarks take={take} editing={inline} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
       {!inline && working ? (
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: space.xs }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{jobTitle(working)}</Text>
           <View style={{ height: 3, borderRadius: radius.xxs, backgroundColor: c.fill }}>{working.done !== null ? <View style={{ width: `${working.done * 100}%`, height: 3, borderRadius: radius.xxs, backgroundColor: c.accent }} /> : null}</View>
         </View>
@@ -670,7 +671,6 @@ function TakeDetails({
   /** In the inspector: closes it. */
   onClose?: () => void;
 }) {
-  const c = useColors();
   const ownPeaks = usePeaks(rowPeaks === undefined && storage ? storage.library.path(song.id, take.file) : null, storage?.ensureDownloaded ?? noDownload);
   const peaks = rowPeaks === undefined ? ownPeaks : rowPeaks;
   const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
@@ -680,7 +680,7 @@ function TakeDetails({
     if (Platform.OS === 'web') return onDelete();
     const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
-      `Delete ${take.name}?`,
+      `Delete "${take.name}"?`,
       used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -699,7 +699,7 @@ function TakeDetails({
         <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
         {compareChoices(song.takes, take).length > 0 ? (
           <View style={{ gap: space.xs }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
+            <Label>Compare with</Label>
             <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
           </View>
         ) : null}
@@ -759,7 +759,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
                 justifyContent: 'center',
                 paddingHorizontal: space.sm,
                 backgroundColor: on ? c.accent : c.fill,
-                opacity: pressed ? 0.7 : 1,
+                opacity: pressed ? dim.pressed : 1,
               })}
             >
               <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
@@ -786,13 +786,14 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, opacity: pressed ? dim.pressed : 1 })}
       >
         <Icon name="trash" color={c.inkSoft} size={14} fallback="🗑" />
         <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Recently Deleted ({deleted.length})</Text>
         <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />
       </Pressable>
       {open ? (
+        <Animated.View entering={appear}>
         <Card>
           {[...deleted].reverse().map((d, i) => {
             const left = daysLeft(d.deletedAt, now);
@@ -800,7 +801,7 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
               <View key={d.id}>
                 {i > 0 ? <Divider inset={space.lg} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg }}>
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, gap: space.xxs }}>
                     <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
                       {d.take.name}
                     </Text>
@@ -812,6 +813,7 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
             );
           })}
         </Card>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -852,11 +854,11 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
           width: 72,
           height: 72,
           borderRadius: radius.pill,
-          borderWidth: 4,
+          borderWidth: stroke.ring * 2,
           borderColor: c.border,
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: pressed ? 0.7 : 1,
+          opacity: pressed ? dim.pressed : 1,
         })}
       >
         <View style={{ width: recording ? 28 : 54, height: recording ? 28 : 54, borderRadius: recording ? radius.xs : radius.pill, backgroundColor: c.record }} />
@@ -877,7 +879,7 @@ export function MarkButton({ transport }: { transport: Transport }) {
   const c = useColors();
   const n = transport.marksMade;
   return (
-    <View style={{ alignItems: 'center', gap: 2 }}>
+    <View style={{ alignItems: 'center', gap: space.xxs }}>
       <Button title="Mark this moment" icon="flag" kind="ghost" onPress={transport.mark} />
       {n > 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{n === 1 ? '1 moment marked' : `${n} moments marked`}</Text> : null}
     </View>

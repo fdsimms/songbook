@@ -7,7 +7,7 @@ import type { SnapGrid } from '../../core/grid';
 import type { Section, Song } from '../../core/types';
 import type { SFSymbol } from 'expo-symbols';
 import { Icon, tap } from '../kit';
-import { radius, size, useColors, weight } from '../theme';
+import { dim, radius, shadow, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold, useTimelineScroll } from './ScrollHold';
 
 type Edge = 'start' | 'end';
@@ -182,15 +182,15 @@ export function SectionBlock({
       style={{
         flex: 1,
         borderRadius: radius.xs,
-        paddingHorizontal: 6,
+        paddingHorizontal: space.xsm,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
+        gap: space.xs,
         backgroundColor: moving || looping ? c.accent : c.fill,
-        borderWidth: selected ? 2 : 0,
+        borderWidth: selected ? stroke.ring : 0,
         borderColor: looping ? c.ink : c.accent,
         overflow: 'hidden',
-        ...(moving ? { shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, transform: [{ translateY: -3 }] } : null),
+        ...(moving ? { ...shadow.lift, transform: [{ translateY: -3 }] } : null),
       }}
     >
       {looping ? <Icon name="repeat" size={12} color={c.onAccent} fallback="↻" /> : null}
@@ -205,7 +205,7 @@ export function SectionBlock({
         <>
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', top: 0, bottom: 0, left: section.start * pps - left, width: Math.max(6, (section.end - section.start) * pps - 2), borderRadius: radius.xs, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.inkSoft }}
+            style={{ position: 'absolute', top: 0, bottom: 0, left: section.start * pps - left, width: Math.max(6, (section.end - section.start) * pps - 2), borderRadius: radius.xs, borderWidth: stroke.ring, borderStyle: 'dashed', borderColor: c.inkSoft }}
           />
           {target ? <DropMark x={target.at * pps - left} title={target.title} /> : null}
         </>
@@ -233,7 +233,7 @@ function DropMark({ x, title }: { x: number; title: string }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: -2, bottom: -2, left: x - 1.5, width: 3, borderRadius: radius.xxs, backgroundColor: c.accent, zIndex: 3 }}>
       <View style={{ position: 'absolute', top: -22, left: -50 + 1.5, width: 100, alignItems: 'center' }}>
-        <View style={{ backgroundColor: c.accent, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 }}>
+        <View style={{ backgroundColor: c.accent, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: space.xxs }}>
           <Text numberOfLines={1} style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold }}>
             {title}
           </Text>
@@ -251,7 +251,7 @@ function SectionHandle({ side, handlers }: { side: Edge; handlers: object }) {
       accessible={false}
       style={{ position: 'absolute', top: -3, bottom: -3, width: 36, [side === 'start' ? 'left' : 'right']: -18, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View style={{ width: 10, height: 22, borderRadius: radius.pill, backgroundColor: c.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+      <View style={{ width: 10, height: 22, borderRadius: radius.pill, backgroundColor: c.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xxs }}>
         <View style={{ width: 1.5, height: 10, backgroundColor: c.onAccent, opacity: 0.7 }} />
         <View style={{ width: 1.5, height: 10, backgroundColor: c.onAccent, opacity: 0.7 }} />
       </View>
@@ -264,16 +264,17 @@ export function SectionBar({ section, top, pps, width, looping, disabled, onLoop
   const c = useColors();
   const barW = 170;
   const left = Math.max(4, Math.min(section.start * pps, width - barW - 4));
-  const button = (icon: SFSymbol, fallback: string, title: string, label: string, onPress: () => void, primary: boolean) => (
+  const button = (icon: SFSymbol, fallback: string, title: string, label: string, onPress: () => void, on: boolean) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected: on, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={{ flex: 1, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: primary ? c.accent : 'transparent', opacity: disabled ? 0.4 : 1 }}
+      style={({ pressed }) => ({ flex: 1, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: space.xxs, backgroundColor: on ? c.accentSoft : 'transparent', opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
     >
-      <Icon name={icon} size={17} color={primary ? c.onAccent : c.ink} fallback={fallback} />
-      <Text style={{ color: primary ? c.onAccent : c.ink, fontSize: size.tiny, fontWeight: weight.semibold }}>{title}</Text>
+      <Icon name={icon} size={17} color={on ? c.accent : c.ink} fallback={fallback} />
+      <Text style={{ color: on ? c.accent : c.ink, fontSize: size.tiny, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
   return (
@@ -284,20 +285,17 @@ export function SectionBar({ section, top, pps, width, looping, disabled, onLoop
         left,
         width: barW,
         flexDirection: 'row',
-        gap: 2,
-        padding: 4,
+        gap: space.xxs,
+        padding: space.xs,
         borderRadius: radius.lg,
         backgroundColor: c.surface,
         borderWidth: 1,
         borderColor: c.border,
-        shadowColor: '#000',
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 4 },
+        ...shadow.float,
         zIndex: 5,
       }}
     >
-      {button('repeat', '↻', looping ? 'Stop' : 'Loop', looping ? `Stop looping ${section.name}` : `Loop ${section.name}`, () => onLoop(!looping), !looping)}
+      {button('repeat', '↻', 'Loop', looping ? `Stop looping ${section.name}` : `Loop ${section.name}`, () => onLoop(!looping), looping)}
       {button('ellipsis', '⋯', 'More', `More about ${section.name}: rename, move, record over, remove`, onMore, false)}
     </View>
   );

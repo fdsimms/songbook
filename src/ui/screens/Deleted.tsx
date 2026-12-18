@@ -4,14 +4,14 @@ import { Alert, Platform, ScrollView, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import type { SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Empty, Group, Row } from '../kit';
+import { Button, Empty, Group, Notice, Row, usePageEnd } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
-import { space, useColors, useContentMax } from '../theme';
+import { space, useContentMax } from '../theme';
 
 /** Songs that were deleted, to bring back or delete for good. */
 export function Deleted() {
+  const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
-  const c = useColors();
   const { storage, refresh } = useApp();
   const [songs, setSongs] = useState<(SongSummary & { folder: string })[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,8 +69,8 @@ export function Deleted() {
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Recently Deleted" column={COLUMN.form} />
-      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-        {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+        {error ? <Notice text={error} /> : null}
         {songs ? (
           <>
             <Group footer="Songs you delete wait here until you delete them for good.">

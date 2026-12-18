@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Alert, Text, View } from 'react-native';
 import { boardOf, pasteBoard, pasteCount, pasteTrack, takesToBring, type ClipBoard } from '../../core/clipboard';
 import { errorDetail } from '../../core/failure';
@@ -9,7 +9,8 @@ import { isPasting, setClipBoard, setPasting, usePasting } from '../../state/cli
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Button } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { size, space, useColors, weight } from '../theme';
+import { Toast, useShownFor } from '../Toast';
 
 /** What the Tracks tab says while several clips are being picked: the hint under the timeline, and the empty inspector's. */
 export const PICKING_HINT = 'Tap clips to add or remove them. Drag one to move them all.';
@@ -94,24 +95,12 @@ const COPIED_MS = 2500;
 /** Says what Copy put on the clipboard ("3 clips copied"), along the bottom of the Tracks tab. `n` is new for each copy, so copying again restarts it. */
 export function CopiedNote({ copied }: { copied: { count: number; n: number } | null }) {
   const c = useColors();
-  const [shown, setShown] = useState(false);
-  const n = copied?.n;
-  useEffect(() => {
-    if (n === undefined) return;
-    setShown(true);
-    const t = setTimeout(() => setShown(false), COPIED_MS);
-    return () => clearTimeout(t);
-  }, [n]);
+  const [shown] = useShownFor(copied?.n, COPIED_MS);
   if (!copied || !shown) return null;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, alignItems: 'center' }}>
-      <View
-        accessibilityLiveRegion="polite"
-        style={{ paddingVertical: space.sm, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: c.raised, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}
-      >
-        <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{copied.count === 1 ? '1 clip copied' : `${copied.count} clips copied`}</Text>
-      </View>
-    </View>
+    <Toast bottom={space.lg} fit>
+      <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{copied.count === 1 ? '1 clip copied' : `${copied.count} clips copied`}</Text>
+    </Toast>
   );
 }
 

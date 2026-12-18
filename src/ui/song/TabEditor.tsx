@@ -35,10 +35,10 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { usePlayKeys } from '../../state/usePlayKeys';
 import { PanelSheet } from '../FloatingPanel';
-import { Body, Button, tap } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, useColors, weight } from '../theme';
+import { Body, Button, pressDim, tap } from '../kit';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { useSongUndo } from './SongUndo';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * The Tab editor, opened from a track's Tab section (TabSection.tsx) or by tapping its row on the Tracks tab
@@ -62,16 +62,7 @@ export function TabEditor({ open, onClose, song, track, storage, change, startBa
       open={open}
       onClose={onClose}
       size={{ width: 560, height: 720 }}
-      header={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1, gap: space.xs }}>
-            <BigTitle>Tab</BigTitle>
-            <Body soft>{track.name}</Body>
-          </View>
-          <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={!undo} onPress={() => undo?.()} fallback="↶" />
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
-      }
+      header={<SheetHeader title="Tab" subtitle={track.name} undo={undo} onDone={onClose} />}
     >
       {open ? <TabBody song={song} track={track} storage={storage} change={change} startBar={startBar} /> : null}
     </PanelSheet>
@@ -199,12 +190,12 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
                       tap();
                       setCell({ slot, string });
                     }}
-                    style={{ width: cellW, height: CELL_H, alignItems: 'center', justifyContent: 'center', opacity: inSong ? 1 : 0.3 }}
+                    style={pressDim({ width: cellW, height: CELL_H, alignItems: 'center', justifyContent: 'center', opacity: inSong ? 1 : 0.3 })}
                   >
                     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: CELL_H / 2, height: 1, backgroundColor: c.border }} />
                     {on || note ? (
-                      <View style={{ minWidth: 22, height: 22, paddingHorizontal: 3, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.surface, borderWidth: on ? 0 : 0 }}>
-                        <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.tiny + 1, fontWeight: weight.bold }}>
+                      <View style={{ minWidth: 22, height: 22, paddingHorizontal: space.xxs, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.surface, borderWidth: on ? 0 : 0 }}>
+                        <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.caption, fontWeight: weight.bold }}>
                           {note ? noteText(note) : ' '}
                         </Text>
                       </View>
@@ -230,7 +221,7 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
               tap();
               if (cell) edit((x) => toggleTechnique(x, song, bar, cell.slot, cell.string, t));
             }}
-            style={{ flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: picked?.technique === t ? c.accent : c.fill, opacity: picked ? 1 : 0.4 }}
+            style={pressDim({ flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: picked?.technique === t ? c.accent : c.fill, opacity: picked ? 1 : 0.4 })}
           >
             <Text style={{ color: picked?.technique === t ? c.onAccent : c.ink, fontSize: size.tiny, fontWeight: weight.semibold }}>{TECHNIQUE_LABEL[t]}</Text>
           </Pressable>
@@ -284,7 +275,7 @@ function Frets({ high, picked, disabled, onFret, onClear, onMove, onMore }: { hi
                   tap();
                   k.press();
                 }}
-                style={{ flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: k.on ? c.accent : c.fill, opacity: off ? 0.4 : 1 }}
+                style={pressDim({ flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: k.on ? c.accent : c.fill, opacity: off ? dim.disabled : 1 })}
               >
                 <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: k.on ? c.onAccent : k.danger ? c.danger : c.ink, fontSize: size.small, fontWeight: weight.bold }}>
                   {k.t}

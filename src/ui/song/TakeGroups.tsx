@@ -5,7 +5,7 @@ import { dayBreaks } from '../../core/dates';
 import type { Take } from '../../core/types';
 import { Icon, pressedRow } from '../kit';
 import { Badge } from '../StatusBadge';
-import { radius, size, space, useColors, useIsDark, weight } from '../theme';
+import { dim, radius, size, space, useColors, useIsDark, weight } from '../theme';
 
 /**
  * A group's header on the Takes tab (src/core/takeGroups.ts): the track's name and how many takes it has,
@@ -37,7 +37,7 @@ export function GroupHeader({
   const dark = useIsDark();
   const bar = color ?? c.inkFaint;
   return (
-    <View style={{ backgroundColor: c.bg, marginHorizontal: -space.lg, paddingHorizontal: space.lg, paddingVertical: 2 }}>
+    <View style={{ backgroundColor: c.bg, marginHorizontal: -space.lg, paddingHorizontal: space.lg, paddingVertical: space.xxs }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${count === 1 ? '1 take' : `${count} takes`}`}
@@ -57,13 +57,13 @@ export function GroupHeader({
           borderRadius: radius.md,
           overflow: 'hidden',
           backgroundColor: mix(bar, c.bg, dark ? 0.24 : 0.14),
-          opacity: pressed ? 0.75 : 1,
+          opacity: pressed ? dim.pressed : 1,
         })}
       >
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: bar }} />
         <Icon name={open ? 'chevron.down' : 'chevron.right'} color={c.inkSoft} size={12} fallback={open ? '▾' : '▸'} />
         <View style={{ flex: 1, gap: 1 }}>
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading - 2, fontWeight: weight.bold }}>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.bold }}>
             {name}
           </Text>
           {note ? (

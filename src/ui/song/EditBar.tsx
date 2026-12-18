@@ -5,8 +5,8 @@ import { SECTION_NAMES } from '../../core/loop';
 import { SURENESS_LABEL, SURENESS_LEVELS } from '../../core/sureness';
 import type { SurenessLevel } from '../../core/types';
 import { repeatableSections } from '../../core/repeats';
-import { tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { pressDim, tap } from '../kit';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SurenessDot } from './Sureness';
 
 /**
@@ -47,7 +47,7 @@ export function EditBar({
         if (opts.role === 'switch') tap();
         onPress();
       }}
-      style={{ minHeight: 34, minWidth: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', backgroundColor: opts.on ? c.accentSoft : c.fill }}
+      style={({ pressed }) => ({ minHeight: 34, minWidth: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', backgroundColor: opts.on ? c.accentSoft : c.fill, cursor: 'pointer', opacity: pressed ? dim.pressed : 1 })}
     >
       <Text style={{ color: opts.on ? c.accent : opts.soft ? c.inkSoft : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
     </Pressable>
@@ -94,7 +94,7 @@ export function EditBar({
                           tap();
                           sure.onPick(on ? null : level);
                         }}
-                        style={{ minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: on ? c.accentSoft : c.fill }}
+                        style={pressDim({ minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: on ? c.accentSoft : c.fill })}
                       >
                         <SurenessDot level={level} />
                         <Text style={{ color: on ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{SURENESS_LABEL[level]}</Text>

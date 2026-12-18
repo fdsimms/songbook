@@ -85,10 +85,10 @@ export function ClipStrip({
       {made ? <Button title={words ? made.edit : undefined} icon="square.and.pencil" small accessibilityLabel={`${made.edit} for this track`} onPress={made.onEdit} /> : null}
       {onCopy ? <Button title={words ? 'Copy' : undefined} icon="doc.on.doc" small accessibilityLabel="Copy the clip" onPress={onCopy} /> : null}
       <Button
-        title={words ? (looping ? 'Stop loop' : 'Loop') : undefined}
+        title={words ? 'Loop' : undefined}
         icon="repeat"
         small
-        kind={looping ? 'primary' : 'secondary'}
+        on={looping}
         disabled={loopDisabled}
         accessibilityLabel={looping ? 'Stop looping this clip' : 'Loop this clip'}
         onPress={() => onLoop(!looping)}
@@ -110,7 +110,7 @@ export function ClipStrip({
           title={words ? 'Settings' : undefined}
           icon="slider.horizontal.3"
           small
-          kind={settingsOpen ? 'primary' : 'secondary'}
+          on={settingsOpen}
           accessibilityLabel={settingsOpen ? "Hide the clip's settings" : "Show the clip's settings"}
           onPress={onSettings}
         />

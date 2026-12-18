@@ -4,8 +4,8 @@ import { capoOf } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import type { Song } from '../../core/types';
 import { editSong } from '../../core/song';
-import { Field, NudgeRow, Segmented, Switch } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { Field, Label, NudgeRow, Segmented, Switch } from '../kit';
+import { size, space, useColors } from '../theme';
 import { KeyField } from './KeyPicker';
 import { TuningField } from './TuningPicker';
 
@@ -13,10 +13,9 @@ import { TuningField } from './TuningPicker';
 type Edit = (changes: Parameters<typeof editSong>[1]) => void;
 
 export function WhoseSongField({ song, edit }: { song: Song; edit: Edit }) {
-  const c = useColors();
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Whose song</Text>
+      <Label>Whose song</Label>
       <Segmented
         options={[
           { value: 'original', label: 'Original' },
@@ -62,11 +61,12 @@ export function SongKeyField({ song, edit, style }: { song: Song; edit: Edit; st
 export function CapoRow({ song, edit }: { song: Song; edit: Edit }) {
   return (
     <NudgeRow
+      inline
       label="Capo"
       value={capoOf(song.capo) > 0 ? `Fret ${capoOf(song.capo)}` : 'None'}
       buttons={[
-        { title: 'Lower', label: 'Move the capo down a fret', onPress: () => edit({ capo: capoOf(song.capo) - 1 }) },
-        { title: 'Higher', label: 'Move the capo up a fret', onPress: () => edit({ capo: capoOf(song.capo) + 1 }) },
+        { title: '\u2212', label: 'Move the capo down a fret', onPress: () => edit({ capo: capoOf(song.capo) - 1 }) },
+        { title: '+', label: 'Move the capo up a fret', onPress: () => edit({ capo: capoOf(song.capo) + 1 }) },
       ]}
     />
   );

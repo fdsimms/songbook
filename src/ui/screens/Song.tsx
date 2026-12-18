@@ -18,7 +18,7 @@ import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
-import { Button, Empty, Notice } from '../kit';
+import { Button, Gone, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
 import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
@@ -45,6 +45,7 @@ import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
 import type { SheetTarget, SongTarget } from '../../core/songSearch';
 import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from '../song/SongDetails';
+import { songToastLift } from '../Toast';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -229,14 +230,14 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   // The More menu, on the band on a phone and in the toolbar in a roomy window.
   const moreItems: MenuItem[] = song
     ? [
-        { title: 'Song details', onPress: () => openDetails() },
-        { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
-        { title: 'Tuner', onPress: () => setTunerOpen(true) },
-        { title: 'Perform', onPress: perform },
+        { title: 'Song details', icon: 'info.circle' as const, onPress: () => openDetails() },
+        { title: 'Speed and key', icon: 'speedometer' as const, onPress: () => setPracticeOpen((o) => !o) },
+        { title: 'Tuner', icon: 'tuningfork' as const, onPress: () => setTunerOpen(true) },
+        { title: 'Perform', icon: 'music.mic' as const, onPress: perform },
         // The web preview's print would print the page itself.
-        ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
-        { title: 'Merge into another song', disabled: busy, onPress: () => void openMerge() },
-        { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
+        ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', icon: 'printer' as const, onPress: () => void print() }]),
+        { title: 'Merge into another song', icon: 'arrow.triangle.merge' as const, group: true, disabled: busy, onPress: () => void openMerge() },
+        { title: 'Delete song', icon: 'trash' as const, destructive: true, disabled: busy, onPress: confirmDelete },
       ]
     : [];
   const actions = song ? (
@@ -257,9 +258,9 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
 
   // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
   const gone = (
-    <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings.">
+    <Gone what="song">
       <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
-    </Empty>
+    </Gone>
   );
   if (missing) {
     if (split) return <DeskFrame top={insets.top} bottom={insets.bottom}>{gone}</DeskFrame>;
@@ -278,7 +279,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError ?? (merged ? `"${merged}" is merged into this song.` : null);
   // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
-  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + (split ? 56 : 176)} disabled={locked} onUndo={undo} onRedo={redo} />;
+  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + songToastLift(split)} disabled={locked} onUndo={undo} onRedo={redo} />;
   const message = notice ? <Notice text={notice} done={!transport.message && !saveError} onDismiss={transport.message ? transport.clearMessage : !saveError && merged ? () => setMerged(null) : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (

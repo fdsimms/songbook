@@ -7,9 +7,9 @@ import { mergeSongInto } from '../../core/mergeSongs';
 import { UNTITLED } from '../../core/song';
 import type { SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
-import { Body, Empty } from '../kit';
+import { Body, Empty, Gone, Notice } from '../kit';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
-import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
  * Picking the song another one is merged into (the song screen's More, Merge into another song;
@@ -63,7 +63,7 @@ export function MergePicker({ fromId }: { fromId: string }) {
   }
 
   // Nothing while it's merged and the sheet is closing.
-  if (!from) return busy ? null : <Empty title="This song isn't here anymore" body="It may have been deleted on another device." />;
+  if (!from) return busy ? null : <Gone what="song" />;
 
   return (
     <FlatList
@@ -84,7 +84,7 @@ export function MergePicker({ fromId }: { fromId: string }) {
             accessibilityLabel="Search songs"
             style={{ backgroundColor: c.fill, color: c.ink, borderRadius: radius.sm, paddingHorizontal: space.md, minHeight: 40, fontSize: size.body }}
           />
-          {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+          {error ? <Notice text={error} /> : null}
         </View>
       }
       ListEmptyComponent={<Empty title={songs.length <= 1 ? 'No other songs yet' : 'No songs match'} />}
@@ -101,7 +101,7 @@ export function MergePicker({ fromId }: { fromId: string }) {
             borderColor: c.border,
             padding: space.lg,
             gap: space.xs,
-            opacity: pressed || busy ? 0.6 : 1,
+            opacity: pressed || busy ? dim.pressed : 1,
           })}
         >
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>

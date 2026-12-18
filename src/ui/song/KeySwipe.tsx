@@ -59,7 +59,7 @@ export function KeySwipe({ song, onPreview, onCommit }: { song: Song; onPreview:
       accessible
       accessibilityLabel={key ? `Key of ${key}` : 'Chords'}
       accessibilityHint="Swipe right to move the chords up, left to move them down"
-      style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6, borderWidth: 1, borderColor: steps === 0 ? 'transparent' : c.accent }}
+      style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xsm, borderWidth: 1, borderColor: steps === 0 ? 'transparent' : c.accent }}
     >
       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{'\u2039'}</Text>
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{key ? `Key of ${shown}` : 'Chords'}</Text>

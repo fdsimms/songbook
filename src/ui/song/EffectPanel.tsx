@@ -11,7 +11,7 @@ import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Button, Card, PanelHeader } from '../kit';
+import { Button, PanelBody, PanelHeader } from '../kit';
 import { space } from '../theme';
 import { TrackEffect } from './Effects';
 
@@ -77,7 +77,7 @@ export function EffectPanel({
     { priority: 10 },
   );
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind={name} title={label} onClose={onDone} />
       <TrackEffect
         track={track}
@@ -92,6 +92,6 @@ export function EffectPanel({
         <Button title="Back to search" icon="magnifyingglass" small onPress={onSearch} />
         <Button title={`Open ${name}`} icon="slider.horizontal.3" small onPress={onOpenTrack} />
       </View>
-    </Card>
+    </PanelBody>
   );
 }

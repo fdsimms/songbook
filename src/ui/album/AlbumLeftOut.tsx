@@ -19,7 +19,7 @@ export function AlbumLeftOut({ songs }: { songs: Song[] }) {
         Each song is mixed as it plays now, with its mute and solo.
       </Body>
       {out.map((s) => (
-        <View key={s.id} style={{ gap: 2 }}>
+        <View key={s.id} style={{ gap: space.xxs }}>
           <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.medium }}>{s.title}</Text>
           <Body soft style={{ fontSize: size.small }}>
             {s.notice}

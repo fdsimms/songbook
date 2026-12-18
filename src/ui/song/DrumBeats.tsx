@@ -43,7 +43,7 @@ import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
 import { swipeTarget } from '../../core/drumPaging';
-import { Body, Button, Card, Chips, Icon, Label, Segmented, Slider, tap } from '../kit';
+import { Body, Button, Card, Chips, Icon, Label, Notice, pressDim, Segmented, Slider, tap } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { useTermHelp } from '../TermHelp';
 import { BeatboxPanel } from './BeatboxPanel';
@@ -53,7 +53,7 @@ import { DrumPads } from './DrumPads';
 import { DrumStrip } from './DrumStrip';
 import { RollStrip } from './RollStrip';
 import { SwipePages } from './SwipePages';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, stroke, useColors, weight } from '../theme';
 import { songIsPlaying } from './LayerTransport';
 import { LoopSoloBar } from './LoopSoloBar';
 import { SetTempo } from './SetTempo';
@@ -235,7 +235,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xxs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <Label>Drums</Label>
             {help.button}
@@ -371,7 +371,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
             ))
           : null}
       </View>
-      {hearFailed ? <Body soft style={{ fontSize: size.small }}>{hearFailed}</Body> : null}
+      {hearFailed ? <Notice text={hearFailed} /> : null}
       {rolling && rowOf(steps, rolling.sound, n)[rolling.step] > 0 ? (
         <RollStrip
           sound={rolling.sound}
@@ -442,7 +442,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
       {showing === 'beat' ? (
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Swing</Text>
+          <Label>Swing</Label>
           <TypedValue
             label="Swing"
             unit="%"
@@ -613,7 +613,7 @@ function StepRow({
           tap();
           onHear();
         }}
-        style={{ width: labelW, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: cellH }}
+        style={pressDim({ width: labelW, flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: cellH })}
       >
         <Icon name="speaker.wave.2.fill" color={c.inkSoft} size={12} fallback="♪" />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>
@@ -643,15 +643,15 @@ function StepRow({
               width: cellW,
               height: cellH,
               marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
-              borderRadius: cellW > 20 ? radius.sm - 2 : 4,
+              borderRadius: cellW > 20 ? radius.xs : 4,
               backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
-              borderWidth: s === marker || s === rolling ? 2 : v === 0 && starts.includes(s) ? 1 : 0,
+              borderWidth: s === marker || s === rolling ? stroke.ring : v === 0 && starts.includes(s) ? 1 : 0,
               borderColor: s === marker || s === rolling ? c.ink : c.border,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            {v > 0 && rolls[s] > 1 ? <Text style={{ color: '#FFFFFF', fontSize: size.tiny, fontWeight: weight.bold }}>{rolls[s]}</Text> : null}
+            {v > 0 && rolls[s] > 1 ? <Text style={{ color: c.onColor, fontSize: size.tiny, fontWeight: weight.bold }}>{rolls[s]}</Text> : null}
           </Pressable>
         );
       })}
@@ -677,20 +677,20 @@ function PageButton({ first, last, starts, steps, on, color, onPress }: { first:
         if (!on) tap();
         onPress();
       }}
-      style={{
+      style={pressDim({
         flex: 1,
         minHeight: 44,
         borderRadius: radius.sm,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
+        gap: space.xs,
         backgroundColor: on ? c.raised : c.fill,
         borderWidth: 1,
         borderColor: on ? color : 'transparent',
-      }}
+      })}
     >
       <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
-      <View style={{ flexDirection: 'row', gap: 2 }}>
+      <View style={{ flexDirection: 'row', gap: space.xxs }}>
         {Array.from({ length: to - from }, (_, i) => {
           const s = from + i;
           const hit = DRUM_SOUNDS.some((sound) => (steps[sound]?.[s] ?? 0) > 0);

@@ -12,14 +12,14 @@ import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { useSetlist } from '../../state/useSetlists';
 import { useSong } from '../../state/useSong';
-import { Body, Button, Empty, IconButton } from '../kit';
+import { Body, Button, Gone, IconButton } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { songColorOf } from '../../core/songColor';
 import { NoTextScale, SongLyricsFont } from '../AppFont';
 import { ColorBand, HeaderButton } from '../ScreenHeader';
 import { TextSizeButton } from '../TextSizeButton';
 import { WorkOnCard, WorkOnSheet } from '../song/WorkOn';
-import { size, space, SongColorContext, songPalette, tabular, useColors, useIsDark, weight } from '../theme';
+import { dim, size, SongColorContext, songPalette, space, tabular, useColors, useIsDark, weight } from '../theme';
 
 /**
  * A song to play from: the chord sheet large, with the screen kept on, scrolling by itself when asked
@@ -112,9 +112,9 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
     return (
       <View style={{ flex: 1 }}>
         {header}
-        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings.">
+        <Gone what="song">
           <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
-        </Empty>
+        </Gone>
       </View>
     );
   }
@@ -208,7 +208,7 @@ function SetlistStep({ title, which, onPress }: { title: string | null; which: '
       accessibilityLabel={title ? `${next ? 'Next' : 'Previous'} song: ${title}` : undefined}
       disabled={!title}
       onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, alignItems: next ? 'flex-end' : 'flex-start', minHeight: 44, justifyContent: 'center', opacity: !title ? 0 : pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ flex: 1, alignItems: next ? 'flex-end' : 'flex-start', minHeight: 44, justifyContent: 'center', opacity: !title ? 0 : pressed ? dim.pressed : 1 })}
     >
       <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{next ? 'Next' : 'Previous'}</Text>
       <Text numberOfLines={1} style={{ color: c.accent, fontSize: size.body, fontWeight: weight.semibold }}>

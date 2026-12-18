@@ -3,7 +3,9 @@ import { Pressable, Text, View } from 'react-native';
 import type { ChordView } from '../../core/chords';
 import type { Settings } from '../../core/types';
 import { Card, Divider, Icon, Row, Segmented, Switch } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 
 const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
 
@@ -28,10 +30,10 @@ export function LyricsViewButton({ count, open, onPress }: { count: number; open
         gap: space.xs,
         minHeight: 34,
         paddingHorizontal: space.md,
-        borderRadius: radius.sm,
+        borderRadius: radius.pill,
         backgroundColor: open ? c.accentSoft : c.fill,
         cursor: 'pointer',
-        opacity: pressed ? 0.7 : 1,
+        opacity: pressed ? dim.pressed : 1,
       })}
     >
       <Text style={{ color: open ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>View</Text>
@@ -114,6 +116,7 @@ export function LyricsViewPanel({
   if (mode === 'edit' && onFocus) rows.push(<Row key="focus" title="Focus writing" subtitle="The lyrics on a bare page, full screen" onPress={onFocus} />);
   const chords = mode === 'read' && (views.length > 1 || keyControl);
   return (
+    <Animated.View entering={appear}>
     <Card>
       {rows.map((row, i) => (
         <React.Fragment key={i}>
@@ -131,5 +134,6 @@ export function LyricsViewPanel({
         </>
       ) : null}
     </Card>
+    </Animated.View>
   );
 }

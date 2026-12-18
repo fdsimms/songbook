@@ -7,7 +7,7 @@ import { DEFAULT_SONG_ECHO, echoSendOf, songEchoLevelOf, songEchoOf, songEchoWit
 import { lineIsOn, sendLabel } from '../../core/lines';
 import type { Song, SongEcho } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Card, Label, PanelHeader, Segmented } from '../kit';
+import { Label, PanelBody, PanelHeader, Segmented } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { space } from '../theme';
 import { Effect, Level, SubLabel, typedPercent } from './EffectParts';
@@ -26,7 +26,7 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
   const tracks = song.tracks.filter((t) => !t.reference);
   const help = useTermHelp('songEcho');
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Song echo" mark={help.button} onClose={onDone} />
       {help.panel}
       <Effect title="Song echo" on={echo.on} onToggle={(on) => set({ on })}>
@@ -58,6 +58,6 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
           ))}
         </View>
       </Effect>
-    </Card>
+    </PanelBody>
   );
 }

@@ -4,7 +4,7 @@ import { editSong } from '../../core/song';
 import { DEFAULT_WHOLE_MIX, wholeMixOf, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Card, PanelHeader } from '../kit';
+import { PanelBody, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { space, useColors } from '../theme';
 import { StereoWidthEffect } from './Effects';
@@ -46,7 +46,7 @@ export function WholeMixPanel({
     });
   const help = useTermHelp('wholeMix');
   return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
+    <PanelBody>
       <PanelHeader kind="Whole mix" mark={help.button} onClose={onDone} />
       {help.panel}
       <Effect title="EQ" help="eq" on={m.eq.on} onToggle={(on) => set('eq', { on })}>
@@ -65,7 +65,7 @@ export function WholeMixPanel({
       />
       <HearInMono on={mono} onToggle={onMono} />
       <MatchLoudness on={matched} onToggle={onMatched} />
-    </Card>
+    </PanelBody>
   );
 }
 

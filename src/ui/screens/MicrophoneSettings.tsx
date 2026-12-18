@@ -5,7 +5,7 @@ import { inputKindLine, stereoOffered } from '../../core/recordingInput';
 import { useApp } from '../../state/AppState';
 import { useInputs } from '../../state/useInputs';
 import { InterfaceInputs } from '../InterfaceInputs';
-import { Body, Group, Icon, Row, Switch } from '../kit';
+import { Body, Group, Mark, Row, Switch, usePageEnd } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, useColors, useContentMax } from '../theme';
@@ -15,6 +15,7 @@ import { size, space, useColors, useContentMax } from '../theme';
  * inputs (src/ui/InterfaceInputs.tsx). This device only.
  */
 export function MicrophoneSettingsScreen() {
+  const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const { settings, updateSettings } = useApp();
@@ -22,8 +23,8 @@ export function MicrophoneSettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Microphone" column={COLUMN.form} />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+      <ScreenHeader title="Microphone" small column={COLUMN.form} />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <HelpGroup title="Plugged in now" help={{ name: 'Bluetooth microphones', text: "AirPods and other Bluetooth microphones aren't listed: recording with one turns what you hear down to phone-call quality." }}>
           {inputs.length === 0 ? (
             <Body soft style={{ padding: space.lg }}>
@@ -52,11 +53,11 @@ export function MicrophoneSettingsScreen() {
                     backgroundColor: pressed ? c.fill : undefined,
                   })}
                 >
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, gap: space.xxs }}>
                     <Text style={{ color: c.ink, fontSize: size.body }}>{input.name}</Text>
                     <Text style={{ color: c.inkSoft, fontSize: size.small }}>{inputKindLine(input)}</Text>
                   </View>
-                  {on ? <Icon name="checkmark" color={c.ink} size={17} fallback="✓" /> : null}
+                  <Mark kind="tick" on={on} />
                 </Pressable>
               );
             })

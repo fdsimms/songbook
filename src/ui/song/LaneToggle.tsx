@@ -2,13 +2,14 @@ import type { SFSymbol } from 'expo-symbols';
 import React from 'react';
 import { Pressable, Text } from 'react-native';
 import { Icon, tap } from '../kit';
-import { radius, size, useColors, weight } from '../theme';
+import { dim, radius, size, useColors, weight } from '../theme';
 
 /**
  * A track header's switch: mute and solo as the letters M and S, the way other DAWs label them (a
  * headphone for solo reads as hearing the track in headphones, which Hear yourself does), and record
- * (arming a track) as R. A letter sits in a clearly outlined box while off, so it still reads as a button,
- * and a solid box in its color while on, so on and off can't be mistaken for each other at a glance.
+ * (arming a track) as R. A letter sits in a quiet gray box while off, so a column of them doesn't crowd the
+ * track names but still reads as buttons, and a solid box in its color while on, so on and off can't be
+ * mistaken for each other at a glance.
  * The colors are the kind's, never the caller's: mute gray, solo yellow, and only an armed R red, so a
  * muted track can't be mistaken for one that records.
  */
@@ -48,17 +49,16 @@ export function LaneToggle({
       style={({ pressed }) => ({
         width,
         height,
-        borderRadius: radius.sm - 2,
+        borderRadius: radius.xs,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: on ? onColor : pressed ? c.fill : 'transparent',
-        borderWidth: letter ? 1 : 0,
-        borderColor: on ? onColor : c.inkFaint,
-        opacity: disabled ? 0.35 : 1,
+        backgroundColor: on ? onColor : letter ? c.fill : 'transparent',
+        cursor: 'pointer',
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
       {'letter' in face ? (
-        <Text style={{ color: on ? onInk : c.ink, fontSize: size.small, fontWeight: weight.bold }}>{face.letter}</Text>
+        <Text style={{ color: on ? onInk : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.bold : weight.semibold }}>{face.letter}</Text>
       ) : (
         <Icon name={face.icon} color={on ? onInk : c.inkSoft} size={15} fallback={face.fallback} />
       )}

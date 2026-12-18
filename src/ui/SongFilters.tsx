@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon, Pills } from './kit';
 import { MoreMenu } from './MoreMenu';
-import { radius, size, space, useColors, useWideScale, weight } from './theme';
+import { dim, radius, size, space, useColors, useWideScale, weight } from './theme';
 
 /**
  * The song list's filters on a phone: the stages as a row of pills that scrolls sideways (the same pills a
@@ -40,8 +40,9 @@ export function SongFilters<S extends string, K extends string, O extends string
   const text = filtered && shown ? shown.label : 'Filter';
   const ink = filtered ? c.bg : c.ink;
   const items = [
-    ...kinds.map((k) => ({ title: k.value === kind ? `${k.label} (shown)` : k.label, disabled: k.value === kind, onPress: () => onKind(k.value) })),
-    ...sorts.map((o) => ({ title: o.value === sort ? `${o.menu} (in use)` : o.menu, disabled: o.value === sort, onPress: () => onSort(o.value) })),
+    ...kinds.map((k) => ({ title: k.label, checked: k.value === kind, onPress: () => onKind(k.value) })),
+    // The sorts are a second choice of their own, under a line.
+    ...sorts.map((o, n) => ({ title: o.menu, checked: o.value === sort, group: n === 0, onPress: () => onSort(o.value) })),
   ];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm }}>
@@ -67,11 +68,11 @@ export function SongFilters<S extends string, K extends string, O extends string
               alignItems: 'center',
               gap: space.xsm,
               backgroundColor: filtered ? c.ink : c.fill,
-              opacity: pressed ? 0.75 : 1,
+              opacity: pressed ? dim.pressed : 1,
             })}
           >
             <Icon name="line.3.horizontal.decrease" color={ink} size={Math.round(13 * wide)} fallback="≡" />
-            <Text numberOfLines={1} style={{ color: ink, fontSize: size.small + 1, fontWeight: weight.semibold }}>
+            <Text numberOfLines={1} style={{ color: ink, fontSize: size.callout, fontWeight: weight.semibold }}>
               {text}
             </Text>
           </Pressable>

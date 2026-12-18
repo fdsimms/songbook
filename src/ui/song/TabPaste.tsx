@@ -7,8 +7,8 @@ import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Field } from '../kit';
-import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { space } from '../theme';
+import { SheetHeader } from '../SheetHeader';
 
 /**
  * Paste tab (opened from a track's Tab section): text copied from a tab site or a file, six lines a
@@ -44,15 +44,7 @@ export function TabPaste({ open, onClose, song, track, change }: { open: boolean
       open={open}
       onClose={onClose}
       size={{ width: 560, height: 640 }}
-      header={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ flex: 1, gap: space.xs }}>
-            <BigTitle>Paste tab</BigTitle>
-            <Body soft>{track.name}</Body>
-          </View>
-          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
-        </View>
-      }
+      header={<SheetHeader title="Paste tab" subtitle={track.name} onDone={onClose} />}
     >
       {noTempo ? (
         <Body soft>Set the song's tempo to paste tab. The notes are placed on its bars.</Body>

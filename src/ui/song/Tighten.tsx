@@ -28,7 +28,7 @@ import { readPeaks } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
-import { Body, Button, Segmented, Slider } from '../kit';
+import { Body, Button, Label, Segmented, Slider } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { size, space, useColors, weight } from '../theme';
 import { SetTempo } from './SetTempo';
@@ -105,7 +105,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Tighten to the beat</Text>
       {canWhole ? (
         <View style={{ gap: space.xsm }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Tighten</Text>
+          <Label>Tighten</Label>
           <Segmented
             options={[
               { value: 'clip', label: 'This clip' },
@@ -120,7 +120,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
         </View>
       ) : null}
       <View style={{ gap: space.xsm }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Toward the nearest</Text>
+        <Label>Toward the nearest</Label>
         <Segmented
           options={TIGHTEN_GRIDS.map((g) => ({ value: String(g.grid), label: g.title }))}
           value={String(grid)}
@@ -133,7 +133,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       {swingApplies(grid) ? (
         <View style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Swing</Text>
+            <Label>Swing</Label>
             <TypedValue
               label="Swing"
               unit="%"
@@ -160,7 +160,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       ) : null}
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Strength</Text>
+          <Label>Strength</Label>
           <Text style={{ color: c.ink, fontSize: size.small }}>{strengthReadout(strength)}</Text>
         </View>
         <Slider

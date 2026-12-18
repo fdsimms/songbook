@@ -154,7 +154,7 @@ export function EqGraph({
             ))}
           </Svg>
           {GRID.map((g) => (
-            <Text key={g} pointerEvents="none" style={{ position: 'absolute', left: x(g) + 3, bottom: 3, color: c.inkFaint, fontSize: size.tiny - 2 }}>
+            <Text key={g} pointerEvents="none" style={{ position: 'absolute', left: x(g) + 3, bottom: 3, color: c.inkFaint, fontSize: size.micro }}>
               {g >= 1000 ? `${g / 1000}k` : g}
             </Text>
           ))}

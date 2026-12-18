@@ -4,7 +4,7 @@ import { applySendDrop, edgeScrollStep, sendBusAt, type SendBus } from '../../co
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { radius, size, space, trackColors, useColors, weight } from '../theme';
+import { dim, radius, shadow, size, space, stroke, trackColors, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
 /**
@@ -156,11 +156,7 @@ export function useSendDrag({ song, change, kinds, width, onSent }: { song: Song
           backgroundColor: c.raised,
           borderWidth: 1,
           borderColor: c.border,
-          shadowColor: '#000',
-          shadowOpacity: 0.3,
-          shadowRadius: 12,
-          shadowOffset: { width: 0, height: 6 },
-          elevation: 8,
+          ...shadow.lift,
         }}
       >
         <View style={{ width: 4, height: 18, borderRadius: radius.pill, backgroundColor: track.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(track) % trackColors.length] }} />
@@ -289,7 +285,7 @@ export function LiftName({
         if (name === 'activate') onTap();
         else actions.find((a) => a.name === name)?.run();
       }}
-      style={{ height, opacity: lifted ? 0.35 : pressed ? 0.6 : dimmed ? 0.55 : 1 }}
+      style={{ height, opacity: lifted ? 0.35 : pressed ? dim.pressed : dimmed ? 0.55 : 1 }}
       {...responder.panHandlers}
     >
       {children}
@@ -310,7 +306,7 @@ export function DropOutline({ dragging, over }: { dragging: boolean; over: boole
       {over ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.accentSoft, opacity: 0.3 }} /> : null}
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: radius.sm, borderWidth: over ? 2 : 1.5, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
+        style={{ position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: radius.sm, borderWidth: over ? stroke.ring : stroke.line, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
       />
     </>
   );
@@ -332,7 +328,7 @@ export function SendDragHint({ onDismiss }: { onDismiss: () => void }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.lg }}>
       <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny, lineHeight: 16 }}>Hold a track's name, then drag it to Song reverb or Song echo.</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Got it, hide this hint" hitSlop={8} onPress={onDismiss} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Got it, hide this hint" hitSlop={8} onPress={onDismiss} style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}>
         <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.semibold }}>Got it</Text>
       </Pressable>
     </View>

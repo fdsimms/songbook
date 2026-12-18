@@ -10,7 +10,7 @@ import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
 import { ChordTarget } from './ChordDrag';
 import { ReorderRow, type LineReorder } from './LineReorder';
-import { lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
+import { dim, lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
 import { StressDots } from './StressDots';
 
 /** What the chord sheet follows: the timeline time playing (null while stopped) and the song's sections. */
@@ -188,7 +188,7 @@ export function ChordSheet({
       const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xsm, alignSelf: 'flex-start' as const, paddingVertical: space.xs * scale, marginTop: space.sm };
       const heading = <Text style={{ color: c.inkSoft, fontSize: size.small * scale, fontWeight: weight.bold }}>{line.name}</Text>;
       const repeat = repeats.has(i) ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 * scale, marginTop: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs * scale, marginTop: space.sm }}>
           <Icon name="repeat" size={11 * scale} color={c.inkSoft} fallback="↻" />
           <Text style={{ color: c.inkSoft, fontSize: size.tiny * scale, fontWeight: weight.semibold }}>Repeat</Text>
         </View>
@@ -201,7 +201,7 @@ export function ChordSheet({
           accessibilityLabel={`Play from ${section.name}`}
           disabled={!follow.canPlay}
           onPress={() => follow.onPlay(section)}
-          style={({ pressed }) => ({ ...pill, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ ...pill, opacity: pressed ? dim.pressed : 1 })}
         >
           {heading}
           {follow.canPlay ? <Icon name="play.fill" color={c.accent} size={10 * scale} fallback="▶" /> : null}
@@ -243,11 +243,16 @@ export function ChordSheet({
     const marks = stresses ? lineStresses(raw) : [];
     const note = copy ? null : lineNote?.(raw, i) ?? null;
     const row = (
-      <View style={{ gap: 2 }}>
+      <View style={{ gap: space.xxs }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
           {letters ? schemeMark(letters[i], i, copy) : null}
           {words}
-          {note ? <Text style={{ color: c.accent, fontSize: size.small, lineHeight: wordSize * 1.4 }}>{note}</Text> : null}
+          {note ? (
+            // A small soft badge at the line's end, sitting on the words' baseline, so it reads as a note on the line and not as one of its words.
+            <View style={{ marginBottom: wordSize * 0.2, paddingHorizontal: space.xsm, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: c.accentSoft }}>
+              <Text style={{ color: c.accent, fontSize: size.micro, fontWeight: weight.semibold }}>{note}</Text>
+            </View>
+          ) : null}
           {syllables && count > 0 ? (
             <Text style={{ width: 28, textAlign: 'right', color: c.inkFaint, fontSize: size.small, lineHeight: wordSize * 1.4, fontVariant: ['tabular-nums'] }}>{count}</Text>
           ) : null}
@@ -270,7 +275,7 @@ export function ChordSheet({
           else onScheme?.(i);
         }}
         onPress={() => onLine(i)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}
       >
         {row}
       </Pressable>

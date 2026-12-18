@@ -12,7 +12,7 @@ export function InputMeters({ meters }: { meters: { label: string; short: string
   return (
     <View accessible accessibilityLabel={meters.map((m) => `${m.label}, ${Math.round(Math.min(1, m.level) * 100)} percent`).join('. ')} style={{ flexDirection: 'row', gap: space.xs, width: 200 }}>
       {meters.map((m) => (
-        <View key={m.label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+        <View key={m.label} style={{ flex: 1, alignItems: 'center', gap: space.xxs }}>
           <View style={{ alignSelf: 'stretch', height: 6, borderRadius: radius.pill, backgroundColor: c.fill, overflow: 'hidden' }}>
             <View style={{ width: `${Math.min(1, Math.sqrt(m.level)) * 100}%`, height: 6, backgroundColor: m.level > 0.95 ? c.record : c.accent }} />
           </View>

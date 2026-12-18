@@ -32,10 +32,12 @@ export function isSidebarRoute(name: string): boolean {
  * How picking `to` in the sidebar moves from `from`, so it never piles up sections: the tabs are at the
  * bottom, and at most one other section (Activity, Settings) sits on them. Between tabs it switches tab;
  * from a section over them back to a tab it closes that section and switches; from a tab to a section it's
- * pushed on; from one section over the tabs to another it takes that one's place.
+ * pushed on; from one section over the tabs to another it takes that one's place. From a song or anything else that
+ * isn't a section (a keyboard shortcut reaches Settings from there), Settings and Activity are pushed over it, so
+ * Back returns to it.
  */
 export function sidebarMove(from: string, to: SidebarSection): 'none' | 'switchTab' | 'closeToTab' | 'push' | 'replace' {
   if (from === to) return 'none';
   if (isTabSection(to)) return isTabSection(from) ? 'switchTab' : 'closeToTab';
-  return isTabSection(from) ? 'push' : 'replace';
+  return isTabSection(from) || !isSidebarSection(from) ? 'push' : 'replace';
 }

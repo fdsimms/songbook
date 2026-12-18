@@ -14,8 +14,11 @@ import { SIDEBAR_W, useSidebarShown } from './Sidebar';
 import { isTabSection, type TabSection } from '../core/sidebar';
 import { IconButton } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
-import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
+import { dim, radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
 import { openRoute } from '../state/openRoute';
+import { songToastLift } from './Toast';
+import Animated from 'react-native-reanimated';
+import { rise, sink } from './motion';
 
 /**
  * A song still playing after its screen was closed (src/state/carried.ts): its tile, its title and how
@@ -38,7 +41,7 @@ export function NowPlayingBar() {
         onPress={() => {
           openRoute(router, now.open);
         }}
-        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
+        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? dim.pressed : 1 })}
       >
         <SongTile color={now.color} text={initialOf(info.title)} side={40} />
         <View style={{ flex: 1, gap: 1 }}>
@@ -111,14 +114,14 @@ export function NowPlayingDock({ children, tab }: { children: React.ReactNode; /
       </SafeAreaInsetsContext.Provider>
       {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
       {shown ? (
-        <View onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: (tab ? 0 : sidebar ? SIDEBAR_W : insets.left) + space.lg, paddingRight: (tab ? 0 : insets.right) + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
+        <Animated.View entering={rise} exiting={sink} onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: (tab ? 0 : sidebar ? SIDEBAR_W : insets.left) + space.lg, paddingRight: (tab ? 0 : insets.right) + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
           <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
             {carried ? <NowPlayingBar /> : null}
             {original ? <OriginalPlayerBar /> : null}
           </View>
-        </View>
+        </Animated.View>
       ) : null}
-      {here && working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? (split ? 56 : 176) : 0)} /> : null}
+      {here && working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? songToastLift(split) : 0)} /> : null}
     </View>
   );
 }
