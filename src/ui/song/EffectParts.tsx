@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 import type { TermId } from '../../core/termHelp';
 import { clampTyped } from '../../core/typedValue';
 import { Icon, Label, pressDim, Slider, Switch } from '../kit';
@@ -179,7 +181,7 @@ export function Fold({ title, summary, open, onOpen, plain, children }: { title:
         </View>
         <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkSoft} size={16} fallback={open ? '▴' : '▾'} />
       </Pressable>
-      {open ? children : null}
+      {open ? <Animated.View entering={appear} style={{ gap: space.md }}>{children}</Animated.View> : null}
     </View>
   );
 }

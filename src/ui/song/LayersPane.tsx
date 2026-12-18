@@ -678,6 +678,11 @@ export function LayersPane({
   // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
   const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
   const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip && clipPanelShown : selection.kind === 'clips' ? false : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'effect' ? !!effectTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
+  // Whether a panel was docked at the last render: one coming into view grows in, one that only changes what it shows stays put.
+  const dockWas = useRef(false);
+  useEffect(() => {
+    dockWas.current = hasPanel;
+  });
   // With a panel open the timeline is shorter, so the selected clip's or track's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
   // How far the page is scrolled, and the row (in rows, so 2.5 is halfway down the third) that a height pinch holds under the fingers.
@@ -1244,7 +1249,7 @@ export function LayersPane({
         ) : null}
       </HeldScrollView>
       {hasPanel && (!keysTrack || inspector) ? (
-        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={closePanel}>
+        <PanelDock key={selectedKey} rise={!dockWas.current} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={closePanel}>
           {panel}
         </PanelDock>
       ) : inspector ? (

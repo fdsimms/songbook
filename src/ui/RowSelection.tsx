@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Reanimated from 'react-native-reanimated';
 import { Animated, PanResponder, Platform, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { inPaintGutter, rowAtY, rowsBetween, swipeSelects, toggled, withSelected, type RowBand } from '../core/selection';
 import { Button, Icon, tap } from './kit';
 import { size, space, stroke, useColors, weight } from './theme';
+import { rise, sink } from './motion';
 
 /**
  * Picking several rows to delete at once, for a list of takes, scraps or songs. Swipe a row left to start,
@@ -304,7 +306,7 @@ export function SelectBar({
 }) {
   const c = useColors();
   return (
-    <View
+    <Reanimated.View entering={rise} exiting={sink}
       style={{
         gap: space.sm,
         paddingTop: space.md,
@@ -323,6 +325,6 @@ export function SelectBar({
         <Button title="Cancel" onPress={onCancel} style={{ flex: 1 }} />
         <Button title="Delete" icon="trash" kind="danger" disabled={count === 0} onPress={onDelete} style={{ flex: 1 }} />
       </View>
-    </View>
+    </Reanimated.View>
   );
 }

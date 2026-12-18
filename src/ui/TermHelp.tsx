@@ -3,6 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { TERM_HELP, type TermId } from '../core/termHelp';
 import { Group, Icon } from './kit';
 import { dim, radius, size, space, useColors } from './theme';
+import Animated from 'react-native-reanimated';
+import { appear } from './motion';
 
 /**
  * How an audio term says it has an explanation, and where the explanation opens. The mark is a small
@@ -56,9 +58,9 @@ function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; 
 function TermHelpNote({ text }: { text: string }) {
   const c = useColors();
   return (
-    <View style={{ backgroundColor: c.fill, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.smd }}>
+    <Animated.View entering={appear} style={{ backgroundColor: c.fill, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.smd }}>
       <Text style={{ color: c.ink, fontSize: size.small, lineHeight: size.small * 1.45 }}>{text}</Text>
-    </View>
+    </Animated.View>
   );
 }
 

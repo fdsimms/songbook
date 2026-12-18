@@ -21,7 +21,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { type Colors, dim, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
-import { duration, ease } from './motion';
+import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
 import { useTextEditing } from '../state/textEditing';
@@ -754,11 +754,11 @@ export function Slider({
 export function Notice({ text, done, onDismiss, style }: { text: string; done?: boolean; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
+    <Animated.View entering={appear} exiting={disappear} style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
       {done ? <Icon name="checkmark.circle" color={c.inkSoft} size={18} fallback="✓" /> : <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />}
       <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{text}</Text>
       {onDismiss ? <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={onDismiss} fallback="×" /> : null}
-    </View>
+    </Animated.View>
   );
 }
 

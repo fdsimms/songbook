@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { jobTitle, toastJobs, type Job } from '../core/jobs';
 import { useJobs } from '../state/jobs';
-import { dim, radius, shadow, size, space, tabular, useColors, useContentMax, weight } from './theme';
+import { size, space, tabular, useColors, useContentMax, weight } from './theme';
 import { COLUMN } from '../core/layout';
+import { Toast } from './Toast';
 
 /** Opens the song a job was for, on the tab that shows it (with the take's row open for a take). */
 export function openJobTake(router: ReturnType<typeof useRouter>, job: Job): void {
@@ -27,17 +28,17 @@ export function ActivityToast({ bottom, left }: { bottom: number; left: number }
   if (!job) return null;
   const done = job.done;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: left + space.lg, right: space.lg, bottom, alignItems: 'center' }}>
-    <Pressable
-      accessibilityRole="button"
+    <Toast
+      bottom={bottom}
+      left={left}
+      maxWidth={width}
       accessibilityLabel={job.target ? `${jobTitle(job)}, ${job.target}, ${job.songTitle}` : `${jobTitle(job)}, ${job.songTitle}`}
       accessibilityHint="Opens the take"
       onPress={() => {
         openJobTake(router, job);
       }}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.smd, paddingHorizontal: space.md, maxWidth: width, width: '100%', borderRadius: radius.lg, backgroundColor: c.raised, overflow: 'hidden', opacity: pressed ? dim.pressed : 1, ...shadow.float })}
     >
-      <View style={{ flex: 1, gap: 1 }}>
+      <View style={{ flex: 1, gap: 1, paddingVertical: space.xs }}>
         <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
           {jobTitle(job)}
         </Text>
@@ -55,11 +56,10 @@ export function ActivityToast({ bottom, left }: { bottom: number; left: number }
           </Text>
         ) : null}
       </View>
-      {done !== null ? <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold, ...tabular }}>{Math.round(done * 100)}%</Text> : null}
+      {done !== null ? <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold, paddingRight: space.sm, ...tabular }}>{Math.round(done * 100)}%</Text> : null}
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: c.fill }}>
         {done !== null ? <View style={{ width: `${done * 100}%`, height: 3, backgroundColor: c.accent }} /> : null}
       </View>
-    </Pressable>
-    </View>
+    </Toast>
   );
 }

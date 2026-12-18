@@ -39,6 +39,8 @@ import { jobTitle, runningOnTake } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { WriteDown } from './WriteDown';
 import type { Change } from '../../state/useSong';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
@@ -792,6 +794,7 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
         <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />
       </Pressable>
       {open ? (
+        <Animated.View entering={appear}>
         <Card>
           {[...deleted].reverse().map((d, i) => {
             const left = daysLeft(d.deletedAt, now);
@@ -811,6 +814,7 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
             );
           })}
         </Card>
+        </Animated.View>
       ) : null}
     </View>
   );

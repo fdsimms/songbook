@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { StepDone } from '../../state/useSong';
 import { IconButton, pressDim } from '../kit';
-import { SwipeDismiss } from '../SwipeDismiss';
-import { dim, radius, shadow, size, space, useColors, weight } from '../theme';
+import { Toast, useShownFor } from '../Toast';
+import { dim, size, space, useColors, weight } from '../theme';
 
 /** How long the toast stays up after an undo or redo (ms). */
 const SHOWN_MS = 4000;
@@ -16,33 +16,19 @@ const SHOWN_MS = 4000;
  */
 export function UndoToast({ step, bottom, disabled, onUndo, onRedo }: { step: StepDone | null; bottom: number; disabled: boolean; onUndo: () => void; onRedo: () => void }) {
   const c = useColors();
-  const [shown, setShown] = useState(false);
-  const n = step?.n;
-  useEffect(() => {
-    if (n === undefined) return;
-    setShown(true);
-    const t = setTimeout(() => setShown(false), SHOWN_MS);
-    return () => clearTimeout(t);
-  }, [n]);
+  const [shown, hide] = useShownFor(step?.n, SHOWN_MS);
   if (!step || !shown) return null;
   const undone = step.kind === 'undo';
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom, alignItems: 'center' }}>
-      <SwipeDismiss onDismiss={() => setShown(false)}>
-      <View
-        accessibilityLiveRegion="polite"
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, maxWidth: 520, width: '100%', paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.sm, borderRadius: radius.md, backgroundColor: c.raised, ...shadow.float }}
-      >
-        <View style={{ flex: 1, gap: space.xxs }}>
-          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.bold }}>{undone ? 'Undid' : 'Redid'}</Text>
-          <Text style={{ color: c.ink, fontSize: size.small }}>{step.what}</Text>
-        </View>
-        <Pressable onPress={undone ? onRedo : onUndo} disabled={disabled} accessibilityRole="button" accessibilityLabel={undone ? 'Redo' : 'Undo'} hitSlop={8} style={pressDim({ paddingVertical: space.sm, paddingHorizontal: space.xs, opacity: disabled ? dim.disabled : 1 })}>
-          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.bold }}>{undone ? 'Redo' : 'Undo'}</Text>
-        </Pressable>
-        <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={() => setShown(false)} fallback="×" />
+    <Toast bottom={bottom} onDismiss={hide}>
+      <View style={{ flex: 1, gap: space.xxs }}>
+        <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.bold }}>{undone ? 'Undid' : 'Redid'}</Text>
+        <Text style={{ color: c.ink, fontSize: size.small }}>{step.what}</Text>
       </View>
-      </SwipeDismiss>
-    </View>
+      <Pressable onPress={undone ? onRedo : onUndo} disabled={disabled} accessibilityRole="button" accessibilityLabel={undone ? 'Redo' : 'Undo'} hitSlop={8} style={pressDim({ paddingVertical: space.sm, paddingHorizontal: space.xs, opacity: disabled ? dim.disabled : 1 })}>
+        <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.bold }}>{undone ? 'Redo' : 'Undo'}</Text>
+      </Pressable>
+      <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={hide} fallback="×" />
+    </Toast>
   );
 }

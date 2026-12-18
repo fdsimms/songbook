@@ -45,6 +45,7 @@ import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
 import type { SheetTarget, SongTarget } from '../../core/songSearch';
 import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from '../song/SongDetails';
+import { songToastLift } from '../Toast';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -278,7 +279,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError ?? (merged ? `"${merged}" is merged into this song.` : null);
   // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
-  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + (split ? 56 : 176)} disabled={locked} onUndo={undo} onRedo={redo} />;
+  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + songToastLift(split)} disabled={locked} onUndo={undo} onRedo={redo} />;
   const message = notice ? <Notice text={notice} done={!transport.message && !saveError} onDismiss={transport.message ? transport.clearMessage : !saveError && merged ? () => setMerged(null) : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (

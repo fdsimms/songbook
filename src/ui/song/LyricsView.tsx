@@ -4,6 +4,8 @@ import type { ChordView } from '../../core/chords';
 import type { Settings } from '../../core/types';
 import { Card, Divider, Icon, Row, Segmented, Switch } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
+import Animated from 'react-native-reanimated';
+import { appear } from '../motion';
 
 const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
 
@@ -114,6 +116,7 @@ export function LyricsViewPanel({
   if (mode === 'edit' && onFocus) rows.push(<Row key="focus" title="Focus writing" subtitle="The lyrics on a bare page, full screen" onPress={onFocus} />);
   const chords = mode === 'read' && (views.length > 1 || keyControl);
   return (
+    <Animated.View entering={appear}>
     <Card>
       {rows.map((row, i) => (
         <React.Fragment key={i}>
@@ -131,5 +134,6 @@ export function LyricsViewPanel({
         </>
       ) : null}
     </Card>
+    </Animated.View>
   );
 }
