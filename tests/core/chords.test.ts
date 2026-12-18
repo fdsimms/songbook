@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SECTION_NAMES } from '../../src/core/loop';
-import { chordsKey, isNoChord, keyMode, CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
+import { borrowedChords, chordsKey, isNoChord, keyMode, CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -306,6 +306,21 @@ describe('chord buttons', () => {
   });
   it('offers the key, then other chords the song uses', () => {
     expect(offeredChords('G', '[G]a [Bb]b [C]c [Bb]d')).toEqual({ inKey: keyChords('G'), others: ['Bb'] });
+  });
+  it("offers a minor key's major V ahead of the chords the song uses", () => {
+    expect(borrowedChords('Am')).toEqual(['E']);
+    expect(borrowedChords('F#m')).toEqual(['C#']);
+    expect(borrowedChords('Dm')).toEqual(['A']);
+    expect(offeredChords('Am', '[Am]a [E]b').others).toEqual(['E']);
+    expect(offeredChords('Am', '[Am]a [Bb]b [Bb]c').others).toEqual(['E', 'Bb']);
+    expect(offeredChords('Am', '').others).toEqual(['E']);
+  });
+  it('offers no borrowed chord in a major key, another mode, or no key', () => {
+    for (const key of ['C', 'G', 'D dorian', '']) expect(borrowedChords(key), key).toEqual([]);
+  });
+  it('picks from the usual chord qualities', () => {
+    for (const kind of ['9', '6', 'add9', 'sus2', '7sus4', 'm7b5']) expect(CHORD_KINDS).toContain(kind);
+    expect(new Set(CHORD_KINDS).size).toBe(CHORD_KINDS.length);
   });
   it('without a key, offers what the song uses, or a few common chords', () => {
     expect(offeredChords('', '[Dm]a [F]b').inKey).toEqual(['Dm', 'F']);

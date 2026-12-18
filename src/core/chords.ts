@@ -501,15 +501,25 @@ export function usedChords(lyrics: string): string[] {
 }
 
 /**
- * The chords the editor puts on a button: the key's seven, then up to six others the song already
- * uses (a borrowed Bb is one tap the second time). With no key, the song's own chords come first,
- * and a song with neither gets a few common ones.
+ * Chords outside the key's seven that songs in it use all the time. A minor key gets its major V from
+ * the harmonic minor (E in A minor), the chord that pulls back to the tonic; other modes get none.
+ */
+export function borrowedChords(key: string): string[] {
+  const tonic = keyTonic(key);
+  if (tonic === null || keyMode(key) !== 'minor') return [];
+  return [shiftNote('C', tonic + 7, keySpelling(key) ?? '#')];
+}
+
+/**
+ * The chords the editor puts on a button: the key's seven, then up to six others: a minor key's major V,
+ * then the ones the song already uses (a borrowed Bb is one tap the second time). With no key, the
+ * song's own chords come first, and a song with neither gets a few common ones.
  */
 export function offeredChords(key: string, lyrics: string): { inKey: string[]; others: string[] } {
   const used = usedChords(lyrics);
   const inKey = keyChords(key);
   if (inKey.length === 0) return { inKey: used.length > 0 ? used.slice(0, 8) : STARTER_CHORDS, others: [] };
-  return { inKey, others: used.filter((c) => !inKey.includes(c)).slice(0, 6) };
+  return { inKey, others: [...new Set([...borrowedChords(key), ...used])].filter((c) => !inKey.includes(c)).slice(0, 6) };
 }
 
 /** The notes the "More" picker offers as a chord's root, spelled the way the key is (C to B, flats when the key has none). */
@@ -519,7 +529,7 @@ export function chordRoots(key: string): string[] {
 }
 
 /** The kinds of chord the "More" picker offers after a root, as they follow it ("m7" makes Em7). */
-export const CHORD_KINDS = ['', 'm', '7', 'maj7', 'm7', 'sus4', 'dim', 'aug'];
+export const CHORD_KINDS = ['', 'm', '7', 'maj7', 'm7', '9', '6', 'add9', 'sus2', 'sus4', '7sus4', 'm7b5', 'dim', 'aug'];
 
 /** Puts a chord ("[G]") into the lyrics at the cursor, with no line break, and returns the cursor just after it. */
 export function insertChord(lyrics: string, cursor: number, chord: string): { lyrics: string; cursor: number } {
