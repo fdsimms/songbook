@@ -5,7 +5,7 @@ import { editSong, gridRefusal } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { NudgeRow } from '../kit';
+import { Notice, NudgeRow } from '../kit';
 import { size, space, useColors } from '../theme';
 
 /**
@@ -35,7 +35,7 @@ export function BarOneRow({ song, change, playhead, disabled }: { song: Song; ch
           { title: 'Song start', label: 'Start bar 1 at the start of the song', onPress: () => set(0) },
         ]}
       />
-      {refused ? <Text style={{ color: c.danger, fontSize: size.small }}>{refused}</Text> : null}
+      {refused ? <Notice text={refused} /> : null}
       <Text style={{ color: c.inkFaint, fontSize: size.small }}>
         {at > 0 ? 'Anything before it is a pickup. Recordings stay where they are; the bars, click, drums, Keys notes and tab move with bar 1.' : 'Recordings stay where they are; the bars, click, drums, Keys notes and tab move with bar 1.'}
       </Text>

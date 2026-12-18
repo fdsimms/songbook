@@ -8,7 +8,7 @@ import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useAlbums } from '../../state/useAlbums';
 import { CoverArt } from '../album/CoverArt';
-import { Body, Button, Empty, Icon, pressedRow } from '../kit';
+import { Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
 import { initialOf, SongTile } from '../SongTile';
 import { Badge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
@@ -58,10 +58,10 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
           <View style={{ flexDirection: 'row' }}>
             <Button title="New album" icon="plus" kind="primary" disabled={!storage || !albums} onPress={() => void add()} />
           </View>
-          {failed ? <Body>{failed}</Body> : null}
+          {failed ? <Notice text={failed} /> : null}
         </View>
       }
-      ListEmptyComponent={albums ? <Empty title="No albums yet" body="An album or EP puts songs in track order, with a release date and cover art." /> : undefined}
+      ListEmptyComponent={albums ? <Empty icon="square.stack" fallback="▤" title="No albums yet" body="An album or EP puts songs in track order, with a release date and cover art." /> : <Loading label="Loading albums" />}
       renderItem={({ item }) => {
         const release = releaseLabel(item.releaseDate, now);
         const live = albumSongs(item, songs);

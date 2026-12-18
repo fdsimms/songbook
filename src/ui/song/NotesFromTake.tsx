@@ -9,7 +9,7 @@ import type { Storage } from '../../state/storage';
 import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import { findNotes, synthRefusal } from '../../state/synth';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Segmented } from '../kit';
+import { Body, Button, Notice, Segmented } from '../kit';
 import { HelpLabel } from './EffectParts';
 import { SubLabel } from './SynthVersion';
 import { jobTitle } from '../../core/jobs';
@@ -68,7 +68,7 @@ export function NotesFromTake({ song, take, storage, change, disabled, tab }: { 
         <Segmented options={SYNTH_MODES.map((m) => ({ value: m, label: SYNTH_MODE_LABEL[m] }))} value={state.mode} onChange={(mode) => setState({ ...state, mode })} />
         <SubLabel>Sound</SubLabel>
         <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ ...state, voice })} />
-        {refusal ? <Body soft>{refusal}</Body> : null}
+        {refusal ? <Notice text={refusal} /> : null}
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button title={`Make the ${KEYS_TRACK_NAME} track`} icon="pianokeys" kind="primary" disabled={!!refusal || !storage || disabled} onPress={() => void run(state.voice, state.mode)} />
           <Button title="Cancel" kind="ghost" onPress={() => setState({ kind: 'idle' })} />

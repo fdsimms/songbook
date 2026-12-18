@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
-import React, { forwardRef, useContext, useRef, useState } from 'react';
+import React, { forwardRef, useContext, useEffect, useRef, useState } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   ActivityIndicator,
@@ -24,6 +24,7 @@ import { type Colors, dim, PaneContext, radius, shadow, size, space, stroke, tab
 import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextEditing } from '../state/textEditing';
 
 /** The shared pieces every screen is built from. */
@@ -796,6 +797,43 @@ export function Empty({ title, body, icon, fallback, children }: { title: string
       <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold, textAlign: 'center' }}>{title}</Text>
       {body ? <Text style={{ color: c.inkSoft, fontSize: size.body, lineHeight: size.body * 1.4, textAlign: 'center', maxWidth: 340 }}>{body}</Text> : null}
       {children}
+    </View>
+  );
+}
+
+/** The space under a pushed page's last row, so it can scroll clear of the home indicator (there's no tab bar under it). */
+export function usePageEnd(): number {
+  return space.xxl + useSafeAreaInsets().bottom;
+}
+
+/** In place of a song, album or setlist that was opened but isn't there: the one way the app says it. */
+export function Gone({ what, children }: { what: 'song' | 'album' | 'setlist'; children?: React.ReactNode }) {
+  const body = what === 'song' ? 'It may have been deleted on another device. Check Recently Deleted in Settings.' : 'It may have been deleted on another device.';
+  return (
+    <Empty icon="questionmark.folder" fallback="?" title={`This ${what} isn't here anymore`} body={body}>
+      {children}
+    </Empty>
+  );
+}
+
+/**
+ * In place of a list or a page still being read (iCloud can take a moment at launch). Nothing for the first moment, so
+ * a quick read doesn't flash a spinner, and the space is kept so the content doesn't land under a jump.
+ */
+export function Loading({ label = 'Loading' }: { label?: string }) {
+  const c = useColors();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), 400);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxl, minHeight: 64 }}>
+      {shown ? (
+        <Animated.View entering={appear}>
+          <ActivityIndicator color={c.inkSoft} accessibilityLabel={label} />
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

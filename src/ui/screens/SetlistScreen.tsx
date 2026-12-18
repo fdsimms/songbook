@@ -7,7 +7,7 @@ import { addToSetlist, moveInSetlist, removeFromSetlist, renameSetlist, setlistS
 import { searchSongs } from '../../core/search';
 import { useApp } from '../../state/AppState';
 import { useSetlist } from '../../state/useSetlists';
-import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice } from '../kit';
+import { Body, Button, Card, Divider, Field, Gone, IconButton, Label, Notice } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
 import { SongTile } from '../SongTile';
@@ -29,7 +29,7 @@ export function SetlistScreen({ id }: { id: string }) {
     return (
       <View style={{ flex: 1 }}>
         <ScreenHeader />
-        <Empty title="This setlist isn't here anymore" body="It may have been deleted on another device." />
+        <Gone what="setlist" />
       </View>
     );
   }

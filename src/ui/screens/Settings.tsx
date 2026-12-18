@@ -11,7 +11,7 @@ import { MARK_BACK_CHOICES } from '../../core/marks';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
 import { clampTyped } from '../../core/typedValue';
-import { Body, Button, Group, Row, Segmented, Slider, Switch } from '../kit';
+import { Body, Button, Group, Row, Segmented, Slider, Switch, usePageEnd } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { RecordingGroup } from '../RecordingGroup';
@@ -30,6 +30,7 @@ import { size, space, useColors, useContentMax } from '../theme';
 const MARK_BACK_OPTIONS = MARK_BACK_CHOICES.map((n) => ({ value: String(n), label: n === 0 ? 'At the tap' : `${n} seconds` }));
 
 export function SettingsScreen({ at }: { at?: string } = {}) {
+  const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
@@ -96,7 +97,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Settings" column={COLUMN.form} />
-      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <View {...anchor('Recording')}>
           <RecordingGroup />
         </View>

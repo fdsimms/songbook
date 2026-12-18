@@ -16,7 +16,7 @@ import { useFilePlayer } from '../../state/useFilePlayer';
 import { BETWEEN_HINT, BETWEEN_OPTIONS, TRIM_HINT } from '../album/MasteringChoices';
 import { MasteringSongRow } from '../album/MasteringSongRow';
 import { ShareAlbumSheet } from '../album/ShareAlbumSheet';
-import { Body, Button, Card, Divider, Empty, Label, Notice, Segmented } from '../kit';
+import { Body, Button, Card, Divider, Gone, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { LOUDNESS_HINT, LOUDNESS_OPTIONS } from '../song/ShareChoices';
 import { size, space, useColors, useContentMax } from '../theme';
@@ -60,7 +60,7 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
     return (
       <View style={{ flex: 1 }}>
         <ScreenHeader />
-        <Empty title="This album isn't here anymore" body="It may have been deleted on another device." />
+        <Gone what="album" />
       </View>
     );
   }

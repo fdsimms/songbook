@@ -11,7 +11,7 @@ import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { useApp } from '../../state/AppState';
 import { canPickAudioFiles, importAsScraps, pickAudioFiles } from '../../state/pickAudio';
 import { useScrapAudio, useScraps } from '../../state/useScraps';
-import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchField, TagFilter } from '../kit';
+import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Notice, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
 import { StartSongFromScrap } from '../StartSongFromScrap';
@@ -201,7 +201,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
           ) : null}
         </Card>
 
-        {error || audio.message ? <Body style={{ color: c.danger }}>{error ?? audio.message}</Body> : null}
+        {error || audio.message ? <Notice text={(error ?? audio.message)!} /> : null}
 
         {scraps.length > 0 ? (
           <View style={{ gap: space.md }}>

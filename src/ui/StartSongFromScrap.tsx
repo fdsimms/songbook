@@ -5,8 +5,8 @@ import { failureText } from '../core/failure';
 import { markUsed, type Scrap } from '../core/scraps';
 import { useApp } from '../state/AppState';
 import { scrapToNewSong } from '../state/useScraps';
-import { Body, Button } from './kit';
-import { space, useColors } from './theme';
+import { Button, Notice } from './kit';
+import { space } from './theme';
 
 /**
  * Start a song, on an open scrap in the rummage bin: a new song with the scrap's words as its lyrics, or
@@ -15,7 +15,6 @@ import { space, useColors } from './theme';
  * typed in its fields saved, so words changed a moment ago go in.
  */
 export function StartSongFromScrap({ latest, onSave, disabled }: { latest: () => Scrap; onSave: (scrap: Scrap) => void; disabled?: boolean }) {
-  const c = useColors();
   const router = useRouter();
   const { storage, refresh } = useApp();
   const [busy, setBusy] = useState(false);
@@ -46,7 +45,7 @@ export function StartSongFromScrap({ latest, onSave, disabled }: { latest: () =>
   return (
     <View style={{ gap: space.xs }}>
       <Button title="Start a song" icon="plus" kind="primary" busy={busy} disabled={disabled || !storage} onPress={() => void start()} />
-      {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+      {error ? <Notice text={error} /> : null}
     </View>
   );
 }

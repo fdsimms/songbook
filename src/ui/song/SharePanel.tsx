@@ -8,7 +8,7 @@ import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
+import { Body, Button, Card, Icon, Label, Notice, PanelHeader, Segmented } from '../kit';
 import type { TermId } from '../../core/termHelp';
 import { HelpLabel } from './EffectParts';
 import { TempoFileRow } from './TempoFileRow';
@@ -130,7 +130,7 @@ export function SharePanel({
             />
           </Choice>
           <LeftOutNotice song={song} />
-          {note ? <Body>{note}</Body> : null}
+          {note ? <Notice text={note} /> : null}
           <Button title="Share mix" icon="square.and.arrow.up" kind="primary" busy={busy} disabled={disabled || !storage} onPress={() => void shareWith(() => shareMix(song, storage!, settings))} />
           {report ? <LastMix report={report} /> : null}
         </>
@@ -149,7 +149,7 @@ export function SharePanel({
               onPress={() => void shareWith(() => shareSection(song, section, labels[i], storage!, settings))}
             />
           ))}
-          {note ? <Body>{note}</Body> : null}
+          {note ? <Notice text={note} /> : null}
           {report ? <LastMix report={report} /> : null}
         </>
       ) : (
@@ -187,7 +187,7 @@ export function SharePanel({
             })}
           </View>
           <TempoFileRow song={song} on={withTempo} onChange={setWithTempo} />
-          {note ? <Body>{note}</Body> : null}
+          {note ? <Notice text={note} /> : null}
           <Button
             title={fileCount === 0 ? 'Pick a track' : fileCount === 1 ? 'Share 1 file' : `Share ${fileCount} files`}
             icon="square.and.arrow.up"

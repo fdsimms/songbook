@@ -270,7 +270,7 @@ export function TakesPane({
     const clips = list.reduce((n, t) => n + clipsUsingTake(song, t.id), 0);
     const kept = 'You can put them back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
-      list.length === 1 ? `Delete ${list[0].name}?` : `Delete ${list.length} takes?`,
+      list.length === 1 ? `Delete "${list[0].name}"?` : `Delete ${list.length} takes?`,
       clips > 0 ? `Their ${clips === 1 ? 'clip' : `${clips} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -680,7 +680,7 @@ function TakeDetails({
     if (Platform.OS === 'web') return onDelete();
     const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
-      `Delete ${take.name}?`,
+      `Delete "${take.name}"?`,
       used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },

@@ -33,7 +33,7 @@ export function confirmDeleteTrack(track: Track, change: Change, onDone: () => v
     onDone();
   };
   if (Platform.OS === 'web') return remove();
-  Alert.alert(`Delete ${track.name}?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
+  Alert.alert(`Delete "${track.name}"?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: remove },
   ]);

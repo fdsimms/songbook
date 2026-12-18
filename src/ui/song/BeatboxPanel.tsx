@@ -20,7 +20,7 @@ import { listenToBeatbox, type Beatboxed } from '../../state/beatbox';
 import { makeDrumsFile } from '../../state/useDrums';
 import type { Change } from '../../state/useSong';
 import { NO_ENGINE, type Transport } from '../../state/useTransport';
-import { Body, Button, Chip, Chips, Label, Segmented } from '../kit';
+import { Body, Button, Chip, Chips, Label, Notice, Segmented } from '../kit';
 import { HelpLabel } from './EffectParts';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
@@ -163,7 +163,7 @@ export function BeatboxPanel({
       <Body soft style={{ fontSize: size.small }}>
         {partName ? `Beatbox over the ${partName}, then add what you played to this beat or use it instead.` : 'Beatbox over the song, then add what you played to this beat or use it instead.'}
       </Body>
-      {unavailable ? <Body soft style={{ fontSize: size.small }}>{unavailable}</Body> : null}
+      {unavailable ? <Notice text={unavailable} /> : null}
       <Button
         title="Beatbox a beat"
         icon="mic.fill"
@@ -400,7 +400,7 @@ function HeardPasses({
       </View>
       <Body soft style={{ fontSize: size.small }}>You can change any step afterward on the grid.</Body>
 
-      {failed ? <Body soft style={{ fontSize: size.small }}>{failed}</Body> : null}
+      {failed ? <Notice text={failed} /> : null}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button
           title={listening || making ? 'Stop' : 'Listen'}

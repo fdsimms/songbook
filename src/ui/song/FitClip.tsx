@@ -13,7 +13,7 @@ import { fitUnavailable, makeFittedVersion } from '../../state/fit';
 import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, NudgeRow } from '../kit';
+import { Body, Button, Notice, NudgeRow } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 type State =
@@ -135,7 +135,7 @@ export function FitClip({ song, clip, take, storage, change, disabled }: { song:
           </View>
         ) : null}
         {summary ? <Small>{summary}</Small> : null}
-        {refusal ? <Body soft>{refusal}</Body> : null}
+        {refusal ? <Notice text={refusal} /> : null}
         <View style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Make fitted version" icon="metronome" kind="primary" disabled={!!refusal || !storage || disabled} onPress={() => void make(settings)} />

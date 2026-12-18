@@ -1,12 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { coverFile, editAlbum } from '../../core/album';
 import { failureText } from '../../core/failure';
 import type { Album } from '../../core/types';
 import { useApp } from '../../state/AppState';
-import { Button } from '../kit';
-import { size, space, useColors } from '../theme';
+import { Button, Notice } from '../kit';
+import { space } from '../theme';
 import { CoverArt } from './CoverArt';
 
 /**
@@ -15,7 +15,6 @@ import { CoverArt } from './CoverArt';
  * once the album, as saved, no longer names it (another device may have chosen it meanwhile).
  */
 export function CoverEditor({ album, change, flush }: { album: Album; change(fn: (a: Album) => Album): void; flush(): Promise<void> }) {
-  const c = useColors();
   const { storage } = useApp();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -68,7 +67,7 @@ export function CoverEditor({ album, change, flush }: { album: Album; change(fn:
           {album.cover ? <Button title="Remove cover art" kind="ghost" onPress={() => void remove()} /> : null}
         </View>
       </View>
-      {failed ? <Text style={{ color: c.danger, fontSize: size.small }}>{failed}</Text> : null}
+      {failed ? <Notice text={failed} /> : null}
     </View>
   );
 }

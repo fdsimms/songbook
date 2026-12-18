@@ -5,7 +5,7 @@ import { COLUMN } from '../../core/layout';
 import { agoText, jobTitle, type Job } from '../../core/jobs';
 import { clearJobs, readAllJobs, readJob, stopJob, useJobs } from '../../state/jobs';
 import { openJobTake } from '../ActivityBar';
-import { Body, Button, Card, Empty, Label, pressedRow } from '../kit';
+import { Body, Button, Card, Empty, Label, pressedRow, usePageEnd } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { dim, radius, size, space, tabular, useColors, useContentMax, weight } from '../theme';
 
@@ -15,6 +15,7 @@ import { dim, radius, size, space, tabular, useColors, useContentMax, weight } f
  * seen once the screen is left, which clears the count on the song list's bell.
  */
 export function Activity() {
+  const pageEnd = usePageEnd();
   const c = useColors();
   const router = useRouter();
   const contentWidth = useContentMax(COLUMN.form);
@@ -40,7 +41,7 @@ export function Activity() {
       {jobs.length === 0 ? (
         <Empty icon="bell" fallback="🔔" title="Nothing yet" body="Making a synth, tuned or cleaned version of a take, a pad, or writing down the words shows up here, with how far along it is." />
       ) : (
-        <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+        <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
           {running.length > 0 ? (
             <View style={{ gap: space.sm }}>
               <Label style={{ paddingHorizontal: space.lg, fontSize: size.tiny }}>Now</Label>

@@ -139,7 +139,7 @@ export function useLyricsVersions({ song, change, saves, onLeaveDraft }: { song:
       }
     };
     if (Platform.OS === 'web') return void remove();
-    Alert.alert(`Delete ${v.name}?`, "The lyrics now stay as they are. A saved version can't be brought back once it's deleted.", [
+    Alert.alert(`Delete "${v.name}"?`, "The lyrics now stay as they are. A saved version can't be brought back once it's deleted.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);

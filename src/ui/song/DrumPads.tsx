@@ -7,7 +7,7 @@ import type { DrumSound, Song, Track } from '../../core/types';
 import { playDrum } from '../../state/drumAudio';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Body, Label, pressPosition, tap } from '../kit';
+import { Body, Label, Notice, pressPosition, tap } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /** A pad's height: its top half is the louder hit (`padLevel`). */
@@ -76,7 +76,7 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
           </Pressable>
         ))}
       </View>
-      {failed ? <Body soft style={{ fontSize: size.small }}>{failed}</Body> : null}
+      {failed ? <Notice text={failed} /> : null}
     </View>
   );
 }

@@ -11,7 +11,7 @@ import type { Song } from '../../core/types';
 import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pickAudio';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Mark, pressedRow } from '../kit';
+import { Button, Mark, Notice, pressedRow } from '../kit';
 import { useNoteHelp } from '../TermHelp';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -171,8 +171,8 @@ function TracksSheet({
             ))}
           </View>
         ) : null}
-        {skipped ? <Body>{skipped}</Body> : null}
-        {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+        {skipped ? <Notice text={skipped} /> : null}
+        {error ? <Notice text={error} /> : null}
         {rows && rows.length > 0 ? (
           <Button
             title={count === 0 ? 'Pick a file' : count === 1 ? 'Add 1 track' : `Add ${count} tracks`}

@@ -6,7 +6,7 @@ import { failureText } from '../core/failure';
 import type { InboxItem } from '../core/inbox';
 import { formatTime } from '../core/timeline';
 import { useInbox } from '../state/useInbox';
-import { Body, Button, Card, Divider, Label } from './kit';
+import { Body, Button, Card, Divider, Label, Notice } from './kit';
 import { size, space, tabular, useColors, weight } from './theme';
 
 /**
@@ -98,7 +98,7 @@ export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list ha
           </View>
         ))}
       </Card>
-      {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+      {error ? <Notice text={error} /> : null}
       <Body soft>Deleting one here leaves the original in the app it came from.</Body>
     </View>
   );

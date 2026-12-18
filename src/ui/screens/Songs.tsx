@@ -17,7 +17,7 @@ import { createSong } from '../../state/startSong';
 import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, IconButton, Label, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, IconButton, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
@@ -376,7 +376,7 @@ export function Songs() {
                       {shown.length > 0 ? <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>Songs</Label> : null}
                     </View>
                   ) : null}
-                  {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
+                  {error || failed || player.message ? <Notice text={(error ?? failed ?? player.message)!} /> : null}
                   <InboxCard reloadKey={inboxKey} />
                   {unreadable > 0 ? (
                     <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
@@ -387,7 +387,9 @@ export function Songs() {
               }
               ListEmptyComponent={
                 // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
-                !listed || error || featured ? undefined : songs.length === 0 ? (
+                error || featured ? undefined : !listed ? (
+                  <Loading label="Loading songs" />
+                ) : songs.length === 0 ? (
                   <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
                 ) : (
                   <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />

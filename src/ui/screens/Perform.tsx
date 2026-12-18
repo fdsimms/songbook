@@ -12,7 +12,7 @@ import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { useSetlist } from '../../state/useSetlists';
 import { useSong } from '../../state/useSong';
-import { Body, Button, Empty, IconButton } from '../kit';
+import { Body, Button, Gone, IconButton } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { songColorOf } from '../../core/songColor';
 import { NoTextScale, SongLyricsFont } from '../AppFont';
@@ -112,9 +112,9 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
     return (
       <View style={{ flex: 1 }}>
         {header}
-        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings.">
+        <Gone what="song">
           <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
-        </Empty>
+        </Gone>
       </View>
     );
   }

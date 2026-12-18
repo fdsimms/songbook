@@ -20,7 +20,7 @@ import type { Section, Song, Track, TrackPlugin } from '../../core/types';
 import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, Icon, Label } from '../kit';
+import { Body, Button, Chips, Icon, Label, Notice } from '../kit';
 import { HelpLabel, ListRow, SubLabel, type EffectRow } from './EffectParts';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
@@ -276,7 +276,7 @@ export function PluginRow({
             <Button title="Remove" kind="danger" onPress={() => editPlugins((list) => withPluginRemoved(list, plugin.id))} />
           </View>
           {usable && details && !details.hasControls ? <Body soft>{plugin.name} has no controls of its own. Pick one of its presets instead.</Body> : null}
-          {message ? <Body soft>{message}</Body> : null}
+          {message ? <Notice text={message} /> : null}
         </View>
       ) : null}
     </View>

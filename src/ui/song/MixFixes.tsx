@@ -8,8 +8,8 @@ import type { Song, TrackEffects } from '../../core/types';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { DEFAULT_WHOLE_MIX, wholeMixOf, type WholeMix } from '../../core/wholeMix';
 import type { AppliedFixes } from '../../state/mixCheck';
-import { Body, Button } from '../kit';
-import { dim, radius, size, space, useColors } from '../theme';
+import { Button, Notice } from '../kit';
+import { dim, radius, space, useColors } from '../theme';
 import { Level, strengthReadout, Toggle } from './EffectParts';
 
 /**
@@ -56,7 +56,7 @@ export function FixSlot({
   const open = openFrom(fix, song);
   return (
     <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
-      {done ? <Body style={{ fontSize: size.small }}>{done}</Body> : null}
+      {done ? <Notice text={done} done /> : null}
       <FixControls fix={fix} song={song} edit={edit} disabled={disabled} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {applied[id] ? <Button title="Undo" small disabled={disabled} onPress={() => onUndo(id)} /> : null}

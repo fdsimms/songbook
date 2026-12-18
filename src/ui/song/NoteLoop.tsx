@@ -4,7 +4,7 @@ import { failureText } from '../../core/failure';
 import { NOTE_LOOP_SIDES, noteTone } from '../../core/notes';
 import type { Section } from '../../core/types';
 import { playSound } from '../../state/earAudio';
-import { Body, Button, Chips, Segmented } from '../kit';
+import { Body, Button, Chips, Notice, Segmented } from '../kit';
 import { size, space, useColors } from '../theme';
 import type { PluginPlayback } from './Plugins';
 
@@ -144,7 +144,7 @@ export function NoteLoopControls({
           onPress={() => void hear()}
         />
       </View>
-      {failed ? <Body soft>{failed}</Body> : null}
+      {failed ? <Notice text={failed} /> : null}
       {looping && change === 'tuning' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <ActivityIndicator size="small" color={c.inkSoft} />

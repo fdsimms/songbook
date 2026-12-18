@@ -4,7 +4,7 @@ import type { Song } from '../../core/types';
 import { mergeTracks } from '../../state/mergeTracks';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Mark, PanelHeader } from '../kit';
+import { Button, Card, Mark, Notice, PanelHeader } from '../kit';
 import { useNoteHelp } from '../TermHelp';
 import { dim, size, space, useColors } from '../theme';
 import { failureText } from '../../core/failure';
@@ -74,7 +74,7 @@ export function MergePanel({
           );
         })}
       </View>
-      {note ? <Body>{note}</Body> : null}
+      {note ? <Notice text={note} /> : null}
       <View style={{ flexDirection: 'row' }}>
         <Button
           title={chosen.length < 2 ? 'Pick at least two tracks' : `Merge ${chosen.length} tracks`}

@@ -43,7 +43,7 @@ import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
 import { swipeTarget } from '../../core/drumPaging';
-import { Body, Button, Card, Chips, Icon, Label, pressDim, Segmented, Slider, tap } from '../kit';
+import { Body, Button, Card, Chips, Icon, Label, Notice, pressDim, Segmented, Slider, tap } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { useTermHelp } from '../TermHelp';
 import { BeatboxPanel } from './BeatboxPanel';
@@ -371,7 +371,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
             ))
           : null}
       </View>
-      {hearFailed ? <Body soft style={{ fontSize: size.small }}>{hearFailed}</Body> : null}
+      {hearFailed ? <Notice text={hearFailed} /> : null}
       {rolling && rowOf(steps, rolling.sound, n)[rolling.step] > 0 ? (
         <RollStrip
           sound={rolling.sound}

@@ -106,7 +106,7 @@ function VersionRow({
   function confirmDelete() {
     const remove = () => change((s) => deleteMixVersion(s, v.id, new Date()), { now: true });
     if (Platform.OS === 'web') return remove();
-    Alert.alert(`Delete ${v.name}?`, 'The mix playing now stays as it is.', [
+    Alert.alert(`Delete "${v.name}"?`, 'The mix playing now stays as it is.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: remove },
     ]);

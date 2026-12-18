@@ -21,7 +21,7 @@ import {
 } from '../../core/ear';
 import { failureText } from '../../core/failure';
 import { playSound, stopSound } from '../../state/earAudio';
-import { Body, Button } from '../kit';
+import { Body, Button, Notice } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { Pad, PlayButton, Slots, StepCard, spoken, type PadMark, type Slot } from './parts';
 
@@ -161,7 +161,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
         </View>
       ) : null}
       {checked ? <Button title={mode === 'notes' ? (many ? 'Next notes' : 'Next note') : many ? 'Next chords' : 'Next chord'} kind="primary" onPress={next} /> : null}
-      {error ? <Body soft>{error}</Body> : null}
+      {error ? <Notice text={error} /> : null}
       <StepCard mode={mode} progress={progress} step={progress.steps[mode].step} onPress={onSteps} />
     </View>
   );

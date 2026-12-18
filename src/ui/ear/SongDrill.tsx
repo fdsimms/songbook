@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   askedSound,
   bassSound,
@@ -20,7 +20,7 @@ import {
 import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { playSound, stopSound } from '../../state/earAudio';
-import { Body, Button, Empty, Label } from '../kit';
+import { Body, Button, Empty, Label, Loading, Notice } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { Pad, PlayButton, Slots, type Slot } from './parts';
@@ -72,7 +72,7 @@ export function SongDrill() {
 
   useEffect(() => () => void stopSound(), []);
 
-  if (!phrases) return <ActivityIndicator style={{ marginTop: space.xxl }} />;
+  if (!phrases) return <Loading />;
   if (!phrases.length) {
     return (
       <Empty
@@ -179,7 +179,7 @@ export function SongDrill() {
           </Body>
         </>
       )}
-      {error ? <Body soft>{error}</Body> : null}
+      {error ? <Notice text={error} /> : null}
     </View>
   );
 }

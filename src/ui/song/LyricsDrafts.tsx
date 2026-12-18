@@ -38,7 +38,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
       change((s) => deleteDraft(s, draft.id, new Date()), { now: true });
     };
     if (Platform.OS === 'web') return remove();
-    Alert.alert(`Delete ${draft.name}?`, 'The main lyrics stay as they are. Undo brings the draft back.', [
+    Alert.alert(`Delete "${draft.name}"?`, 'The main lyrics stay as they are. Undo brings the draft back.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: remove },
     ]);
