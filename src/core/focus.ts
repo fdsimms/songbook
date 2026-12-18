@@ -1,4 +1,4 @@
-import { letteredSections, parseLine } from './chords';
+import { keyLineKey, letteredSections, parseLine } from './chords';
 
 /**
  * Focus writing (src/ui/song/FocusWriting.tsx): the lyrics on a bare page, with every line but the one
@@ -40,5 +40,5 @@ export function focusSpans(lyrics: string, cursor: number | null): FocusSpan[] {
 
 /** How many lines have words on them: the count the page shows. */
 export function writtenLines(lyrics: string): number {
-  return lyrics.split('\n').filter((l) => l.trim()).length;
+  return lyrics.split('\n').filter((l) => l.trim() && keyLineKey(l) === null).length;
 }

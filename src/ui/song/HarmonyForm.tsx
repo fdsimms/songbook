@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { HARMONY_ONE_KEY, hasKeyChanges } from '../../core/keyChanges';
 import { Text, View } from 'react-native';
 import { HARMONY_CHOICES, HARMONY_SCALES, harmonyHint, harmonyKeyLine, harmonyRefusal, songHasKey, type HarmonySettings } from '../../core/harmony';
 import { TUNE_KEYS, TUNE_SCALE_LABEL } from '../../core/tune';
@@ -56,6 +57,7 @@ export function HarmonyForm({
           <Button title={keyOpen ? 'Done' : 'Change key'} small onPress={() => setKeyOpen(!keyOpen)} />
         </View>
         {!songHasKey(song.key) ? <Body soft>The song has no key set. Pick the key it's in.</Body> : null}
+        {hasKeyChanges(song.lyrics) ? <Body soft>{HARMONY_ONE_KEY}</Body> : null}
         {keyOpen ? (
           <>
             <Chips options={TUNE_KEYS.map((k, i) => ({ value: i, title: k }))} value={s.tonic} onPick={(tonic) => onChange({ ...s, tonic })} label={(k) => `Key of ${k}`} />

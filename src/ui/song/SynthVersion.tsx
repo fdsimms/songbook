@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { hasKeyChanges } from '../../core/keyChanges';
 import { Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { cleanedVersionStart } from '../../core/clean';
@@ -180,7 +181,7 @@ export function SynthVersion({
     return (
       <View style={{ gap: space.md }}>
         <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Tuned version</Text>
-        <TuneControls settings={state.settings} songKey={song.key} onChange={(settings) => setState({ kind: 'tune', settings })} />
+        <TuneControls settings={state.settings} songKey={song.key} changesKey={hasKeyChanges(song.lyrics)} onChange={(settings) => setState({ kind: 'tune', settings })} />
         {refusal ? <Notice text={refusal} /> : null}
         <View style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>

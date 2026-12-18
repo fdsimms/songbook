@@ -5,6 +5,7 @@ import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'rea
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { tuningOf } from '../../core/tuning';
 import { capoOf, chordViews, transposeKey, transposeLyrics, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView } from '../../core/chords';
+import { insertKeyChange, keyAtCursor } from '../../core/keyChanges';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { moveUnit, unitAt } from '../../core/lineMove';
@@ -121,7 +122,9 @@ export function LyricsPane({
   const barOnKeyboard = Platform.OS === 'ios' && !SongAudio?.onMac();
   const editBar = (
     <EditBar
-      songKey={song.key}
+      songKey={keyAtCursor(song.lyrics, song.key, cursor)}
+      mainKey={song.key}
+      onKeyChange={(key) => place((l, at) => insertKeyChange(l, at, key))}
       lyrics={song.lyrics}
       onSection={(name) => place((l, at) => insertSection(l, at, name))}
       onChord={(chord) => place((l, at) => insertChord(l, at, chord))}
@@ -350,7 +353,8 @@ export function LyricsPane({
               overrides={song.rhymeOverrides}
               onScheme={(i) => reorder.justDropped() || setRhymeOf(rhymeOf === i ? null : i)}
               onChord={(chord, line) => reorder.justDropped() || setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
-              chordText={(chord) => showChord(chord, view, song)}
+              songKey={swiped ? transposeKey(song.key, swiped) : song.key}
+              chordText={(chord, key) => showChord(chord, view, { ...song, key })}
               onLine={(i) => reorder.justDropped() || setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
                 const n = alternatesFor(song, raw)?.options.length ?? 0;

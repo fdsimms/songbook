@@ -25,7 +25,7 @@ export function repeatsIn(lyrics: string): Map<number, Repeat> {
   const lettered = letteredSections(lyrics);
   const blocks = lyricBlocks(lyrics).map((b) => {
     const filled: number[] = [];
-    for (let i = b.heading + 1; i < b.end; i++) if (parseLine(raw[i], lettered).kind !== 'blank') filled.push(i);
+    for (let i = b.heading + 1; i < b.end; i++) if (!['blank', 'key'].includes(parseLine(raw[i], lettered).kind)) filled.push(i);
     const lines = filled.length > 0 ? range(filled[0], filled[filled.length - 1] + 1) : [];
     return { ...b, key: normal(b.name), lines };
   });
@@ -71,7 +71,7 @@ export function repeatableSections(lyrics: string): string[] {
   const out: string[] = [];
   for (const b of lyricBlocks(lyrics)) {
     const key = normal(b.name);
-    if (seen.has(key) || !raw.slice(b.heading + 1, b.end).some((l) => parseLine(l, lettered).kind !== 'blank')) continue;
+    if (seen.has(key) || !raw.slice(b.heading + 1, b.end).some((l) => !['blank', 'key'].includes(parseLine(l, lettered).kind))) continue;
     seen.add(key);
     out.push(b.name);
   }

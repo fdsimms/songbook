@@ -189,7 +189,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
                 {/* The lyrics as one block in the middle, each line still starting at its left edge so chords read as
                     on the song screen; the whole width stays the place to tap. */}
                 <View style={{ alignSelf: 'center', maxWidth: '100%' }}>
-                  <ChordSheet lyrics={played.lyrics} scale={scale} fit chordText={(chord) => showChord(chord, view, played)} />
+                  <ChordSheet lyrics={played.lyrics} scale={scale} fit songKey={played.key} chordText={(chord, key) => showChord(chord, view, { ...played, key })} />
                 </View>
               </NoTextScale>
             ) : (

@@ -101,7 +101,8 @@ export function demoSong(now: Date): Song {
       '[C]All the roads I [G]know so far',
       '[Am]Lead me back to [D]where you are',
       '',
-      // A heading on its own repeats the chorus above it (src/core/repeats.ts).
+      // The last chorus is a step higher: a key change (src/core/keyChanges.ts), then a heading on its own, which repeats the chorus above it (src/core/repeats.ts) in that key.
+      '{key: A}',
       '[Chorus]',
     ].join('\n'),
     notes: 'Try the chorus a step higher.',

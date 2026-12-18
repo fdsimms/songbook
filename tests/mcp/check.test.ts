@@ -40,6 +40,13 @@ describe('checkSong', () => {
     expect(kinds('[G]first line of the verse\nsecond line of the verse\nthird line of the verse')).toEqual([]);
   });
 
+  it('checks each line against the key it is in after a key change', () => {
+    const lyrics = '[Verse]\n[G]one\n[Chorus]\n{key: A}\n[A]two\n[D]three\n[E]four';
+    expect(checkSong(song(lyrics, 'G'))).toEqual([]);
+    expect(kinds('[Verse]\n[G]one\n{key: A}\n[G]two', 'G')).toEqual(['outside-key']);
+    expect(checkSong(song('{key: A}\n[G]two', 'G'))[0].detail).toBe("G is the b7 of A, which isn't in its scale.");
+  });
+
   it('notes chords outside the key once each, for major and minor', () => {
     const f = checkSong(song('[G]one\n[Eb]two\n[Eb]three', 'G'));
     expect(f).toEqual([expect.objectContaining({ kind: 'outside-key', lines: [2], detail: "Eb is the b6 of G, which isn't in its scale." })]);

@@ -112,6 +112,19 @@ function replaceChords(lyrics: string, to: (inner: string) => string): string {
     .join('\n');
 }
 
+/**
+ * A key change, written on a line of its own: "{key: A}", ChordPro's own directive. From that line on the
+ * song is in that key (src/core/keyChanges.ts). It is not a lyric, and a key that can't be read isn't
+ * one either, so it stays text the writer can see and fix.
+ */
+const KEY_LINE = /^\{\s*key\s*:\s*([^{}]+?)\s*\}$/i;
+
+/** The key a line changes to, or null when the line isn't a key change. */
+export function keyLineKey(line: string): string | null {
+  const key = KEY_LINE.exec(line.trim())?.[1];
+  return key && keyTonic(key) !== null ? key : null;
+}
+
 export interface Segment {
   /** The chord over the start of `text` ("N.C." included, `isNoChord`), or null for words before the first chord. */
   chord: string | null;
@@ -120,6 +133,7 @@ export interface Segment {
 
 export type Line =
   | { kind: 'section'; name: string }
+  | { kind: 'key'; key: string }
   | { kind: 'lyric'; segments: Segment[] }
   | { kind: 'blank' };
 
@@ -130,6 +144,8 @@ export type Line =
 export function parseLine(line: string, lettered: boolean): Line {
   const trimmed = line.trim();
   if (!trimmed) return { kind: 'blank' };
+  const changed = keyLineKey(trimmed);
+  if (changed) return { kind: 'key', key: changed };
   const heading = /^\[([^\]]+)\]$/.exec(trimmed);
   if (heading && (!isChordMark(heading[1]) || (lettered && LETTER_HEADING.test(trimmed)))) return { kind: 'section', name: heading[1].trim() };
   const segments: Segment[] = [];
@@ -258,7 +274,9 @@ export function transposeChord(chord: string, steps: number, spelling: Spelling 
 export function transposeLyrics(lyrics: string, steps: number, toKey: string): string {
   const guessed = toKey.trim() ? null : chordsKey(lyrics);
   const spelling = keySpelling(guessed ? transposeKey(guessed, steps) : toKey);
-  return replaceChords(lyrics, (inner) => `[${transposeChord(inner.trim(), steps, spelling)}]`);
+  const moved = replaceChords(lyrics, (inner) => `[${transposeChord(inner.trim(), steps, spelling)}]`);
+  // A key change moves with the chords.
+  return moved.split('\n').map((line) => { const key = keyLineKey(line); return key ? `{key: ${transposeKey(key, steps)}}` : line; }).join('\n');
 }
 
 // Each key by its tonic (C is 0) as it's usually written: Db and Ab, not C# and G#; F# but Ebm.
