@@ -38,6 +38,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'adjustDelay', title: 'Adjust by hand', group: 'Recording delay', keywords: ['nudge', ...DELAY_KEYWORDS], route: '/delay' },
   { id: 'speaker', title: 'Speaker', group: 'Recording delay', keywords: DELAY_KEYWORDS, route: '/delay' },
   { id: 'wired', title: 'Wired headphones', group: 'Recording delay', keywords: DELAY_KEYWORDS, route: '/delay' },
+  { id: 'usb', title: 'USB audio interface', group: 'Recording delay', keywords: ['interface', 'usb', 'line out', 'dac', ...DELAY_KEYWORDS], route: '/delay' },
   { id: 'bluetooth', title: 'Bluetooth headphones', group: 'Recording delay', keywords: ['airpods', ...DELAY_KEYWORDS], route: '/delay' },
   { id: 'airplay', title: 'AirPlay', group: 'Recording delay', keywords: ['airplay', 'speakers', 'apple tv', 'homepod', ...DELAY_KEYWORDS], route: '/delay' },
   { id: 'otherOutput', title: 'Other outputs', group: 'Recording delay', keywords: ['speakers', ...DELAY_KEYWORDS], route: '/delay' },

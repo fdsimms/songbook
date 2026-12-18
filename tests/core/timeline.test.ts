@@ -143,7 +143,7 @@ describe('placing a recording', () => {
   const report = { inputLatency: 0.005, outputLatency: 0.01, output: 'bluetooth' as const };
 
   it('adds what iOS reports to the extra delay for that output', () => {
-    const extra = { speaker: 0, wired: 0, bluetooth: 0.2, airplay: 0, other: 0 };
+    const extra = { speaker: 0, wired: 0, usb: 0, bluetooth: 0.2, airplay: 0, other: 0 };
     expect(recordingDelay(report, { extraDelay: extra })).toBeCloseTo(0.215);
     expect(recordingDelay({ ...report, output: 'speaker' }, { extraDelay: { ...extra, speaker: -1 } })).toBe(0);
   });
@@ -319,8 +319,10 @@ describe('formatTenths and rulerStep', () => {
 });
 
 describe('shouldMonitor', () => {
-  it('sends the microphone only to wired headphones', () => {
+  it('sends the microphone only to wired headphones or a USB audio interface', () => {
     expect(shouldMonitor(true, 'wired')).toBe(true);
+    expect(shouldMonitor(true, 'usb')).toBe(true);
+    expect(shouldMonitor(false, 'usb')).toBe(false);
     expect(shouldMonitor(true, 'speaker')).toBe(false);
     expect(shouldMonitor(true, 'bluetooth')).toBe(false);
     expect(shouldMonitor(false, 'wired')).toBe(false);
