@@ -39,7 +39,7 @@ export function DelaySettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Adjust by hand" column={COLUMN.form} />
+      <ScreenHeader title="Adjust by hand" small column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <HelpGroup title="Extra delay" help={{ name: 'Extra delay', text: 'Added to what the phone reports for each output. If new recordings still sound late, add a little; if they sound early, take some away. A single clip can also be moved on the Tracks tab.' }}>
           {OUTPUT_KINDS.map((kind) => (

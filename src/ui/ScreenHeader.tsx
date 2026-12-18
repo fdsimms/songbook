@@ -96,21 +96,28 @@ export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '
   return <MoreMenu items={items} label={label} {...round} />;
 }
 
-function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
+/** Whether this screen has a back button: not on a tab, nor beside the sidebar that is the way back. */
+function useBackShown(): boolean {
   const router = useRouter();
   const pathname = usePathname();
   const canGoBack = router.canGoBack();
   const sidebar = useSidebarShown();
   const state = useNavigation().getState();
   // A tab (src/app/(tabs)): the tab bar, or the sidebar, is the way to the others.
-  if (state?.type === 'tab') return null;
+  if (state?.type === 'tab') return false;
   // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
   // no screen but the list itself is ever one there's no way out of.
-  if (!canGoBack && pathname === '/') return null;
+  if (!canGoBack && pathname === '/') return false;
   // A section beside the sidebar, with only the tabs under it: the sidebar is the way back. Opened over a
   // song (Activity from a job's bar), Back still returns to the song.
   const below = state && state.index > 0 ? state.routes[state.index - 1] : null;
-  if (sidebar && (!below || below.name === '(tabs)')) return null;
+  return !(sidebar && (!below || below.name === '(tabs)'));
+}
+
+function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
+  const router = useRouter();
+  const canGoBack = router.canGoBack();
+  if (!useBackShown()) return null;
   // Kept in place while hidden, so the title doesn't jump when it comes back.
   return (
     <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>
@@ -130,16 +137,54 @@ export function BigTitle({ children, fit }: { children: string; /** One line, sh
   );
 }
 
-/** The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. */
-export function ScreenHeader({ title, actions, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
+/**
+ * The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. A
+ * section's own screen (a tab, or one beside the sidebar) has its large title; `small` is for a page opened from
+ * another (Settings' pages), whose title sits in the button row, as iOS draws a page pushed onto another. With no
+ * back button and no buttons of its own, search sits beside the large title rather than on a row of its own.
+ */
+export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; small?: boolean; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
   const maxWidth = useContentMax(column);
+  const c = useColors();
+  const back = useBackShown();
+  const search = <HeaderButton icon="magnifyingglass" label="Search" onPress={openSpotlight} fallback="⌕" />;
+  if (title && small) {
+    return (
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, maxWidth, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
+          <View style={{ flex: 1, flexDirection: 'row' }}>
+            <BackButton />
+          </View>
+          <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>
+            {title}
+          </Text>
+          <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: space.xsm }}>
+            {search}
+            {actions}
+          </View>
+        </View>
+      </View>
+    );
+  }
+  if (title && !back && !actions) {
+    return (
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, maxWidth, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+          <View style={{ flex: 1 }}>
+            <BigTitle>{title}</BigTitle>
+          </View>
+          {search}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.smd, maxWidth, width: '100%', alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
         <BackButton />
         <View style={{ flex: 1 }} />
-        <HeaderButton icon="magnifyingglass" label="Search" onPress={openSpotlight} fallback="⌕" />
+        {search}
         {actions}
       </View>
       {title ? <BigTitle>{title}</BigTitle> : null}

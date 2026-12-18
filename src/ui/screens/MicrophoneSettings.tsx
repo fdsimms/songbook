@@ -22,7 +22,7 @@ export function MicrophoneSettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Microphone" column={COLUMN.form} />
+      <ScreenHeader title="Microphone" small column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <HelpGroup title="Plugged in now" help={{ name: 'Bluetooth microphones', text: "AirPods and other Bluetooth microphones aren't listed: recording with one turns what you hear down to phone-call quality." }}>
           {inputs.length === 0 ? (

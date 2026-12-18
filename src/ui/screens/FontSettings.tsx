@@ -26,7 +26,7 @@ export function FontSettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Font and text size" column={COLUMN.form} />
+      <ScreenHeader title="Font and text size" small column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <HelpGroup title="Text size" help={{ name: 'Text size', text: 'Makes the text larger on every screen, on top of the text size in iOS Settings. Applies to this device only.' }}>
           <View style={inset}>
@@ -85,7 +85,7 @@ export function LyricsFontScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Lyrics font" column={COLUMN.form} />
+      <ScreenHeader title="Lyrics font" small column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <Group footer="A song can have its own lyrics font, picked under its lyrics.">
           <FontRow font={{ id: showing, label: 'Same as the app', hint: fontOption(showing).label, weights: [] }} kind="radio" on={a.lyricsFont === 'app'} onPress={() => save('app')} />
