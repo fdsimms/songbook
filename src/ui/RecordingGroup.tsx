@@ -72,7 +72,7 @@ export function RecordingGroup() {
       <Row title="Phone's voice processing" subtitle="Off records a fuller, more natural sound.">
         <Switch value={!settings.rawInput} onValueChange={(on) => void updateSettings({ rawInput: !on })} accessibilityLabel="Phone's voice processing" />
       </Row>
-      <Row title="Hear yourself while recording" subtitle="Wired headphones only.">
+      <Row title="Hear yourself while recording" subtitle="Wired headphones or a USB audio interface.">
         <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear yourself while recording" />
       </Row>
     </Group>

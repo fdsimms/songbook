@@ -48,6 +48,15 @@ describe('playsOn', () => {
   });
 });
 
+describe('a USB audio interface', () => {
+  it('has its own output kind and delay, apart from wired headphones', () => {
+    expect(outputKindOf('usb')).toBe('usb');
+    expect(outputLabel('usb')).toBe('USB audio interface');
+    expect(extraDelayFor({ wired: 0.01, usb: 0.03 }, 'usb')).toBe(0.03);
+    expect(extraDelayFor({ wired: 0.01, usb: 0.03 }, 'wired')).toBe(0.01);
+  });
+});
+
 describe('airPlayLabel', () => {
   it('says AirPlay when the sound is not on an AirPlay speaker', () => {
     expect(airPlayLabel({ airplay: false, name: '' })).toBe('AirPlay');
