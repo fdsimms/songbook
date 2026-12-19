@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeChordAt } from '../../src/core/chordDrop';
+import { liftsChord, placeChordAt } from '../../src/core/chordDrop';
 
 describe('placeChordAt', () => {
   it('puts a chord before the word at that offset', () => {
@@ -33,5 +33,26 @@ describe('placeChordAt', () => {
     expect(placeChordAt('One', 3, 0, 'G')).toBe('One');
     expect(placeChordAt('One', 0, 9, 'G')).toBe('One');
     expect(placeChordAt('One', 0, -1, 'G')).toBe('One');
+  });
+});
+
+describe('liftsChord', () => {
+  it('lifts a chord dragged up toward the lyrics', () => {
+    expect(liftsChord(0, -12)).toBe(true);
+    expect(liftsChord(5, -30)).toBe(true);
+  });
+
+  it('leaves a sideways swipe to scroll the strip', () => {
+    expect(liftsChord(40, -12)).toBe(false);
+    expect(liftsChord(-40, 0)).toBe(false);
+  });
+
+  it('waits for the finger to move far enough', () => {
+    expect(liftsChord(0, -4)).toBe(false);
+    expect(liftsChord(0, 0)).toBe(false);
+  });
+
+  it('does not lift on a drag downward', () => {
+    expect(liftsChord(0, 30)).toBe(false);
   });
 });

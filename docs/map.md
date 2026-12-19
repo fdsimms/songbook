@@ -112,7 +112,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - dates as the screens show them (dates.ts)
 - chords, capo shapes and numbers (chords.ts)
 - key changes inside a song: a {key: A} line of the lyrics, the key at a line or a time, a repeated section in its key (keyChanges.ts)
-- a chord dropped onto a word of a line (chordDrop.ts) and how fast to scroll when something is dragged near a list's edge (edgeScroll.ts)
+- a chord dropped onto a word of a line and when a drag on the chord strip lifts a chord instead of scrolling it (chordDrop.ts) and how fast to scroll when something is dragged near a list's edge (edgeScroll.ts)
 - a lyric line or a whole section lifted and moved to another place in the lyrics (lineMove.ts)
 - a guitar's tuning (tuning.ts) and a chord's fingering in it (chordShapes.ts)
 - other versions of a line (alternates.ts)
