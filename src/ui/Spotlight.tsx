@@ -100,7 +100,7 @@ function ResultRow({ icon, fallback, tile, title, subtitle, bold, onPress, inPla
         </Text>
         {subtitle ? (
           <Text numberOfLines={2} style={{ color: c.inkSoft, fontSize: size.small }}>
-            {bold !== undefined ? <MatchText text={subtitle} query={bold} /> : subtitle}
+            {bold !== undefined ? <MatchText text={subtitle} query={bold} wash={c.fill} /> : subtitle}
           </Text>
         ) : null}
       </View>

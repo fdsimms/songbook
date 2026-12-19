@@ -315,7 +315,7 @@ Pure TypeScript, tested.
 - SongTile.tsx and LatestSongCard.tsx
 - SongFilters.tsx (the song list's stage pills and its Filter menu of kinds and sorts, on a phone)
 - TabScreen.tsx (a tab's screen: the now-playing bar under it, above the tab bar)
-- MatchText.tsx (a song list row's lyric line with the searched words in bold)
+- MatchText.tsx (a song list row's lyric line with the searched words in bold on a tint)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
 - SetlistGigSheet.tsx (the key and capo one song of a setlist is played in, from its row)
 - PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
