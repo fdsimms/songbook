@@ -27,7 +27,8 @@
         "com.apple.developer.icloud-services": [
           "CloudDocuments"
         ],
-        "com.apple.developer.siri": true
+        "com.apple.developer.siri": true,
+        "inter-app-audio": true
       },
       "infoPlist": {
         "NSAppleMusicUsageDescription": "Tinpan plays the original recording of a cover from Apple Music, using your subscription, so you can listen to it while you practice. It can also add a song from your music library to a cover, so you can learn it by playing along.",

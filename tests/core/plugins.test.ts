@@ -243,8 +243,17 @@ describe('noPluginsNotice', () => {
     expect(noPluginsNotice([])).not.toContain('iOS lists');
   });
 
-  it('counts what iOS listed, by Apple and by others', () => {
-    const list = [info('Reverb', 'Apple', 'rvb2', 'appl'), info('Piano', 'Acme', 'pian', 'Acme', 'aumu'), info('Delay', 'Apple', 'dely', 'appl')];
-    expect(noPluginsNotice(list)).toContain('iOS lists 3 audio units on this device: 2 from Apple and 1 from other makers.');
+  it('counts what iOS listed, by Apple, by Tinpan and by others', () => {
+    const list = [info('Reverb', 'Apple', 'rvb2', 'appl'), info('Piano', 'Acme', 'pian', 'Acme', 'aumu'), info('Delay', 'Apple', 'dely', 'appl'), info('Tinpan: Width', 'Tinpan', 'widt', 'Tinp')];
+    const notice = noPluginsNotice(list);
+    expect(notice).toContain('iOS lists 4 audio units on this device: 2 from Apple, 1 built into Tinpan and 1 from other makers.');
+    expect(notice).toContain('None of the ones from other makers is an effect');
+  });
+
+  it("doesn't count Tinpan's own effects as another maker's", () => {
+    const list = [info('Reverb', 'Apple', 'rvb2', 'appl'), info('Tinpan: Width', 'Tinpan', 'widt', 'Tinp'), info('Tinpan: De-esser', 'Tinpan', 'dess', 'Tinp')];
+    const notice = noPluginsNotice(list);
+    expect(notice).toContain('1 from Apple, 2 built into Tinpan and 0 from other makers.');
+    expect(notice).not.toContain('None of the ones');
   });
 });

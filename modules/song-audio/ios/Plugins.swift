@@ -71,6 +71,10 @@ enum PluginHost {
     "\(p.type)|\(p.subtype)|\(p.manufacturer)"
   }
 
+  /// Other apps' Audio Units are only listed to an app with the Inter-App Audio entitlement (`inter-app-audio`
+  /// in app.json): without it iOS lists Apple's and the app's own, and nothing else. Reported by other hosts'
+  /// developers, not documented by Apple.
+  ///
   /// Every Audio Unit iOS lists, of any type: src/core/plugins.ts `pluginChoices` keeps the effects (plain and
   /// MIDI-controlled) and leaves out Apple's. Asked for with a test and with wildcard descriptions for the
   /// effect types, and the answers merged, so the screen can say how many iOS reported.
