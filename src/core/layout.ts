@@ -222,7 +222,7 @@ export type PanelSize = { bottom: number | null; right: number | null };
  * Where a track's, clip's or mixer strip's panel goes: under the timeline. In a
  * roomy window with the inspector shown (`Settings.deskInspector`) it is the inspector at the right, as
  * in a desktop DAW; with the inspector hidden it takes the bottom. On a phone turned sideways it sits at
- * the right, so the timeline keeps its whole height. `pane` is the Tracks pane's own size, transport included.
+ * the right, so the timeline keeps its whole height. `pane` is the size of the area the panel shares with the timeline, without the transport bar under it.
  * `chosen` (`Settings.panelSize`) is where the panel's handle left it, kept between `range`'s least and
  * most; the inspector's width is `inspectorWidth` (`deskPanes`), moved by its divider on the song screen, not by a handle.
  */
