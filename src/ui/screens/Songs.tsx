@@ -463,7 +463,7 @@ export function Songs() {
           bottom: 0,
           paddingHorizontal: space.lg,
           paddingTop: space.md,
-          paddingBottom: Math.max(insets.bottom, space.md),
+          paddingBottom: Math.max(insets.bottom, space.lg),
           backgroundColor: c.bg,
           gap: space.md,
         }}
