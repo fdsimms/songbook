@@ -1004,7 +1004,7 @@ export function SearchField({
   const c = useColors();
   const wide = useWideScale();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md, paddingVertical: Math.round(10 * wide) }}>
       <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
       {chip ? (
         <Pressable
@@ -1030,7 +1030,9 @@ export function SearchField({
         returnKeyType="search"
         autoCorrect={false}
         accessibilityLabel={label}
-        style={{ flex: 1, color: c.ink, paddingRight: space.md, minHeight: Math.round(40 * wide), fontSize: size.body }}
+        // The bar gives the height, not the input, and the input takes no padding of its own: iOS draws the
+        // placeholder low in a tall input, and dundundun's search field fixed the same thing this way.
+        style={{ flex: 1, color: c.ink, paddingVertical: 0, paddingRight: space.md, minHeight: Math.round(20 * wide), fontSize: size.body, textAlignVertical: 'center' }}
       />
     </View>
   );
