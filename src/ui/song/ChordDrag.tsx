@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { PanResponder, ScrollView, Text, View, type HostInstance, type ScrollViewInstance, type ScrollViewProps, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { offeredChords } from '../../core/chords';
-import { placeChordAt } from '../../core/chordDrop';
+import { liftsChord, placeChordAt } from '../../core/chordDrop';
 import { edgeScrollStep } from '../../core/edgeScroll';
 import { editSong } from '../../core/song';
 import type { Song } from '../../core/types';
@@ -11,8 +11,8 @@ import { radius, size, space, useColors, weight } from '../theme';
 
 /**
  * Dragging a chord onto a word in the lyrics. The chord strip (`ChordDrawer`) sits under the lyrics, outside
- * the scrolling part, so a drag that starts on a chord belongs to the strip from the first touch and the lyrics
- * can't take it as a scroll. Each word on the sheet (`ChordTarget`) tells the store where it is; while a chord
+ * the scrolling part, so the lyrics can't take a drag from a chord as a scroll. Swiping the strip sideways scrolls it
+ * (it is only there while View's Chord tray is on); a chord dragged up comes off it. Each word on the sheet (`ChordTarget`) tells the store where it is; while a chord
  * is dragged the store works out which word is under the finger, and on letting go the chord goes in front of it
  * (src/core/chordDrop.ts). Typing the chord in Edit stays the way to place one without dragging.
  */
@@ -238,17 +238,18 @@ export function ChordTarget({ line, offset, enabled, children }: { line: number;
 
 const noSubscribe = () => () => undefined;
 
-/** The song's chords as a strip under the lyrics, to drag onto a word. Nothing shows while the sheet isn't on screen (Edit, Learn). */
-export function ChordDrawer({ song }: { song: Song }) {
+/** The song's chords as a strip under the lyrics, to drag onto a word, when `shown` (View's Chord tray). Nothing shows while the sheet isn't on screen (Edit, Learn). */
+export function ChordDrawer({ song, shown }: { song: Song; shown: boolean }) {
   const store = useContext(StoreContext);
   const c = useColors();
   const words = useSyncExternalStore(store ? store.subscribe : noSubscribe, () => store?.count() ?? 0);
-  if (!store || words === 0) return null;
+  const dragging = useSyncExternalStore(store ? store.subscribe : noSubscribe, () => !!store?.drag);
+  if (!shown || !store || words === 0) return null;
   const { inKey, others } = offeredChords(song.key, song.lyrics);
   return (
     <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingVertical: space.sm, gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: space.lg }}>Drag a chord onto a word</Text>
-      <ScrollView horizontal scrollEnabled={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
+      <Text style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: space.lg }}>Drag a chord up onto a word</Text>
+      <ScrollView horizontal scrollEnabled={!dragging} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
         {[...inKey, ...others].map((chord) => (
           <Chip key={chord} chord={chord} store={store} />
         ))}
@@ -262,7 +263,8 @@ function Chip({ chord, store }: { chord: string; store: DragStore }) {
   const responder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
+        // A sideways swipe scrolls the strip; the chord comes off it once the finger goes up (`liftsChord`).
+        onMoveShouldSetPanResponder: (_e, g) => liftsChord(g.dx, g.dy),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => store.begin(chord, e.nativeEvent.pageX, e.nativeEvent.pageY),
         onPanResponderMove: (_e, g) => store.move(g.moveX, g.moveY),
@@ -277,7 +279,7 @@ function Chip({ chord, store }: { chord: string; store: DragStore }) {
       accessible
       accessibilityRole="button"
       accessibilityLabel={`${chord} chord`}
-      accessibilityHint="Drag onto a word to put it there. In Edit, tap a chord in the bar instead."
+      accessibilityHint="Drag up onto a word to put it there. In Edit, tap a chord in the bar instead."
       style={{ minWidth: 52, height: 44, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}
     >
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{chord}</Text>

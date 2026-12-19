@@ -315,7 +315,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
         />
       </View>
     </DragScrollView>
-    <ChordDrawer song={song} />
+    <ChordDrawer song={song} shown={settings.chordTray} />
     </ChordDragProvider>
   );
 
