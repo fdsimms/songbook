@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { editSong } from '../../core/song';
 import { DEFAULT_WHOLE_MIX, wholeMixOf, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
+import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { PanelBody, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
@@ -10,14 +11,18 @@ import { space, useColors } from '../theme';
 import { StereoWidthEffect } from './Effects';
 import { Effect, Level, percent, strengthReadout, Toggle, typedPercent } from './EffectParts';
 import { EqControls } from './EqPanel';
+import type { PluginPlayback } from './Plugins';
+import { WholeMixPlugins } from './WholeMixPlugins';
 
 /**
  * The whole mix's panel (src/core/wholeMix.ts), opened from its strip in the mixer (Mixer.tsx): the EQ,
- * Glue and stereo width every track goes through, and Hear in mono.
+ * Glue and stereo width every track goes through, the plugins after them, and Hear in mono.
  */
 
 export function WholeMixPanel({
   song,
+  storage,
+  playback,
   change,
   mono,
   onMono,
@@ -27,6 +32,9 @@ export function WholeMixPanel({
   onDone,
 }: {
   song: Song;
+  storage: Storage | null;
+  /** Starting and stopping the song from a plugin's controls (Plugins.tsx). */
+  playback: PluginPlayback;
   change: Change;
   /** Hear in mono, the transport's (not saved with the song). */
   mono: boolean;
@@ -63,6 +71,7 @@ export function WholeMixPanel({
         pan={0}
         onChange={(changes) => set('width', changes)}
       />
+      <WholeMixPlugins song={song} storage={storage} change={change} playback={playback} />
       <HearInMono on={mono} onToggle={onMono} />
       <MatchLoudness on={matched} onToggle={onMatched} />
     </PanelBody>

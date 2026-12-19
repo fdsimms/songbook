@@ -179,6 +179,11 @@ export function versionTrackMixes(song: Pick<Song, 'mixVersions'>): TrackMix[] {
   return mixVersionsOf(song).flatMap((v) => Object.values(v.tracks));
 }
 
+/** The whole mix as the song has it and as each version keeps it, for the plugin settings files they still need. */
+export function wholeMixesOf(song: Pick<Song, 'wholeMix' | 'mixVersions'>): Pick<Track, 'plugins'>[] {
+  return [song.wholeMix, ...mixVersionsOf(song).map((v) => v.wholeMix)].filter((m): m is NonNullable<typeof m> => !!m);
+}
+
 /**
  * The tuned copies the versions would play, by their key (`tuneKey`): each track's takes tuned with a
  * version's pitch correction and the track's own changed notes. Kept when the song is opened

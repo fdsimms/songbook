@@ -63,6 +63,7 @@ describe('nativeWholeMix', () => {
       glueRelease: 0.15,
       widthOn: true,
       widthSides: 0.8,
+      plugins: [],
     });
   });
 
@@ -78,5 +79,34 @@ describe('nativeWholeMix', () => {
     expect(nativeWholeMix({ wholeMix: on }, 'stems')).toMatchObject({ eqOn: true, saturationOn: false, glueOn: false, widthOn: true, widthSides: 0.8 });
     expect(nativeWholeMix({ wholeMix: on }, 'none')).toMatchObject({ eqOn: false, saturationOn: false, glueOn: false, widthOn: false });
     expect(NO_WHOLE_MIX).toMatchObject({ eqOn: false, glueOn: false, widthOn: false });
+  });
+});
+
+describe('plugins on the whole mix', () => {
+  const amp = { id: 'p1', type: 'aufx', subtype: 'amp1', manufacturer: 'Test', name: 'Amp', maker: 'Test Audio', on: true, state: 'plugins/p1-a.aupreset' };
+  const verb = { id: 'p2', type: 'aufx', subtype: 'verb', manufacturer: 'Test', name: 'Verb', maker: 'Test Audio', on: false };
+
+  it('are read from a song file, kept in order, and absent when there are none', () => {
+    expect(parseWholeMix({ plugins: [amp, verb] })?.plugins).toEqual([amp, verb]);
+    expect(parseWholeMix({ plugins: [] })?.plugins).toBeUndefined();
+    expect(parseWholeMix({ plugins: [{ id: 'x' }] })?.plugins).toBeUndefined();
+    const song = { ...newSong('A', new Date(2026, 11, 19, 12)), wholeMix: { ...DEFAULT_WHOLE_MIX, plugins: [amp] } };
+    expect(parseSong(serializeSong(song))?.wholeMix?.plugins).toEqual([amp]);
+  });
+
+  it('count as the whole mix being used only while one is on, and are named after the effects', () => {
+    expect(wholeMixUsed({ wholeMix: { ...DEFAULT_WHOLE_MIX, plugins: [verb] } })).toBe(false);
+    expect(wholeMixUsed({ wholeMix: { ...DEFAULT_WHOLE_MIX, plugins: [amp] } })).toBe(true);
+    expect(wholeMixOn({ wholeMix: { ...DEFAULT_WHOLE_MIX, glue: { on: true, amount: 0.5 }, plugins: [amp, verb] } })).toEqual(['Glue', 'Amp']);
+  });
+
+  it('go to the engine for the mix, and not for stems, which would run them on each stem alone', () => {
+    const song = { wholeMix: { ...DEFAULT_WHOLE_MIX, plugins: [amp, verb] } };
+    expect(nativeWholeMix(song, 'mix').plugins).toEqual([
+      { id: 'p1', type: 'aufx', subtype: 'amp1', manufacturer: 'Test', on: true, state: 'plugins/p1-a.aupreset' },
+      { id: 'p2', type: 'aufx', subtype: 'verb', manufacturer: 'Test', on: false, state: '' },
+    ]);
+    expect(nativeWholeMix(song, 'stems').plugins).toEqual([]);
+    expect(nativeWholeMix(song, 'none').plugins).toEqual([]);
   });
 });

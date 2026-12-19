@@ -720,7 +720,7 @@ export interface Song {
   /** The echo every track can send to (`Track.songEchoSend`) (src/core/songEcho.ts). Absent is the default, on. */
   songEcho?: SongEcho;
   /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
-  wholeMix?: { eq: TrackEffects['eq']; saturation: TrackEffects['saturation']; glue: { on: boolean; amount: number }; width: TrackEffects['width'] };
+  wholeMix?: { eq: TrackEffects['eq']; saturation: TrackEffects['saturation']; glue: { on: boolean; amount: number }; width: TrackEffects['width']; plugins?: TrackPlugin[] };
   /** The mix kept under names, to switch between (src/core/mixVersions.ts). Absent is none. */
   mixVersions?: MixVersion[];
   /** The id of the version last saved or switched to. Absent is none. */

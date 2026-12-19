@@ -279,6 +279,7 @@ export function useTransport(args: {
   const heardWith = (s: Song, rawOn: boolean): Song => heardRaw(heardAlone(heardWithKeys(s, keysOpen.current), alone.current), rawOn);
   const heard = (s: Song): Song => heardWith(s, latest.current.raw);
   const mixWithPaths = (s: Song): NativeMix[] => soundOf(s).mix;
+  const wholeWithPaths = (s: Song): NativeWholeMix => soundOf(s).wholeMix;
   /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
   const readLevels = async (s: Song) => {
     latest.current.levels = await duckLevels(s, latest.current.storage);
@@ -871,7 +872,7 @@ export function useTransport(args: {
           await engine.setClickVolume(set.clickVolume);
           await speedFor('record');
           await engine.setSweepLoop(loop.start, loopLength(loop));
-          const segments = await lateFor(mixWithPaths(s), withFades(loopLayerSegments(schedule, trackId, loop), schedule), schedule);
+          const segments = await lateFor(mixWithPaths(s), wholeWithPaths(s), withFades(loopLayerSegments(schedule, trackId, loop), schedule), schedule);
           // A beatbox is one take from one input, whatever is armed for an interface.
           const started = await startRecord(beatbox ? { ...set, armedInputs: {} } : set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
           begun(started, s.id);
@@ -899,7 +900,7 @@ export function useTransport(args: {
         pendingMarks.current = [];
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
-        const segments = await lateFor(mixWithPaths(s), withFades(layerSegments(schedule, trackId, from), schedule), schedule);
+        const segments = await lateFor(mixWithPaths(s), wholeWithPaths(s), withFades(layerSegments(schedule, trackId, from), schedule), schedule);
         const started = await startRecord(set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
         begun(started, s.id);
         if (gone()) return void (await halt());
@@ -941,7 +942,7 @@ export function useTransport(args: {
         pendingMarks.current = [];
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
-        const segments = await lateFor(mixWithPaths(s), withFades(punchSegments(schedule, trackId, range), schedule), schedule);
+        const segments = await lateFor(mixWithPaths(s), wholeWithPaths(s), withFades(punchSegments(schedule, trackId, range), schedule), schedule);
         const started = await startRecord(set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId);
         begun(started, s.id);
         if (gone()) return void (await halt());

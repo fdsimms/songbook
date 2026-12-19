@@ -45,7 +45,7 @@ export async function measureSong(full: Song, storage: Storage): Promise<Measure
   const ready = await songRender(full, storage);
   if (!ready.ok) return ready;
   const { clips, mix, songReverb, wholeMix, length } = ready.render;
-  const { segments, render: start } = await lateForRender(mix, ready.render.segments, clips, { from: 0 });
+  const { segments, render: start } = await lateForRender(mix, wholeMix, ready.render.segments, clips, { from: 0 });
   const measure = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, { ...start, length, kWeights: kWeightingList(EXPORT_RATE), truePeak: truePeakFilter() });
   while (measured.size >= KEEP) measured.delete(measured.keys().next().value as string);
   measured.set(keyOf(full), { measure, length });
@@ -101,7 +101,7 @@ async function renderSong(full: Song, storage: Storage, mastering: AlbumMasterin
   const ready = await songRender(full, storage);
   if (!ready.ok) return ready;
   const { clips, mix, songReverb, wholeMix, length } = ready.render;
-  const { segments, render: start } = await lateForRender(mix, ready.render.segments, clips, { from: 0 });
+  const { segments, render: start } = await lateForRender(mix, wholeMix, ready.render.segments, clips, { from: 0 });
   const kWeights = kWeightingList(EXPORT_RATE);
   let plan = songPlan(mastering, full.id, first.measure);
   if (plan.limiter) {

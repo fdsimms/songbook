@@ -19,7 +19,7 @@ import { demoMixCheck } from './demo';
 import { beginJob } from './jobs';
 import { duckLevels } from './levels';
 import { PEAK_BUCKET, readPeaks } from './peaks';
-import { engineMix, ensurePluginStates, lateForRender } from './plugins';
+import { engineMix, engineWholeMix, ensurePluginStates, lateForRender } from './plugins';
 import { readAudio } from './samples';
 import type { Storage } from './storage';
 
@@ -156,7 +156,7 @@ async function check(
       for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
       const mix = engineMix(song, stem.mix, storage);
       await ensurePluginStates(mix, storage);
-      const late = await lateForRender(mix, withFades(songSegments(stem.schedule), stem.schedule), clips, { length: plan!.length, from: 0, kWeights: k, truePeak: [] as number[] });
+      const late = await lateForRender(mix, plan!.wholeMix, withFades(songSegments(stem.schedule), stem.schedule), clips, { length: plan!.length, from: 0, kWeights: k, truePeak: [] as number[] });
       const written = await engine.export(clips, mix, late.segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { ...late.render, name: `Mix check ${i + 1}`, format: 'wav' });
       made.push(written.path);
       tracks.push({ track, heard: await hear(written.path, plan!.length) });
@@ -168,9 +168,10 @@ async function check(
     for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
     const length = mixLength(song);
     const mix = engineMix(song, mixOf(song, levels), storage);
-    await ensurePluginStates(mix, storage);
-    const late = await lateForRender(mix, withFades(songSegments(schedule), schedule), clips, { length, from: 0, kWeights: k, truePeak: truePeakFilter() });
-    const written = await engine.export(clips, mix, late.segments, PLAIN_MASTER, nativeSongReverb(song), nativeWholeMix(song, 'mix'), { ...late.render, name: 'Mix check', format: 'wav' });
+    const wholeMix = engineWholeMix(song, nativeWholeMix(song, 'mix'), storage);
+    await ensurePluginStates([...mix, wholeMix], storage);
+    const late = await lateForRender(mix, wholeMix, withFades(songSegments(schedule), schedule), clips, { length, from: 0, kWeights: k, truePeak: truePeakFilter() });
+    const written = await engine.export(clips, mix, late.segments, PLAIN_MASTER, nativeSongReverb(song), wholeMix, { ...late.render, name: 'Mix check', format: 'wav' });
     made.push(written.path);
     const mixHeard = await hear(written.path, length);
     // How hard Share mix's limiter would work on this mix, measured untouched as Share mix measures it first.

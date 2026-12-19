@@ -286,6 +286,8 @@ export interface SongAudioNative {
    * (src/core/saturation.ts `SATURATION_DELAY`) where it's on. A track with neither is left out.
    */
   pluginLatency(mix: NativeMix[]): Promise<Record<string, number>>;
+  /** Seconds the whole mix's plugins that are on delay everything by, all told (src/core/plugins.ts `withWholeLatency`). */
+  wholeMixLatency(wholeMix: NativeWholeMix): Promise<number>;
   /**
    * Opens `plugin` (the one on `trackId` while that's loaded, or a copy with its settings) and says what
    * it offers. Rejects with the reason when it can't be opened.

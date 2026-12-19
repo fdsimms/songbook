@@ -141,7 +141,7 @@ export function EffectStrip({
               }}
             >
               {s.kind === 'plugin' ? (
-                plugin ? <PluginRow song={song} track={track} plugin={plugin} installed={installed} storage={storage} row={row} change={change} playback={playback} /> : null
+                plugin ? <PluginRow song={song} home={{ id: track.id, name: track.name, edit: editPlugins }} plugin={plugin} installed={installed} storage={storage} row={row} playback={playback} /> : null
               ) : (
                 <InEffectList row={row}>
                   <TrackEffect

@@ -221,7 +221,13 @@ function wholeMixOff(whole: Song['wholeMix']): string[] {
   const names = { eq: 'EQ', saturation: 'Saturation', glue: 'Glue', width: 'Stereo width' } as const;
   return (Object.keys(names) as (keyof typeof names)[])
     .filter((k) => !whole[k].on && JSON.stringify({ ...whole[k], on: false }) !== JSON.stringify({ ...DEFAULT_WHOLE_MIX[k], on: false }))
-    .map((k) => names[k]);
+    .map((k): string => names[k])
+    .concat(pluginsOf(whole).filter((p) => !p.on).map((p) => `${p.name} (plugin)`));
+}
+
+/** The whole mix's plugins that are on, in the order they play: after its own effects. */
+function wholeMixPlugins(whole: Song['wholeMix']) {
+  return pluginsOf(whole ?? {}).filter((p) => p.on).map((p) => ({ name: p.name, plugin: p.maker, ...(p.preset ? { preset: p.preset } : {}) }));
 }
 
 /** `sounds` are the owner's saved sounds (`Library.listSounds`), to name the one a track is set from. */
@@ -254,6 +260,7 @@ export function describeMix(song: Song, sounds: readonly SavedSound[]) {
       ...(whole?.saturation.on ? { saturation: { amount: pct(whole.saturation.amount) } } : {}),
       ...(whole?.glue.on ? { glue: { amount: pct(whole.glue.amount) } } : {}),
       ...(whole?.width.on ? { width: widthName(whole.width.amount) } : {}),
+      ...(wholeMixPlugins(whole).length > 0 ? { plugins: wholeMixPlugins(whole) } : {}),
       ...(wholeMixOff(whole).length > 0 ? { effectsOff: wholeMixOff(whole) } : {}),
     },
     // What Compare plays beside the mix, as its button says: a song on Apple Music, a reference track, or none.

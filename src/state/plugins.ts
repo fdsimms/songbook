@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { SongAudio, type NativeMix } from '../../modules/song-audio';
-import { nativePlugins, pluginStateFile, withLatency, withLeadIn, withPluginPaths, type NativePlugin, type PluginInfo } from '../core/plugins';
+import { nativePlugins, pluginStateFile, withLatency, withLeadIn, withPluginPaths, withWholeLatency, type NativePlugin, type PluginInfo } from '../core/plugins';
 import type { Segment } from '../core/loop';
 import { failureText } from '../core/failure';
 import { groupLatency } from '../core/groups';
 import type { Song, TrackPlugin } from '../core/types';
+import type { NativeWholeMix } from '../core/wholeMix';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
 
@@ -101,6 +102,11 @@ export function engineMix<T extends { plugins: NativePlugin[] }>(song: Song, mix
   return withPluginPaths(mix, (file) => storage.library.path(song.id, file));
 }
 
+/** The whole mix with its plugins' settings files made absolute for the engine, as `engineMix` does for the tracks. */
+export function engineWholeMix(song: Song, whole: NativeWholeMix, storage: Storage): NativeWholeMix {
+  return whole.plugins.some((p) => p.state) ? { ...whole, plugins: withPluginPaths([{ plugins: whole.plugins }], (file) => storage.library.path(song.id, file))[0].plugins } : whole;
+}
+
 /**
  * Fetches the plugin settings files a mix names (already absolute, `engineMix`) that iCloud hasn't
  * downloaded yet: the engine can only read one that's here, and a plugin whose file it can't read
@@ -119,15 +125,18 @@ export async function savePluginState(storage: Storage, songId: string, tempPath
 
 /**
  * The segments with each track started early by the delay its plugins and its saturation add
- * (`withLatency`, src/core/saturation.ts `SATURATION_DELAY`), as the engine measures it now. Unchanged
- * when no track has either on, so a song without any isn't slowed.
+ * (`withLatency`, src/core/saturation.ts `SATURATION_DELAY`), as the engine measures it now, and by
+ * the delay the whole mix's plugins add, which every track goes through. Unchanged when none is on,
+ * so a song without any isn't slowed. `whole` is the whole mix as it's rendered or played, so stems,
+ * which leave its plugins out, aren't moved for them.
  */
-export async function lateFor<S extends Segment>(mix: readonly NativeMix[], segments: S[], clips: readonly { trackId: string }[]): Promise<S[]> {
+export async function lateFor<S extends Segment>(mix: readonly NativeMix[], whole: NativeWholeMix, segments: S[], clips: readonly { trackId: string }[]): Promise<S[]> {
   const engine = SongAudio;
-  if (!engine || !mix.some((m) => m.saturationOn || m.plugins?.some((p) => p.on))) return segments;
+  const wholeOn = whole.plugins.some((p) => p.on);
+  if (!engine || (!wholeOn && !mix.some((m) => m.saturationOn || m.plugins?.some((p) => p.on)))) return segments;
   // A track in a group plays through the group's plugins too.
   const latency = groupLatency(mix, await engine.pluginLatency([...mix]));
-  return withLatency(segments, clips, latency);
+  return withLatency(segments, clips, wholeOn ? withWholeLatency(latency, mix, await engine.wholeMixLatency(whole)) : latency);
 }
 
 /**
@@ -136,11 +145,12 @@ export async function lateFor<S extends Segment>(mix: readonly NativeMix[], segm
  */
 export async function lateForRender<S extends Segment, R extends { from: number }>(
   mix: readonly NativeMix[],
+  whole: NativeWholeMix,
   segments: S[],
   clips: readonly { trackId: string }[],
   render: R,
 ): Promise<{ segments: S[]; render: R & { skip: number } }> {
-  return withLeadIn(await lateFor(mix, segments, clips), render);
+  return withLeadIn(await lateFor(mix, whole, segments, clips), render);
 }
 
 /** Clears out plugin settings no track uses, once each time a song is opened (`Library.cleanPluginStates`). */

@@ -18,7 +18,7 @@ import { engineHolds, engineLoaded } from './engineLoad';
 import { ownsEngine, takeEngine } from './engineOwner';
 import { duckLevels } from './levels';
 import { applyMaster } from './matchLoudness';
-import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import { engineMix, engineWholeMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 
 /**
@@ -107,7 +107,7 @@ export function soundOf(
   comparing: Comparing | null,
 ): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } {
   const { mix, songReverb, wholeMix } = comparedSound(s, { mix: mixOf(s, levels), songReverb: nativeSongReverb(s), wholeMix: nativeWholeMix(s, 'mix') }, comparing);
-  return { mix: storage ? engineMix(s, mix, storage) : mix, songReverb, wholeMix };
+  return { mix: storage ? engineMix(s, mix, storage) : mix, songReverb, wholeMix: storage ? engineWholeMix(s, wholeMix, storage) : wholeMix };
 }
 
 /** The clips with their files' paths: in the song's folder unless a clip gives its own absolute `path` (a scrap's recording). */
@@ -146,7 +146,7 @@ export async function loadClips(
     return;
   }
   for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
-  await ensurePluginStates(mix, st);
+  await ensurePluginStates([...mix, wholeMix], st);
   engineLoaded(null);
   await engine.load(native, mix, songReverb, wholeMix);
   engineLoaded(key);
@@ -191,12 +191,12 @@ async function loadAndPlaySong(engine: Engine, setup: PlaybackSetup, from: numbe
     const { startAt, clicks } = loopClicks({ grid: clickGridOf(s), loop, countInBars, metronome: set.metronome });
     await engine.setSweepLoop(loop.start, loopLength(loop));
     const at = loopEntry(loop, from, resume);
-    await engine.play(at === loop.start ? startAt : at, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
+    await engine.play(at === loop.start ? startAt : at, clicks, await lateFor(sound.mix, sound.wholeMix, withFades(loopSegments(schedule, loop), schedule), schedule));
     return at;
   }
   const at = songStart(s, from);
   const { startAt, clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
-  await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule));
+  await engine.play(startAt, clicks, await lateFor(sound.mix, sound.wholeMix, withFades(songSegments(schedule), schedule), schedule));
   return at;
 }
 
@@ -248,7 +248,7 @@ export async function heldSong(engine: Engine, owner: object, setup: PlaybackSet
   const schedule = scheduleOf(s);
   const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
   if (!engineHolds(loadKey(nativeClips(s, storage, schedule), sound.mix))) return null;
-  return { song: s, segments: await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule) };
+  return { song: s, segments: await lateFor(sound.mix, sound.wholeMix, withFades(songSegments(schedule), schedule), schedule) };
 }
 
 /**
@@ -323,7 +323,7 @@ export async function swapMadeTakes(engine: Engine, setup: PlaybackSetup, before
     // A voice swapped mid-note can be heard: in a loop it changes over where every pass starts again anyway.
     const at = retuned && looped ? nextPassStart(ahead, looped) : ahead + untilNextStep(s, looped ? loopTime(ahead, looped).time : ahead);
     const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
-    const segments = await lateFor(sound.mix, withFades(looped ? loopSegments(now, looped) : songSegments(now), now), now);
+    const segments = await lateFor(sound.mix, sound.wholeMix, withFades(looped ? loopSegments(now, looped) : songSegments(now), now), now);
     for (const i of swapped) {
       const path = storage.library.path(s.id, now[i].file);
       await storage.ensureDownloaded(path);
