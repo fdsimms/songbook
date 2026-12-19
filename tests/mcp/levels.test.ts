@@ -1,3 +1,4 @@
+import { savedInstalledPlugins } from '../../src/core/installedPlugins';
 import { describe, expect, it } from 'vitest';
 import { RATE, describeLevels, floatsOf, subBlocksOf } from '../../mcp/src/levels';
 import { TOOLS, type Context } from '../../mcp/src/tools';
@@ -110,6 +111,23 @@ describe('get_levels', () => {
     const library = new Library(new MemoryFiles(), '/songs');
     const saved = await library.saveSong(songOf([{ ...newTrack('Vocal', NOW), clips: [clip('c1', 'loud')] }]), null);
     await expect(tool('get_levels').run({ library, now: NOW }, { id: saved.id })).rejects.toThrow("can't read audio");
+  });
+});
+
+describe('get_installed_plugins', () => {
+  it('says when no device has listed its plugins', async () => {
+    const library = new Library(new MemoryFiles(), '/songs');
+    expect(await tool('get_installed_plugins').run({ library, now: NOW }, {})).toMatchObject({ devices: [], note: expect.stringContaining('open it once') });
+  });
+
+  it('lists each device with what Find plugins knows about its plugins', async () => {
+    const library = new Library(new MemoryFiles(), '/songs');
+    const plug = (name: string, maker: string) => ({ type: 'aufx', subtype: name.slice(0, 4), manufacturer: 'ikmm', name, maker });
+    await library.saveInstalledPlugins(savedInstalledPlugins([plug('AmpliTube', 'IK Multimedia'), plug('Mystery', 'Acme')], 'iPhone', NOW));
+    await library.saveInstalledPlugins(savedInstalledPlugins([], 'Mac', NOW));
+    const out = (await tool('get_installed_plugins').run({ library, now: NOW }, {})) as { devices: { device: string; plugins: unknown[] }[] };
+    expect(out.devices.map((d) => d.device)).toEqual(['iPhone', 'Mac']);
+    expect(out.devices[0].plugins).toEqual([{ name: 'AmpliTube', maker: 'IK Multimedia', kind: 'amp', does: 'Amp sim with cabinets and pedals' }, { name: 'Mystery', maker: 'Acme' }]);
   });
 });
 

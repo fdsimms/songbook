@@ -9,6 +9,7 @@ import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
 import { DEFAULT_A4, tunerA4 } from './tuner';
+import { INSTALLED_PLUGINS_FOLDER, installedPluginsFile, parseSavedInstalledPlugins, samePlugins, type SavedInstalledPlugins } from './installedPlugins';
 import { MIX_CHECK_FILE, parseSavedMixCheck, type SavedMixCheck } from './mixCheck';
 import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
@@ -108,7 +109,7 @@ const SONG_FILE = 'song.json';
 /** What the engine writes a made take (tuned, cleaned) as, in the order they're looked for. */
 const MADE_EXTS = ['m4a', 'caf'];
 /** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
-const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS]);
+const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS, INSTALLED_PLUGINS_FOLDER]);
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -1048,6 +1049,31 @@ export class Library {
   async saveMixCheck(songId: string, check: SavedMixCheck): Promise<void> {
     if (!(await this.files.exists(this.path(songId, SONG_FILE)))) return;
     await this.files.writeText(this.path(songId, MIX_CHECK_FILE), JSON.stringify(check, null, 2));
+  }
+
+  /** Every device's installed plugins (src/core/installedPlugins.ts), for the MCP; the ones that can't be read are left out. */
+  async loadInstalledPlugins(): Promise<SavedInstalledPlugins[]> {
+    const dir = join(this.root, INSTALLED_PLUGINS_FOLDER);
+    const out: SavedInstalledPlugins[] = [];
+    for (const name of await this.files.list(dir)) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const saved = parseSavedInstalledPlugins(await this.files.readText(join(dir, name)));
+        if (saved) out.push(saved);
+      } catch {
+        // A file iCloud hasn't downloaded yet: the device shows up once it has.
+      }
+    }
+    return out.sort((a, b) => a.device.localeCompare(b.device));
+  }
+
+  /** Keeps this device's plugins in the library. Writes nothing when they're the ones already there, since iCloud syncs every write. */
+  async saveInstalledPlugins(saved: SavedInstalledPlugins): Promise<void> {
+    const path = join(this.root, INSTALLED_PLUGINS_FOLDER, installedPluginsFile(saved.device));
+    const before = parseSavedInstalledPlugins(await this.files.readText(path).catch(() => null));
+    if (before && samePlugins(before, saved)) return;
+    await this.files.makeDir(join(this.root, INSTALLED_PLUGINS_FOLDER));
+    await this.files.writeText(path, JSON.stringify(saved, null, 2));
   }
 
   /** Ear training's progress (src/core/ear.ts), or the start when there's none or it can't be read. */
