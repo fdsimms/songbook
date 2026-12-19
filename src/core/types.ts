@@ -881,6 +881,8 @@ export interface Settings {
   stresses: boolean;
   /** Show each line's letter in the rhyme scheme (src/core/rhymeScheme.ts). */
   rhymeScheme: boolean;
+  /** Show the strip of chords to drag onto a word under the lyrics in Read (src/ui/song/ChordDrag.tsx). */
+  chordTray: boolean;
   /** In Focus writing, fade every line but the one being written (src/core/focus.ts). */
   focusSpotlight: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
