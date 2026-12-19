@@ -198,6 +198,21 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'get_installed_plugins',
+    description:
+      "The effect plugins (Audio Units from other apps) installed on each of the owner's devices, as each device last reported them: name, maker and, for the ones Tinpan's Find plugins list knows, what kind of effect it is and what it does. Use it to say which of the plugins they already have suits a sound, then point to where it goes (mixing_guide, Plugins). It reads a file each device keeps and cannot see a plugin's own controls or presets, so it can say which plugin to try but never what to set in it. A plugin on a track is in get_mix. A device that hasn't been opened with this version of Tinpan isn't listed.",
+    write: false,
+    input: {},
+    async run({ library }) {
+      const devices = await library.loadInstalledPlugins();
+      if (devices.length === 0) return { devices: [], note: "No device has listed its plugins yet. They're listed when Tinpan opens on an iPhone or Mac with this version, so ask them to open it once." };
+      return {
+        devices: devices.map((d) => ({ device: d.device, listedAt: d.at, plugins: d.plugins })),
+        note: "A plugin's name and maker are all most entries say. Where there's no kind, go by the name and say you're guessing what it does.",
+      };
+    },
+  },
+  {
     name: 'mixing_guide',
     description:
       "Tinpan's mixing controls by the names its screens give them, where each one is, and what it does, plus sounds someone might want (\"the vocal is buried\", \"muddy\", \"wider\", \"more space\") with the controls that get there and what to listen for. Takes one parameter, about: what they said they want, or a control's name (or the name of one of Check the mix's checks, for what it measures). Any other parameter is refused. With nothing passed it lists every goal, control and check. Controls come with their ranges and starting points under values. Use only these names and places when telling someone where to find something.",

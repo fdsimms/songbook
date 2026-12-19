@@ -431,7 +431,10 @@ every line drawn over the song, the effects that are off, and which tracks play 
 It can't hear the audio, but `get_levels` measures how loud each track and the mix are in each
 section from the recordings (before effects, so it compares sections rather than giving Share mix's
 loudness; it uses the Mac's `afconvert` to read them), and `get_mix_check` reads the last Check the
-mix you ran on the phone (the phone keeps it in `mixcheck.json` in the song's folder).
+mix you ran on the phone (the phone keeps it in `mixcheck.json` in the song's folder). `get_installed_plugins` lists
+the effect plugins installed on each device, which the phone and the Mac each keep in a file of their own in
+the `Installed plugins` folder, so it can say which plugin you already have suits a sound (it can't see a
+plugin's own controls).
 
 ```bash
 npm install --prefix mcp

@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../core/library';
 import { shareSongsJson, widgetJson } from '../core/widget';
 import type { Settings, SongSummary } from '../core/types';
 import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
+import { useKeepInstalledPlugins } from './keepInstalledPlugins';
 import { useInputOptions } from './useInputOptions';
 
 /**
@@ -44,6 +45,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   useInputOptions(settings);
+  useKeepInstalledPlugins(storage);
 
   const refresh = useCallback(async () => {
     const s = storageRef.current;
