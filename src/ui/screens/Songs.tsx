@@ -636,7 +636,7 @@ function SongRow({
         ) : null}
         {shown ? (
           <Text numberOfLines={table ? 1 : 2} style={{ color: c.inkSoft, fontSize: size.callout }}>
-            <MatchText text={shown} query={query} />
+            <MatchText text={shown} query={query} wash={c.fill} />
           </Text>
         ) : null}
       </View>

@@ -116,7 +116,7 @@ export function LatestSongCard({
         ) : null}
         {first ? (
           <Text numberOfLines={2} style={{ color: white, fontSize: size.body }}>
-            <MatchText text={first} query={query} />
+            <MatchText text={first} query={query} wash="rgba(255, 255, 255, 0.3)" />
           </Text>
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: PLAY_ROW_GAP }} onLayout={(e) => setPlayTop(e.nativeEvent.layout.y + PLAY_ROW_GAP)}>
