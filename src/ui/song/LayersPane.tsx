@@ -200,7 +200,7 @@ export function LayersPane({
   const levels = useDuckLevels(song, storage);
   const [selection, setSelection] = useState<Selection>(null);
   const [viewW, setViewW] = useState(300);
-  // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
+  // The size of the area the panel shares with the timeline (the transport and Keys panel are outside it, so a tall panel can't reach under them) and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
   const drumInspector = useDrumInspector();
@@ -809,8 +809,8 @@ export function LayersPane({
   return (
     <ScrollHoldContext.Provider value={holds}>
     <TimelineScrollContext.Provider value={timelineScroll}>
-    <View style={{ flex: 1 }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
-      <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }}>
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
       <HeldScrollView ref={page} flag={pageHeld} style={{ flex: 1 }} onScroll={(e) => {
           pageY.current = e.nativeEvent.contentOffset.y;
           onScroll(e);
