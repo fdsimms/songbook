@@ -49,7 +49,7 @@ async function planFor(engine: Engine, full: Song, storage: Storage | null, soun
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   // As playback hears it: the same sound, each track started early by the delay its plugins add (`lateForRender`).
   const { mix, songReverb, wholeMix } = sound;
-  const { segments, render } = await lateForRender(mix, withFades(songSegments(schedule), schedule), clips, { length: mixLength(song), from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: truePeakFilter() });
+  const { segments, render } = await lateForRender(mix, wholeMix, withFades(songSegments(schedule), schedule), clips, { length: mixLength(song), from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: truePeakFilter() });
   const first = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, render);
   const plan = masterPlan(MATCHED_LOUDNESS, first);
   if (plans.size >= KEPT) plans.delete(plans.keys().next().value!);

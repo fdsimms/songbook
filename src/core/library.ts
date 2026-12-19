@@ -18,7 +18,7 @@ import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
 import { cleanedFile } from './clean';
-import { versionTrackMixes, versionTuneKeys } from './mixVersions';
+import { versionTrackMixes, versionTuneKeys, wholeMixesOf } from './mixVersions';
 import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
 import { tunedFile } from './tune';
@@ -592,7 +592,7 @@ export class Library {
   /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanMadeTakes`. */
   async cleanPluginStates(song: Song): Promise<void> {
     // Settings a mix version still holds are kept too, for switching back to it.
-    await this.cleanMade(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song)]));
+    await this.cleanMade(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song), ...wholeMixesOf(song)]));
   }
 
   private async findMade(songId: string, fileOf: (ext: string) => string): Promise<string | null> {

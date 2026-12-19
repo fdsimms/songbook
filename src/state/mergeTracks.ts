@@ -36,7 +36,7 @@ async function merged(song: Song, trackIds: readonly string[], storage: Storage,
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
   // Not the whole mix: the merge becomes a track, which goes through it again when it plays.
-  const { segments, render } = await lateForRender(mix, withFades(songSegments(plan.schedule), plan.schedule), clips, { length: plan.length, from: plan.start, kWeights: k, truePeak: [] as number[] });
+  const { segments, render } = await lateForRender(mix, NO_WHOLE_MIX, withFades(songSegments(plan.schedule), plan.schedule), clips, { length: plan.length, from: plan.start, kWeights: k, truePeak: [] as number[] });
   const { peak } = await engine.measure(clips, mix, segments, PLAIN_MASTER, plan.songReverb, NO_WHOLE_MIX, render);
   const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
   const { path: temp } = await engine.export(clips, mix, segments, master, plan.songReverb, NO_WHOLE_MIX, { ...render, name: `merge-${Date.now()}`, format: 'lossless' });

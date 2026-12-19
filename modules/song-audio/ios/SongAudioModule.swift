@@ -326,12 +326,17 @@ struct WholeMixRecord: Record {
   /// Stereo width on the whole mix, after the Glue (Width.swift).
   @Field var widthOn: Bool = false
   @Field var widthSides: Double = 1
+  /// Its effect plugins (src/core/plugins.ts `nativePlugins`), after the width, in the order they play.
+  @Field var plugins: [PluginRecord] = []
 }
 
-/// The whole mix: every track and the song reverb and echo go into `input`, then through the EQ, saturation, Glue and width, into
-/// the destination the tracks went to before (the music mixer, where the click joins them, or a
+/// The whole mix: every track and the song reverb and echo go into `input`, then through the EQ, saturation, Glue and width,
+/// then its effect plugins, into the destination the tracks went to before (the music mixer, where the click joins them, or a
 /// render's bus, ahead of Share mix's limiter). Built before the song reverb and the tracks.
 final class WholeMixBus {
+  /// What `pluginDetails`, `setPluginPreset` and `showPlugin` take for a plugin here, where a track's id goes:
+  /// src/core/plugins.ts `WHOLE_MIX_ID`. Change one, change the other (tests/core/plugins.test.ts reads this line).
+  static let id = "wholeMix"
   let input = AVAudioMixerNode()
   let eq = ToneEq.make()
   let saturation = SaturationUnit.make()
@@ -347,6 +352,11 @@ final class WholeMixBus {
   /// while off; the app's own saturation and width only while on, so off they cost nothing. Wiring one
   /// in or out while the song plays is a change of the graph, made as `TrackChain.rewire` makes one.
   private var wired: [String] = ["none"]
+  /// The units of its own wired in now (`apply`), and its plugins in the order they play (`setPlugins`).
+  private var builtIn: [(String, AVAudioNode)] = []
+  private(set) var plugins: [PluginSlot] = []
+  /// Told when a plugin couldn't be opened (its id and why), or opened (nil): set for playback only.
+  var reported: ((String, String?) -> Void)?
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
     self.engine = engine
@@ -361,9 +371,21 @@ final class WholeMixBus {
     apply(WholeMixRecord())
   }
 
-  /// input -> [eq] -> [saturation] -> [glue] -> [width] -> output, with only the units that are on.
-  private func rewire(_ used: [(String, AVAudioNode)]) {
-    let names = used.map { $0.0 }
+  /// input -> [eq] -> [saturation] -> [glue] -> [width] -> [plugins] -> output, with only the units that are on, and
+  /// the plugins that are on and open. Unconfirmed without a build: that wiring a plugin in or out while the song
+  /// plays is heard as no more than a moment's gap, as for a track's (`TrackChain.rewire`).
+  private func rewire() {
+    // Each stop with the format it takes: a plugin takes what it settled on, and gives the format of the
+    // mixer after it, which turns it back into the chain's.
+    var stops: [(name: String, node: AVAudioNode, input: AVAudioFormat)] = []
+    for (name, node) in builtIn { stops.append((name, node, format)) }
+    for slot in plugins where slot.on {
+      guard let unit = slot.unit, let formats = slot.formats else { continue }
+      let key = "plugin:\(slot.id) \(ObjectIdentifier(slot).hashValue)"
+      stops.append((key, unit, formats.input))
+      stops.append((key + " after", slot.after, formats.output))
+    }
+    let names = stops.map { $0.name }
     if names == wired { return }
     wired = names
     let optional: [AVAudioNode] = [eq, saturation, glue, width]
@@ -373,11 +395,21 @@ final class WholeMixBus {
       engine.disconnectNodeInput(node)
       engine.detach(node)
     }
-    let path = used.map { $0.1 } + [output]
-    for node in path where node.engine == nil { engine.attach(node) }
-    for i in 0..<(path.count - 1) { engine.connect(path[i], to: path[i + 1], format: format) }
-    let bus = path[0] === output ? output.nextAvailableInputBus : 0
-    LiveWiring.join(input, to: [AVAudioConnectionPoint(node: path[0], bus: bus)], keeping: keep, engine: engine, format: format)
+    for slot in plugins {
+      for node in [slot.unit, slot.after] {
+        if let node = node, node.engine != nil {
+          engine.disconnectNodeOutput(node)
+          engine.disconnectNodeInput(node)
+        }
+      }
+    }
+    var path: [(node: AVAudioNode, input: AVAudioFormat)] = []
+    for stop in stops { path.append((stop.node, stop.input)) }
+    path.append((output, format))
+    for stop in path where stop.node.engine == nil { engine.attach(stop.node) }
+    for i in 0..<(path.count - 1) { engine.connect(path[i].node, to: path[i + 1].node, format: path[i + 1].input) }
+    let bus = path[0].node === output ? output.nextAvailableInputBus : 0
+    LiveWiring.join(input, to: [AVAudioConnectionPoint(node: path[0].node, bus: bus)], keeping: keep, engine: engine, format: path[0].input)
   }
 
   func apply(_ r: WholeMixRecord) {
@@ -385,7 +417,8 @@ final class WholeMixBus {
     if r.saturationOn { used.append(("saturation", saturation)) }
     used.append(("glue", glue))
     if r.widthOn { used.append(("width", width)) }
-    rewire(used)
+    builtIn = used
+    rewire()
     ToneEq.set(eq, on: r.eqOn, lowCut: r.eqLowCut, bands: r.eqBands)
     SaturationUnit.set(saturation, on: r.saturationOn, drive: r.saturationDrive)
     glue.bypass = !r.glueOn
@@ -406,7 +439,102 @@ final class WholeMixBus {
   }
 
   func detach(from engine: AVAudioEngine) {
+    for slot in plugins { detach(slot, from: engine) }
     for node in [output, keep, width, glue, saturation, eq, input] where node.engine != nil { engine.detach(node) }
+  }
+
+  /// `detach`, giving back the plugins that were open: still open, for the next `load` to wire in again
+  /// (`setPlugins`' `kept`) instead of opening each afresh, as `TrackChain.release` does.
+  func release(from engine: AVAudioEngine) -> [PluginSlot] {
+    let open = plugins.filter { $0.isOpen }
+    detach(from: engine)
+    return open
+  }
+
+  private func detach(_ slot: PluginSlot, from engine: AVAudioEngine) {
+    if let unit = slot.unit, unit.engine != nil { engine.detach(unit) }
+    if slot.after.engine != nil { engine.detach(slot.after) }
+  }
+
+  /// Seconds the plugins that are on delay the whole mix by, all told.
+  var latency: Double { plugins.reduce(0) { $0 + $1.latency } }
+
+  /// The plugin open here as `id`, if it's this Audio Unit and open.
+  func plugin(_ id: String, component: String) -> PluginSlot? {
+    plugins.first { $0.id == id && $0.component == component && $0.unit != nil }
+  }
+
+  /// Makes the plugins `records`, in that order, as `TrackChain.setPlugins` does for a track: ones already open are
+  /// kept (with a newer settings file applied), ones the last `load` left open (`kept`) are wired in again, new ones
+  /// are opened, and the rest are taken out. Asynchronous for playback (`opening` is left when each is done) and
+  /// waited for in a mixdown (`now`).
+  func setPlugins(_ records: [PluginRecord], opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
+    var next: [PluginSlot] = []
+    for r in records where !r.id.isEmpty {
+      if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
+        kept.on = r.on
+        TrackChain.applyState(r.state, to: kept)
+        next.append(kept)
+        continue
+      }
+      let slot = PluginSlot(r)
+      engine.attach(slot.after)
+      next.append(slot)
+      if now {
+        if let unit = PluginHost.openNow(r) {
+          unit.auAudioUnit.isRenderingOffline = true
+          place(unit, in: slot)
+        }
+        slot.opening = false
+        continue
+      }
+      opening?.enter()
+      PluginHost.open(r) { [weak self, weak slot] unit, failure in
+        defer { opening?.leave() }
+        guard let self = self, let slot = slot, self.plugins.contains(where: { $0 === slot }) else { return }
+        slot.opening = false
+        if let unit = unit {
+          self.place(unit, in: slot)
+        } else {
+          slot.failure = failure ?? ""
+        }
+        self.rewire()
+        self.reported?(slot.id, slot.failure)
+      }
+    }
+    let removed = plugins.filter { old in !next.contains(where: { $0 === old }) }
+    if !removed.isEmpty {
+      // Off the path before they're detached; `rewire` below joins it up again.
+      LiveWiring.hold(input, on: keep, engine: engine, format: format)
+      wired = ["none"]
+    }
+    for gone in removed { detach(gone, from: engine) }
+    plugins = next
+    rewire()
+  }
+
+  /// Attaches a plugin a load before had open (`release`), settling its formats again if the rate changed.
+  /// False when it can't be, so it's opened afresh instead. Unconfirmed without a build, as `TrackChain.adopt`.
+  private func adopt(_ slot: PluginSlot) -> Bool {
+    guard let unit = slot.unit, let formats = slot.formats else { return false }
+    if formats.input.sampleRate != format.sampleRate || formats.output.sampleRate != format.sampleRate {
+      guard let settled = PluginHost.formats(for: unit, rate: format.sampleRate) else { return false }
+      slot.formats = settled
+    }
+    engine.attach(slot.after)
+    engine.attach(unit)
+    return true
+  }
+
+  /// Attaches an opened plugin, once its formats are settled; one that takes neither stereo nor mono fails.
+  private func place(_ unit: AVAudioUnit, in slot: PluginSlot) {
+    guard let formats = PluginHost.formats(for: unit, rate: format.sampleRate) else {
+      slot.failure = "It doesn't take stereo or mono sound."
+      return
+    }
+    engine.attach(unit)
+    slot.unit = unit
+    slot.formats = formats
   }
 }
 
@@ -1474,6 +1602,7 @@ public class SongAudioModule: Module {
       }
       self.songReverb?.apply(songReverb)
       self.wholeMix?.apply(wholeMix)
+      self.wholeMix?.setPlugins(wholeMix.plugins, opening: nil)
       self.moveSweeps()
     }.runOnQueue(.main)
 
@@ -1523,6 +1652,26 @@ public class SongAudioModule: Module {
         }
       }
       asking.notify(queue: .main) { promise.resolve(latency.filter { $0.value > 0 }) }
+    }.runOnQueue(.main)
+
+    /// Seconds the whole mix's plugins that are on delay everything by, all told (src/core/plugins.ts `withWholeLatency`):
+    /// from the loaded whole mix's plugins, or from copies opened to ask.
+    AsyncFunction("wholeMixLatency") { (wholeMix: WholeMixRecord, promise: Promise) in
+      var total = 0.0
+      let asking = DispatchGroup()
+      for p in wholeMix.plugins where p.on {
+        if let slot = self.wholeMix?.plugin(p.id, component: PluginHost.key(p)) {
+          TrackChain.applyState(p.state, to: slot)
+          total += slot.latency
+          continue
+        }
+        asking.enter()
+        self.spare(p) { unit, _ in
+          if let unit = unit { total += max(0, unit.auAudioUnit.latency) }
+          asking.leave()
+        }
+      }
+      asking.notify(queue: .main) { promise.resolve(total) }
     }.runOnQueue(.main)
 
     /// Opens the plugin (the one on the loaded track, else a copy with its settings) and says what it
@@ -2066,6 +2215,7 @@ public class SongAudioModule: Module {
     for (trackId, chain) in chains {
       for slot in chain.release(from: engine) { kept["\(trackId)|\(slot.id)|\(slot.component)"] = slot }
     }
+    for slot in self.wholeMix?.release(from: engine) ?? [] { kept["\(WholeMixBus.id)|\(slot.id)|\(slot.component)"] = slot }
     self.songReverb?.detach(from: engine)
     self.wholeMix?.detach(from: engine)
     self.clips = []
@@ -2083,6 +2233,10 @@ public class SongAudioModule: Module {
     room.apply(songReverb)
     self.songReverb = room
     let opening = DispatchGroup()
+    whole.reported = { [weak self] pluginId, reason in
+      self?.sendEvent("onPlugin", ["trackId": WholeMixBus.id, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
+    }
+    whole.setPlugins(wholeMix.plugins, opening: opening, kept: { r in kept.removeValue(forKey: "\(WholeMixBus.id)|\(r.id)|\(PluginHost.key(r))") })
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix.
       let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
@@ -2117,6 +2271,7 @@ public class SongAudioModule: Module {
     old.stop()
     keys.unplug(engine: old)
     for (_, chain) in chains { _ = chain.release(from: old) }
+    _ = wholeMix?.release(from: old)
     chains = [:]
     songReverb = nil
     wholeMix = nil
@@ -2135,10 +2290,16 @@ public class SongAudioModule: Module {
 
   // MARK: - Plugins
 
+  /// The plugin open on the loaded track `trackId`, or on the whole mix when that's `WholeMixBus.id`.
+  private func loadedPlugin(_ trackId: String, _ plugin: PluginRecord) -> PluginSlot? {
+    if trackId == WholeMixBus.id { return wholeMix?.plugin(plugin.id, component: PluginHost.key(plugin)) }
+    return chains[trackId]?.plugin(plugin.id, component: PluginHost.key(plugin))
+  }
+
   /// Calls `use` with the plugin as the loaded track has it (its settings brought up to `plugin.state`),
   /// or with a copy opened for the purpose; rejects `promise` when it can't be opened.
   private func withPlugin(_ trackId: String, _ plugin: PluginRecord, _ promise: Promise, use: @escaping (AVAudioUnit) -> Void) {
-    if let slot = chains[trackId]?.plugin(plugin.id, component: PluginHost.key(plugin)), let unit = slot.unit {
+    if let slot = loadedPlugin(trackId, plugin), let unit = slot.unit {
       TrackChain.applyState(plugin.state, to: slot)
       use(unit)
       return
@@ -2180,7 +2341,7 @@ public class SongAudioModule: Module {
   private func saveState(of unit: AVAudioUnit, trackId: String, plugin: PluginRecord, promise: Promise) {
     do {
       let written = try PluginHost.writeState(unit)
-      if let slot = chains[trackId]?.plugin(plugin.id, component: PluginHost.key(plugin)), slot.unit === unit {
+      if let slot = loadedPlugin(trackId, plugin), slot.unit === unit {
         slot.ownState = written.data
       } else {
         spares = spares.filter { $0.value !== unit }
@@ -3330,6 +3491,8 @@ public class SongAudioModule: Module {
     // The whole mix's EQ and Glue, ahead of the limiter, as in playback.
     let whole = WholeMixBus(engine: engine, format: format, destination: bus)
     whole.apply(wholeMix)
+    // Its plugins are opened afresh and waited for, as the tracks' are, and told they're rendering offline.
+    whole.setPlugins(wholeMix.plugins, opening: nil, now: true)
     let room = SongReverbBus(engine: engine, format: format, destination: whole.input)
     room.apply(songReverb)
     for m in wiringOrder(mix) {

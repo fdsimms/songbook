@@ -238,7 +238,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     id: 'wholeMix',
     name: 'Whole mix',
     where: `${MIX_ROW('Whole mix')}.`,
-    does: 'Effects on everything together, after every track: EQ, Saturation, Glue and Stereo width, plus Hear in mono to check the mix on one speaker.',
+    does: 'Effects on everything together, after every track: EQ, Saturation, Glue and Stereo width, then any plugins added at the bottom, plus Hear in mono to check the mix on one speaker.',
     shown: [S('Whole mix', 'ui/song/Mixer.tsx')],
   },
   {
@@ -308,9 +308,9 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'plugins',
     name: 'Plugins',
-    where: `${SECTION('Effects')}: Add an effect lists the installed plugins after the effects. An added plugin has its own row in the list.`,
-    does: 'Effects from other apps installed on the device, such as an amp or a different reverb.',
-    shown: [S('Add an effect', 'ui/song/EffectStrip.tsx'), S('Plugins', 'ui/song/EffectStrip.tsx')],
+    where: `${SECTION('Effects')}: Add an effect lists the installed plugins after the effects. An added plugin has its own row in the list. On the whole mix: ${MIX_ROW('Whole mix')}, then Plugins and Add a plugin at the bottom of its panel.`,
+    does: 'Effects from other apps installed on the device, such as an amp or a different reverb. On a track they play before its own effects, or where the Order list puts them. On the whole mix they play last, in the order added, and a stem leaves them out.',
+    shown: [S('Add an effect', 'ui/song/EffectStrip.tsx'), S('Plugins', 'ui/song/EffectStrip.tsx'), S('Add a plugin', 'ui/song/WholeMixPlugins.tsx')],
   },
   {
     id: 'findPlugins',

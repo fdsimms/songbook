@@ -189,6 +189,17 @@ export function withLatency<S extends Segment>(segments: readonly S[], clips: re
 }
 
 /**
+ * Each track's delay with the whole mix's plugins' added: every track plays through them, so all start
+ * that much earlier. A track with no delay of its own is in the result too, which `withLatency` reads.
+ */
+export function withWholeLatency(latency: Readonly<Record<string, number>>, mix: readonly { trackId: string }[], whole: number): Record<string, number> {
+  if (!(whole > 0)) return { ...latency };
+  const out: Record<string, number> = {};
+  for (const m of mix) out[m.trackId] = (latency[m.trackId] ?? 0) + whole;
+  return out;
+}
+
+/**
  * An offline render (Share mix, stems, a section, a merge, an album's songs) of segments started early
  * by `withLatency`: a clip right at the render's start would begin before it, and the engine would skip
  * its first moment. So the render begins early by the most any segment starts before 0 (the segments and
@@ -200,6 +211,13 @@ export function withLeadIn<S extends Segment, R extends { from: number }>(segmen
   if (!(lead > 0)) return { segments: [...segments], render: { ...render, skip: 0 } };
   return { segments: segments.map((s) => ({ ...s, at: s.at + lead })), render: { ...render, from: render.from - lead, skip: lead } };
 }
+
+/**
+ * The id `pluginDetails`, `setPluginPreset` and `showPlugin` take for a plugin on the whole mix, where a
+ * track's id goes. A track's id is made by `newId`, which can't be this. Mirrored in SongAudioModule.swift
+ * (`WholeMixBus.id`): change one, change the other.
+ */
+export const WHOLE_MIX_ID = 'wholeMix';
 
 /** What a plugin can be on a device: working, being opened, not installed here, or failed to open (`reason`). */
 export type PluginStatus = { kind: 'ready' } | { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed'; reason: string };

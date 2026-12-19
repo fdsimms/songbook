@@ -261,6 +261,7 @@ Pure TypeScript, tested.
   - SharePanel (with TempoFileRow, the MIDI file sent with the stems, and LeftOutNotice, the tracks mute and solo leave out)
   - AddTracksFromFiles (Add tracks from files on the Tracks tab)
   - WholeMixPanel (EQ, saturation, Glue and width on the whole mix, Hear in mono)
+  - WholeMixPlugins (the whole mix's plugins, at the bottom of its panel)
   - EqPanel and EqGraph (the EQ's bands on a graph over the spectrum)
   - EffectParts (the rows every effect is built from)
   - EffectStrip (a track's effects in the order they play, each one line until opened, and Add an effect)

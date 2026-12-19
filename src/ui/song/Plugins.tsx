@@ -15,7 +15,8 @@ import {
   withPluginState,
   type PluginInfo,
 } from '../../core/plugins';
-import { editTrack } from '../../core/song';
+import { editSong, editTrack } from '../../core/song';
+import { wholeMixOf } from '../../core/wholeMix';
 import type { Section, Song, Track, TrackPlugin } from '../../core/types';
 import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
@@ -41,7 +42,7 @@ export interface PluginPlayback {
  * Changes a track's plugins, applied to the track as it is when the change runs, so a change made after
  * an await isn't lost to an older copy.
  */
-export function usePluginEdit(track: Track, change: Change): (fn: (list: TrackPlugin[]) => TrackPlugin[]) => void {
+export function usePluginEdit(track: Track, change: Change): PluginEdit {
   return (fn) =>
     change((s) => {
       const t = s.tracks.find((x) => x.id === track.id);
@@ -49,8 +50,33 @@ export function usePluginEdit(track: Track, change: Change): (fn: (list: TrackPl
     });
 }
 
+/**
+ * Changes the whole mix's plugins (src/core/wholeMix.ts), applied to the song as it is when the change runs,
+ * as `usePluginEdit` does for a track.
+ */
+export function useWholeMixPluginEdit(change: Change): PluginEdit {
+  return (fn) =>
+    change((s) => {
+      const now = wholeMixOf(s);
+      return editSong(s, { wholeMix: { ...now, plugins: fn(pluginsOf(now)) } }, new Date());
+    });
+}
+
+/** What changes a list of plugins: a track's (`usePluginEdit`) or the whole mix's (`useWholeMixPluginEdit`). */
+export type PluginEdit = (fn: (list: TrackPlugin[]) => TrackPlugin[]) => void;
+
+/**
+ * Where a plugin sits, for its row: `id` is what the engine knows the list by (a track's id, or
+ * `WHOLE_MIX_ID`), `name` is what its notices call it ("Vocal", "the whole mix"), and `edit` changes the list.
+ */
+export interface PluginHome {
+  id: string;
+  name: string;
+  edit: PluginEdit;
+}
+
 /** Adds `info` to the track, and gives the id it's added under, for opening its row. */
-export function addPlugin(edit: ReturnType<typeof usePluginEdit>, info: PluginInfo): string {
+export function addPlugin(edit: PluginEdit, info: PluginInfo): string {
   const id = newId();
   edit((list) => withPluginAdded(list, info, id));
   return id;
@@ -145,40 +171,38 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
 }
 
 /**
- * One effect plugin among a track's effects on Layers (src/core/plugins.ts): its line in the list, with
+ * One effect plugin among a track's effects on Layers, or the whole mix's plugins (src/core/plugins.ts): its line in the list, with
  * its own switch and, opened, its presets, its own controls and Remove. A plugin this device doesn't
  * have says so and keeps its settings.
  */
 export function PluginRow({
   song,
-  track,
+  home,
   plugin,
   installed,
   storage,
   row,
-  change,
   playback,
 }: {
   song: Song;
-  track: Track;
+  home: PluginHome;
   plugin: TrackPlugin;
   /** What this device has installed, read once for the whole list (`useInstalledPlugins`). */
   installed: PluginInfo[] | null;
   storage: Storage | null;
   /** Its place in the list, and whether it's open (EffectStrip.tsx). */
   row: EffectRow;
-  change: Change;
   playback: PluginPlayback;
 }) {
   const c = useColors();
-  const editPlugins = usePluginEdit(track, change);
+  const editPlugins = home.edit;
   const open = row.open;
   // The sheet stays open across renders: its button reaches the playback as it is now, not as it was.
   const playbackNow = useRef(playback);
   playbackNow.current = playback;
-  const failure = usePluginFailure(track.id, plugin.id);
+  const failure = usePluginFailure(home.id, plugin.id);
   const status = pluginStatus(plugin, installed, failure, false);
-  const notice = pluginNotice(plugin, status, track.name, deviceName());
+  const notice = pluginNotice(plugin, status, home.name, deviceName());
   const usable = !!SongAudio && !!storage && status.kind !== 'missing' && status.kind !== 'failed';
   const [details, setDetails] = useState<NativePluginDetails | null>(null);
   const [busy, setBusy] = useState<'controls' | 'preset' | null>(null);
@@ -190,18 +214,18 @@ export function PluginRow({
     if (!open || !engine || !storage || status.kind === 'missing') return;
     let stopped = false;
     engine
-      .pluginDetails(track.id, enginePlugin(song.id, plugin, storage))
+      .pluginDetails(home.id, enginePlugin(song.id, plugin, storage))
       .then((d) => {
         if (stopped) return;
         setDetails(d);
-        notePluginFailure(track.id, plugin.id, null);
+        notePluginFailure(home.id, plugin.id, null);
       })
-      .catch((e) => !stopped && notePluginFailure(track.id, plugin.id, errorDetail(e)));
+      .catch((e) => !stopped && notePluginFailure(home.id, plugin.id, errorDetail(e)));
     return () => {
       stopped = true;
     };
     // The plugin is asked again only when which one it is or its settings change.
-  }, [open, storage, status.kind, track.id, song.id, plugin.id, plugin.state]);
+  }, [open, storage, status.kind, home.id, song.id, plugin.id, plugin.state]);
 
   async function showControls() {
     const engine = SongAudio;
@@ -211,9 +235,9 @@ export function PluginRow({
     try {
       const native = enginePlugin(song.id, plugin, storage);
       const tapped = engine.addListener('onPluginSheet', (e) => (e.action === 'play' ? playbackNow.current.play() : playbackNow.current.stop()));
-      const temp = await engine.showPlugin(track.id, native, plugin.name).finally(() => tapped.remove());
+      const temp = await engine.showPlugin(home.id, native, plugin.name).finally(() => tapped.remove());
       // Whatever preset it's on now, if the knobs still match one.
-      const after = await engine.pluginDetails(track.id, native).catch(() => null);
+      const after = await engine.pluginDetails(home.id, native).catch(() => null);
       const file = await savePluginState(storage, song.id, temp, plugin.id);
       editPlugins((list) => withPluginState(list, plugin.id, file, after?.preset ?? null));
     } catch (e) {
@@ -229,7 +253,7 @@ export function PluginRow({
     setBusy('preset');
     setMessage(null);
     try {
-      const temp = await engine.setPluginPreset(track.id, enginePlugin(song.id, plugin, storage), name);
+      const temp = await engine.setPluginPreset(home.id, enginePlugin(song.id, plugin, storage), name);
       const file = await savePluginState(storage, song.id, temp, plugin.id);
       editPlugins((list) => withPluginState(list, plugin.id, file, name));
     } catch (e) {

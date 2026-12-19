@@ -18,7 +18,7 @@ import { stillCleaning } from '../core/clean';
 import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels } from './levels';
-import { engineMix, ensurePluginStates, lateForRender } from './plugins';
+import { engineMix, engineWholeMix, ensurePluginStates, lateForRender } from './plugins';
 import { withJob } from './jobs';
 import type { Storage } from './storage';
 
@@ -64,7 +64,7 @@ async function shareRendered(
   // Each track started early by the delay its plugins add, as in playback.
   const k = kWeightingList(EXPORT_RATE);
   const tp = truePeakFilter();
-  const { segments, render } = await lateForRender(mix, args.segments, clips, { length, from, kWeights: k, truePeak: tp });
+  const { segments, render } = await lateForRender(mix, wholeMix, args.segments, clips, { length, from, kWeights: k, truePeak: tp });
   const first = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, render);
   let plan = masterPlan(settings.mixLoudness, first);
   if (plan.limiter) {
@@ -119,8 +119,9 @@ export async function songRender(full: Song, storage: Storage): Promise<{ ok: tr
   const length = mixLength(song);
   const levels = await duckLevels(song, storage);
   const mix = engineMix(song, mixOf(song, levels), storage);
-  await ensurePluginStates(mix, storage);
-  return { ok: true, song, render: { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), segments: withFades(songSegments(schedule), schedule), length } };
+  const wholeMix = engineWholeMix(song, nativeWholeMix(song, 'mix'), storage);
+  await ensurePluginStates([...mix, wholeMix], storage);
+  return { ok: true, song, render: { clips, mix, songReverb: nativeSongReverb(song), wholeMix, segments: withFades(songSegments(schedule), schedule), length } };
 }
 
 /**
@@ -148,9 +149,10 @@ async function clipForSharing(full: Song, section: Section, label: string, stora
   const name = sectionClipName(song.title, label);
   const levels = await duckLevels(song, storage);
   const mix = engineMix(song, mixOf(song, levels), storage);
-  await ensurePluginStates(mix, storage);
+  const wholeMix = engineWholeMix(song, nativeWholeMix(song, 'mix'), storage);
+  await ensurePluginStates([...mix, wholeMix], storage);
   return shareRendered(
-    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, format: 'aac' },
+    { clips, mix, songReverb: nativeSongReverb(song), wholeMix, length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, format: 'aac' },
     settings,
   );
 }
@@ -189,7 +191,7 @@ async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly 
       const mix = engineMix(song, stem.mix, storage);
       await ensurePluginStates(mix, storage);
       // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
-      const late = await lateForRender(mix, withFades(songSegments(stem.schedule), stem.schedule), clips, { length: plan!.length, from: 0, kWeights: k, truePeak: [] as number[] });
+      const late = await lateForRender(mix, plan!.wholeMix, withFades(songSegments(stem.schedule), stem.schedule), clips, { length: plan!.length, from: 0, kWeights: k, truePeak: [] as number[] });
       const written = await engine.export(clips, mix, late.segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { ...late.render, name: stemFileName(stem.name, render, sound), format: 'wav' });
       paths.push(written.path);
     }

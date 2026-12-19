@@ -10,7 +10,7 @@ import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
 import type { Song } from '../core/types';
 import type { Levels } from '../core/duck';
 import { nativeWholeMix } from '../core/wholeMix';
-import { engineMix, ensurePluginStates, lateForRender } from './plugins';
+import { engineMix, engineWholeMix, ensurePluginStates, lateForRender } from './plugins';
 import type { Storage } from './storage';
 
 /**
@@ -28,9 +28,10 @@ async function measureLoudness(song: Song, storage: Storage, sound: Sound): Prom
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   const mix = engineMix(song, sound.mix, storage);
-  await ensurePluginStates(mix, storage);
-  const { segments, render } = await lateForRender(mix, withFades(songSegments(schedule), schedule), clips, { length: Math.max(songLength(song), mixLength(song)), from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: [] as number[] });
-  const measured = await engine.measure(clips, mix, segments, PLAIN_MASTER, sound.songReverb, sound.wholeMix, render);
+  const wholeMix = engineWholeMix(song, sound.wholeMix, storage);
+  await ensurePluginStates([...mix, wholeMix], storage);
+  const { segments, render } = await lateForRender(mix, wholeMix, withFades(songSegments(schedule), schedule), clips, { length: Math.max(songLength(song), mixLength(song)), from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: [] as number[] });
+  const measured = await engine.measure(clips, mix, segments, PLAIN_MASTER, sound.songReverb, wholeMix, render);
   return integratedLoudness(measured.blocks);
 }
 

@@ -197,6 +197,16 @@ describe('what a track is set from, and the rest the panels show', () => {
   });
 });
 
+describe('the whole mix in describeMix', () => {
+  const amp = { id: 'p1', type: 'aufx', subtype: 'amp1', manufacturer: 'Test', name: 'Amp', maker: 'Test Audio', on: true, preset: 'Clean' };
+  const verb = { id: 'p2', type: 'aufx', subtype: 'verb', manufacturer: 'Test', name: 'Verb', maker: 'Test Audio', on: false };
+
+  it('lists the plugins that are on, and names the ones that are off', () => {
+    const wholeMix = { ...DEFAULT_WHOLE_MIX, plugins: [amp, verb] };
+    expect(describeMix(song([track('Vocal')], { wholeMix }), []).wholeMix).toEqual({ plugins: [{ name: 'Amp', plugin: 'Test Audio', preset: 'Clean' }], effectsOff: ['Verb (plugin)'] });
+  });
+});
+
 describe('get_mix', () => {
   it('reads a saved song and changes nothing', async () => {
     const files = new MemoryFiles();

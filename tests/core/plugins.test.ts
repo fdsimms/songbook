@@ -1,4 +1,6 @@
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { effectsTail, hasEffects, reverbSpaceOf } from '../../src/core/effects';
 import { stemsPlan } from '../../src/core/mixdown';
@@ -15,6 +17,8 @@ import {
   pluginStatus,
   samePlugin,
   withLatency,
+  withWholeLatency,
+  WHOLE_MIX_ID,
   withLeadIn,
   withPluginAdded,
   withPluginOn,
@@ -255,5 +259,30 @@ describe('noPluginsNotice', () => {
     const notice = noPluginsNotice(list);
     expect(notice).toContain('1 from Apple, 2 built into Tinpan and 0 from other makers.');
     expect(notice).not.toContain('None of the ones');
+  });
+});
+
+describe("making up for the delay the whole mix's plugins add", () => {
+  const mix = [{ trackId: 'gtr' }, { trackId: 'vox' }, { trackId: 'kick' }];
+
+  it('adds it to every track, on top of its own', () => {
+    expect(withWholeLatency({ gtr: 0.01 }, mix, 0.02)).toEqual({ gtr: 0.03, vox: 0.02, kick: 0.02 });
+  });
+
+  it('changes nothing when they add none', () => {
+    expect(withWholeLatency({ gtr: 0.01 }, mix, 0)).toEqual({ gtr: 0.01 });
+  });
+
+  it('starts every clip that much earlier through withLatency', () => {
+    const segments = [{ clip: 0, at: 1, offset: 0, length: 2 }, { clip: 1, at: 1, offset: 0, length: 2 }];
+    const out = withLatency(segments, [{ trackId: 'gtr' }, { trackId: 'vox' }], withWholeLatency({}, mix, 0.02));
+    expect(out.map((s) => s.at)).toEqual([0.98, 0.98]);
+  });
+});
+
+describe('the id the engine knows the whole mix by', () => {
+  it('is the same in the Swift', () => {
+    const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/SongAudioModule.swift'), 'utf8');
+    expect(swift).toContain(`static let id = "${WHOLE_MIX_ID}"`);
   });
 });
