@@ -7,6 +7,7 @@ import { stemsPlan } from '../../src/core/mixdown';
 import {
   PLUGIN_TAIL,
   hasPluginsOn,
+  namedPresets,
   nativePlugins,
   noPluginsNotice,
   parsePlugins,
@@ -284,5 +285,12 @@ describe('the id the engine knows the whole mix by', () => {
   it('is the same in the Swift', () => {
     const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/SongAudioModule.swift'), 'utf8');
     expect(swift).toContain(`static let id = "${WHOLE_MIX_ID}"`);
+  });
+});
+
+describe('namedPresets', () => {
+  it('drops a preset with no name and keeps the rest in order', () => {
+    expect(namedPresets(['', 'Wide', '  ', 'Narrow'])).toEqual(['Wide', 'Narrow']);
+    expect(namedPresets([''])).toEqual([]);
   });
 });
