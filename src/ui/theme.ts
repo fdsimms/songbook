@@ -67,6 +67,8 @@ const light = {
   onColor: '#FFFFFF',
   /** A pale wash of white on the song's color: a button on the band. */
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
+  /** The playhead on a song's tile: yellow, which shows on every song color (`playhead` is red, which vanishes on Ember, Brick and Rose) and apart from the white waveform. Same in light and dark, as the tile is. */
+  onSongPlayhead: '#FFD93D',
   /** The track of a segmented control on the song's band: a dark wash of the song's color. */
   bandTrack: 'rgba(0, 0, 0, 0.16)',
 };
@@ -110,6 +112,7 @@ const dark: typeof light = {
   onSong: '#FFFFFF',
   onColor: '#FFFFFF',
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
+  onSongPlayhead: '#FFD93D',
   /** The track of a segmented control on the song's band: a dark wash of the song's color. */
   bandTrack: 'rgba(0, 0, 0, 0.16)',
 };
