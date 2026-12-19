@@ -123,7 +123,7 @@ export function LatestSongCard({
           <View style={{ width: PLAY_SIDE, height: PLAY_SIDE }} />
           {/* In a roomy window the card is wide, so the waveform stops at a scrubber's width and the time sits after it. */}
           <View style={{ flex: 1, maxWidth: roomy ? SCRUB_MAX : undefined, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-            <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={34} waveColor="rgba(255, 255, 255, 0.75)" color={white} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
+            <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={34} waveColor="rgba(255, 255, 255, 0.75)" color={c.onSongPlayhead} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
           </View>
           {roomy && length > 0 ? <Text style={{ color: white, fontSize: size.small, ...tabular }}>{`${formatTime(playing || paused ? position : 0)} / ${formatTime(length)}`}</Text> : null}
         </View>
