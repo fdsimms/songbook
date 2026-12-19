@@ -59,8 +59,11 @@ export function noPluginsNotice(installed: readonly PluginInfo[]): string {
   const base = 'No effect plugins are installed. Amp sims and other effects from the App Store that work in GarageBand show up here.';
   if (installed.length === 0) return base;
   const apple = installed.filter((p) => p.manufacturer === APPLE).length;
-  const others = installed.length - apple;
-  return `${base}\niOS lists ${installed.length} audio units on this device: ${apple} from Apple and ${others} from other makers. None of the others is an effect that can be added.`;
+  // Tinpan's own effects register as audio units too, so iOS lists them; they aren't another app's.
+  const own = installed.filter((p) => p.manufacturer === TINPAN).length;
+  const others = installed.length - apple - own;
+  const counts = `iOS lists ${installed.length} audio units on this device: ${apple} from Apple, ${own} built into Tinpan and ${others} from other makers.`;
+  return others > 0 ? `${base}\n${counts} None of the ones from other makers is an effect that can be added.` : `${base}\n${counts}`;
 }
 
 /** The track's plugins, or none. */
