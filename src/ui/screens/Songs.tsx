@@ -463,7 +463,8 @@ export function Songs() {
           bottom: 0,
           paddingHorizontal: space.lg,
           paddingTop: space.md,
-          paddingBottom: Math.max(insets.bottom, space.lg),
+          // The bottom inset is the floating tab bar's top edge, so leave a gap above it (the home indicator alone, in the web preview, gets the larger gap).
+          paddingBottom: Math.max(insets.bottom + space.md, space.lg),
           backgroundColor: c.bg,
           gap: space.md,
         }}
@@ -474,7 +475,8 @@ export function Songs() {
           </View>
         ) : null}
         {roomy ? null : (
-          <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
+          // The system's tab bar floats a little further in from the screen's edges than the list's margin, so the button is inset to the bar's width.
+          <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center', paddingHorizontal: TAB_BAR_SIDE_INSET }}>
             <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1 }} />
           </View>
         )}
@@ -484,6 +486,9 @@ export function Songs() {
     </View>
   );
 }
+
+/** How much further in the system's floating tab bar sits than the screen's side margin (`space.lg`), measured on a device. */
+const TAB_BAR_SIDE_INSET = 5;
 
 /** Tells the list where each row is, for painting a run of them (PaintList). Rows' places are read from their cells. */
 const RowLayout = createContext<(id: string) => (e: { nativeEvent: { layout: { y: number; height: number } } }) => void>(() => () => undefined);
