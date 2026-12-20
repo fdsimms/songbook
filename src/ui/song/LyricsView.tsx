@@ -49,13 +49,13 @@ export function LyricsViewButton({ count, open, onPress }: { count: number; open
 }
 
 /** How many of the panel's switches are on, for the button. */
-export function lyricsViewCount({ mode, settings, rhymes, scraps, marks }: { mode: 'edit' | 'read'; settings: Settings; rhymes: boolean; scraps: boolean; /** Whether Syllables, Rhyme scheme and Stresses are offered (read, with lyrics). */ marks: boolean }): number {
-  const shown = mode === 'read' && marks ? [settings.syllables, settings.rhymeScheme, settings.stresses] : [];
+export function lyricsViewCount({ mode, settings, rhymes, scraps, marks }: { mode: 'edit' | 'read'; settings: Settings; rhymes: boolean; scraps: boolean; /** Whether Syllables, Rhyme scheme, Stresses and Chord tray are offered (read, with lyrics). */ marks: boolean }): number {
+  const shown = mode === 'read' && marks ? [settings.syllables, settings.rhymeScheme, settings.stresses, settings.chordTray] : [];
   return [...shown, rhymes, scraps].filter(Boolean).length;
 }
 
 /**
- * The panel View opens: in Read, what's drawn on the lyrics (syllable counts, the rhyme scheme, stresses), how
+ * The panel View opens: in Read, what's drawn on the lyrics (syllable counts, the rhyme scheme, stresses), the chord tray, how
  * chords are written and the key; in Edit, Focus writing. Rhymes and Scraps open their panels under the
  * lyrics in both. Each is a row with a switch, as in Settings.
  */
@@ -76,7 +76,7 @@ export function LyricsViewPanel({
   mode: 'edit' | 'read';
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
-  /** Whether Syllables, Rhyme scheme and Stresses are offered (read, with lyrics). */
+  /** Whether Syllables, Rhyme scheme, Stresses and Chord tray are offered (read, with lyrics). */
   marks: boolean;
   /** The ways the chords can be written; the choice is offered when there's more than one. */
   views: ChordView[];
@@ -102,6 +102,9 @@ export function LyricsViewPanel({
       </Row>,
       <Row key="stresses" title="Stresses" subtitle="Which syllables are stressed">
         <Switch accessibilityLabel="Stresses" value={settings.stresses} onValueChange={() => void updateSettings({ stresses: !settings.stresses })} />
+      </Row>,
+      <Row key="tray" title="Chord tray" subtitle="Chords to drag onto a word">
+        <Switch accessibilityLabel="Chord tray" value={settings.chordTray} onValueChange={() => void updateSettings({ chordTray: !settings.chordTray })} />
       </Row>,
     );
   }

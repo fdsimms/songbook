@@ -37,3 +37,14 @@ export function placeChordAt(lyrics: string, line: number, offset: number, chord
   lines[line] = raw.slice(0, at) + mark + raw.slice(end);
   return lines.join('\n');
 }
+
+/**
+ * Whether a finger that went down on a chord in the strip and has moved by (`dx`, `dy`) is lifting the chord
+ * (up, toward the lyrics) rather than swiping the strip sideways to see more chords. Until it is, the strip scrolls.
+ */
+export function liftsChord(dx: number, dy: number): boolean {
+  return dy <= -LIFT_DISTANCE && -dy > Math.abs(dx);
+}
+
+/** How far up, in points, a chord has to be dragged before it comes off the strip. */
+const LIFT_DISTANCE = 10;
