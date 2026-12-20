@@ -215,8 +215,8 @@ enum PluginHost {
   }
 }
 
-/// The sheet a plugin's own controls are shown in: Play or Stop, its title, Done, the plugin's view, and a
-/// line under it. `closed` is called once, whether Done was tapped or the sheet swiped away.
+/// The sheet a plugin's own controls are shown in: Play or Stop, its title, a power button, Done, the plugin's
+/// view, and a line under it. `closed` is called once, whether Done was tapped or the sheet swiped away.
 final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDelegate {
   /// Whether the song is playing, and asking for it to start (true) or stop: the transport is JS's, so the
   /// button only asks, and shows what's happening by checking a few times a second.
@@ -225,20 +225,48 @@ final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDeleg
     let ask: (Bool) -> Void
   }
 
+  /// Whether the plugin is on, and asking for it to be switched on (true) or off. Whether it is on is JS's
+  /// (the track's plugin list), so the button only asks and shows what it last asked for.
+  struct Power {
+    let on: Bool
+    let ask: (Bool) -> Void
+  }
+
   private let content: UIViewController
   private var closed: (() -> Void)?
   private let playback: Playback
+  private let power: Power
+  private var powerOn: Bool
   private var shownRunning: Bool?
   private var timer: Timer?
 
-  init(content: UIViewController, title: String, playback: Playback, closed: @escaping () -> Void) {
+  init(content: UIViewController, title: String, playback: Playback, power: Power, closed: @escaping () -> Void) {
     self.content = content
     self.closed = closed
     self.playback = playback
+    self.power = power
+    self.powerOn = power.on
     super.init(nibName: nil, bundle: nil)
     navigationItem.title = title
-    navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
+    showPower()
     showPlayback()
+  }
+
+  /// Done, with the power button beside it (the first item is the rightmost). Blue while the plugin is on, grey while it's off.
+  private func showPower() {
+    let done = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
+    let item = UIBarButtonItem(image: UIImage(systemName: "power"), style: .plain, target: self, action: #selector(togglePower))
+    item.tintColor = powerOn ? .systemBlue : .secondaryLabel
+    item.accessibilityLabel = "Plugin"
+    item.accessibilityValue = powerOn ? "On" : "Off"
+    item.accessibilityTraits = powerOn ? [.button, .selected] : .button
+    navigationItem.rightBarButtonItems = [done, item]
+  }
+
+  @objc private func togglePower() {
+    powerOn.toggle()
+    power.ask(powerOn)
+    showPower()
   }
 
   override func viewWillAppear(_ animated: Bool) {
