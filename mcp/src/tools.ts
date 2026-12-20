@@ -5,6 +5,7 @@ import { capoOf } from '../../src/core/chords';
 import { stringLetters, tuningOf } from '../../src/core/tab';
 import { describeLevels, takesPlayed, type Decode } from './levels';
 import { lookUp } from './mixGuide';
+import { SKILL_NAMES, SKILLS_BY_NAME, skillCatalog, skillDocument } from './skills';
 import { keyTonic } from '../../src/core/chords';
 import { TUNING_PRESETS, tuningLabel, tuningName, tuningNotes } from '../../src/core/tuning';
 import { change, loadOrThrow, scrapId, str, UNREADABLE } from './access';
@@ -220,6 +221,18 @@ export const TOOLS: Tool[] = [
     input: { about: { kind: 'query', description: 'What they want the mix to sound like, in their words, or the name of a control.', optional: true } },
     async run(_ctx, { about }) {
       return lookUp(str(about));
+    },
+  },
+  {
+    name: 'get_tinpan_skill',
+    description: `Step-by-step guides for two routines: mixing-coach (explaining how to get a sound, which changes nothing) and song-check (pointing at what is off in a lyrics sheet, never writing words). Without a name, lists them. Read the one that fits before you start. A guide is instructions and holds no lyrics.`,
+    write: false,
+    input: { name: { kind: 'choice', description: `One of ${SKILL_NAMES.join(', ')}. Leave out to list them.`, optional: true } },
+    async run(_ctx, { name }) {
+      if (name === undefined) return skillCatalog();
+      const skill = SKILLS_BY_NAME.get(String(name));
+      if (!skill) throw new Error(`There is no guide called "${name}". The guides are:\n${skillCatalog()}`);
+      return skillDocument(skill);
     },
   },
   {
