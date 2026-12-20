@@ -40,6 +40,11 @@ export function samePlugin(a: Pick<PluginInfo, 'type' | 'subtype' | 'manufacture
   return a.type === b.type && a.subtype === b.subtype && a.manufacturer === b.manufacturer;
 }
 
+/** The presets worth offering: a plugin can list one with no name (a default), which a chip couldn't label and picking it would change nothing. */
+export function namedPresets(presets: readonly string[]): string[] {
+  return presets.filter((p) => p.trim() !== '');
+}
+
 /** The plugins offered for a track, from what's installed: effects not made by Apple or by Tinpan itself, each once, by name. */
 export function pluginChoices(installed: readonly PluginInfo[]): PluginInfo[] {
   const out: PluginInfo[] = [];

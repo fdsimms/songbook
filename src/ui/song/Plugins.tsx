@@ -7,6 +7,7 @@ import {
   noPluginsNotice,
   pluginChoices,
   pluginNotice,
+  namedPresets,
   pluginStatus,
   pluginsOf,
   withPluginAdded,
@@ -263,7 +264,7 @@ export function PluginRow({
     }
   }
 
-  const presets = details?.presets ?? [];
+  const presets = namedPresets(details?.presets ?? []);
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <ListRow title={plugin.name} detail={plugin.maker ? `Plugin by ${plugin.maker}` : 'Plugin'} on={plugin.on} onToggle={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} row={row} />
@@ -299,7 +300,7 @@ export function PluginRow({
             ) : null}
             <Button title="Remove" kind="danger" onPress={() => editPlugins((list) => withPluginRemoved(list, plugin.id))} />
           </View>
-          {usable && details && !details.hasControls ? <Body soft>{plugin.name} has no controls of its own. Pick one of its presets instead.</Body> : null}
+          {usable && details && !details.hasControls ? <Body soft>{presets.length > 0 ? `${plugin.name} has no controls of its own. Pick one of its presets instead.` : `${plugin.name} has no controls or presets to change.`}</Body> : null}
           {message ? <Notice text={message} /> : null}
         </View>
       ) : null}
