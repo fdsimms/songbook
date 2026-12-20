@@ -16,6 +16,7 @@ import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './so
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
+import { PLUGIN_PRESETS, parsePluginPreset, pluginPresetFile, serializePluginPreset, type PluginPreset } from './pluginPresets';
 import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
 import { cleanedFile } from './clean';
 import { versionTrackMixes, versionTuneKeys, wholeMixesOf } from './mixVersions';
@@ -51,6 +52,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/Albums/<id>.json     an album or EP (src/core/album.ts)
  *     <songs>/Sounds/<id>.json     a track's effects saved as a sound, its plugins' settings in Sounds/<id>/ (src/core/savedSounds.ts)
  *     <songs>/Albums/<id>-cover-<time>.jpg  its cover art, when it has some
+ *     <songs>/Plugin presets/<id>.json  a plugin's settings saved under a name, <id>.aupreset beside it (src/core/pluginPresets.ts)
  *     <songs>/Scraps/<id>.json     a scrap in the rummage bin (src/core/scraps.ts)
  *     <songs>/Scraps/<id>.m4a      its recording, when it has one
  *     <songs>/Ear training/progress.json  ear training's step and recent answers (src/core/ear.ts)
@@ -109,7 +111,7 @@ const SONG_FILE = 'song.json';
 /** What the engine writes a made take (tuned, cleaned) as, in the order they're looked for. */
 const MADE_EXTS = ['m4a', 'caf'];
 /** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
-const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS, INSTALLED_PLUGINS_FOLDER]);
+const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS, INSTALLED_PLUGINS_FOLDER, PLUGIN_PRESETS]);
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -962,6 +964,65 @@ export class Library {
       await this.files.makeDir(join(this.folder(songId), c.to.split('/')[0]));
       await this.files.copy(this.soundPath(soundId, c.from), this.path(songId, c.to));
     }
+  }
+
+  // ==== Plugin presets ====
+
+  private pluginPresetPath(file: string): string {
+    return join(this.root, PLUGIN_PRESETS, file);
+  }
+
+  /** Every readable preset of the owner's, for every plugin, in no order (`presetsFor`). One that can't be read is left out. */
+  async listPluginPresets(): Promise<PluginPreset[]> {
+    const out: PluginPreset[] = [];
+    for (const name of await this.files.list(join(this.root, PLUGIN_PRESETS))) {
+      if (!name.endsWith('.json') || name.startsWith('.')) continue;
+      try {
+        const text = await this.files.readText(this.pluginPresetPath(name));
+        const preset = text === null ? null : parsePluginPreset(text);
+        if (preset) out.push(preset);
+      } catch {
+        // Still downloading, or damaged: listed once it can be read.
+      }
+    }
+    return out;
+  }
+
+  /** Saves the plugin settings file `stateFile` of song `songId` as `preset`: the settings are copied first, so a preset is never written without them. */
+  async savePluginPreset(preset: PluginPreset, songId: string, stateFile: string): Promise<void> {
+    await this.files.makeDir(join(this.root, PLUGIN_PRESETS));
+    await this.replacePluginPresetFile(preset.id, this.path(songId, stateFile));
+    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
+  }
+
+  /** Replaces a preset's settings with the song's file (Update to the current settings), and when it was saved. */
+  async updatePluginPreset(preset: PluginPreset, songId: string, stateFile: string): Promise<void> {
+    await this.replacePluginPresetFile(preset.id, this.path(songId, stateFile));
+    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
+  }
+
+  private async replacePluginPresetFile(id: string, from: string): Promise<void> {
+    const to = this.pluginPresetPath(pluginPresetFile(id));
+    if (await this.files.exists(to)) await this.files.remove(to);
+    await this.files.copy(from, to);
+  }
+
+  /** Writes the preset as it is now (a new name). Its settings stay where they are. */
+  async renamePluginPreset(preset: PluginPreset): Promise<void> {
+    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
+  }
+
+  /** Removes the preset and its settings. Tracks it was picked on keep their settings. */
+  async deletePluginPreset(id: string): Promise<void> {
+    await this.files.remove(this.pluginPresetPath(`${id}.json`));
+    await this.files.remove(this.pluginPresetPath(pluginPresetFile(id)));
+  }
+
+  /** Copies a preset's settings into a song as `file` (`pluginStateFile`), before a track names it; returns that file. */
+  async copyPluginPreset(id: string, songId: string, file: string): Promise<string> {
+    await this.files.makeDir(join(this.folder(songId), 'plugins'));
+    await this.files.copy(this.pluginPresetPath(pluginPresetFile(id)), this.path(songId, file));
+    return file;
   }
 
   // ==== Albums ====
