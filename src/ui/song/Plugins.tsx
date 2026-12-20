@@ -23,6 +23,7 @@ import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePl
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Chips, Icon, Label, Notice } from '../kit';
+import { PluginPresets } from './PluginPresets';
 import { HelpLabel, ListRow, SubLabel, type EffectRow } from './EffectParts';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
@@ -294,6 +295,7 @@ export function PluginRow({
               />
             </View>
           ) : null}
+          {usable && details ? <PluginPresets songId={song.id} plugin={plugin} storage={storage} own={presets} edit={editPlugins} disabled={busy !== null} hasControls={details.hasControls} /> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {usable && details?.hasControls !== false ? (
               <Button title="Show its controls" icon="slider.horizontal.3" busy={busy === 'controls'} disabled={busy !== null} onPress={() => void showControls()} />
