@@ -298,7 +298,8 @@ export interface SongAudioNative {
   /**
    * Shows the plugin's own controls in a sheet titled `title`. Resolves when it's closed, with a new
    * temporary file of its settings as they are then. The sheet's Play/Stop button only asks for playback
-   * to start or stop (`onPluginSheet`): the transport itself is JS's.
+   * to start or stop, and its power button for the plugin to be switched on or off (`onPluginSheet`): the
+   * transport and the plugin's `on` are JS's.
    */
   showPlugin(trackId: string, plugin: NativePlugin, title: string): Promise<string>;
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
@@ -389,8 +390,8 @@ export interface SongAudioNative {
    * null), so the track plays without it or with it again.
    */
   addListener(event: 'onPlugin', listener: (e: { trackId: string; pluginId: string; reason: string | null }) => void): { remove(): void };
-  /** The Play/Stop button in a plugin's controls sheet was tapped (`showPlugin`). */
-  addListener(event: 'onPluginSheet', listener: (e: { action: 'play' | 'stop' }) => void): { remove(): void };
+  /** The Play/Stop or the power button in a plugin's controls sheet was tapped (`showPlugin`). */
+  addListener(event: 'onPluginSheet', listener: (e: { action: 'play' | 'stop' | 'on' | 'off' }) => void): { remove(): void };
   /** A button on the lock screen, in Control Center or on headphones was pressed (`setNowPlaying`). */
   addListener(event: 'onRemote', listener: (e: RemoteCommand) => void): { remove(): void };
   /**

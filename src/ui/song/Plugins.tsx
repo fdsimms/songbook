@@ -236,7 +236,11 @@ export function PluginRow({
     setMessage(null);
     try {
       const native = enginePlugin(song.id, plugin, storage);
-      const tapped = engine.addListener('onPluginSheet', (e) => (e.action === 'play' ? playbackNow.current.play() : playbackNow.current.stop()));
+      const tapped = engine.addListener('onPluginSheet', (e) => {
+        if (e.action === 'on' || e.action === 'off') editPlugins((list) => withPluginOn(list, plugin.id, e.action === 'on'));
+        else if (e.action === 'play') playbackNow.current.play();
+        else playbackNow.current.stop();
+      });
       const temp = await engine.showPlugin(home.id, native, plugin.name).finally(() => tapped.remove());
       // Whatever preset it's on now, if the knobs still match one.
       const after = await engine.pluginDetails(home.id, native).catch(() => null);

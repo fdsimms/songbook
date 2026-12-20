@@ -1493,8 +1493,8 @@ public class SongAudioModule: Module {
     /// `tunerWindow` samples of the microphone at `rate`.
     /// `onPlugin` { trackId, pluginId, reason } when a loaded track's plugin couldn't be opened (`reason`)
     /// or opened (`reason` null): the track plays without it, or with it.
-    /// `onPluginSheet` { action: "play" | "stop" } when the Play/Stop button in a plugin's controls sheet
-    /// is tapped (`showPlugin`): JS starts or stops the transport, as the Space key does.
+    /// `onPluginSheet` { action: "play" | "stop" | "on" | "off" } when the Play/Stop or the power button in a plugin's controls sheet
+    /// is tapped (`showPlugin`): JS starts or stops the transport, as the Space key does, or switches the plugin on or off.
     /// `onSpectrum` { samples, rate } about 10 times a second while the transport runs and `setSpectrum`
     /// names a target: the latest `spectrumWindow` samples it played, mixed to mono, after its effects.
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
@@ -1694,7 +1694,7 @@ public class SongAudioModule: Module {
       }
     }.runOnQueue(.main)
 
-    /// Shows the plugin's own controls in a sheet titled `title`, with a Play/Stop button (`onPluginSheet`);
+    /// Shows the plugin's own controls in a sheet titled `title`, with a Play/Stop button and a power button (`onPluginSheet`);
     /// once it's closed, writes its settings to a new temporary file. The plugin on the loaded track is the
     /// one shown, so what's playing changes as its knobs are turned.
     AsyncFunction("showPlugin") { (trackId: String, plugin: PluginRecord, title: String, promise: Promise) in
@@ -1713,7 +1713,11 @@ public class SongAudioModule: Module {
               isRunning: { [weak self] in self?.running ?? false },
               ask: { [weak self] play in self?.sendEvent("onPluginSheet", ["action": play ? "play" : "stop"]) }
             )
-            let sheet = PluginSheet(content: view, title: title, playback: playback) {
+            let power = PluginSheet.Power(
+              on: plugin.on,
+              ask: { [weak self] on in self?.sendEvent("onPluginSheet", ["action": on ? "on" : "off"]) }
+            )
+            let sheet = PluginSheet(content: view, title: title, playback: playback, power: power) {
               self.saveState(of: unit, trackId: trackId, plugin: plugin, promise: promise)
             }
             let nav = UINavigationController(rootViewController: sheet)
