@@ -339,6 +339,7 @@ Pure TypeScript, tested.
 ## mcp/
 
 - Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (CLAUDE.md, "The MCP")
+- src/skills.ts: the guides it offers as skill:// resources and get_tinpan_skill (mixing-coach, song-check)
 
 ## modules/
 
