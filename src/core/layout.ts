@@ -119,7 +119,7 @@ export type SheetPlacement = {
 
 /** The share of the Tracks pane a panel at the bottom takes. */
 export const SHEET_SHARE = 0.45;
-/** The least the timeline keeps beside a panel at the right, so a track's name and some of its clips stay in view. */
+/** What the timeline keeps beside a panel at the right's usual width, so a track's name and some of its clips stay in view. */
 export const TIMELINE_MIN_W = 240;
 /** The least height a panel at the bottom is dragged down to, so its header and a row stay in view. */
 export const PANEL_MIN = 160;
@@ -231,13 +231,13 @@ export function sheetPlacement(window: { width: number; height: number }, pane: 
   if (layout.split && inspector) return fixedPlacement('right', inspectorWidth);
   const edge: SheetEdge = layout.slimBand ? 'right' : 'bottom';
   const across = edge === 'right' ? pane.width : pane.height;
-  // At the bottom the handle goes all the way up to the header (the timeline can be covered, and the handle brings it back); at the right the timeline keeps a strip.
-  const most = Math.max(0, edge === 'right' ? across - TIMELINE_MIN_W : across);
+  // The handle goes all the way, up to the header or to the timeline's far edge: the timeline can be covered, and the handle brings it back.
+  const most = Math.max(0, across);
   const least = Math.min(edge === 'right' ? PANEL_MIN_W : PANEL_MIN, most);
-  const usual = Math.round(Math.max(least, Math.min(across * (edge === 'right' ? 0.5 : SHEET_SHARE), most)));
-  const range = { least, usual, most };
+  const usual = edge === 'right' ? Math.min(across * 0.5, across - TIMELINE_MIN_W) : across * SHEET_SHARE;
+  const range = { least, usual: Math.round(Math.max(least, Math.min(usual, most))), most };
   const share = chosen[edge];
-  return { edge, size: share === null ? usual : clampDock(share * across, range), range };
+  return { edge, size: share === null ? range.usual : clampDock(share * across, range), range };
 }
 
 function fixedPlacement(edge: SheetEdge, size: number): SheetPlacement {

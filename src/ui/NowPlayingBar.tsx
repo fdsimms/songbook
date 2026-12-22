@@ -112,9 +112,10 @@ export function NowPlayingDock({ children, tab }: { children: React.ReactNode; /
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
         <View style={{ flex: 1 }}>{children}</View>
       </SafeAreaInsetsContext.Provider>
-      {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
+      {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). In a tab the
+          bottom inset is the floating tab bar's top edge, so the gap goes above it rather than only filling it. */}
       {shown ? (
-        <Animated.View entering={rise} exiting={sink} onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: (tab ? 0 : sidebar ? SIDEBAR_W : insets.left) + space.lg, paddingRight: (tab ? 0 : insets.right) + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
+        <Animated.View entering={rise} exiting={sink} onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: (tab ? 0 : sidebar ? SIDEBAR_W : insets.left) + space.lg, paddingRight: (tab ? 0 : insets.right) + space.lg, paddingTop: space.sm, paddingBottom: tab ? insets.bottom + space.sm : Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
           <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
             {carried ? <NowPlayingBar /> : null}
             {original ? <OriginalPlayerBar /> : null}

@@ -209,7 +209,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           </Row>
         </Group>
 
-        <HelpGroup title="Undo" {...anchor('Undo')} help={{ name: 'Undo', text: 'Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording. Tap with two fingers to undo, or three fingers to redo. That works anywhere on the song except while recording, and a message lets you reverse it.' }}>
+        <HelpGroup title="Undo" {...anchor('Undo')} help={{ name: 'Undo', text: 'Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording. Tap with two fingers to undo, or three fingers to redo. That works anywhere on the song except on the drum pads and the keyboard, or while recording. A message lets you reverse it.' }}>
           <Row title="Shake to undo">
             <Switch value={settings.shakeToUndo} onValueChange={(shakeToUndo) => void updateSettings({ shakeToUndo })} accessibilityLabel="Shake to undo" />
           </Row>

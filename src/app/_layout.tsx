@@ -12,6 +12,7 @@ import { isSidebarRoute } from '../core/sidebar';
 import { Sidebar, SIDEBAR_W, useSidebarVisible } from '../ui/Sidebar';
 import { SpotlightHost } from '../ui/Spotlight';
 import { AppKeys } from '../ui/AppKeys';
+import { NavigationColors } from '../ui/NavigationColors';
 import { View } from 'react-native';
 import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
@@ -108,7 +109,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AppProvider>
         <AppearanceScope>
-          <Screens />
+          <NavigationColors>
+            <Screens />
+          </NavigationColors>
         </AppearanceScope>
       </AppProvider>
     </SafeAreaProvider>

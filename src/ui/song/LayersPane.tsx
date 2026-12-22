@@ -872,7 +872,7 @@ export function LayersPane({
                   { title: 'Add audio track', icon: 'waveform' as const, disabled: running, onPress: addPlainTrack },
                   ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
                   { title: 'Add synth track', icon: 'pianokeys' as const, disabled: running, onPress: addKeys },
-                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
+                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', icon: 'square.grid.3x3.fill' as const, disabled: running, onPress: addDrums }]),
                   ...(grouping.offered ? [{ title: 'Group tracks', icon: 'rectangle.stack' as const, group: true, disabled: running, onPress: grouping.open }] : []),
                 ]}
                 trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={running} onPress={open} />}
@@ -919,7 +919,7 @@ export function LayersPane({
                 ...(selectedSection ? [{ title: 'Loop this section', icon: 'repeat' as const, onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
                 ...(mixLoop(song) ? [{ title: 'Loop the whole mix', icon: 'repeat' as const, onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
                 // Punching in over the range replaces just that part of the armed track, as a section's Record over this does.
-                ...(loopRange && armedTrack && !running ? [{ title: `Record over the range on ${armedTrack.name}`, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
+                ...(loopRange && armedTrack && !running ? [{ title: `Record over the range on ${armedTrack.name}`, icon: 'record.circle' as const, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
                 ...(loopRange ? [{ title: 'Clear the range', icon: 'xmark' as const, group: true, destructive: true, onPress: () => setLoop(null) }] : []),
               ]}
               trigger={(openMenu) => (
@@ -959,7 +959,7 @@ export function LayersPane({
                     : [
                         { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, group: true, onPress: () => zoomBy(1.5) },
                         { title: 'Zoom out', icon: 'minus.magnifyingglass' as const, onPress: () => zoomBy(1 / 1.5) },
-                        { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
+                        { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', icon: narrow ? ('arrow.left.and.right' as const) : ('arrow.right.to.line' as const), onPress: toggleNarrow },
                       ]),
                 ]}
               />

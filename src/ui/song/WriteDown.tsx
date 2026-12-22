@@ -53,7 +53,6 @@ export function WriteDown({ song, take, storage, change, tab }: { song: Song; ta
           value={state.text}
           onChangeText={(text) => setState({ kind: 'draft', text })}
           multiline
-          scrollEnabled={false}
           accessibilityLabel={`Words heard in ${take.name}`}
           style={{ color: c.ink, fontSize: lyricSize, lineHeight: lyricSize * 1.4, backgroundColor: c.bg, borderRadius: radius.sm, padding: space.md, minHeight: 80, textAlignVertical: 'top' }}
         />
