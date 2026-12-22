@@ -248,7 +248,6 @@ export function LyricsPane({
                 selection={forcedSelection}
                 inputAccessoryViewID={barOnKeyboard ? EDIT_BAR_ID : undefined}
                 multiline
-                scrollEnabled={false}
                 placeholder={song.instrumental ? 'e.g.\n[Intro]\n[G] [Em] [C] [D]' : 'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
                 placeholderTextColor={c.inkFaint}
                 accessibilityLabel="Lyrics"

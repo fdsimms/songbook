@@ -386,47 +386,40 @@ export function Divider({ inset = 0 }: { inset?: number }) {
   return <View style={{ height: 1, backgroundColor: c.border, marginLeft: inset }} />;
 }
 
-/** A labeled text field. `optional` adds "(optional)" to the label. */
 /**
- * A multiline box inside a scrolling page. Until it has focus a Pressable over it takes the touch and
- * focuses it on a tap, so a swipe that starts on the box scrolls the page instead of opening the
- * keyboard. Once focused it takes touches itself, so the cursor can be placed and text selected.
+ * A multiline box inside a scrolling page. The box takes the tap itself, so iOS puts the cursor where the
+ * finger landed: focusing it from code puts the cursor at the end and scrolls the page down to it.
+ * `rejectResponderTermination={false}` lets a swipe that starts on the box scroll the page without
+ * focusing it (React Native's default on iOS counts the lifted finger as a press), and it grows with its
+ * text instead of scrolling by itself, so it never holds on to that swipe.
  */
 export const TapToFocusInput = forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { textShortcuts?: boolean }>(function TapToFocusInput(
   { onFocus, onBlur, textShortcuts = true, ...input },
-  outer,
+  ref,
 ) {
-  const inner = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const [focused, setFocused] = useState(false);
   // Atom's text shortcuts with one selection (src/state/textEditing.ts), unless the box brings its own, as the lyrics do.
   const shortcuts = textShortcuts && input.value !== undefined;
   const editing = useTextEditing({ value: input.value ?? '', onChangeText: input.onChangeText, onSelectionChange: input.onSelectionChange, selection: input.selection, multi: false });
   return (
-    <Pressable onPress={() => inner.current?.focus()} disabled={focused} accessible={false}>
-      <TextInput
-        {...input}
-        {...(shortcuts ? { onChangeText: editing.input.onChangeText, onSelectionChange: editing.input.onSelectionChange, selection: editing.input.selection } : null)}
-        ref={(node) => {
-          inner.current = node;
-          if (typeof outer === 'function') outer(node);
-          else if (outer) outer.current = node;
-        }}
-        pointerEvents={focused ? 'auto' : 'none'}
-        onFocus={(e) => {
-          setFocused(true);
-          if (shortcuts) editing.input.onFocus();
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          if (shortcuts) editing.input.onBlur();
-          onBlur?.(e);
-        }}
-      />
-    </Pressable>
+    <TextInput
+      {...input}
+      {...(shortcuts ? { onChangeText: editing.input.onChangeText, onSelectionChange: editing.input.onSelectionChange, selection: editing.input.selection } : null)}
+      ref={ref}
+      scrollEnabled={false}
+      rejectResponderTermination={false}
+      onFocus={(e) => {
+        if (shortcuts) editing.input.onFocus();
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        if (shortcuts) editing.input.onBlur();
+        onBlur?.(e);
+      }}
+    />
   );
 });
 
+/** A labeled text field. `optional` adds "(optional)" to the label. */
 export function Field({
   label,
   optional,
