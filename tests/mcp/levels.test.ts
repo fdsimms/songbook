@@ -75,6 +75,15 @@ describe('describeLevels', () => {
     expect(levels.windows[0].tracks).toEqual([expect.objectContaining({ track: 'A', peak: '−18.0 dB' })]);
   });
 
+  it("follows the group's volume line as well as the track's", () => {
+    const group = { ...newTrack('Band', NOW), isGroup: true as const, volumeLine: { on: true, points: [{ at: 0, db: -12 }] } };
+    const a = { ...newTrack('A', NOW), group: group.id, volumeLine: { on: true, points: [{ at: 0, db: -6 }] }, clips: [clip('c1', 'loud')] };
+    const peak = (tracks: Track[]) => describeLevels(songOf(tracks), audio).windows[0].tracks[0].peak;
+    // 0.5 is -6 dB, then -6 from the track's line and -12 from the group's.
+    expect(peak([group, a])).toBe('−24.0 dB');
+    expect(peak([{ ...group, volumeLine: { ...group.volumeLine, on: false } }, a])).toBe('−12.0 dB');
+  });
+
   it('counts recordings that went over full scale', () => {
     const hot = new Map([['loud', sine(1, 10)]]);
     const t = { ...newTrack('Vocal', NOW), clips: [clip('c1', 'loud')] };

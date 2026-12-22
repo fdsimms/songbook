@@ -317,6 +317,7 @@ Pure TypeScript, tested.
 - SheetModal.tsx (every page sheet: iOS's page sheet on a phone, a centered card over a dimmed backdrop in a roomy window, where a click outside closes it)
 - CloseButton.tsx (the X on the sheets with the navigation bar's header: Add to a song, Merge into a song)
 - kit.tsx (shared pieces)
+- NameField.tsx and useNameInput.ts (a name that can be typed over but never saved blank: a take's, a track's, a section's, a setlist's)
 - theme.ts (every color and size)
 - motion.ts (how things move: a panel, a fold, a message, alike everywhere and still with Reduce Motion)
 - Toast.tsx (a message floating over the bottom of a screen: Undo, Copied, background work)

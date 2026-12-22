@@ -49,6 +49,12 @@ describe('NodeFiles', () => {
     await expect(files.readText(join(dir, 'song.json'))).rejects.toBeInstanceOf(StillDownloading);
   });
 
+  it('says a file to copy is still downloading, or missing, by its name', async () => {
+    writeFileSync(join(dir, '.take.m4a.icloud'), '');
+    await expect(files.copy(join(dir, 'take.m4a'), join(dir, 'b', 'take.m4a'))).rejects.toBeInstanceOf(StillDownloading);
+    await expect(files.copy(join(dir, 'gone.m4a'), join(dir, 'b', 'gone.m4a'))).rejects.toThrow("gone.m4a isn't in the folder");
+  });
+
   it('never saves over a song that has not downloaded yet', async () => {
     const lib = new Library(files, dir);
     const song = await lib.saveSong(newSong('One', new Date(2026, 11, 11, 12)), null);

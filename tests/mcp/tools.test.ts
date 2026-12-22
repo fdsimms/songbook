@@ -36,6 +36,11 @@ describe('the tool list', () => {
     for (const t of TOOLS.filter((x) => !x.write)) for (const i of Object.values(t.input)) expect(i.kind).not.toBe('text');
   });
 
+  it('says which tools can take away or replace something, so a client can ask first', () => {
+    expect(TOOLS.filter((t) => t.destructive).map((t) => t.name).sort()).toEqual(['delete_section', 'save_album', 'save_setlist', 'tag_scrap', 'trash_song', 'update_take_mark']);
+    for (const t of TOOLS.filter((x) => x.destructive)) expect(t.write).toBe(true);
+  });
+
   it('has unique names', () => {
     expect(new Set(TOOLS.map((t) => t.name)).size).toBe(TOOLS.length);
   });
@@ -46,8 +51,8 @@ describe('reading', () => {
     const { ctx, id } = await setup();
     expect(await tool('list_songs').run(ctx, {})).toMatchObject({ songs: [{ id, title: 'Porch Light', firstLine: 'Hello there' }] });
     expect(await tool('get_song').run(ctx, { id })).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [{ id: 't1', name: 'Take 1' }], tuning: 'Standard', tuningStrings: 'E A D G B E' });
-    expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual([expect.objectContaining({ id })]);
-    expect(await tool('search_songs').run(ctx, { query: 'zebra' })).toEqual([]);
+    expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual({ songs: [expect.objectContaining({ id })] });
+    expect(await tool('search_songs').run(ctx, { query: 'zebra' })).toEqual({ songs: [] });
   });
 
   it('reads the tab of a song as text, bar by bar, and leaves out a track with none', async () => {
@@ -88,7 +93,7 @@ describe('reading', () => {
     await files.writeText('/songs/Porch Light copy/song.json', JSON.stringify(copy));
     const before = new Map(files.data);
     expect(await tool('list_songs').run(ctx, {})).toMatchObject({ songs: [{ id }], unreadable: 1 });
-    expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual([expect.objectContaining({ id })]);
+    expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual({ songs: [expect.objectContaining({ id })], unreadable: 1, note: expect.stringContaining('1 song file couldn') });
     expect(new Map(files.data)).toEqual(before);
     // The app's own list puts the folder right, and then it's found.
     expect((await library.listSongs()).songs.map((s) => s.title).sort()).toEqual(['Copied in Finder', 'Porch Light']);
@@ -310,6 +315,34 @@ describe('housekeeping', () => {
     expect(copy).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [expect.objectContaining({ id: 't1' })] });
     expect(await files.readText(`/songs/${r.id}/audio/t1.m4a`)).toBe('sound');
     expect((await library.loadSong(id))!.title).toBe('Porch Light');
+  });
+
+  it('takes away a copy it could not finish, and says why', async () => {
+    const { ctx, library, id } = await setup();
+    // The take's recording isn't there to copy.
+    await expect(tool('duplicate_song').run(ctx, { id })).rejects.toThrow('so no copy was made');
+    expect((await library.listSongs()).songs.map((x) => x.id)).toEqual([id]);
+    expect(await library.deletedSongs()).toEqual({ songs: [], unreadable: [] });
+  });
+
+  it('says which songs it could not read, in Recently Deleted and across songs', async () => {
+    const { ctx, files } = await setup();
+    await files.writeText('/songs/half1/audio/t.m4a', 'sound');
+    await files.writeText('/songs/Recently Deleted/half2/audio/t.m4a', 'sound');
+    const one = { unreadable: 1, note: expect.stringContaining('still downloading from iCloud') };
+    expect(await tool('list_deleted_songs').run(ctx, {})).toEqual({ songs: [], ...one });
+    expect(await tool('find_repeats').run(ctx, {})).toEqual({ repeats: [], ...one });
+    await expect(tool('restore_song').run(ctx, { folder: 'half2' })).rejects.toThrow('still downloading');
+  });
+
+  it('says the id a song came back under when its own was taken', async () => {
+    const { ctx, library, id } = await setup();
+    const song = (await library.loadSong(id))!;
+    await tool('trash_song').run(ctx, { id });
+    await library.saveSong(song, null);
+    const r = (await tool('restore_song').run(ctx, { folder: id })) as { id: string; title: string };
+    expect(r.id).not.toBe(id);
+    expect((await library.loadSong(r.id))?.title).toBe(r.title);
   });
 
   it('trashes a song, lists it and brings it back', async () => {

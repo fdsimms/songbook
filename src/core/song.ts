@@ -266,6 +266,11 @@ export function editTake(song: Song, takeId: string, changes: Partial<Pick<Take,
   return touched({ ...song, takes: song.takes.map((t) => (t.id === takeId ? { ...t, ...changes } : t)) }, now);
 }
 
+/** The name to save while one is typed: what's in the field, or `before` (the name it had) while the field is blank, so nothing is left without one. */
+export function nameTyped(typed: string, before: string): string {
+  return typed.trim() ? typed : before;
+}
+
 /** The clips that play part of this take, across every track. */
 export function clipsUsingTake(song: Song, takeId: string): number {
   return song.tracks.reduce((n, tr) => n + tr.clips.filter((c) => c.takeId === takeId).length, 0);

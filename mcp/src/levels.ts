@@ -6,17 +6,16 @@ import { promisify } from 'node:util';
 import { kWeighting, SUB_BLOCK, dbLabel, fromDb, integratedLoudness, toDb } from '../../src/core/loudness';
 import { clippedPlaces } from '../../src/core/mixCheck';
 import { groupOf } from '../../src/core/groups';
-import { lineIsOn, lineOf, lineValueAt } from '../../src/core/lines';
 import { clipGain } from '../../src/core/timeline';
 import type { Song, Track } from '../../src/core/types';
-import { trackGain } from '../../src/core/volume';
+import { heardLinePoints, lineDbAt, lineOn, trackGain } from '../../src/core/volume';
 import { StillDownloading } from './nodeFiles';
 
 /**
  * `get_levels`: how loud each track and the mix are, in each marked section and over the whole song,
  * worked out from the recordings the clips play. It is a measurement of the recordings as they are
  * placed on the timeline, with each clip's volume, the track's volume and volume line, mute and solo and
- * the group's volume applied. It is not what the phone plays: the effects, ducking, pan, fades and the
+ * the group's volume and volume line applied. It is not what the phone plays: the effects, ducking, pan, fades and the
  * whole mix's effects are not in it, so the numbers compare tracks and sections with each other, and
  * are not the loudness Share mix would come out at (Check the mix's Loudness does that, on the phone).
  *
@@ -118,18 +117,14 @@ function levelOf(samples: Float32Array, blocks: readonly number[], from: number,
   return { peak: `${dbLabel(toDb(peak))} dB`, loudness: Number.isFinite(loud) ? `${dbLabel(loud)} LUFS` : null };
 }
 
-/** Each track's volume over the song as a gain, in steps of `PEAK_BUCKET`: the track's volume line while it is on, else 1. */
-function volumeLineGain(track: Track, t: number): number {
-  const line = lineOf(track, 'volume');
-  return line && lineIsOn(track, 'volume') ? fromDb(lineValueAt(line.points, t)) : 1;
-}
-
-/** The track's recordings laid on the timeline at its own level (clip volume, track volume and line, the group's volume, mute and solo). */
+/** The track's recordings laid on the timeline at its own level (clip volume, the track's and its group's volume and volume line, mute and solo). */
 export function trackSamples(song: Song, track: Track, audio: ReadonlyMap<string, Float32Array>, length: number, rate: number): Float32Array {
   const out = new Float32Array(Math.ceil(length * rate));
   const group = groupOf(song.tracks, track);
   const gain = trackGain(track, song.tracks) * (group ? group.volume : 1);
   if (gain <= 0) return out;
+  // The track plays through its group, so both lines turn it up and down.
+  const lines = [track, group].flatMap((t) => (t && lineOn(t) ? [heardLinePoints(t.volumeLine!.points)] : []));
   for (const c of track.clips) {
     const take = audio.get(c.takeId);
     if (!take) continue;
@@ -137,12 +132,11 @@ export function trackSamples(song: Song, track: Track, audio: ReadonlyMap<string
     const at = Math.round(c.start * rate);
     const n = Math.min(Math.round(c.length * rate), take.length - first, out.length - at);
     const clip = gain * clipGain(c, song.takes.find((t) => t.id === c.takeId));
-    const line = !!track.volumeLine?.on && track.volumeLine.points.length > 0;
-    // The line is followed in steps of a twentieth of a second, which is finer than any drawn change.
+    // A line is followed in steps of a twentieth of a second, which is finer than any drawn change.
     const step = Math.round(PEAK_BUCKET * rate);
     let held = 1;
     for (let i = 0; i < n; i++) {
-      if (line && i % step === 0) held = volumeLineGain(track, (at + i) / rate);
+      if (lines.length > 0 && i % step === 0) held = fromDb(lines.reduce((db, points) => db + lineDbAt(points, (at + i) / rate), 0));
       out[at + i] += take[first + i] * clip * held;
     }
   }
@@ -180,7 +174,7 @@ function peaksOf(samples: Float32Array): number[] {
 }
 
 const NOTE =
-  "Measured from the recordings as they sit on the timeline, with each clip's volume, the track's volume and volume line, mute, solo and a group's volume. Effects (including Compression's make-up gain), ducking, left and right, fades and the whole mix's effects are not in it, and left and right are folded into one, so compare tracks and sections with each other. It is not the loudness Share mix comes out at. Loudness is in LUFS (higher is louder); peak is the loudest single sample in dB below full scale (0 dB). A window shorter than a second or so has no loudness figure.";
+  "Measured from the recordings as they sit on the timeline, with each clip's volume, the track's volume and volume line, mute, solo and a group's volume and volume line. Effects (including Compression's make-up gain), ducking, left and right, fades and the whole mix's effects are not in it, and left and right are folded into one, so compare tracks and sections with each other. It is not the loudness Share mix comes out at. Loudness is in LUFS (higher is louder); peak is the loudest single sample in dB below full scale (0 dB). A window shorter than a second or so has no loudness figure.";
 
 export function describeLevels(song: Song, audio: ReadonlyMap<string, Float32Array>) {
   const tracks = song.tracks.filter((t) => !t.isGroup && !t.reference && t.clips.length > 0);

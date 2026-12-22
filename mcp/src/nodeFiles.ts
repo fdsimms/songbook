@@ -67,6 +67,10 @@ export class NodeFiles implements Files {
   }
 
   async copy(from: string, to: string): Promise<void> {
+    if (!(await this.exists(from))) {
+      if (await this.exists(placeholder(from))) throw new StillDownloading(basename(from));
+      throw new Error(`${basename(from)} isn't in the folder it should be in.`);
+    }
     await mkdir(dirname(to), { recursive: true });
     await copyFile(from, to, constants.COPYFILE_EXCL);
   }

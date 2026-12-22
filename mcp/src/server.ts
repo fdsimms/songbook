@@ -53,7 +53,7 @@ for (const tool of TOOLS) {
       description: tool.description,
       // Strict: a parameter the tool doesn't have is refused with its name, not dropped, so a misspelled one isn't taken for an answer.
       inputSchema: z.object(Object.fromEntries(Object.entries(tool.input).map(([k, v]) => [k, schema(v)]))).strict(),
-      annotations: { readOnlyHint: !tool.write, destructiveHint: false },
+      annotations: { readOnlyHint: !tool.write, destructiveHint: !!tool.destructive },
     },
     async (args: Record<string, unknown>) => {
       try {

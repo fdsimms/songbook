@@ -269,10 +269,12 @@ export function transposeChord(chord: string, steps: number, spelling: Spelling 
  * Moves every chord in the lyrics by `steps` semitones (negative is down), spelled the way `toKey`
  * (the song's key once moved, `transposeKey`) is written: in Ab, Bbm and Eb rather than A#m and D#.
  * With no key, the key the chords themselves are in (`chordsKey`) decides; when they don't say, each
- * chord keeps the spelling it was written with, and a plain note moves to its usual name.
+ * chord keeps the spelling it was written with, and a plain note moves to its usual name. For a piece of
+ * a song (one line of it), `whole` is the lyrics it belongs to, whose chords decide instead: a line's own
+ * few can point to another key, and it would come out spelled unlike the same line in the lyrics.
  */
-export function transposeLyrics(lyrics: string, steps: number, toKey: string): string {
-  const guessed = toKey.trim() ? null : chordsKey(lyrics);
+export function transposeLyrics(lyrics: string, steps: number, toKey: string, whole = lyrics): string {
+  const guessed = toKey.trim() ? null : chordsKey(whole);
   const spelling = keySpelling(guessed ? transposeKey(guessed, steps) : toKey);
   const moved = replaceChords(lyrics, (inner) => `[${transposeChord(inner.trim(), steps, spelling)}]`);
   // A key change moves with the chords.

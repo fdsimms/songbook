@@ -173,12 +173,12 @@ describe('Library', () => {
     const s = await lib.saveSong(newSong('Gone', NOW), null);
     await lib.deleteSong(s.id);
     expect((await lib.listSongs()).songs).toEqual([]);
-    expect((await lib.deletedSongs()).map((d) => d.title)).toEqual(['Gone']);
+    expect((await lib.deletedSongs()).songs.map((d) => d.title)).toEqual(['Gone']);
     await lib.restoreSong(s.id);
     expect((await lib.listSongs()).songs.map((d) => d.title)).toEqual(['Gone']);
     await lib.deleteSong(s.id);
     await lib.emptyDeleted([s.id]);
-    expect(await lib.deletedSongs()).toEqual([]);
+    expect(await lib.deletedSongs()).toEqual({ songs: [], unreadable: [] });
   });
 
   it('empties only the deleted songs it is given', async () => {
@@ -188,7 +188,7 @@ describe('Library', () => {
     await lib.deleteSong(shown.id);
     await lib.deleteSong(later.id);
     await lib.emptyDeleted([shown.id]);
-    expect((await lib.deletedSongs()).map((d) => d.title)).toEqual(['Deleted on the Mac since']);
+    expect((await lib.deletedSongs()).songs.map((d) => d.title)).toEqual(['Deleted on the Mac since']);
   });
 });
 
@@ -416,7 +416,7 @@ describe('moveSongs', () => {
     expect(await moveSongs(files, '/device', '/cloud')).toEqual({ moved: 1, left: 1 });
     expect((await cloud.listSongs()).songs.map((s) => s.title).sort()).toEqual(['A', 'From the Mac']);
     expect(await files.readText(join('/cloud', a.id, 'audio', 'x.m4a'))).toBe('sound');
-    expect((await cloud.deletedSongs()).map((s) => s.title)).toEqual(['B']);
+    expect((await cloud.deletedSongs()).songs.map((s) => s.title)).toEqual(['B']);
     expect((await device.listSongs()).songs.map((s) => s.title)).toEqual(['Dup']);
   });
 });
@@ -503,7 +503,7 @@ describe('two devices and Finder', () => {
     await lib.deleteSong(s.id);
     await expect(lib.saveSong(editSong(s, { lyrics: 'typed on the Mac' }, LATER), s)).rejects.toBeInstanceOf(SongGoneError);
     expect(await files.exists(lib.folder(s.id))).toBe(false);
-    const [deleted] = await lib.deletedSongs();
+    const [deleted] = (await lib.deletedSongs()).songs;
     await lib.restoreSong(deleted.folder);
     expect(await files.readText(lib.path(s.id, 'audio/t.m4a'))).toBe('sound');
   });
@@ -516,14 +516,29 @@ describe('two devices and Finder', () => {
     // An older build saved it back without its recordings, and it was deleted again.
     await lib.saveSong(s, null);
     await lib.deleteSong(s.id);
-    const deleted = await lib.deletedSongs();
+    const { songs: deleted } = await lib.deletedSongs();
     expect(deleted).toHaveLength(2);
-    for (const d of deleted) await lib.restoreSong(d.folder);
+    const back: string[] = [];
+    for (const d of deleted) back.push(await lib.restoreSong(d.folder));
     const { songs } = await lib.listSongs();
     expect(songs).toHaveLength(2);
+    // The ids they came back under, not their folders' names.
+    expect(back.sort()).toEqual(songs.map((x) => x.id).sort());
     expect(new Set(songs.map((x) => x.id)).size).toBe(2);
     const withSound = await Promise.all(songs.map((x) => files.readText(lib.path(x.id, 'audio/t.m4a'))));
     expect(withSound).toContain('sound');
+  });
+
+  it('counts a deleted song that can’t be read, and leaves a loose file out', async () => {
+    const { lib, files } = setup();
+    const s = await lib.saveSong(newSong('Gone', NOW), null);
+    await lib.deleteSong(s.id);
+    const trash = lib.folder(s.id).replace(s.id, 'Recently Deleted');
+    await files.writeText(join(trash, 'half1', 'audio', 't.m4a'), 'sound');
+    await files.writeText(join(trash, 'loose.m4a'), 'sound');
+    const { songs, unreadable } = await lib.deletedSongs();
+    expect(songs.map((x) => x.title)).toEqual(['Gone']);
+    expect(unreadable).toEqual(['half1']);
   });
 
   it('puts a song folder renamed in Finder back under its id, so it still opens', async () => {

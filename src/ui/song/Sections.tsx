@@ -6,7 +6,8 @@ import { editSection, moveSection, moveSectionEdge, passesOf, passLengthOf, remo
 import { replaceClip } from '../../core/song';
 import { formatTenths, songLength } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
-import { Body, Button, Chips, Field, Icon, Label, NudgeRow, PanelBody, PanelHeader } from '../kit';
+import { Body, Button, Chips, Icon, Label, NudgeRow, PanelBody, PanelHeader } from '../kit';
+import { NameField } from '../NameField';
 import { useNoteHelp } from '../TermHelp';
 import { space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
@@ -144,7 +145,7 @@ export function SectionPanel({
         <Button title={punchTrack ? `Record over this on ${punchTrack}` : 'Record over this on a track'} icon="record.circle" disabled={disabled || !punchTrack} onPress={onPunch} />
         {punchTrack ? null : <Body soft>Turn on a track's record button first, then this replaces just this part of it.</Body>}
       </View>
-      <Field label="Name" value={section.name} onChangeText={(name) => set({ name })} autoCapitalize="words" returnKeyType="done" />
+      <NameField key={section.id} value={section.name} onName={(name) => set({ name })} autoCapitalize="words" />
       <Chips
         options={SECTION_NAMES.map((n) => ({ value: n as string, title: n }))}
         value={section.name}

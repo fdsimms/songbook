@@ -203,6 +203,17 @@ describe('transposeSong', () => {
     expect(draftOf(transposeSong(drafted, 2, LATER), other)?.lyrics).toBe('[A]Trying an idea');
   });
 
+  it("keeps a line's other versions on their line with no key set", () => {
+    // Alone, this line's chords read as F's, spelling them F#; in the song they're C's, moved to Gb.
+    const line = '[C]Leave the porch [F]light on';
+    const before = addAlternate(editSong(newSong('A', NOW), { lyrics: `${line}\n[Am]I am coming [G]home` }, NOW), line, '[F]Keep the light on', NOW);
+    const s = transposeSong(newDraft(before, 'Slower', NOW).song, 1, LATER);
+    expect(s.lyrics).toBe('[Db]Leave the porch [Gb]light on\n[Bbm]I am coming [Ab]home');
+    expect(orphanAlternates(s)).toEqual([]);
+    expect(alternatesFor(s, '[Db]Leave the porch [Gb]light on')?.options).toEqual(['[Gb]Keep the light on']);
+    expect(s.drafts![0].lyrics).toBe(s.lyrics);
+  });
+
   it('comes back the same after going up and down again, and is the same song with nothing to move', () => {
     const before = learned();
     const back = transposeSong(transposeSong(before, 1, LATER), -1, LATER);

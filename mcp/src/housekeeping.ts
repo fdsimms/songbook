@@ -1,10 +1,10 @@
 import { MIN_REPEAT } from './check';
-import { change, loadOrThrow, scrapId, songId, str } from './access';
+import { change, loadOrThrow, scrapId, songId, str, unread } from './access';
 import type { Tool } from './tools';
 import { letteredSections, parseLine, stripChords } from '../../src/core/chords';
 import { newId } from '../../src/core/id';
 import type { Library } from '../../src/core/library';
-import { mergeFiles } from '../../src/core/mergeSongs';
+import { copyFilesOf } from '../../src/core/mergeSongs';
 import { savedLyricsFile } from '../../src/core/savedLyrics';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { editSong } from '../../src/core/song';
@@ -78,7 +78,7 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
         noTempo: songs.filter((x) => !x.bpm).map(brief),
         oldestIdeas: oldest,
         minutesRecorded: Math.round(seconds / 60),
-        ...(unreadable > 0 ? { unreadable } : {}),
+        ...unread(unreadable, 'song'),
       };
     },
   },
@@ -88,7 +88,7 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
     write: false,
     input: {},
     async run({ library }) {
-      const { songs } = await everySong(library);
+      const { songs, unreadable } = await everySong(library);
       const seen = new Map<string, { text: string; at: { songId: string; title: string; line: number }[] }>();
       for (const song of songs) {
         const lettered = letteredSections(song.lyrics);
@@ -104,7 +104,7 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
         });
       }
       const repeats = [...seen.values()].filter((g) => g.at.length > 1);
-      return { repeats: repeats.slice(0, MAX_GROUPS), ...(repeats.length > MAX_GROUPS ? { more: repeats.length - MAX_GROUPS } : {}) };
+      return { repeats: repeats.slice(0, MAX_GROUPS), ...(repeats.length > MAX_GROUPS ? { more: repeats.length - MAX_GROUPS } : {}), ...unread(unreadable, 'song') };
     },
   },
   {
@@ -119,7 +119,7 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
         const files = await library.strayRecordings(song);
         if (files.length > 0) strays.push({ songId: song.id, title: song.title, files });
       }
-      return { strays, ...(unreadable > 0 ? { unreadable } : {}) };
+      return { strays, ...unread(unreadable, 'song') };
     },
   },
   {
@@ -163,14 +163,14 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
       const copy: Song = { ...from, id: newId(now), title: `${from.title} copy`, createdAt: at, updatedAt: at };
       await library.saveSong(copy, null);
       try {
-        const { needed, trashed } = mergeFiles(from);
+        const { needed, trashed } = copyFilesOf(from);
         for (const file of needed) await library.copyFiles(from.id, copy.id, [file]);
         for (const places of trashed) await library.copyFiles(from.id, copy.id, places, { first: true });
         for (const saved of await library.savedLyrics(from.id)) await library.copyFiles(from.id, copy.id, [savedLyricsFile(saved.id)]);
       } catch (e) {
-        // Half a copy would look like a song with missing takes: put it in Recently Deleted instead.
-        await library.deleteSong(copy.id).catch(() => undefined);
-        throw new Error(`Couldn't copy that song's recordings, so no copy was made (${e instanceof Error ? e.message : 'unknown error'}). Try again once iCloud has finished downloading them.`);
+        // Half a copy would look like a song with missing takes, so what was made of it is taken away again. Its folder is new, so nothing else is in it.
+        await library.deleteSong(copy.id).then(() => library.emptyDeleted([copy.id])).catch(() => undefined);
+        throw new Error(`Couldn't copy that song's files, so no copy was made. ${e instanceof Error ? e.message : 'Try again once iCloud has finished downloading them.'}`);
       }
       return { id: copy.id, title: copy.title, takes: copy.takes.filter((t) => !t.made).length };
     },
@@ -179,6 +179,7 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
     name: 'trash_song',
     description: "Moves a song to Recently Deleted, where it can be brought back with restore_song or from Settings on the phone. Nothing is deleted for good; emptying Recently Deleted is done on the phone. Check with the owner before using it.",
     write: true,
+    destructive: true,
     input: { id: SONG },
     async run({ library }, args) {
       const song = await loadOrThrow(library, args.id);
@@ -192,21 +193,25 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
     write: false,
     input: {},
     async run({ library }) {
-      const deleted = await library.deletedSongs();
-      return { songs: deleted.map((s) => ({ folder: s.folder, title: s.title, status: s.status, takes: s.takeCount, updatedAt: s.updatedAt })) };
+      const { songs, unreadable } = await library.deletedSongs();
+      return {
+        songs: songs.map((s) => ({ folder: s.folder, title: s.title, status: s.status, takes: s.takeCount, updatedAt: s.updatedAt })),
+        ...unread(unreadable.length, 'song'),
+      };
     },
   },
   {
     name: 'restore_song',
-    description: 'Brings a song back from Recently Deleted. A song whose id is already in the list comes back as a song of its own.',
+    description: 'Brings a song back from Recently Deleted, and says the id it has now. A song whose id is already in the list comes back as a song of its own, with a new id.',
     write: true,
     input: { folder: { kind: 'id', description: 'The folder from list_deleted_songs.' } },
     async run({ library }, args) {
       const folder = songId(args.folder);
-      const deleted = await library.deletedSongs();
-      if (!deleted.some((s) => s.folder === folder)) throw new Error(`There is no deleted song in the folder ${folder}. list_deleted_songs shows them.`);
-      await library.restoreSong(folder);
-      return { restored: folder };
+      const { songs, unreadable } = await library.deletedSongs();
+      if (unreadable.includes(folder)) throw new Error(`The deleted song in the folder ${folder} is still downloading from iCloud, or is damaged. Open the folder in Finder to download it, then try again.`);
+      const song = songs.find((s) => s.folder === folder);
+      if (!song) throw new Error(`There is no deleted song in the folder ${folder}. list_deleted_songs shows them.`);
+      return { id: await library.restoreSong(folder), title: song.title, restored: true };
     },
   },
   {

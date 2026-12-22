@@ -253,6 +253,9 @@ export function fileUrlOf(path: string): string {
   return 'file://' + path.split('/').map(encodeURIComponent).join('/');
 }
 
+/** A song in Recently Deleted, with the name of its folder there. */
+export type DeletedSong = SongSummary & { folder: string };
+
 export interface SongList {
   songs: SongSummary[];
   /** Folders that had no readable song.json (still downloading, or damaged). */
@@ -691,38 +694,44 @@ export class Library {
   /**
    * The songs in Recently Deleted, each with `folder`, the name of its folder there: a song deleted
    * twice keeps both copies (`deleteSong`), so the name, not the id, says which one is meant.
+   * `unreadable` is the folders of those still downloading from iCloud or damaged.
    */
-  async deletedSongs(): Promise<(SongSummary & { folder: string })[]> {
+  async deletedSongs(): Promise<{ songs: DeletedSong[]; unreadable: string[] }> {
     const trash = join(this.root, DELETED);
-    const out: (SongSummary & { folder: string })[] = [];
-    for (const name of await this.files.list(trash)) {
+    const songs: DeletedSong[] = [];
+    const unreadable: string[] = [];
+    // A loose file isn't a song, as in `listSongs`.
+    for (const name of (await this.files.list(trash)).filter((n) => !n.includes('.'))) {
       try {
         const text = await this.files.readText(join(trash, name, SONG_FILE));
-        if (text !== null) out.push({ ...summarize(parseSong(text)), folder: name });
+        if (text === null) throw new Error('missing');
+        songs.push({ ...summarize(parseSong(text)), folder: name });
       } catch {
-        // Skip a damaged one; it can still be found in Files.
+        unreadable.push(name);
       }
     }
-    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return { songs: songs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), unreadable };
   }
 
   /**
    * Brings a deleted song back from its folder in Recently Deleted. When a song with its id is in the
    * list already (the other copy of one deleted twice, or one saved back by an older build), this one
-   * comes back as a song of its own rather than failing.
+   * comes back as a song of its own rather than failing. Returns the id it came back under, which isn't
+   * always the folder's name.
    */
-  async restoreSong(folder: string): Promise<void> {
+  async restoreSong(folder: string): Promise<string> {
     const from = join(this.root, DELETED, folder);
     const text = await this.files.readText(join(from, SONG_FILE));
     const song = text === null ? null : parseSong(text);
     const id = song?.id ?? folder;
     if (!(await this.files.exists(this.folder(id)))) {
       await this.files.move(from, this.folder(id));
-      return;
+      return id;
     }
     const copy = { ...song!, id: newId() };
     await this.files.writeText(join(from, SONG_FILE), serializeSong(copy));
     await this.files.move(from, this.folder(copy.id));
+    return copy.id;
   }
 
   /**

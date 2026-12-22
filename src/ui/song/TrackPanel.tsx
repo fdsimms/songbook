@@ -115,6 +115,7 @@ export function TrackPanel({
   return (
     <PanelBody>
       <PanelHeader
+        key={track.id}
         kind={track.isGroup ? 'Group' : 'Track'}
         title={track.name}
         onRename={(name) => edit({ name })}
