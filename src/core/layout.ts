@@ -16,6 +16,17 @@ export const LANDSCAPE_BELOW = 500;
  */
 export const LYRICS_BESIDE_FROM = 780;
 
+/**
+ * A window narrower than this (an iPhone with Display Zoom on is 320) sets the transport's buttons closer together, all
+ * still 44 points or more, and its clock smaller, so the time is whole with the A/B button beside it.
+ */
+export const TIGHT_TRANSPORT_BELOW = 360;
+
+/** Whether the transport is drawn tight in a window this wide. */
+export function tightTransport(width: number): boolean {
+  return width < TIGHT_TRANSPORT_BELOW;
+}
+
 export type SongLayout = {
   /**
    * The desktop layout of a roomy window: a toolbar with the transport, the lyrics in a sidebar on the left,

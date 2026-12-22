@@ -17,6 +17,8 @@ import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { steppedOn } from '../../core/detents';
 import { snapToBar } from '../../core/loopFingers';
+import { isSilenced } from '../../core/volume';
+import { placeTop, rowPlace, rowTop, type RowPlace } from '../../core/trackRows';
 import { pinchedHeight, pinchIsUpDown, trackRowHeight, TRACK_HEIGHTS, type TrackHeight } from '../../core/trackHeight';
 import { useLoopFingers } from '../../state/useLoopFingers';
 import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
@@ -54,8 +56,9 @@ import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
 import { snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
-import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
-import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
+import { useRowInView } from './useRowInView';
+import { NotesLaneHeader, NotesLaneRow, NOTES_H, showsNotes } from './NotesLane';
+import { TabLaneHeader, TabLaneRow, TAB_H, showsTab } from './TabLane';
 import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
 import { NEW_ROW, TrackDragLayer, useTrackDrag, type TrackDragHandlers } from './TrackDrag';
@@ -81,7 +84,7 @@ import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { SectionBar } from './SectionHandles';
 import { TrackFader, TrackPan } from './TrackFader';
 import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, PlayheadSteps, songIsPlaying } from './LayerTransport';
-import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
+import { LANE_H, LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { HeldScrollView, ScrollHoldContext, TimelineScrollContext, useHoldFlag, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
@@ -461,7 +464,7 @@ export function LayersPane({
       const midY = (t[0].pageY + t[1].pageY) / 2;
       page.current?.measureInWindow((_x, top) => {
         const screenY = midY - top;
-        heightAnchor.current = { row: (pageY.current + screenY - rowsTop.current - RULER_H - SECTION_H) / rowH, screenY };
+        heightAnchor.current = { place: rowPlace(latestRows.current, pageY.current + screenY - rowsTop.current - RULER_H - SECTION_H), screenY };
       });
     }
     pinch.current = { dist: upDown ? Math.abs(t[0].pageY - t[1].pageY) : gap(t), pps, seconds: (scrollX.current + mid) / pps, upDown, height: settings.trackHeight, last: settings.trackHeight };
@@ -667,6 +670,13 @@ export function LayersPane({
       .map((t) => ({ track: t as Track | null, index: song.tracks.indexOf(t), member: !!groupOf(song.tracks, t) })),
     { track: null, index: song.tracks.length, member: false },
   ];
+  // How tall each row is with what's shown under it, as drawn below (src/core/trackRows.ts).
+  const rows = lanes.map(({ track }) => ({
+    height: track ? rowH : NEW_ROW_H,
+    under: !track ? 0 : (lanesOpen === track.id && lanesOf(song, track).length > 1 ? lanesOf(song, track).length * LANE_H : 0) + (showsNotes(track) ? NOTES_H : 0) + (showsTab(track) ? TAB_H : 0),
+  }));
+  const latestRows = useRef(rows);
+  latestRows.current = rows;
   // Touch and hold a track's name and drag it onto a group (src/ui/song/TrackDrag.tsx).
   const trackDrag = useTrackDrag({
     tracks: song.tracks,
@@ -685,24 +695,23 @@ export function LayersPane({
   });
   // With a panel open the timeline is shorter, so the selected clip's or track's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
-  // How far the page is scrolled, and the row (in rows, so 2.5 is halfway down the third) that a height pinch holds under the fingers.
+  // How far the page is scrolled, and the place in the rows that a height pinch holds under the fingers.
   const pageY = useRef(0);
-  const heightAnchor = useRef<{ row: number; screenY: number } | null>(null);
+  const heightAnchor = useRef<{ place: RowPlace; screenY: number } | null>(null);
   useLayoutEffect(() => {
     const a = heightAnchor.current;
     if (!a) return;
     // After the rows have their new height, scroll so the same row is under the fingers again.
-    const frame = requestAnimationFrame(() => page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + a.row * rowH - a.screenY), animated: false }));
+    const frame = requestAnimationFrame(() => page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + placeTop(latestRows.current, a.place) - a.screenY), animated: false }));
     return () => cancelAnimationFrame(frame);
   }, [rowH]);
   const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : selection.kind === 'effect' ? `${selection.track}:${selection.effect}` : ''}` : '';
-  useEffect(() => {
-    if (!selection || mixing || selection.kind === 'section' || selection.kind === 'merge') return;
+  const rowInView = useRowInView(page, selectedKey, () => {
+    if (!selection || mixing || selection.kind === 'section' || selection.kind === 'merge') return null;
     const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;
     const lane = lanes.findIndex((l) => l.track?.id === trackId);
-    if (lane < 0) return;
-    page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + lane * rowH - rowH / 2), animated: true });
-  }, [selectedKey]);
+    return lane < 0 ? null : rowsTop.current + RULER_H + SECTION_H + rowTop(rows, lane) - rowH / 2;
+  });
   // A newly selected clip opens on its own controls, with its panel put away.
   useEffect(() => {
     setScope('clip');
@@ -811,7 +820,7 @@ export function LayersPane({
     <TimelineScrollContext.Provider value={timelineScroll}>
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
-      <HeldScrollView ref={page} flag={pageHeld} style={{ flex: 1 }} onScroll={(e) => {
+      <HeldScrollView ref={page} flag={pageHeld} style={{ flex: 1 }} {...rowInView} onScroll={(e) => {
           pageY.current = e.nativeEvent.contentOffset.y;
           onScroll(e);
         }} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.lg }}>
@@ -1128,7 +1137,7 @@ export function LayersPane({
                           clip={clip}
                           pps={pps}
                           color={colorOf(track, index)}
-                          dim={track.muted || (song.tracks.some((t) => t.solo) && !track.solo)}
+                          dim={isSilenced(track, song.tracks)}
                           selected={picking ? picking.includes(clip.id) : selection?.kind === 'clip' && selection.id === clip.id}
                           picking={picking ? !track.drums && !track.notes : false}
                           shift={picking && groupDrag !== null && picking.includes(clip.id) ? groupDrag : 0}

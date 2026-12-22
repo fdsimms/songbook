@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { addGroup, canJoinGroup, groupOf, groupSpans, groupsOf, setGroup } from '../../core/groups';
+import { isSilenced } from '../../core/volume';
 import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Chips, Label, Mark } from '../kit';
@@ -80,13 +81,14 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
  */
 export function GroupLane({ song, group, pps }: { song: Song; group: Track; pps: number }) {
   const c = useColors();
+  const silenced = isSilenced(group, song.tracks);
   return (
     <>
       {groupSpans(song.tracks, group.id).map((span) => (
         <View
           key={span.start}
           pointerEvents="none"
-          style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: radius.xs, borderWidth: 1, borderColor: c.inkFaint, backgroundColor: c.fill, overflow: 'hidden' }}
+          style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: radius.xs, borderWidth: 1, borderColor: c.inkFaint, backgroundColor: c.fill, overflow: 'hidden', opacity: silenced ? 0.4 : 1 }}
         >
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: space.xsm, paddingTop: space.xxs }}>
             {group.name}

@@ -247,6 +247,11 @@ export function trackGain(track: Track, tracks: readonly Track[]): number {
   return track.volume;
 }
 
+/** Whether mute or solo, its own or its group's, keeps a track from being heard: what the timeline draws faded. */
+export function isSilenced(track: Track, tracks: readonly Track[]): boolean {
+  return trackGain({ ...track, volume: 1 }, tracks) === 0;
+}
+
 /**
  * The tracks with only `trackId` heard: soloed, and it and the group it plays through unmuted, every
  * other solo let go. What a note's loop in the Notes editor plays when it's on its own; nothing is saved.

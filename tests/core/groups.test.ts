@@ -7,7 +7,7 @@ import { newSong, parseSong, removeTrack, serializeSong, summarize } from '../..
 import { mixLength, mixOf } from '../../src/core/timeline';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
-import { aloneTracks, heardAlone, heardWithKeys, keysTracks, trackGain } from '../../src/core/volume';
+import { aloneTracks, heardAlone, heardWithKeys, isSilenced, keysTracks, trackGain } from '../../src/core/volume';
 
 const NOW = new Date(2026, 11, 13, 12);
 const LATER = new Date(2026, 11, 13, 12, 5);
@@ -102,6 +102,16 @@ describe('who is in a group', () => {
 
 describe('mute and solo through a group', () => {
   const gain = (s: Song, id: string) => trackGain(byId(s, id), s.tracks);
+
+  it('silences what the timeline draws faded: by the group’s mute and by another’s solo, never by its own group’s solo or a volume of 0', () => {
+    const withTracks = (changes: Record<string, object>) => song().tracks.map((t) => ({ ...t, ...changes[t.id] }));
+    const silenced = (tracks: Song['tracks']) => tracks.filter((t) => isSilenced(t, tracks)).map((t) => t.id).sort();
+    expect(silenced(withTracks({}))).toEqual([]);
+    expect(silenced(withTracks({ bv: { solo: true } }))).toEqual(['gtr']);
+    expect(silenced(withTracks({ bv: { muted: true } }))).toEqual(['bv', 'dbl', 'har']);
+    expect(silenced(withTracks({ har: { solo: true } }))).toEqual(['dbl', 'gtr']);
+    expect(silenced(withTracks({ gtr: { volume: 0 } }))).toEqual([]);
+  });
 
   it('plays one track alone through its group, even with the track or its group muted and another soloed', () => {
     const s = { ...song(), tracks: song().tracks.map((t) => (t.id === 'bv' || t.id === 'har' ? { ...t, muted: true } : t.id === 'gtr' ? { ...t, solo: true } : t)) };

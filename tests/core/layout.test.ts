@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
+import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -251,5 +251,11 @@ describe('parseDeskWidths', () => {
     expect(parseDeskWidths({})).toEqual({ lyrics: null, inspector: null });
     expect(parseDeskWidths({ deskWidths: { lyrics: 400.4, inspector: 'wide' } })).toEqual({ lyrics: 400, inspector: null });
     expect(parseDeskWidths({ deskWidths: { lyrics: -3, inspector: NaN } })).toEqual({ lyrics: null, inspector: null });
+  });
+});
+
+describe('tightTransport', () => {
+  it('is only for a window narrower than any iPhone at its usual zoom', () => {
+    expect([320, 375, 390, 1024].map(tightTransport)).toEqual([true, false, false, false]);
   });
 });

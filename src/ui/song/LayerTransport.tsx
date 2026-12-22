@@ -1,9 +1,10 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { barBeat, formatTenths, stepPlayhead } from '../../core/timeline';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { IconButton, Stepper } from '../kit';
+import { tightTransport } from '../../core/layout';
 import { size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
@@ -140,7 +141,8 @@ export function LayerTransport({
   const mix = useMixMeter();
   const mixLevel = running && !recording ? mix : null;
   const oneRow = useSongLayout().slimBand;
-  const big = oneRow ? 40 : 48;
+  const tight = tightTransport(useWindowDimensions().width);
+  const big = oneRow ? 40 : tight ? 44 : 48;
   // The scrubber's line: the mic's level while recording, and the mix's as a thin bar along its foot while the song plays.
   const scrubLine = (
     <View style={{ minHeight: compact ? COMPACT_LEVEL_H : SCRUBBER_H, justifyContent: 'center', ...(oneRow ? { flex: 1 } : null), ...(compact || oneRow ? null : { paddingBottom: LEVEL_H + LEVEL_GAP }) }}>
@@ -157,10 +159,10 @@ export function LayerTransport({
     </View>
   );
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.player, paddingHorizontal: space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
+    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.player, paddingHorizontal: tight ? space.md : space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
       {recording ? <MarkPad transport={transport} /> : null}
-      {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. A narrower one sets them closer still (`tightTransport`). */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? space.xs : space.sm }}>
         {recording ? null : (
           <IconButton icon="backward.end.fill" label="Back to the start"
             disabled={backToStartDisabled(transport, timelineAtStart)}
@@ -172,7 +174,7 @@ export function LayerTransport({
           />
         )}
         <View style={oneRow ? { width: ROW_CLOCK_W } : { flex: 1 }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: size.clock, fontWeight: weight.semibold, ...tabular }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: tight ? size.lead : size.clock, fontWeight: weight.semibold, ...tabular }}>
             {counting ? 'Count-in' : formatTenths(Math.max(0, position))}
           </Text>
           {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
@@ -180,7 +182,7 @@ export function LayerTransport({
             {transport.looping && transport.pass > 0 ? (
               <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Loop {transport.pass}</Text>
             ) : bb && !counting ? (
-              <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: c.inkSoft, fontSize: tight ? size.micro : size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
             ) : null}
           </View>
         </View>

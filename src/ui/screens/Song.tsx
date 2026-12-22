@@ -90,6 +90,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   useTune(song, change, storage, transport.mode === 'recording');
   usePluginFiles(song, storage);
   const [tab, setTabNow] = useState<Tab>(startTab ?? 'lyrics');
+  // The lyrics draft being written in. Held here because leaving the Lyrics tab closes its pane.
+  const [draftId, setDraftId] = useState<string | null>(null);
   const drumInspector = useDrumInspectorState();
   const [merged, setMerged] = useState(mergedFrom ?? null);
   // Scrolling a pane down folds the band's title into its button row; a pane just opened starts at its top.
@@ -309,7 +311,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
-        <LyricsPane song={song} change={change} saves={saves} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} fontAt={focus?.target.tab === 'lyrics' && focus.target.at === 'font' ? focus.n : undefined}
+        <LyricsPane song={song} change={change} draftId={draftId} setDraftId={setDraftId} saves={saves} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} fontAt={focus?.target.tab === 'lyrics' && focus.target.at === 'font' ? focus.n : undefined}
           showClip={(clip, at) => {
             transport.setPosition(at);
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });
