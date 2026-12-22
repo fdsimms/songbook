@@ -16,6 +16,17 @@ export const LANDSCAPE_BELOW = 500;
  */
 export const LYRICS_BESIDE_FROM = 780;
 
+/**
+ * A window narrower than this (an iPhone with Display Zoom on is 320) sets the transport's buttons closer together, all
+ * still 44 points or more, and its clock smaller, so the time is whole with the A/B button beside it.
+ */
+export const TIGHT_TRANSPORT_BELOW = 360;
+
+/** Whether the transport is drawn tight in a window this wide. */
+export function tightTransport(width: number): boolean {
+  return width < TIGHT_TRANSPORT_BELOW;
+}
+
 export type SongLayout = {
   /**
    * The desktop layout of a roomy window: a toolbar with the transport, the lyrics in a sidebar on the left,
@@ -101,9 +112,12 @@ export function tracksChrome(width: number, height: number): TracksChrome {
   return { foldedBand: phone, narrowByDefault: phone, oneRowToolbar: phone };
 }
 
-/** The person's choice of track controls (`Settings.trackWidth`), or this window's default until they've chosen. */
-export function narrowTracks(choice: 'narrow' | 'wide' | null, width: number, height: number): boolean {
-  return choice ? choice === 'narrow' : tracksChrome(width, height).narrowByDefault;
+/** The track controls start narrow when Tracks is less wide than this, between the lyrics and the inspector of a small roomy window: the full ones would take nearly half of it. */
+export const WIDE_TRACKS_FROM = 500;
+
+/** The person's choice of track controls (`Settings.trackWidth`), or the default for this window and the width Tracks has in it (`tracksWidth`) until they've chosen. */
+export function narrowTracks(choice: 'narrow' | 'wide' | null, width: number, height: number, tracksWidth: number): boolean {
+  return choice ? choice === 'narrow' : tracksChrome(width, height).narrowByDefault || tracksWidth < WIDE_TRACKS_FROM;
 }
 
 export type SheetEdge = 'bottom' | 'right';
@@ -172,6 +186,11 @@ export const DRUMS_INSPECTOR_USUAL = 560;
 /** The least width Takes or Tracks keeps between the sidebar and the inspector, so a row's name and time stay in view. */
 export const TAKES_MIN_W = 320;
 
+/** What the middle keeps beside panes whose widths nobody chose: a timeline of about 320 points beside the narrow track controls. */
+export const MIDDLE_USUAL_W = 440;
+/** The least the sidebar gives way to for that, so its Edit, Read, Learn and View row stays on one line. */
+export const LYRICS_FITS_W = 304;
+
 /** The widths the person's dividers left the lyrics sidebar and the inspector at (`Settings.deskWidths`); null is the usual width. */
 export type DeskWidths = { lyrics: number | null; inspector: number | null };
 
@@ -180,14 +199,20 @@ export type DeskPane = { size: number; range: DockRange };
 /**
  * How wide the lyrics sidebar and the inspector are in a roomy window of `windowWidth`, and the range each divider moves
  * its pane between. The chosen widths give way when the window is narrower than they need: the inspector first, then the
- * sidebar, down to their least, so the middle keeps `TAKES_MIN_W`. A pane that is hidden takes no room. With `drums`
- * (a Drums track's beats are in the inspector) the inspector opens at `DRUMS_INSPECTOR_USUAL` unless a divider chose a width.
+ * sidebar, down to their least, so the middle keeps `TAKES_MIN_W`. A width nobody chose gives way sooner, in the same order,
+ * so the middle opens at `MIDDLE_USUAL_W` in a small window. A pane that is hidden takes no room. With `drums`
+ * (a Drums track's beats are in the inspector) the inspector opens at `DRUMS_INSPECTOR_USUAL`, or as near as leaves the middle its least, unless a divider chose a width.
  */
 export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths, drums: boolean): { lyrics: DeskPane; inspector: DeskPane } {
   let lyrics = clampDock(chosen.lyrics ?? LYRICS_RANGE.usual, LYRICS_RANGE);
-  let inspector = clampDock(chosen.inspector ?? (drums ? DRUMS_INSPECTOR_USUAL : INSPECTOR_RANGE.usual), INSPECTOR_RANGE);
+  let inspector = clampDock(chosen.inspector ?? INSPECTOR_RANGE.usual, INSPECTOR_RANGE);
   const room = Math.max(0, windowWidth - TAKES_MIN_W);
   const used = () => (shown.lyrics ? lyrics : 0) + (shown.inspector ? inspector : 0);
+  const over = () => Math.max(0, used() - Math.max(0, windowWidth - MIDDLE_USUAL_W));
+  if (shown.inspector && chosen.inspector === null) inspector = Math.max(INSPECTOR_RANGE.least, inspector - over());
+  if (shown.lyrics && chosen.lyrics === null) lyrics = Math.max(LYRICS_FITS_W, lyrics - over());
+  // The steps of a beat need the width, so they take what the middle can spare; the sidebar stays as it was.
+  if (shown.inspector && chosen.inspector === null && drums) inspector = Math.max(inspector, Math.min(DRUMS_INSPECTOR_USUAL, room - (shown.lyrics ? lyrics : 0)));
   if (shown.inspector && used() > room) inspector = Math.max(INSPECTOR_RANGE.least, inspector - (used() - room));
   if (shown.lyrics && used() > room) lyrics = Math.max(LYRICS_RANGE.least, lyrics - (used() - room));
   const rangeOf = (base: DockRange, other: number): DockRange => {
@@ -198,6 +223,15 @@ export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspect
     lyrics: { size: lyrics, range: rangeOf(LYRICS_RANGE, shown.inspector ? inspector : 0) },
     inspector: { size: inspector, range: rangeOf(INSPECTOR_RANGE, shown.lyrics ? lyrics : 0) },
   };
+}
+
+/**
+ * How wide Takes or Tracks is between those panes. A Drums track being open doesn't count, though it widens the
+ * inspector, so what follows from this width (`narrowTracks`) doesn't change when a track is picked.
+ */
+export function deskMiddle(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths): number {
+  const panes = deskPanes(windowWidth, shown, chosen, false);
+  return windowWidth - (shown.lyrics ? panes.lyrics.size : 0) - (shown.inspector ? panes.inspector.size : 0);
 }
 
 /** Where a divider's drag leaves its pane: the sidebar grows as the finger moves right, the inspector as it moves left. */

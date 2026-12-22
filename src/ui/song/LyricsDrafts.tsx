@@ -26,7 +26,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
     // The picker keeps its name whole; in a narrow column `beside` goes under it as one piece.
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: space.sm }}>
       <View style={{ marginRight: 'auto' }}>{picker}</View>
-      {beside ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{beside}</View> : null}
+      {beside ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, maxWidth: '100%' }}>{beside}</View> : null}
     </View>
   );
   if (!song.lyrics.trim() && drafts.length === 0) return beside ? row(null) : null;

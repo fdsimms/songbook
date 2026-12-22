@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { barNumberAt, barsHint, barStartAt, closeGap, copyName, deleteBars, dropTarget, duplicateSection, insertBars, moveSectionTo, moveTargets, openGap } from '../../src/core/arrange';
 import { lanesOf } from '../../src/core/comp';
 import { PUNCH_FADE } from '../../src/core/punch';
+import { drumPlan, placeDrums } from '../../src/core/drums';
+import { lineValueAt } from '../../src/core/lines';
 import { newSong } from '../../src/core/song';
 import type { Clip, MixVersion, Section, Song, Take, Track } from '../../src/core/types';
 
@@ -70,7 +72,7 @@ describe('openGap', () => {
     expect(out.mixVersions![0].tracks.t.sendLine!.points).toEqual([{ at: 8, value: 0.5 }]);
   });
 
-  it("moves a note track's notes and a deleted take's clips, but not a made clip or a reference", () => {
+  it("moves a note track's notes and a deleted take's clips, makes its clip longer uncut, and leaves a reference", () => {
     const s = song(
       [
         track('keys', [clip('made', 0, 20)], { notes: { notes: [{ id: 'n', pitch: 60, start: 5, length: 1, velocity: 100 }] } }),
@@ -80,7 +82,7 @@ describe('openGap', () => {
     );
     const out = openGap(s, 4, 2, newId, NOW);
     expect(out.tracks[0].notes!.notes[0].start).toBe(7);
-    expect(out.tracks[0].clips).toEqual(s.tracks[0].clips);
+    expect(out.tracks[0].clips).toEqual([clip('made', 0, 22)]);
     expect(out.tracks[1].clips).toEqual(s.tracks[1].clips);
     expect(out.deletedTakes![0].clips[0].clip.start).toBe(8);
   });
@@ -353,5 +355,120 @@ describe('the tab', () => {
     // The moved note is a copy, as a Keys note is, so only where each lands is checked.
     expect(out.tracks[0].tab!.notes.map((x) => x.start)).toEqual([1, 5, 9]);
     expect(out.tracks[0].tab!.notes.filter((x) => x.id === 'a' || x.id === 'c').map((x) => x.start)).toEqual([5, 9]);
+  });
+});
+
+describe('the lines either side of an edit', () => {
+  // A slope that starts and ends outside every section, a jump at the Chorus's start, and one on its own end.
+  const points = [{ at: 1, value: 0 }, { at: 4, value: 0.5 }, { at: 4, value: 0.9 }, { at: 6, value: 0.2 }, { at: 8, value: 0.4 }, { at: 8, value: 0.7 }, { at: 12, value: 1 }];
+  const before = song([track('t', [clip('c1', 0, 12)], { panLine: { on: true, points } })]);
+  /** Where each stretch of the edited song came from; times are read well inside and right up to its edges. */
+  const plays = (after: Song, stretches: [from: number, to: number, was: number][]) => {
+    for (const [from, to, was] of stretches)
+      for (const into of [0.001, 0.4, 1, to - from - 0.4, to - from - 0.001])
+        expect(lineValueAt(after.tracks[0].panLine!.points, from + into), `${from + into}`).toBeCloseTo(lineValueAt(points, was + into), 2);
+  };
+
+  it('play the same everywhere when a section is duplicated', () => {
+    plays(duplicateSection(before, 'v', newId, NOW), [[0, 4, 0], [4, 8, 0], [8, 16, 4]]);
+    plays(duplicateSection(before, 'c', newId, NOW), [[0, 8, 0], [8, 12, 4], [12, 16, 8]]);
+    plays(duplicateSection(before, 'b', newId, NOW), [[0, 10, 0], [10, 12, 8], [12, 14, 10]]);
+  });
+
+  it('play the same everywhere when a section is moved', () => {
+    plays(moveSectionTo(before, 'c', 0, newId, NOW), [[0, 4, 4], [4, 8, 0], [8, 12, 8]]);
+    plays(moveSectionTo(before, 'v', 8, newId, NOW), [[0, 4, 4], [4, 8, 0], [8, 12, 8]]);
+    plays(moveSectionTo(before, 'v', 12, newId, NOW), [[0, 8, 4], [8, 12, 0]]);
+  });
+
+  it('keep a jump the line starts with, at the end of the section copied', () => {
+    const s = song([track('t', [], { panLine: { on: true, points: [{ at: 8, value: 0.8 }, { at: 8, value: 0.6 }, { at: 9, value: 0.9 }] } })]);
+    expect(duplicateSection(s, 'c', newId, NOW).tracks[0].panLine!.points).toContainEqual({ at: 12, value: 0.6 });
+  });
+
+  it('play the same either side of bars put in or taken out', () => {
+    plays(insertBars(before, 4, 1, newId, NOW), [[0, 4, 0], [6, 14, 4]]);
+    plays(deleteBars(before, 4, 2, newId, NOW), [[0, 4, 0], [4, 8, 8]]);
+  });
+});
+
+describe('comp lanes', () => {
+  const lane = (id: string, start: number, length: number, offset = 0) => ({ ...clip(id, start, length, offset), takeId: 'b' });
+  const comped = song([track('t', [clip('c1', 4.5, 3)], { lanes: [lane('l1', 4.5, 3)] })], { takes: [take('a'), take('b')] });
+  const where = (s: Song) => s.tracks[0].lanes!.map((l) => [l.takeId, l.start, l.offset, l.length]);
+
+  it('go with a section that moves', () => {
+    expect(where(moveSectionTo(comped, 'c', 0, newId, NOW))).toEqual([['b', 0.5, 0, 3]]);
+    expect(where(moveSectionTo(comped, 'c', 10, newId, NOW))).toEqual([['b', 6.5, 0, 3]]);
+  });
+
+  it('are copied with a duplicated section, one that runs past it as far as its end', () => {
+    expect(where(duplicateSection(comped, 'c', newId, NOW))).toEqual([['b', 4.5, 0, 3], ['b', 8.5, 0, 3]]);
+    const long = song([track('t', [clip('c1', 4.5, 3)], { lanes: [lane('l1', 3, 6)] })], { takes: [take('a'), take('b')] });
+    expect(where(duplicateSection(long, 'c', newId, NOW))).toContainEqual(['b', 8, 1, 4]);
+    expect(lanesOf(duplicateSection(long, 'c', newId, NOW), duplicateSection(long, 'c', newId, NOW).tracks[0])).toHaveLength(2);
+  });
+});
+
+describe('a Drums track with clips of its own', () => {
+  /** The drums made and put on the track, as src/state/useDrums.ts does after any change. */
+  const made = (s: Song): Song => {
+    const plan = drumPlan(s, s.tracks[1])!;
+    return placeDrums(s, 'd', plan, `drums/${plan.key}.m4a`, NOW);
+  };
+  const drummed = (windows?: [number, number][]): Song => {
+    const drums = { beats: { '': { steps: { kick: [1] } } }, swing: 0 } as unknown as Track['drums'];
+    const s = made(song([track('g', [clip('g1', 0, 10)]), track('d', [], { drums })]));
+    if (!windows) return s;
+    const id = s.tracks[1].clips[0].takeId;
+    return { ...s, tracks: [s.tracks[0], { ...s.tracks[1], clips: windows.map(([from, to], i) => ({ id: `w${i}`, takeId: id, start: from, offset: from, length: to - from })) }] };
+  };
+  const windows = (s: Song) =>
+    made(s).tracks[1].clips.map((c) => {
+      expect(c.offset).toBeCloseTo(c.start, 6);
+      return [c.start, c.start + c.length].map((t) => Math.round(t * 1000) / 1000);
+    });
+  const end = (s: Song) => Math.round(drumPlan(s, s.tracks[1])!.played * 1000) / 1000;
+
+  it('keep playing the same music when bars go in or out', () => {
+    const chorus = drummed([[4, 8]]);
+    expect(windows(insertBars(chorus, 4, 1, newId, NOW))).toEqual([[6, 10]]);
+    expect(windows(insertBars(chorus, 6, 1, newId, NOW))).toEqual([[4, 10]]);
+    expect(windows(insertBars(chorus, 8, 1, newId, NOW))).toEqual([[4, 8]]);
+    expect(windows(deleteBars(chorus, 0, 1, newId, NOW))).toEqual([[2, 6]]);
+    expect(windows(deleteBars(drummed([[0, 4], [6, 8]]), 2, 1, newId, NOW))).toEqual([[0, 2], [4, 6]]);
+  });
+
+  it('reach the end after if they did before, and only then', () => {
+    const s = drummed();
+    const toEnd = drummed([[4, end(s)]]);
+    const after = insertBars(toEnd, 2, 4, newId, NOW);
+    expect(windows(after)).toEqual([[12, end(after)]]);
+    // Ends two seconds before the song's last bar does.
+    expect(windows(insertBars(drummed([[0, 8]]), 2, 4, newId, NOW))).toEqual([[0, 16]]);
+  });
+
+  it('over the whole song are still one clip, whatever is done', () => {
+    const s = drummed();
+    for (const after of [insertBars(s, 0, 1, newId, NOW), insertBars(s, 4, 1, newId, NOW), insertBars(s, 10, 1, newId, NOW), deleteBars(s, 4, 1, newId, NOW), duplicateSection(s, 'v', newId, NOW), duplicateSection(s, 'c', newId, NOW), duplicateSection(s, 'b', newId, NOW), moveSectionTo(s, 'c', 0, newId, NOW), moveSectionTo(s, 'v', 8, newId, NOW), moveSectionTo(s, 'v', 10, newId, NOW)])
+      expect(windows(after)).toEqual([[0, end(after)]]);
+  });
+
+  it('go with a section that is copied or moved', () => {
+    expect(windows(duplicateSection(drummed([[4, 8]]), 'c', newId, NOW))).toEqual([[4, 8], [8, 12]]);
+    expect(windows(duplicateSection(drummed([[5, 7]]), 'c', newId, NOW))).toEqual([[5, 7], [9, 11]]);
+    expect(windows(moveSectionTo(drummed([[4, 8]]), 'c', 0, newId, NOW))).toEqual([[0, 4]]);
+    expect(windows(moveSectionTo(drummed([[0, 4]]), 'v', 8, newId, NOW))).toEqual([[4, 8]]);
+  });
+
+  it('keep one clip when the bars it plays in are all taken out', () => {
+    expect(windows(deleteBars(drummed([[4, 6]]), 4, 1, newId, NOW))).toHaveLength(1);
+  });
+
+  it('say how far their sound reaches once it is made again, even if it is the same sound', () => {
+    const s = drummed([[4, 6]]);
+    const plan = drumPlan(s, s.tracks[1])!;
+    const after = made(insertBars(s, 40, 1, newId, NOW));
+    expect(after.takes.find((t) => t.id === `drums-${plan.key}`)?.played).toBe(plan.played);
   });
 });

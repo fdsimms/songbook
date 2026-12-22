@@ -58,6 +58,8 @@ import { Tips } from '../TermHelp';
 export function LyricsPane({
   song: own,
   change: ownChange,
+  draftId,
+  setDraftId,
   saves,
   settings,
   updateSettings,
@@ -68,6 +70,9 @@ export function LyricsPane({
 }: {
   song: Song;
   change: Change;
+  /** The draft open in the pane, or null for the main lyrics. The screen holds it, so another tab and back is still the same draft. */
+  draftId: string | null;
+  setDraftId: (id: string | null) => void;
   /** `useSong`'s count of successful saves, which History rechecks its copies on. */
   saves: number;
   settings: Settings;
@@ -82,8 +87,7 @@ export function LyricsPane({
 }) {
   const c = useColors();
   const { songs } = useApp();
-  // The draft open in the pane (src/core/drafts.ts), if any: everything below shows and edits its view of the song.
-  const [draftId, setDraftId] = useState<string | null>(null);
+  // Everything below shows and edits the open draft's view of the song (src/core/drafts.ts), if one is open.
   const drafted = draftId ? draftView(own, draftId) : null;
   const song = drafted ?? own;
   const change: Change = drafted && draftId ? (fn, opts) => ownChange((s) => fromDraftView(s, draftId, fn(draftView(s, draftId) ?? s), new Date()), opts) : ownChange;
@@ -290,7 +294,7 @@ export function LyricsPane({
               syllables={currentCount}
               editBar={editBar}
               barOnKeyboard={barOnKeyboard}
-              placeholder="e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me"
+              placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
             />
             {currentKind === 'lyric' ? (
               <View>

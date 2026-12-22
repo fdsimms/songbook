@@ -405,13 +405,18 @@ for rate in [48000.0, 44100.0] {
       try engine.start()
       _ = try renderFor(engine, 0.05, rate: rate)
       keys.note(0x90, 60, 100)
+      let early = try renderFor(engine, 0.1, rate: rate)
       let held = try renderFor(engine, 0.5, rate: rate)
       keys.note(0x80, 60, 0)
       let after = try renderFor(engine, 1.0, rate: rate)
       let heard = held.mean.isFinite && held.mean > 0.01
       let quiet = after.last.isFinite && after.last < 0.0005
-      print("\(heard && quiet ? "ok  " : "FAIL") \(label): held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
-      if !(heard && quiet) { failed = true }
+      // Only Warm swells in: any other voice that does is being played as Warm (Organ was, while `LiveKeys` held
+      // the voice to the first four).
+      let swells = early.mean < 0.5 * held.mean
+      let own = swells == (name == "warm")
+      print("\(heard && quiet && own ? "ok  " : "FAIL") \(label): \(swells ? "swells" : "starts at once"), held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
+      if !(heard && quiet && own) { failed = true }
       engine.stop()
       keys.disarm(engine: engine)
     } catch {

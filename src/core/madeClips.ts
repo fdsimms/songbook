@@ -1,4 +1,5 @@
-import { MIN_CLIP, trimEnd } from './timeline';
+import { PUNCH_FADE } from './punch';
+import { MIN_CLIP, setFade, trimEnd } from './timeline';
 import type { Clip, Song, Take, Track } from './types';
 
 /**
@@ -34,11 +35,11 @@ export function moveMade(clip: Clip, by: number, played: number): Clip {
   return { ...clip, start, offset: start };
 }
 
-/** Whether `track` plays the sound `takeId` as it is: every clip a window onto it, none past its `played` seconds. */
+/** Whether `track` plays the sound `takeId` as it is: every clip a window onto it, none past its `played` seconds, and that much written on the take (an arrangement edit moves it, src/core/arrange.ts). */
 export function madePlaced(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips'>, takeId: string, played: number): boolean {
   return (
     track.clips.length > 0 &&
-    song.takes.some((t) => t.id === takeId) &&
+    song.takes.some((t) => t.id === takeId && (t.played === undefined || Math.abs(t.played - played) < 1e-3)) &&
     track.clips.every((c) => c.takeId === takeId && Math.abs(c.offset - c.start) < EPS && c.start + c.length <= played + EPS)
   );
 }
@@ -68,4 +69,85 @@ export function rebindMade(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips'
 /** The made take `id`, `duration` seconds long with `played` of it played, as the song keeps it. */
 export function madeTake(id: string, file: string, name: string, duration: number, played: number, now: Date): Take {
   return { id, file, name, duration, played, recordedAt: now.toISOString(), starred: false, note: '', made: true };
+}
+
+// ==== Windows as the arrangement changes (src/core/arrange.ts) ====
+
+// The sound is made again for the new arrangement, so here a window only has to end up over the same music:
+// it's never cut where a stretch goes in or out, and what it plays is always the sound at the song time it's at.
+// `played` is the sound's reach (`playedOf`) before the change; each says what it is after (`playedOpened`,
+// `playedClosed`), so a window that reached the end is still known to (`rebindMade`).
+
+const windowAt = (clip: Clip, start: number, end: number): Clip => trimEnd({ ...clip, start, offset: start }, { duration: Infinity }, end - start - clip.length);
+
+/** How far the sound reaches once a gap of `seconds` opens at `at`. */
+export function playedOpened(played: number, at: number, seconds: number): number {
+  return Math.max(played, at) + seconds;
+}
+
+/** How far the sound reaches once `from` to `to` is taken out. */
+export function playedClosed(played: number, from: number, to: number): number {
+  return played <= from ? played : Math.max(from, played - (to - from));
+}
+
+/**
+ * The windows as a gap of `seconds` opens at `at`: one across it gets longer, as a section does, and one after
+ * it moves. One from the song's start still starts there, and one to the end of the sound still ends there.
+ */
+export function madeOpened(clips: readonly Clip[], played: number, at: number, seconds: number): Clip[] {
+  return clips.map((c) => {
+    const end = c.start + c.length;
+    const start = c.start >= at - EPS && c.start > EPS ? c.start + seconds : c.start;
+    if (end >= played - EPS) return windowAt(c, start, playedOpened(played, at, seconds));
+    return windowAt(c, start, end > at + EPS ? end + seconds : end);
+  });
+}
+
+/** The windows as `from` to `to` is taken out: one inside it goes, unless it's all the track has (a made track keeps one, as deleting clips leaves one). */
+export function madeClosed(clips: readonly Clip[], from: number, to: number): Clip[] {
+  const at = (t: number) => (t <= from ? t : Math.max(from, t - (to - from)));
+  const kept = clips.map((c) => ({ c, start: at(c.start), end: at(c.start + c.length) })).filter((w) => w.end - w.start >= MIN_CLIP);
+  return kept.length > 0 ? kept.map((w) => windowAt(w.c, w.start, w.end)) : [...clips];
+}
+
+/**
+ * The windows as what's from `from` to `to` is copied over `at` onward, a gap `madeOpened` made ready: the copy
+ * plays where the stretch it's from did. A window cut only by the copying is joined up again where the sound
+ * goes on, so drums over the whole song are still one clip.
+ */
+export function madeCopied(clips: readonly Clip[], from: number, to: number, at: number, newId: () => string): Clip[] {
+  const until = at + to - from;
+  /** A piece of a window, and which of its ends were cut here rather than being the window's own. */
+  type Piece = { clip: Clip; cutIn: boolean; cutOut: boolean };
+  const pieces: Piece[] = [];
+  const add = (c: Clip, start: number, end: number, by: number, id: string) => {
+    if (end - start < MIN_CLIP) return;
+    const cutIn = start > c.start + EPS;
+    const cutOut = end < c.start + c.length - EPS;
+    const { fadeIn, fadeOut, ...rest } = c;
+    const own: Clip = { ...rest, id, ...(fadeIn && !cutIn ? { fadeIn } : {}), ...(fadeOut && !cutOut ? { fadeOut } : {}) };
+    // One from the song's start only starts there because the song does: its copy goes on from what's before it.
+    pieces.push({ clip: windowAt(own, start + by, end + by), cutIn: cutIn || (c.start < EPS && !fadeIn), cutOut });
+  };
+  for (const c of clips) {
+    const end = c.start + c.length;
+    add(c, c.start, Math.min(end, at), 0, c.id);
+    add(c, Math.max(c.start, until), end, 0, c.start >= at - EPS ? c.id : newId());
+    add(c, Math.max(c.start, from), Math.min(end, to), at - from, newId());
+  }
+  pieces.sort((a, b) => a.clip.start - b.clip.start);
+  const out: Piece[] = [];
+  for (const p of pieces) {
+    const last = out.at(-1);
+    const end = last ? last.clip.start + last.clip.length : 0;
+    if (last && last.cutOut && p.cutIn && Math.abs(end - p.clip.start) < 1e-3 && last.clip.db === p.clip.db) {
+      const joined = windowAt(last.clip, last.clip.start, p.clip.start + p.clip.length);
+      out[out.length - 1] = { clip: p.clip.fadeOut ? { ...joined, fadeOut: p.clip.fadeOut } : joined, cutIn: last.cutIn, cutOut: p.cutOut };
+    } else out.push(p);
+  }
+  // Cut and not joined up again: a short fade, so the cut doesn't click.
+  return out.map(({ clip, cutIn, cutOut }) => {
+    const faded = cutIn && clip.start > EPS ? setFade(clip, 'in', PUNCH_FADE) : clip;
+    return cutOut ? setFade(faded, 'out', PUNCH_FADE) : faded;
+  });
 }

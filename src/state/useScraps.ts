@@ -23,9 +23,13 @@ import { keepInScraps, NO_ENGINE, NO_MICROPHONE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 
+/** Each open bin's way of being told that another one wrote to it. */
+const openBins = new Set<() => void>();
+
 /**
  * The rummage bin's scraps (src/core/scraps.ts), read again whenever the app comes to the front (the
- * Mac may have added some), and saving or deleting one. Each screen that shows the bin holds its own.
+ * Mac may have added some), and saving or deleting one. Each screen that shows the bin holds its own, and
+ * reads it again when another has written to it: a scrap put in a song shows as used on the Scraps tab.
  */
 export function useScraps(): {
   scraps: Scrap[];
@@ -84,6 +88,14 @@ export function useScraps(): {
     return () => sub.remove();
   }, [reload]);
 
+  // Read after this bin's own saves, so a change still being written isn't shown undone.
+  const wake = useCallback(() => void chain.current.then(reload), [reload]);
+  useEffect(() => {
+    openBins.add(wake);
+    return () => void openBins.delete(wake);
+  }, [wake]);
+  const tellOthers = useCallback(() => openBins.forEach((w) => w !== wake && w()), [wake]);
+
   const save = useCallback(
     async (scrap: Scrap, base: Scrap | null) => {
       if (!storage) throw new Error('Songs aren’t open yet.');
@@ -106,8 +118,9 @@ export function useScraps(): {
       const written = await mine;
       // What a merge brought in is shown, unless the scrap was changed again since.
       setScraps((cur) => cur.map((s) => (s === scrap ? written : s)));
+      tellOthers();
     },
-    [storage, unwritten],
+    [storage, unwritten, tellOthers],
   );
 
   const remove = useCallback(
@@ -118,8 +131,9 @@ export function useScraps(): {
       const mine = chain.current.then(() => storage.library.deleteScrap(scrap));
       chain.current = mine.catch(() => undefined);
       await mine;
+      tellOthers();
     },
-    [storage],
+    [storage, tellOthers],
   );
 
   return { scraps, unreadable, loaded, save, remove, reload };

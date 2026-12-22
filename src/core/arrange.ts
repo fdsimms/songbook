@@ -1,4 +1,5 @@
 import { barIndexAt, barOneOf, barSeconds, barStart } from './grid';
+import { isMadeTrack, madeClosed, madeCopied, madeOpened, playedClosed, playedOf, playedOpened } from './madeClips';
 import { cutHole, PUNCH_FADE } from './punch';
 import { sortTab } from './tab';
 import { MIN_CLIP, setFade, splitClip } from './timeline';
@@ -17,10 +18,12 @@ import type { Clip, LinePoint, MixVersion, Note, Section, Song, TabNote, Track, 
  * Comp lanes after the point move with their clips; a lane across it stays, since a recording can't be
  * cut in two. A take's marks and words are in its own time and follow its clips without being touched.
  *
- * What doesn't: a Drums track's clip and a note track's clip are made from their beats and notes, and
- * made again once those change (src/state/useDrums.ts, useNoteSound.ts), so they're left for that. A
- * Drums track's beats are kept by section, so they follow the sections. A reference track is someone
- * else's song lined up with the mix: it isn't cut or moved.
+ * A Drums track's clips and a note track's clips are windows onto a sound made from their beats and notes, which
+ * is made again once those change (src/state/useDrums.ts, useNoteSound.ts): they move with the timeline and are
+ * never cut (src/core/madeClips.ts `madeOpened`). A Drums track's beats are kept by section, so they follow the
+ * sections.
+ *
+ * What doesn't: a reference track is someone else's song lined up with the mix, so it isn't cut or moved.
  */
 
 /** The shortest stretch a section can be cut down to before it goes. */
@@ -68,9 +71,16 @@ function clipsMove(track: Track): boolean {
 
 type Point = { at: number; value: number };
 
-/** The line's value at `t`, as the engine follows it (`lineValueAt`, `lineDbAt`): flat before the first point and after the last. */
+/** The line's value coming up to `t`: what it was before a jump there, where `valueAt` is what it jumps to. */
+function valueBefore(points: readonly Point[], t: number): number {
+  const i = points.findIndex((p) => p.at >= t);
+  if (i < 0) return points[points.length - 1].value;
+  return points[i].at === t || i === 0 ? points[i].value : valueAt(points, t);
+}
+
+/** The line's value at `t`, as the engine follows it (`lineValueAt`, `lineDbAt`): flat before the first point and after the last, and what a jump there goes to. */
 function valueAt(points: readonly Point[], t: number): number {
-  if (t <= points[0].at) return points[0].value;
+  if (t < points[0].at) return points[0].value;
   for (let i = 1; i < points.length; i++) {
     const b = points[i];
     if (t < b.at) {
@@ -130,7 +140,7 @@ function linePointsOpened(at: number, seconds: number) {
   return (points: Point[]): Point[] => {
     if (at <= points[0].at) return points.map((p) => ({ ...p, at: p.at + seconds }));
     if (at >= points[points.length - 1].at) return points;
-    const v = valueAt(points, at);
+    const v = valueBefore(points, at);
     return simplified([...points.filter((p) => p.at < at), { at, value: v }, { at: at + seconds, value: v }, ...points.filter((p) => p.at >= at).map((p) => ({ ...p, at: p.at + seconds }))]);
   };
 }
@@ -143,7 +153,7 @@ function linePointsClosed(from: number, to: number) {
     if (from >= points[points.length - 1].at) return points;
     return simplified([
       ...points.filter((p) => p.at < from),
-      { at: from, value: valueAt(points, from) },
+      { at: from, value: valueBefore(points, from) },
       { at: from, value: valueAt(points, to) },
       ...points.filter((p) => p.at >= to).map((p) => ({ ...p, at: p.at - seconds })),
     ]);
@@ -156,10 +166,12 @@ function linePointsCopied(from: number, to: number, at: number) {
     const seconds = to - from;
     const by = at - from;
     return simplified([
-      ...points.filter((p) => p.at <= at),
+      ...points.filter((p) => p.at < at),
+      // Held to its own value right up to the copy: the line would otherwise slope to the copy's first value from its last point before it.
+      { at, value: valueBefore(points, at) },
       { at, value: valueAt(points, from) },
       ...points.filter((p) => p.at > from && p.at < to).map((p) => ({ ...p, at: p.at + by })),
-      { at: at + seconds, value: valueAt(points, to) },
+      { at: at + seconds, value: valueBefore(points, to) },
       { at: at + seconds, value: valueAt(points, at + seconds) },
       ...points.filter((p) => p.at > at + seconds),
     ]);
@@ -239,6 +251,24 @@ function notesCopied(notes: readonly Note[], from: number, to: number, at: numbe
   return [...notes, ...copies].sort((a, b) => a.start - b.start || a.pitch - b.pitch);
 }
 
+// ==== Clips of made sounds ====
+
+/** The takes with how far each made sound reaches moved by `fn` (`playedOf`), for a sound whose windows moved: it says which of them still reach the end once it's made again (`rebindMade`). */
+function takesReaching(song: Song, fn: (played: number) => number): Song['takes'] {
+  const reach = new Map<string, number>();
+  for (const t of song.tracks) {
+    const played = isMadeTrack(t) ? playedOf(song, t) : null;
+    if (played !== null) for (const c of t.clips) reach.set(c.takeId, fn(played));
+  }
+  return reach.size === 0 ? song.takes : song.takes.map((t) => (reach.has(t.id) ? { ...t, played: reach.get(t.id)! } : t));
+}
+
+/** The track's made clips moved by `fn`, given how far their sound reaches. */
+function madeMoved(song: Song, track: Track, fn: (clips: readonly Clip[], played: number) => Clip[]): Clip[] {
+  const played = isMadeTrack(track) ? playedOf(song, track) : null;
+  return played === null ? track.clips : fn(track.clips, played);
+}
+
 // ==== Tab ====
 
 // A tab note is a moment with no length (src/core/tab.ts), so it moves, goes or is copied by where it starts.
@@ -282,12 +312,13 @@ const byStart = (a: Section, b: Section) => a.start - b.start;
 // ==== The three moves ====
 
 /** The track as a gap of `seconds` opens at `at`. */
-function trackOpened(track: Track, at: number, seconds: number, newId: () => string): Track {
+function trackOpened(song: Song, track: Track, at: number, seconds: number, newId: () => string): Track {
   const out = withLinesMoved(track, linePointsOpened(at, seconds));
   if (clipsMove(track)) {
     out.clips = clipsOpened(track.clips, at, seconds, newId);
     if (track.lanes) out.lanes = track.lanes.map((l) => (l.start >= at ? { ...l, start: l.start + seconds } : l));
   }
+  if (isMadeTrack(track)) out.clips = madeMoved(song, track, (clips, played) => madeOpened(clips, played, at, seconds));
   if (track.notes) out.notes = { ...track.notes, notes: notesOpened(track.notes.notes, at, seconds) };
   if (track.tab) out.tab = { ...track.tab, notes: tabOpened(track.tab.notes, at, seconds) };
   return out;
@@ -303,7 +334,8 @@ export function openGap(given: Song, at: number, seconds: number, newId: () => s
   const fn = linePointsOpened(at, seconds);
   return {
     ...song,
-    tracks: song.tracks.map((t) => trackOpened(t, at, seconds, newId)),
+    takes: takesReaching(song, (played) => playedOpened(played, at, seconds)),
+    tracks: song.tracks.map((t) => trackOpened(song, t, at, seconds, newId)),
     sections: sectionsOpened(song.sections, at, seconds),
     ...(song.mixVersions ? { mixVersions: versionsMoved(song.mixVersions, fn) } : {}),
     ...(song.deletedTakes ? { deletedTakes: song.deletedTakes.map((d) => ({ ...d, clips: d.clips.map((c) => (c.clip.start >= at ? { ...c, clip: { ...c.clip, start: c.clip.start + seconds } } : c)) })) } : {}),
@@ -326,8 +358,10 @@ export function closeGap(given: Song, from: number, to: number, newId: () => str
   const kept = new Set(sections.map((s) => s.id));
   return {
     ...song,
+    takes: takesReaching(song, (played) => playedClosed(played, from, to)),
     tracks: song.tracks.map((t) => {
       const out = withLinesMoved(t, fn);
+      if (isMadeTrack(t)) out.clips = madeMoved(song, t, (clips) => madeClosed(clips, from, to));
       if (clipsMove(t)) {
         out.clips = clipsClosed(t.clips, from, to, newId);
         if (t.lanes) out.lanes = t.lanes.filter((l) => l.start < from || l.start >= to || l.start + l.length > to).map((l) => (l.start >= to ? { ...l, start: l.start - seconds } : l));
@@ -349,7 +383,7 @@ export function closeGap(given: Song, from: number, to: number, newId: () => str
 
 /**
  * The song with what every track plays from `from` to `to` copied over `at` onward, for as long, as a
- * gap `openGap` made ready: clips cut to the stretch, a note track's notes and the tab notes that
+ * gap `openGap` made ready: clips and comp lanes cut to the stretch, a note track's notes and the tab notes that
  * start in it, and the lines. Sections inside it are copied too, each new one named by `rename` and given its Drums beat.
  * Nothing that was there is moved.
  */
@@ -361,7 +395,12 @@ function copyStretch(given: Song, from: number, to: number, at: number, newId: (
     ...song,
     tracks: song.tracks.map((t) => {
       const out = withLinesMoved(t, fn);
-      if (clipsMove(t)) out.clips = [...t.clips, ...clipsCopied(t.clips, from, to, at, newId)].sort((a, b) => a.start - b.start);
+      if (isMadeTrack(t)) out.clips = madeCopied(t.clips, from, to, at, newId);
+      if (clipsMove(t)) {
+        out.clips = [...t.clips, ...clipsCopied(t.clips, from, to, at, newId)].sort((a, b) => a.start - b.start);
+        // The stretch of each lane that's in it, so the copy can be comped from the same recordings.
+        if (t.lanes) out.lanes = [...t.lanes, ...clipsCopied(t.lanes, from, to, at, newId).map(({ fadeIn: _in, fadeOut: _out, ...lane }) => lane)];
+      }
       if (t.notes) out.notes = { ...t.notes, notes: notesCopied(t.notes.notes, from, to, at, newId) };
       if (t.tab) out.tab = { ...t.tab, notes: tabCopied(t.tab.notes, from, to, at, newId) };
       if (t.drums) {

@@ -163,12 +163,15 @@ export async function setClipGains(engine: Engine, s: Song | null, st: Storage |
 
 /**
  * Sets the engine's speed for what is about to play (`playbackSpeed`), and Hear in mono, which only
- * the song played back hears: a take, the click and a recording stay as they are.
+ * the song played back hears: a take, the click and a recording stay as they are. Also forgets the section
+ * looped last, whoever looped it: the engine is the whole app's, and it would wrap this song's volume and
+ * effect lines round that loop. What loops sets its own after this.
  */
 export async function setSpeedFor(engine: Engine, practice: Practice, mono: boolean, what: 'song' | 'take' | 'click' | 'record'): Promise<void> {
   const { rate, cents } = playbackSpeed(practice, what);
   await engine.setSpeed(rate, cents);
   await engine.setMono(what === 'song' && mono);
+  await engine.setSweepLoop(0, 0);
 }
 
 /**

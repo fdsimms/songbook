@@ -74,6 +74,8 @@ const GAP = 3;
 const BEAT_GAP = 8;
 /** The narrowest a step is drawn before the grid goes to half a bar at a time: a phone pages, a Mac window shows the bar. */
 const MIN_STEP = 20;
+/** The narrowest a step is ever drawn: half a bar still fits the inspector at its least. */
+const MIN_PAGED_STEP = 10;
 /** Beats on one page of the grid when the whole bar doesn't fit. */
 const PAGE_BEATS = 2;
 /** The height of the status line under the beat, whichever of its messages shows. */
@@ -117,7 +119,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
   const from = starts[firstGroup];
   const shown = starts[lastGroup] - from;
   const shownBeats = lastGroup - firstGroup;
-  const cellW = width > 0 ? Math.max(12, (room - (shownBeats - 1) * BEAT_GAP - (shown - shownBeats) * GAP) / shown) : 0;
+  const cellW = width > 0 ? Math.max(MIN_PAGED_STEP, (room - (shownBeats - 1) * BEAT_GAP - (shown - shownBeats) * GAP) / shown) : 0;
 
   // The step the playhead is on, while the song or a recording runs (not a take playing on its own).
   const running = transport.mode !== 'stopped';

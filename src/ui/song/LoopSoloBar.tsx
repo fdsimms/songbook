@@ -62,7 +62,7 @@ export function LoopSoloBar({
     <View style={{ gap: space.sm }}>
       {linesAbove ? lines : null}
       {above}
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Switch title="Solo" icon="speaker.wave.2.fill" fallback="♪" on={solo} label={soloLabel} onPress={onSolo} />
         <Switch title="Loop" icon="repeat" fallback="↻" on={loop} label={loopLabel} disabled={loopDisabled} onPress={onLoop} />
         <Button
@@ -72,13 +72,16 @@ export function LoopSoloBar({
           accessibilityLabel={playLabel}
           disabled={playDisabled}
           onPress={onPlay}
-          style={{ flex: 1 }}
+          style={{ flexGrow: 1, flexBasis: BUTTON_W }}
         />
       </View>
       {linesAbove ? null : lines}
     </View>
   );
 }
+
+/** The least room a button's icon and name need: in a panel too narrow for three, Play goes under Solo and Loop. */
+const BUTTON_W = 76;
 
 /** One line of the status under the buttons; its room is kept when it has nothing to say. */
 function Line({ height, text, color }: { height: number; text: string | null; color: string }) {
@@ -111,7 +114,8 @@ function Switch({ title, icon, fallback, on, label, disabled, onPress }: { title
         onPress();
       }}
       style={({ pressed }) => ({
-        flex: 1,
+        flexGrow: 1,
+        flexBasis: BUTTON_W,
         minHeight: 44,
         borderRadius: radius.pill,
         backgroundColor: on ? c.raised : lit ? c.hover : c.fill,

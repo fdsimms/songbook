@@ -589,7 +589,7 @@ export function placeDrums(song: Song, trackId: string, plan: DrumPlan, file: st
   if (!track) return song;
   const take = madeTake(drumTakeId(plan.key), file, 'Drums', plan.seconds, plan.played, now);
   // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
-  const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file } : t)) : [...song.takes, take];
+  const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file, played: plan.played } : t)) : [...song.takes, take];
   const clips = rebindMade(song, track, take.id, plan.played);
   const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips } : t));
   return withoutUnusedMade({ ...song, takes, tracks, updatedAt: now.toISOString() });

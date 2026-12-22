@@ -17,8 +17,9 @@ const light = {
   /** What sits on top of `fill`: the picked choice in a segmented control. */
   raised: '#FFFFFF',
   ink: '#16130F',
-  inkSoft: '#6B645C',
-  inkFaint: '#8F877E',
+  inkSoft: '#59524A',
+  /** Dates, hints and placeholders. This and `inkSoft` keep a contrast of 4.5 on every background they sit on (tests/contrast.test.ts); the share extension has its own copy. */
+  inkFaint: '#6E675F',
   border: '#E8E3DB',
   /** The panel docked under or beside the timeline (PanelDock.tsx). */
   pane: '#FFFFFF',
@@ -80,7 +81,7 @@ const dark: typeof light = {
   raised: '#4A4450',
   ink: '#F3EFEA',
   inkSoft: '#B4ACA5',
-  inkFaint: '#8A828B',
+  inkFaint: '#958D96',
   border: '#2E2A32',
   pane: '#211E24',
   player: '#0D0B0E',
@@ -121,7 +122,7 @@ export type Colors = typeof light;
 
 /** Inside a docked panel. In dark the panel is lifted off `bg`, so what sits on it is lifted as far. */
 export const PaneContext = createContext(false);
-const darkPane: Partial<Colors> = { surface: '#2B272E', fill: '#38333C', border: '#39353C', hover: '#443E49', raised: '#514C56' };
+const darkPane: Partial<Colors> = { inkFaint: '#A39BA4', surface: '#2B272E', fill: '#38333C', border: '#39353C', hover: '#443E49', raised: '#514C56' };
 
 /** Light or dark as chosen in Settings; null follows the phone (set by `AppearanceScope`, src/ui/AppFont.tsx). */
 export const SchemeContext = createContext<'light' | 'dark' | null>(null);

@@ -235,6 +235,13 @@ export function tightenClip(args: {
     if (prev.note !== null && note + shift - (prev.note + prev.shift) < MIN_NOTE_GAP) continue;
     const start = note - CUT_BEFORE - Math.max(0, shift - prev.shift);
     const prevEnd = note - CUT_BEFORE - Math.max(0, prev.shift - shift);
+    if (prev.note === null && start < from) {
+      // Not enough of the clip before its first note to fill the gap the note leaves by moving later (there may be
+      // no recording there at all, which plays as silence): what's before the note moves with it, in one piece.
+      prev.shift = shift;
+      prev.note = note;
+      continue;
+    }
     if (prevEnd - prev.from < MIN_CLIP || to - start < MIN_CLIP) continue;
     if (prev.note !== null && start < prev.note + MIN_CLIP) continue;
     prev.to = prevEnd;
