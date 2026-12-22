@@ -97,7 +97,7 @@ describe('sheetPlacement', () => {
   it("keeps a kept size between the panel's least and the top of the pane", () => {
     expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 1, right: null })).toEqual({ edge: 'bottom', size: 600 });
     expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 0.05, right: null })).toEqual({ edge: 'bottom', size: PANEL_MIN });
-    expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: null, right: 1 })).toEqual({ edge: 'right', size: 800 - TIMELINE_MIN_W });
+    expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: null, right: 1 })).toEqual({ edge: 'right', size: 800 });
     expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: null, right: 0.1 })).toEqual({ edge: 'right', size: PANEL_MIN_W });
   });
 
@@ -108,6 +108,12 @@ describe('sheetPlacement', () => {
   it('gives a short pane a panel of at least PANEL_MIN, or the whole pane when it is shorter', () => {
     expect(place({ width: 393, height: 852 }, { width: 393, height: 380 }, true)).toEqual({ edge: 'bottom', size: 171 });
     expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, usual, INSPECTOR_RANGE.usual).size).toBe(150);
+  });
+
+  it('lets the handle take a panel at the right all the way across, and opens it leaving the timeline a strip', () => {
+    const { range } = sheetPlacement({ width: 852, height: 393 }, { width: 460, height: 280 }, true, usual, INSPECTOR_RANGE.usual);
+    expect(range).toEqual({ least: PANEL_MIN_W, usual: PANEL_MIN_W, most: 460 });
+    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, true, usual, INSPECTOR_RANGE.usual).range.usual).toBe(800 - Math.max(TIMELINE_MIN_W, 400));
   });
 
   it('gives the handle its range', () => {
