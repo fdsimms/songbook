@@ -428,6 +428,14 @@ export function lyricPreview(lines: readonly string[]): string {
   return `"${lines.slice(0, PREVIEW_LINES).join(' / ')}${more}"`;
 }
 
+/**
+ * The lyric quote under a song's title in a list: the line a search found (`SongMatch.line`), or else the
+ * start of the lyrics.
+ */
+export function quotedLyrics(lines: readonly string[], found: string | null): string {
+  return found !== null ? `"${found}"` : lyricPreview(lines);
+}
+
 /** The take recorded last, for playing from the song list; null when the song has none. */
 export function latestTake(song: Song): SongSummary['latestTake'] {
   let latest: Take | null = null;

@@ -210,6 +210,7 @@ Pure TypeScript, tested.
 - printing (print.ts)
 - ear training's progress and sounds (useEarProgress.ts, earAudio.ts; earAudio.web.ts is the web preview's)
 - playing one recording or a song's mix outside a song screen: the song list's play buttons, or a scrap (useFilePlayer.ts)
+- what a song in a list plays: its mix, or its latest take (songPlay.ts)
 - the notes a track plays as pitches for writing tab (tabFromTrack.ts)
 
 ## src/ui
@@ -327,7 +328,9 @@ Pure TypeScript, tested.
 - MatchText.tsx (a song list row's lyric line with the searched words in bold on a tint)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
 - SetlistGigSheet.tsx (the key and capo one song of a setlist is played in, from its row)
-- PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
+- SongChoiceList.tsx and SongChoiceRow (the songs to pick one from in Merge into a song and Add to a song: lyric snippet, play button, search through lyrics)
+- SongPlayButton.tsx (a song's play button in a list)
+- PickSongRow.tsx (a song in an "Add songs" list, the row adds it, with a lyric snippet and a play button: an album's and a setlist's)
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
 - SwipeDismiss.tsx (swiping a floating card, the undo toast, sideways or down to dismiss it; the thresholds are src/core/swipeDismiss.ts)
 - ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)

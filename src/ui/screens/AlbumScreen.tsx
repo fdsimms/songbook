@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
@@ -15,6 +15,7 @@ import { ReleaseDate } from '../album/ReleaseDate';
 import { Body, Button, Card, Divider, Field, Gone, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
+import { useSongPreviews } from '../../state/songPlay';
 import { SongTile } from '../SongTile';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
 import { size, space, useColors, useContentMax, weight } from '../theme';
@@ -31,6 +32,7 @@ export function AlbumScreen({ id }: { id: string }) {
   const { album, missing, saveError, change, flush } = useAlbum(id);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
+  const previews = useSongPreviews(songs, useIsFocused() && adding);
 
   if (missing) {
     return (
@@ -145,12 +147,21 @@ export function AlbumScreen({ id }: { id: string }) {
             <Card style={{ padding: space.lg, gap: space.md }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Label style={{ flex: 1 }}>Add songs</Label>
-                <Button title="Done" kind="ghost" onPress={() => setAdding(false)} />
+                <Button
+                  title="Done"
+                  kind="ghost"
+                  onPress={() => {
+                    // The play buttons go with the list, so nothing is left playing with no way to pause it.
+                    void previews.stop();
+                    setAdding(false);
+                  }}
+                />
               </View>
+              {previews.message ? <Notice text={previews.message} /> : null}
               <Field label="Search" value={query} onChangeText={setQuery} placeholder="e.g. porch" />
-              {searchSongs(songs, query).map(({ song }) => {
+              {searchSongs(songs, query).map(({ song, line }) => {
                 const on = album.songIds.includes(song.id);
-                return <PickSongRow key={song.id} title={song.title} color={song.color} note={on ? 'On this album' : undefined} disabled={on} onAdd={() => change((a) => addToAlbum(a, song.id, now()))} />;
+                return <PickSongRow key={song.id} song={song} line={line} query={query} {...previews.of(song)} note={on ? 'On this album' : undefined} disabled={on} onAdd={() => change((a) => addToAlbum(a, song.id, now()))} />;
               })}
             </Card>
           ) : (

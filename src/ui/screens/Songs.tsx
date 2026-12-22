@@ -6,7 +6,7 @@ import { TABLE_COLUMN, tableColumns, type TableColumns } from '../../core/songTa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relativeDay } from '../../core/dates';
 import { failureText } from '../../core/failure';
-import { lyricPreview, UNTITLED } from '../../core/song';
+import { quotedLyrics, UNTITLED } from '../../core/song';
 import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
@@ -15,15 +15,17 @@ import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
 import { recordIdeaHref } from '../../state/appCommands';
-import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
+import { useFilePlayer } from '../../state/useFilePlayer';
+import { playFileOf, playKeyOf } from '../../state/songPlay';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, IconButton, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
 import { SongFilters } from '../SongFilters';
 import { InboxCard } from '../InboxCard';
 import { MatchText } from '../MatchText';
+import { SongPlayButton } from '../SongPlayButton';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
@@ -33,7 +35,7 @@ import { SIDEBAR_W } from '../Sidebar';
 import { NowPlayingBar } from '../NowPlayingBar';
 import { toastJobs, unreadCount } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
-import { songSource, useNowPlaying } from '../../state/nowPlaying';
+import { useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongWaveTile } from '../SongTile';
 import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
@@ -65,22 +67,6 @@ const SORT_MENU = (Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ value: 
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
-}
-
-/** What a song plays as (`useFilePlayer`'s source key): its mix, or its latest take while no track has a clip; null when it has neither. */
-function playKeyOf(song: SongSummary): string | null {
-  if (song.mix) return `mix:${song.id}`;
-  return song.latestTake ? `latest:${song.id}:${song.latestTake.file}` : null;
-}
-
-/** What the play button of a song's row or card plays, for `useFilePlayer`: the mix, or the latest take while there is no mix. */
-function playFileOf(song: SongSummary, storage: Storage): FileToPlay | null {
-  const key = playKeyOf(song);
-  if (!key) return null;
-  const source = { ...songSource(song), key };
-  if (song.mix) return { source, path: '', duration: song.mix.length, label: 'Whole song', mixOf: song.id };
-  const take = song.latestTake!;
-  return { source, path: storage.library.path(song.id, take.file), duration: take.duration, label: 'Latest take', db: take.db };
 }
 
 /**
@@ -598,8 +584,7 @@ function SongRow({
   onStartSelecting: () => void;
 }) {
   const c = useColors();
-  // A line found by the search is quoted like the start of the lyrics, with the searched words in bold.
-  const shown = line !== null ? `"${line}"` : lyricPreview(song.lyricLines);
+  const shown = quotedLyrics(song.lyricLines, line);
   const hover = useHover();
   return (
     <Pressable
@@ -661,9 +646,9 @@ function SongRow({
       ) : null}
       {table ? (
         // The table keeps the play button's place, so its columns line up whether a song has something to play or not.
-        <View style={{ width: 36, alignItems: 'center' }}>{selecting ? <SelectionDot picked={picked} /> : playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}</View>
+        <View style={{ width: 36, alignItems: 'center' }}>{selecting ? <SelectionDot picked={picked} /> : playKeyOf(song) && playable ? <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}</View>
       ) : null}
-      {!table && !selecting && playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}
+      {!table && !selecting && playKeyOf(song) && playable ? <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}
       {table ? null : selecting ? (
         <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
           <SelectionDot picked={picked} />
@@ -675,25 +660,6 @@ function SongRow({
         </View>
       )}
     </Pressable>
-  );
-}
-
-/** A song's play button on the song list: its mix, or its latest take while it has no mix. */
-function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; playing: boolean; onPlay: () => void; onPause: () => void }) {
-  const c = useColors();
-  return (
-    <IconButton
-      icon={playing ? 'pause.fill' : 'play.fill'}
-      fallback={playing ? '❚❚' : '▶'}
-      label={playing ? `Pause ${song.title}` : `Play ${song.title}`}
-      diameter={36}
-      color={playing ? c.bg : c.ink}
-      background={playing ? c.ink : c.fill}
-      onPress={() => {
-        if (playing) onPause();
-        else onPlay();
-      }}
-    />
   );
 }
 
