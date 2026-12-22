@@ -10,6 +10,7 @@ import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import type { Storage } from '../../state/storage';
 import { useKeysInput } from '../../state/useKeysInput';
 import { usePlayKeys } from '../../state/usePlayKeys';
+import { playedSurface } from '../../state/useTapToUndo';
 import { useRecordKeys, type KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
 import { Body, Button, IconButton, Label } from '../kit';
@@ -214,6 +215,7 @@ export function PlayKeys({
       <View
         onLayout={onLayout}
         accessibilityLabel="Keyboard"
+        {...playedSurface}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
         onResponderTerminationRequest={() => false}
