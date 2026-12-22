@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { SongAudio, type MetersEvent } from '../../modules/song-audio';
 import { tooLoud } from '../core/levels';
-import { nextMeter, SILENT_METER, squeezeOf, type MeterState } from '../core/meters';
+import { nextHeldPeak, nextMeter, SILENT_METER, squeezeOf, type MeterState } from '../core/meters';
 import { loudestOver, tallyOver, type OverTally } from '../core/overMix';
 
 /**
@@ -24,6 +24,9 @@ const BLANK: Meters = { tracks: new Map(), mix: SILENT_METER, mixWentOver: false
 let meters: Meters = BLANK;
 const listeners = new Set<() => void>();
 let subscription: { remove(): void } | null = null;
+// The mix's peak since its number was tapped. Outside `meters`, so it's still there after playback stops.
+let held: number | null = null;
+let heldSong: string | null = null;
 
 function receive(e: MetersEvent) {
   if (e.done) {
@@ -35,6 +38,7 @@ function receive(e: MetersEvent) {
     const mix = nextMeter(meters.mix, e.mix, now);
     const squeeze = new Map(Object.entries(e.squeeze ?? {}).map(([id, db]) => [id, squeezeOf(db)] as const));
     const over = tooLoud(e.mix) ? tallyOver(meters.over, e.levels) : meters.over;
+    held = nextHeldPeak(held, e.mix);
     meters = { tracks, mix, mixWentOver: meters.mixWentOver || tooLoud(e.mix), over, squeeze, running: true };
   }
   for (const l of listeners) l();
@@ -78,4 +82,27 @@ let lastMix: { source: Meters; value: MixMeterState } | null = null;
 function mixSnapshot() {
   if (lastMix?.source !== meters) lastMix = { source: meters, value: { meter: meters.mix, wentOver: meters.mixWentOver, loudestId: loudestOver(meters.over) } };
   return lastMix.value;
+}
+
+/** The mix's loudest sample since `clearHeldPeak`, playing or stopped, or null when nothing has played since. */
+export function useHeldPeak(): number | null {
+  return useSyncExternalStore(subscribe, () => held);
+}
+
+export function clearHeldPeak() {
+  held = null;
+  for (const l of listeners) l();
+}
+
+/**
+ * For the song screen: listens as long as it's open, so the peak counts whichever pane is up, and clears it
+ * when another song opens, so one song's number never shows on another.
+ */
+export function useHeldPeakFor(songId: string) {
+  useEffect(() => subscribe(() => {}), []);
+  useEffect(() => {
+    if (heldSong === songId) return;
+    heldSong = songId;
+    clearHeldPeak();
+  }, [songId]);
 }

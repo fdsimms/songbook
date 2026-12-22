@@ -2,7 +2,6 @@ import React, { useContext, useMemo, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { EffectStep } from '../../core/effectOrder';
 import { lineIsOn, panLabel } from '../../core/lines';
-import { meterFill } from '../../core/meters';
 import { mixVersionsSummary } from '../../core/mixVersions';
 import { mixerStrips, type ReturnStrip, type TrackStrip, type WholeMixStrip } from '../../core/mixer';
 import { compareSummary, type Comparing } from '../../core/reference';
@@ -14,7 +13,6 @@ import { sendOf, songReverbLevelOf, songReverbOf, songReverbWithLevel } from '..
 import type { Song } from '../../core/types';
 import { panFromTypedPercent, typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
 import { returnFaderOf, returnOfFader, volumeLabel } from '../../core/volume';
-import { useMixMeter } from '../../state/meters';
 import { useMixCheck } from '../../state/mixCheck';
 import type { Change } from '../../state/useSong';
 import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
@@ -23,6 +21,7 @@ import { TypedReadout } from '../TypedValue';
 import { typedReturnDb } from './ReturnVolume';
 import { dim, radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
 import { LaneToggle } from './LaneToggle';
+import { MixMeter } from './MixMeter';
 import { mixCheckSummary } from './MixCheck';
 import { DropOutline, LiftName, SendDragHint, useSendDrag, useSendDragHint, type LiftAction, type SendDrag } from './SendDrag';
 import { SendBar } from './SendBar';
@@ -472,7 +471,6 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
 /** The whole mix: what's on, how loud the mix plays, and Hear in mono. */
 function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onMono }: { strip: WholeMixStrip; selected: boolean; onOpen: () => void; width: number; fxH: number; faderH: number; mono: boolean; onMono: (on: boolean) => void }) {
   const c = useColors();
-  const mix = useMixMeter();
   return (
     <Column color={c.ink} name="Whole mix" detail="" label="Whole mix" bold selected={selected} last width={width} onName={onOpen}>
       <View style={{ height: fxH, gap: space.xs, overflow: 'hidden' }}>
@@ -482,12 +480,7 @@ function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onM
         {strip.effects.length === 0 ? <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 13 }}>Nothing on</Text> : null}
       </View>
       <View style={{ height: MIDDLE_H }} />
-      <View style={{ alignItems: 'center' }}>
-        <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ width: 30, height: faderH, borderRadius: radius.xs, backgroundColor: c.fill, overflow: 'hidden' }}>
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.accent, opacity: 0.7 }} />
-        </View>
-      </View>
-      <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13, textAlign: 'center' }}>Mix</Text>
+      <MixMeter height={faderH} />
       <Pressable
         accessibilityRole="switch"
         accessibilityLabel="Hear in mono"

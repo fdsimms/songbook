@@ -18,6 +18,7 @@ import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
+import { useHeldPeakFor } from '../../state/meters';
 import { Button, Gone, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
@@ -73,6 +74,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
     wasFocused.current = focused;
   }, [focused, reload]);
   const transport = useTransport({ song, change, storage, settings });
+  useHeldPeakFor(id);
   // Leaving stops a recording, which is put in the song before anything decides the song was never
   // touched. The song or a take playing goes on (src/state/carried.ts).
   const stopNow = useRef(transport.leave);
