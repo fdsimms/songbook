@@ -311,6 +311,7 @@ Pure TypeScript, tested.
 - FloatingPanel.tsx (PanelSheet: a sheet that floats over the song screen in a roomy window, dragged by its header and resized by its corner, and a page sheet elsewhere; the Notes editor uses it)
 - SheetHeader.tsx (every sheet's bar: Cancel or Undo on the left, the title, Done on the right)
 - SheetModal.tsx (every page sheet: iOS's page sheet on a phone, a centered card over a dimmed backdrop in a roomy window, where a click outside closes it)
+- CloseButton.tsx (the X on the sheets with the navigation bar's header: Add to a song, Merge into a song)
 - kit.tsx (shared pieces)
 - theme.ts (every color and size)
 - motion.ts (how things move: a panel, a fold, a message, alike everywhere and still with Reduce Motion)

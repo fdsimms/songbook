@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
@@ -22,6 +22,11 @@ export function ImportPicker({ itemId }: { itemId: string }) {
   const [busy, setBusy] = useState(false);
   const [as, setAs] = useState<InboxAs>('take');
   const item = items.find((i) => i.id === itemId);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => void (open.current = false);
+  }, []);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? songs.filter((s) => s.title.toLowerCase().includes(q)) : songs;
@@ -34,7 +39,8 @@ export function ImportPicker({ itemId }: { itemId: string }) {
     try {
       await toSong(item, songId, as);
       // Close this sheet, then open the song over the list (replacing would open the song as a sheet).
-      router.dismiss();
+      // It may have been closed while this ran, and a second dismiss would take the screen under it.
+      if (open.current) router.dismiss();
       router.push({ pathname: '/song/[id]', params: { id: songId, tab: as === 'track' ? 'layers' : 'takes' } });
     } catch (e) {
       setError(failureText("Couldn't add it.", e));
