@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
-import { allTags, findScraps, insertScrap, markUsed, newScrap, type Scrap } from '../../core/scraps';
+import { allTags, findScraps, insertScrap, markUsed, newScrap, type Scrap, type ScrapKind } from '../../core/scraps';
 import { addTake, editSong } from '../../core/song';
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
@@ -9,6 +9,7 @@ import { scrapToTake, useScraps } from '../../state/useScraps';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Divider, IconButton, PanelHeader, SearchField, TagFilter } from '../kit';
 import { ScrapView } from '../ScrapView';
+import { ScrapKindFilter } from '../ScrapKindFilter';
 import { space, useColors } from '../theme';
 
 import type { Change } from '../../state/useSong';
@@ -48,11 +49,12 @@ export function ScrapsPanel({
   const { scraps, loaded, save } = useScraps();
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState<string | null>(null);
+  const [kind, setKind] = useState<ScrapKind>('all');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const tags = useMemo(() => allTags(scraps), [scraps]);
   const shownTag = tag && tags.includes(tag) ? tag : null;
-  const found = useMemo(() => findScraps(scraps, query, shownTag), [scraps, query, shownTag]);
+  const found = useMemo(() => findScraps(scraps, query, shownTag, kind), [scraps, query, shownTag, kind]);
   const now = new Date();
   const line = currentLine.trim();
   const saved = !!line && scraps.some((s) => s.text === line);
@@ -102,6 +104,8 @@ export function ScrapsPanel({
   async function saveLine() {
     try {
       await save(newScrap(line, [], new Date()));
+      // A line is lyrics, so Music would leave out what was just saved.
+      setKind((k) => (k === 'music' ? 'all' : k));
       setNote('Saved the line to Scraps.');
     } catch (e) {
       setNote(failureText("Couldn't save the line.", e));
@@ -124,13 +128,14 @@ export function ScrapsPanel({
       {scraps.length > 0 ? (
         <>
           <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
+          <ScrapKindFilter value={kind} onChange={setKind} />
           <TagFilter tags={tags} value={shownTag} onChange={setTag} />
         </>
       ) : null}
       {!loaded ? null : scraps.length === 0 ? (
         <Body soft>No scraps yet. Add lines, titles and recordings from Scraps on the song list, or save a line from here while writing.</Body>
       ) : found.length === 0 ? (
-        <Body soft>{query.trim() ? 'No scraps match. Try other words, or show all tags.' : 'No scraps match. Choose All to see every scrap.'}</Body>
+        <Body soft>{query.trim() ? 'No scraps match. Try other words, or choose All.' : 'No scraps match. Choose All to see every scrap.'}</Body>
       ) : (
         <View>
           {found.slice(0, SHOWN).map((s, i) => (

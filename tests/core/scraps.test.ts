@@ -72,23 +72,36 @@ describe('allTags', () => {
 });
 
 describe('findScraps', () => {
+  it('splits lyrics from music: a recording or chords, with or without words', () => {
+    const now = new Date(2026, 11, 22, 12);
+    const words = newScrap('a line', [], now);
+    const hum = newScrap('', [], now, { file: 'h.m4a', duration: 3 });
+    const sung = newScrap('sung', [], now, { file: 's.m4a', duration: 3 });
+    const chords = { ...newScrap('riff', [], now), chords: [{ name: 'Em', frets: [0, 2, 2, 0, 0, 0] }] };
+    const all = [words, hum, sung, chords];
+    const ids = (list: typeof all) => list.map((s) => s.id).sort();
+    expect(ids(findScraps(all, '', null, 'lyrics'))).toEqual(ids([words]));
+    expect(ids(findScraps(all, '', null, 'music'))).toEqual(ids([hum, sung, chords]));
+    expect(ids(findScraps(all, '', null, 'lyrics', chords.id))).toEqual(ids([words, chords]));
+  });
+
   const a = newScrap('Leave the porch light on', ['title'], NOW);
   const b = newScrap("I'll be late but I'll be home", ['line', 'chorus'], LATER);
   const c = newScrap('', ['hum'], LATEST, { file: 'c.m4a', duration: 3 });
 
   it('shows everything newest first with no query or tag', () => {
-    expect(findScraps([a, b, c], '', null).map((s) => s.id)).toEqual([c.id, b.id, a.id]);
+    expect(findScraps([a, b, c], '', null, 'all').map((s) => s.id)).toEqual([c.id, b.id, a.id]);
   });
 
   it('needs every word, in the words or the tags, ignoring case and apostrophes', () => {
-    expect(findScraps([a, b, c], 'ILL home', null)).toEqual([b]);
-    expect(findScraps([a, b, c], 'chorus late', null)).toEqual([b]);
-    expect(findScraps([a, b, c], 'porch home', null)).toEqual([]);
+    expect(findScraps([a, b, c], 'ILL home', null, 'all')).toEqual([b]);
+    expect(findScraps([a, b, c], 'chorus late', null, 'all')).toEqual([b]);
+    expect(findScraps([a, b, c], 'porch home', null, 'all')).toEqual([]);
   });
 
   it('narrows to a tag', () => {
-    expect(findScraps([a, b, c], '', 'hum')).toEqual([c]);
-    expect(findScraps([a, b, c], 'porch', 'line')).toEqual([]);
+    expect(findScraps([a, b, c], '', 'hum', 'all')).toEqual([c]);
+    expect(findScraps([a, b, c], 'porch', 'line', 'all')).toEqual([]);
   });
 });
 

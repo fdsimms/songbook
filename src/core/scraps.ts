@@ -95,14 +95,25 @@ export function allTags(scraps: readonly Scrap[]): string[] {
   return [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || a.localeCompare(b));
 }
 
+export type ScrapKind = 'all' | 'lyrics' | 'music';
+
+/** Music is a scrap with a recording or chords, whatever words it has too; lyrics is every other one. */
+export function isOfKind(scrap: Scrap, kind: ScrapKind): boolean {
+  if (kind === 'all') return true;
+  const music = !!scrap.audio || !!scrap.chords?.length;
+  return kind === 'music' ? music : !music;
+}
+
 /**
- * The scraps to show, newest first: those with `tag` (when one is picked) whose words or tags hold
+ * The scraps to show, newest first: those of `kind` with `tag` (when one is picked) whose words or tags hold
  * every word of `query`, ignoring case and punctuation. A recording with no words still matches a
- * blank query.
+ * blank query. `keep` is a scrap shown whatever its kind: the one open for changes, which adding a
+ * chord would otherwise take out of the list mid-edit.
  */
-export function findScraps(scraps: readonly Scrap[], query: string, tag: string | null): Scrap[] {
+export function findScraps(scraps: readonly Scrap[], query: string, tag: string | null, kind: ScrapKind, keep: string | null = null): Scrap[] {
   const words = normalize(query).split(' ').filter(Boolean);
   return scraps
+    .filter((s) => s.id === keep || isOfKind(s, kind))
     .filter((s) => !tag || s.tags.includes(tag))
     .filter((s) => {
       if (words.length === 0) return true;
