@@ -63,7 +63,7 @@ export function ScrapsPanel({
     // Onto the scrap as its file has it now: the other device may have changed it since this list was
     // read, or deleted it (then there's nothing to note).
     const fresh = storage ? await storage.library.loadScrap(scrap.id).catch(() => scrap) : scrap;
-    if (fresh) await save(markUsed(fresh, { id: song.id, title: song.title }, new Date()));
+    if (fresh) await save(markUsed(fresh, { id: song.id, title: song.title }, new Date()), fresh);
   }
 
   async function putInLyrics(scrap: Scrap) {
@@ -103,7 +103,7 @@ export function ScrapsPanel({
 
   async function saveLine() {
     try {
-      await save(newScrap(line, [], new Date()));
+      await save(newScrap(line, [], new Date()), null);
       // A line is lyrics, so Music would leave out what was just saved.
       setKind((k) => (k === 'music' ? 'all' : k));
       setNote('Saved the line to Scraps.');

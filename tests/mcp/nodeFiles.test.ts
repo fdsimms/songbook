@@ -26,6 +26,16 @@ describe('NodeFiles', () => {
     expect(await files.readText(join(dir, 'none.json'))).toBeNull();
   });
 
+  it('leaves one whole file when two writes of it run at once', async () => {
+    const path = join(dir, 'song.json');
+    const texts = Array.from({ length: 8 }, (_, i) => String(i).repeat(20_000 * (i + 1)));
+    for (let round = 0; round < 5; round++) {
+      await Promise.all(texts.map((t) => files.writeText(path, t)));
+      expect(texts.includes(readFileSync(path, 'utf8'))).toBe(true);
+    }
+    expect(readdirSync(dir)).toEqual(['song.json']);
+  });
+
   it('refuses to move onto a file that is there', async () => {
     writeFileSync(join(dir, 'a'), '1');
     writeFileSync(join(dir, 'b'), '2');

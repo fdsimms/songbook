@@ -67,7 +67,7 @@ export async function importAsScraps(storage: Storage, picked: PickedFile[], now
     const scrap = newScrap(takeName(file.name), [], now);
     const audio = await storage.library.importScrapRecording(scrap.id, file.path);
     const saved = { ...scrap, audio, duration };
-    await storage.library.saveScrap(saved);
+    await storage.library.saveScrap(saved, null);
     scraps.push(saved);
   }
   return scraps;

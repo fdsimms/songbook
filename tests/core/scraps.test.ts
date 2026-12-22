@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allTags, editScrap, findScraps, insertScrap, markUsed, newScrap, parseScrap, parseTags, scrapAudioFile, scrapTakeName, serializeScrap, songFromScrap } from '../../src/core/scraps';
+import { allTags, editScrap, findScraps, insertScrap, markUsed, mergeScrap, newScrap, parseScrap, parseTags, refilledFields, scrapAudioFile, scrapFields, scrapTakeName, serializeScrap, songFromScrap, typedChanges } from '../../src/core/scraps';
 import { randomSongName } from '../../src/core/songNames';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -171,5 +171,40 @@ describe('songFromScrap', () => {
     const bare = songFromScrap(newScrap('', [], NOW_, { file: 'x.m4a', duration: 12 }), 'Blue Paper Moon', NOW_);
     expect(bare.title).toBe('Blue Paper Moon');
     expect(bare.takes).toEqual([]);
+  });
+});
+
+describe('a scrap open in the list while another device changes it', () => {
+  const at = (h: number) => new Date(2026, 11, 22, h);
+  const scrap = newScrap('The last warm day', ['sad'], at(9));
+  const mac = editScrap(scrap, { text: 'Edited on the Mac' }, at(10));
+
+  it('has nothing to save when nobody typed, so the edit stays', () => {
+    expect(typedChanges(scrap, scrapFields(scrap))).toEqual({});
+    expect(typedChanges(scrap, { text: 'The last warm day ', tagsText: 'sad, ' })).toEqual({});
+    expect(refilledFields(scrap, mac, scrapFields(scrap))).toEqual({ text: 'Edited on the Mac', tagsText: 'sad' });
+  });
+
+  it('keeps the field that was typed in, and refills the other', () => {
+    const typed = { text: scrap.text, tagsText: 'sad, title' };
+    expect(typedChanges(scrap, typed)).toEqual({ tags: ['sad', 'title'] });
+    expect(refilledFields(scrap, mac, typed)).toEqual({ text: 'Edited on the Mac', tagsText: 'sad, title' });
+  });
+
+  it('leaves the space just typed after a save of the same words', () => {
+    const saved = editScrap(scrap, { text: 'The last' }, at(10));
+    expect(refilledFields(scrap, saved, { text: 'The last ', tagsText: 'sad' }).text).toBe('The last ');
+    expect(refilledFields(saved, saved, { text: 'The last ', tagsText: 'sad' }).text).toBe('The last ');
+  });
+
+  it('merges a field at a time, a tag at a time, and every use', () => {
+    const base = markUsed(scrap, { id: 'a', title: 'A' }, at(9));
+    const ours = markUsed(editScrap(base, { tags: ['sad', 'title'] }, at(11)), { id: 'b', title: 'B' }, at(11));
+    const theirs = markUsed(editScrap(base, { text: 'Mac words', tags: ['sad', 'verse'] }, at(12)), { id: 'c', title: 'C' }, at(12));
+    const merged = mergeScrap(base, ours, theirs);
+    expect(merged).toMatchObject({ text: 'Mac words', tags: ['sad', 'title', 'verse'], updatedAt: at(12).toISOString() });
+    expect(merged.usedIn.map((u) => u.songId)).toEqual(['c', 'b', 'a']);
+    // A song merged into another: its use is swapped, not kept twice.
+    expect(mergeScrap(base, { ...base, usedIn: [{ songId: 'z', title: 'Z', at: at(9).toISOString() }] }, base).usedIn.map((u) => u.songId)).toEqual(['z']);
   });
 });

@@ -14,7 +14,7 @@ import { MIX_CHECK_FILE, parseSavedMixCheck, type SavedMixCheck } from './mixChe
 import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
-import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
+import { mergeScrap, parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { PLUGIN_PRESETS, parsePluginPreset, pluginPresetFile, serializePluginPreset, type PluginPreset } from './pluginPresets';
 import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
@@ -841,9 +841,16 @@ export class Library {
     return out;
   }
 
-  async saveScrap(scrap: Scrap): Promise<void> {
+  /** Writes the scrap, merging with the file when it changed since `base` (another device, or a song it was put in from), as `saveSong` does. `base` is null for a new one. */
+  async saveScrap(scrap: Scrap, base: Scrap | null): Promise<Scrap> {
     await this.files.makeDir(join(this.root, SCRAPS));
-    await this.files.writeText(this.scrapPath(`${scrap.id}.json`), serializeScrap(scrap));
+    let toWrite = scrap;
+    if (base) {
+      const onDisk = await this.loadScrap(scrap.id);
+      if (onDisk && serializeScrap(onDisk) !== serializeScrap(parseScrap(serializeScrap(base)))) toWrite = mergeScrap(base, scrap, onDisk);
+    }
+    await this.files.writeText(this.scrapPath(`${scrap.id}.json`), serializeScrap(toWrite));
+    return toWrite;
   }
 
   /**

@@ -134,7 +134,7 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
       const pasted = str(args.pasted)?.replace(/\r\n?/g, '\n');
       if (!pasted || !pasted.trim()) throw new Error('There is nothing to import. Pass the words exactly as the owner gave them.');
       const scrap = newScrap(pasted, Array.isArray(args.tags) ? args.tags.map(String) : [], now);
-      await library.saveScrap(scrap);
+      await library.saveScrap(scrap, null);
       return { id: scrap.id, tags: scrap.tags };
     },
   },
@@ -148,7 +148,7 @@ export const HOUSEKEEPING_TOOLS: Tool[] = [
       if (!scrap) throw new Error(`There is no scrap with the id ${String(args.id)}. list_scraps shows the ids.`);
       const song = await loadOrThrow(library, args.songId);
       const next = markUsed(scrap, { id: song.id, title: song.title }, now);
-      await library.saveScrap(next);
+      await library.saveScrap(next, scrap);
       return { id: next.id, usedIn: next.usedIn };
     },
   },

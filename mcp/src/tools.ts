@@ -435,7 +435,7 @@ export const TOOLS: Tool[] = [
       const scrap = await library.loadScrap(scrapId(args.id));
       if (!scrap) throw new Error(`There is no scrap with the id ${String(args.id)}. list_scraps shows the ids.`);
       const next = editScrap(scrap, { tags: Array.isArray(args.tags) ? args.tags.map(String) : [] }, now);
-      await library.saveScrap(next);
+      await library.saveScrap(next, scrap);
       return { id: next.id, tags: next.tags };
     },
   },
