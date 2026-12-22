@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, Text, View, type GestureResponderEvent } from 'react-native';
+import { Platform, Pressable, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { padLevel, padTarget, tapOnBeat } from '../../core/drumTap';
 import { DRUM_SOUND_LABEL, DRUM_SOUNDS, editBeat, stepsPerBar } from '../../core/drums';
 import { failureText } from '../../core/failure';
@@ -7,6 +7,7 @@ import type { DrumSound, Song, Track } from '../../core/types';
 import { playDrum } from '../../state/drumAudio';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
+import { playedSurface } from '../../state/useTapToUndo';
 import { Body, Label, Notice, pressPosition, tap } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
@@ -18,6 +19,9 @@ const PAD_H = 64;
  * tap goes on the step nearest the playhead, in the bar the song is in, and shows in the grid at once;
  * the drums are made again a moment later and are heard from the next time round. A pad's sound is heard
  * as it's tapped, playing or not (except while recording); with the song stopped that is all it does. The top half of a pad is the louder hit. Taps close together are one undo step (src/core/history.ts).
+ *
+ * Several pads can be hit at once, so on a phone each reads its own touches: a `Pressable` takes the one
+ * responder there is, and a second finger on another pad was never heard.
  */
 export function DrumPads({ song, track, color, change, transport, disabled }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean }) {
   const c = useColors();
@@ -60,23 +64,49 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
       <Body soft style={{ fontSize: size.small }}>
         {playing ? 'Tap in time, the top half of a pad for a louder hit. Each tap goes on the nearest step and you hear it from the next time round.' : 'Play the song, then tap in time. With it stopped, a pad plays its sound.'}
       </Body>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+      <View {...playedSurface} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {DRUM_SOUNDS.map((sound) => (
-          <Pressable
+          <Pad
             key={sound}
-            accessibilityRole="button"
             accessibilityLabel={DRUM_SOUND_LABEL[sound]}
             disabled={disabled}
-            onPressIn={(e) => press(sound, e)}
+            onHit={(e) => press(sound, e)}
             style={{ width: '31%', flexGrow: 1, height: PAD_H, borderRadius: radius.md, justifyContent: 'flex-end', padding: space.sm, backgroundColor: lit === sound ? color : c.fill, opacity: disabled ? dim.disabled : 1 }}
           >
             {/* The louder half, shaded so it can be found without looking. */}
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: PAD_H / 2, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, backgroundColor: 'rgba(128,128,128,0.14)' }} />
             <Text style={{ color: lit === sound ? c.onColor : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
-          </Pressable>
+          </Pad>
         ))}
       </View>
       {failed ? <Notice text={failed} /> : null}
+    </View>
+  );
+}
+
+/** One pad, hit as a finger lands. The web preview's mouse makes no touches, so it presses instead. */
+function Pad({ accessibilityLabel, disabled, onHit, style, children }: { accessibilityLabel: string; disabled: boolean; onHit: (e: GestureResponderEvent) => void; style: ViewStyle; children: React.ReactNode }) {
+  if (Platform.OS === 'web') {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPressIn={onHit} style={style}>
+        {children}
+      </Pressable>
+    );
+  }
+  return (
+    <View
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      // VoiceOver's double tap has no place on the pad, so it's the plain hit.
+      onAccessibilityTap={disabled ? undefined : () => onHit({ nativeEvent: { locationY: PAD_H } } as GestureResponderEvent)}
+      // The pad itself is what's touched, so where on it is measured from its own top and not the word's.
+      pointerEvents="box-only"
+      onTouchStart={disabled ? undefined : onHit}
+      style={style}
+    >
+      {children}
     </View>
   );
 }

@@ -3,7 +3,8 @@
  *
  * Kept out of the hook, like shake.ts, so the thresholds can be reasoned about and tested without a
  * device. A tap is fingers that land together, lift soon after, and never move: anything that moves is
- * a pinch or a scroll, which keep their own handling, and anything held is a press.
+ * a pinch or a scroll, which keep their own handling, and anything held is a press. A finger on something
+ * that's played (the drum pads, the keyboard) makes it none either: two at once there are two notes.
  */
 
 /** Every finger must land within this long (ms) of the first, or it is not a tap. */
@@ -39,8 +40,8 @@ function reset(s: TapState): void {
   s.from.clear();
 }
 
-/** A finger went down; `touches` is every finger now on the screen. */
-export function touchStart(s: TapState, touches: readonly Touch[], now: number): void {
+/** A finger went down; `touches` is every finger now on the screen, `playing` whether this one landed on something played. */
+export function touchStart(s: TapState, touches: readonly Touch[], now: number, playing: boolean): void {
   if (s.startedAt === null) {
     s.startedAt = now;
     s.valid = true;
@@ -49,7 +50,7 @@ export function touchStart(s: TapState, touches: readonly Touch[], now: number):
   }
   for (const t of touches) if (!s.from.has(t.id)) s.from.set(t.id, t);
   s.peak = Math.max(s.peak, touches.length);
-  if (s.peak > 3) s.valid = false;
+  if (s.peak > 3 || playing) s.valid = false;
 }
 
 /** Fingers moved. */

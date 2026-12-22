@@ -15,7 +15,21 @@ const tick = () => {
   if (Platform.OS === 'ios') void Haptics.selectionAsync();
 };
 
-const touchesOf = (e: GestureResponderEvent): Touch[] => e.nativeEvent.touches.map((t) => ({ id: t.identifier, x: t.pageX, y: t.pageY }));
+const touchesOf = (e: GestureResponderEvent): Touch[] => Array.from(e.nativeEvent.touches, (t) => ({ id: t.identifier, x: t.pageX, y: t.pageY }));
+
+// The touches that began on something played. A touch is one `nativeEvent` object all the way up the views,
+// and the pads hear it before the screen does.
+const played = new WeakSet<object>();
+
+/**
+ * Spread on a view that's played with several fingers at once (the drum pads, the keyboard), so fingers
+ * landing there are never read as a tap to undo or redo.
+ */
+export const playedSurface = {
+  onTouchStart: (e: GestureResponderEvent) => {
+    played.add(e.nativeEvent);
+  },
+};
 
 /**
  * "Tap to undo" for the song screen: the touch props to spread on the screen's outer View. A two-finger tap undoes
@@ -29,7 +43,7 @@ export function useTapToUndo(enabled: boolean, offer: TapOffer) {
   latest.current = { enabled, offer };
   return useMemo(
     () => ({
-      onTouchStart: (e: GestureResponderEvent) => touchStart(state.current, touchesOf(e), Date.now()),
+      onTouchStart: (e: GestureResponderEvent) => touchStart(state.current, touchesOf(e), Date.now(), played.has(e.nativeEvent)),
       onTouchMove: (e: GestureResponderEvent) => touchMove(state.current, touchesOf(e)),
       onTouchEnd: (e: GestureResponderEvent) => {
         const kind = touchEnd(state.current, touchesOf(e), Date.now());
