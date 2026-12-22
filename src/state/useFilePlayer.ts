@@ -9,7 +9,7 @@ import { songLength } from '../core/timeline';
 import type { Song } from '../core/types';
 import { useApp } from './AppState';
 import { carryOn, takeBack } from './carried';
-import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { EngineTakenError, letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
 import { playsOnAfter } from './output';
 import { seekOne, seekSong, startOne, startSong, type OneRecording, type PlaybackSetup } from './playback';
@@ -156,7 +156,8 @@ export function useFilePlayer(
             if (gone()) return;
             at = await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, oneOf(file), from);
           }
-          if (gone()) return void (await engine.stop().catch(() => null));
+          // Called off as it started. Not when something else has the engine since: that may be a recording.
+          if (gone()) return void (ownsEngine(owner) && (await engine.stop().catch(() => null)));
           listenFrom(at);
           paused.current = null;
           setPausedKey(null);
@@ -171,7 +172,7 @@ export function useFilePlayer(
           setPausedKey(null);
           setPosition(0);
           clearNowPlaying(owner);
-          setMessage(failureText("Couldn't play the recording.", e));
+          if (!(e instanceof EngineTakenError)) setMessage(failureText("Couldn't play the recording.", e));
         }
       }),
     [engine, gate, listenFrom, owner, show],

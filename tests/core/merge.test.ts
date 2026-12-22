@@ -375,6 +375,32 @@ describe('mergeConflict', () => {
     expect(mergeConflict(earlier, later).tracks[0].lanes?.map((l) => l.id)).toEqual(['l1']);
   });
 
+  it('keeps tab notes, a section\'s beat and tags that only one version has, whichever was saved last', () => {
+    const b = base();
+    const tabNote = (id: string, start: number) => ({ id, string: 0, fret: 3, start });
+    const beat = { steps: { kick: [1, 0, 0, 0] } };
+    const version = (own: string, at: Date): Song => ({
+      ...b,
+      tags: ['shared', own],
+      tracks: [
+        { ...b.tracks[0], tab: { notes: [tabNote('both', 0), tabNote(own, own === 'phone' ? 1 : 2)] } },
+        { ...b.tracks[0], id: 'drums', name: 'Drums', clips: [], drums: { beats: { '': beat, [own]: beat }, swing: 0 } },
+      ] as unknown as Song['tracks'],
+      updatedAt: at.toISOString(),
+    });
+    for (const merged of [mergeConflict(version('phone', T1), version('mac', T2)), mergeConflict(version('phone', T2), version('mac', T1))]) {
+      expect([...merged.tags].sort()).toEqual(['mac', 'phone', 'shared']);
+      expect(merged.tracks[0].tab!.notes.map((n) => n.id).sort()).toEqual(['both', 'mac', 'phone']);
+      expect(Object.keys(merged.tracks[1].drums!.beats).sort()).toEqual(['', 'mac', 'phone']);
+    }
+  });
+
+  it('keeps a tab only the earlier version has', () => {
+    const b = base();
+    const earlier = { ...b, updatedAt: T1.toISOString(), tracks: b.tracks.map((t) => ({ ...t, tab: { notes: [{ id: 'n1', string: 0, fret: 3, start: 0 }] } })) } as unknown as Song;
+    expect(mergeConflict(earlier, editSong(b, { title: 'Renamed' }, T2)).tracks[0].tab?.notes.map((n) => n.id)).toEqual(['n1']);
+  });
+
   it('keeps the earlier lyrics in the notes when both versions changed them', () => {
     const b = editSong(base(), { lyrics: 'old', notes: 'Capo 2' }, T0);
     const merged = mergeConflict(editSong(b, { lyrics: 'from the plane' }, T1), editSong(b, { lyrics: 'from the Mac' }, T2));

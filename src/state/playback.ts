@@ -15,7 +15,7 @@ import { newScrap } from '../core/scraps';
 import type { Section, Settings, Song } from '../core/types';
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
 import { engineHolds, engineLoaded } from './engineLoad';
-import { ownsEngine, takeEngine } from './engineOwner';
+import { ownsEngine, stillOwned, takeEngine } from './engineOwner';
 import { duckLevels } from './levels';
 import { applyMaster } from './matchLoudness';
 import { engineMix, engineWholeMix, ensurePluginStates, lateFor } from './plugins';
@@ -53,7 +53,7 @@ export async function keepInScraps(storage: Storage, result: { path: string; dur
       // Turned up as it plays, the file kept as recorded (`recordingBoost`); an interface's inputs keep their level.
       const db = boostable({ path: input.path, inputs: [input] }) ? storedTakeDb(await recordingBoost(input.path)) : undefined;
       const file = await storage.library.importScrapRecording(scrap.id, input.path);
-      await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration, ...(db !== undefined ? { db } : {}) });
+      await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration, ...(db !== undefined ? { db } : {}) }, null);
     } catch (e) {
       failure = failure ?? e;
     }
@@ -125,9 +125,10 @@ function loadKey(native: readonly NativeClip[], mix: readonly NativeMix[]): stri
   return JSON.stringify({ native: native.map(({ gain: _gain, ...clip }) => clip), tracks: mix.map((m) => m.trackId) });
 }
 
-/** Loads clips into the engine unless they're what it already holds. */
+/** Loads clips into the engine unless they're what it already holds. `check` throws when the engine is no longer the caller's to load (`stillOwned`): files can take a while to fetch. */
 export async function loadClips(
   engine: Engine,
+  check: () => void,
   s: Song | null,
   st: Storage | null,
   clips: (ScheduledClip & { path?: string })[],
@@ -140,6 +141,7 @@ export async function loadClips(
   if (!st || (!s && clips.some((c) => !c.path))) return;
   const native = nativeClips(s, st, clips);
   const key = loadKey(native, mix);
+  check();
   if (engineHolds(key) && !engine.loadIsStale()) {
     await engine.setClipGains(native);
     await engine.setMix(mix, songReverb, wholeMix);
@@ -147,6 +149,7 @@ export async function loadClips(
   }
   for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
   await ensurePluginStates([...mix, wholeMix], st);
+  check();
   engineLoaded(null);
   await engine.load(native, mix, songReverb, wholeMix);
   engineLoaded(key);
@@ -175,28 +178,33 @@ export async function setSpeedFor(engine: Engine, practice: Practice, mono: bool
  */
 export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false, countInBars = 0): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
-  return startingFresh(engine, owner, () => loadAndPlaySong(engine, setup, from, loop, resume, countInBars));
+  return startingFresh(engine, owner, () => loadAndPlaySong(engine, owner, setup, from, loop, resume, countInBars));
 }
 
-async function loadAndPlaySong(engine: Engine, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, countInBars: number): Promise<number> {
+async function loadAndPlaySong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, countInBars: number): Promise<number> {
   const { song: s, storage, settings: set } = setup;
   const schedule = scheduleOf(s);
   // Read now, so a Play straight after turning one track down under another isn't without its dips.
   const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
-  await loadClips(engine, s, storage, schedule, sound.mix, sound.songReverb, sound.wholeMix);
+  await loadClips(engine, () => stillOwned(owner), s, storage, schedule, sound.mix, sound.songReverb, sound.wholeMix);
   await engine.setClickVolume(set.clickVolume);
   await setSpeedFor(engine, setup.practice, setup.mono, 'song');
   await applyMaster(engine, { song: s, storage, comparing: setup.comparing, sound }, set.matchLoudness);
   if (loop && loopLength(loop) > 0) {
     const { startAt, clicks } = loopClicks({ grid: clickGridOf(s), loop, countInBars, metronome: set.metronome });
-    await engine.setSweepLoop(loop.start, loopLength(loop));
     const at = loopEntry(loop, from, resume);
-    await engine.play(at === loop.start ? startAt : at, clicks, await lateFor(sound.mix, sound.wholeMix, withFades(loopSegments(schedule, loop), schedule), schedule));
+    const segments = await lateFor(sound.mix, sound.wholeMix, withFades(loopSegments(schedule, loop), schedule), schedule);
+    stillOwned(owner);
+    await engine.setSweepLoop(loop.start, loopLength(loop));
+    stillOwned(owner);
+    await engine.play(at === loop.start ? startAt : at, clicks, segments);
     return at;
   }
   const at = songStart(s, from);
   const { startAt, clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
-  await engine.play(startAt, clicks, await lateFor(sound.mix, sound.wholeMix, withFades(songSegments(schedule), schedule), schedule));
+  const segments = await lateFor(sound.mix, sound.wholeMix, withFades(songSegments(schedule), schedule), schedule);
+  stillOwned(owner);
+  await engine.play(startAt, clicks, segments);
   return at;
 }
 
@@ -212,9 +220,10 @@ export async function startOne(
 ): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
   return startingFresh(engine, owner, async () => {
-    await loadClips(engine, setup.song, setup.storage, oneClip(what), ONE_MIX, NO_SONG_REVERB, NO_WHOLE_MIX);
+    await loadClips(engine, () => stillOwned(owner), setup.song, setup.storage, oneClip(what), ONE_MIX, NO_SONG_REVERB, NO_WHOLE_MIX);
     const at = oneStart(what, from);
     await setSpeedFor(engine, setup.practice, false, 'take');
+    stillOwned(owner);
     await engine.play(at, [], segments ?? [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
     return at;
   });

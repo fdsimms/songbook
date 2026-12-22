@@ -14,7 +14,7 @@ import { space, useColors } from './theme';
  * used in the new song, as one used from a song's Lyrics tab is. `latest` gives the scrap with what's
  * typed in its fields saved, so words changed a moment ago go in.
  */
-export function StartSongFromScrap({ latest, onSave, disabled, compact, onError }: { latest: () => Scrap; onSave: (scrap: Scrap) => void; disabled?: boolean; /** Just an icon, for a closed row; the failure goes to `onError` for the row to show. */ compact?: boolean; onError?: (message: string | null) => void }) {
+export function StartSongFromScrap({ latest, onSave, disabled, compact, onError }: { latest: () => Scrap; onSave: (scrap: Scrap, base: Scrap) => void; disabled?: boolean; /** Just an icon, for a closed row; the failure goes to `onError` for the row to show. */ compact?: boolean; onError?: (message: string | null) => void }) {
   const c = useColors();
   const router = useRouter();
   const { storage, refresh } = useApp();
@@ -34,7 +34,7 @@ export function StartSongFromScrap({ latest, onSave, disabled, compact, onError 
       // the words just typed here are newer and still being saved.
       const file = await storage.library.loadScrap(scrap.id).catch(() => scrap);
       const fresh = file && file.updatedAt < scrap.updatedAt ? scrap : file;
-      if (fresh) onSave(markUsed(fresh, { id: song.id, title: song.title }, now));
+      if (fresh) onSave(markUsed(fresh, { id: song.id, title: song.title }, now), fresh);
       await refresh();
       router.push({ pathname: '/song/[id]', params: scrap.audio ? { id: song.id, tab: 'takes' } : { id: song.id } });
     } catch (e) {

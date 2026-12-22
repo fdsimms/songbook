@@ -32,7 +32,8 @@ export function useScraps(): {
   /** Scrap files that couldn't be read (still downloading from iCloud, or damaged). */
   unreadable: number;
   loaded: boolean;
-  save(scrap: Scrap): Promise<void>;
+  /** Saves `scrap`, changed from `base` (null for a new one), keeping what another device changed since. */
+  save(scrap: Scrap, base: Scrap | null): Promise<void>;
   remove(scrap: Scrap): Promise<void>;
   reload(): Promise<void>;
 } {
@@ -40,6 +41,10 @@ export function useScraps(): {
   const [scraps, setScraps] = useState<Scrap[]>([]);
   const [unreadable, setUnreadable] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  /** The saves, one after another. */
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  /** For a scrap whose last save failed, the version its file still has: what the next save is changed from. */
+  const unwritten = useRef(new Map<string, Scrap | null>()).current;
 
   const reload = useCallback(async () => {
     if (!storage) return;
@@ -59,7 +64,7 @@ export function useScraps(): {
             // One being saved this moment (a recording that just stopped has its file a step before its
             // scrap) is left to that save, which has the words typed for it.
             if (await storage.library.loadScrap(f.id)) continue;
-            await storage.library.saveScrap(scrap);
+            await storage.library.saveScrap(scrap, null);
             measured.push(scrap);
           } catch {
             // Left as found; tried again next time.
@@ -80,20 +85,39 @@ export function useScraps(): {
   }, [reload]);
 
   const save = useCallback(
-    async (scrap: Scrap) => {
+    async (scrap: Scrap, base: Scrap | null) => {
       if (!storage) throw new Error('Songs aren’t open yet.');
       // Shown at once; the list is read again after, in case another device changed it meanwhile.
       setScraps((cur) => (cur.some((s) => s.id === scrap.id) ? cur.map((s) => (s.id === scrap.id ? scrap : s)) : [scrap, ...cur]));
-      await storage.library.saveScrap(scrap);
+      // One at a time, as a song's saves go: a second change made while the first is still being written
+      // would find the file without it, and take that for the other device having undone it.
+      const mine = chain.current.then(async () => {
+        const from = unwritten.has(scrap.id) ? unwritten.get(scrap.id)! : base;
+        try {
+          const saved = await storage.library.saveScrap(scrap, from);
+          unwritten.delete(scrap.id);
+          return saved;
+        } catch (e) {
+          unwritten.set(scrap.id, from);
+          throw e;
+        }
+      });
+      chain.current = mine.catch(() => undefined);
+      const written = await mine;
+      // What a merge brought in is shown, unless the scrap was changed again since.
+      setScraps((cur) => cur.map((s) => (s === scrap ? written : s)));
     },
-    [storage],
+    [storage, unwritten],
   );
 
   const remove = useCallback(
     async (scrap: Scrap) => {
       if (!storage) return;
       setScraps((cur) => cur.filter((s) => s.id !== scrap.id));
-      await storage.library.deleteScrap(scrap);
+      // After any save of it still being written, which would bring it back.
+      const mine = chain.current.then(() => storage.library.deleteScrap(scrap));
+      chain.current = mine.catch(() => undefined);
+      await mine;
     },
     [storage],
   );

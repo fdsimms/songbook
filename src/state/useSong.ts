@@ -58,6 +58,8 @@ export function useSong(id: string): {
   const current = useRef<Song | null>(null);
   const base = useRef<Song | null>(null);
   const dirty = useRef(false);
+  /** How many changes there have been, for `reload` to tell one was made while it read the file. */
+  const edits = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const history = useRef<History>(EMPTY_HISTORY);
@@ -112,12 +114,16 @@ export function useSong(id: string): {
 
   const reload = useCallback(async () => {
     const lib = storage?.library;
+    const before = edits.current;
     // A save still being written would be read back as it was before it, and shown in its place.
     await chain.current;
     if (!lib || dirty.current) return;
     try {
       const loaded = await lib.loadSong(id);
-      if (dirty.current) return;
+      // Changed here while the file was read, so what was read is from before that change. Not by `dirty`
+      // alone: a change saved at once (an undo, a recording) is no longer waiting, only being written.
+      // Its save merges anything the other device changed.
+      if (dirty.current || edits.current !== before) return;
       if (!loaded) {
         setMissing(true);
         return;
@@ -159,6 +165,7 @@ export function useSong(id: string): {
   const apply = useCallback(
     (next: Song, now: boolean) => {
       current.current = next;
+      edits.current++;
       dirty.current = true;
       setSong(next);
       if (now) void save();

@@ -25,6 +25,22 @@ export function ownsEngine(by: Owner): boolean {
   return owner === by;
 }
 
+/** What a start that waited (a file to fetch, a mix to measure) throws when something else took the engine meanwhile. Nothing to tell anyone: what they started since is what they want. */
+export class EngineTakenError extends Error {
+  constructor() {
+    super('Something else is playing or recording now.');
+    this.name = 'EngineTakenError';
+  }
+}
+
+/**
+ * Stops a start whose engine `by` lost while it waited. Checked straight before the engine's `load` and
+ * `play`: either one ends a recording that is going, and the screen recording it isn't told.
+ */
+export function stillOwned(by: Owner): void {
+  if (!ownsEngine(by)) throw new EngineTakenError();
+}
+
 /** Forgets `by` as the owner, when it has stopped and closed (nothing it started is left to stop). */
 export function letGoOfEngine(by: Owner): void {
   if (owner === by) owner = null;

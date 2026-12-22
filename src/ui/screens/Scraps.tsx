@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
-import { allTags, editScrap, findScraps, isOfKind, newScrap, parseTags, type Scrap, type ScrapKind } from '../../core/scraps';
+import { allTags, editScrap, findScraps, isOfKind, newScrap, parseTags, refilledFields, scrapFields, typedChanges, type Scrap, type ScrapKind } from '../../core/scraps';
 import { editScrapPlay, type ScrapPlayChanges } from '../../core/scrapPlay';
 import { formatTime } from '../../core/timeline';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -59,7 +59,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
 
   const focused = useIsFocused();
   const audio = useScrapAudio(focused, async (scrap) => {
-    await save(scrap);
+    await save(scrap, null);
     showKindOf(scrap);
     // Clear only what went with this recording: the next one may already be going, with its own words.
     setText((t) => (t.trim() === scrap.text ? '' : t));
@@ -161,7 +161,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
     }
     try {
       const scrap = newScrap(text, parseTags(tagsText), new Date());
-      await save(scrap);
+      await save(scrap, null);
       showKindOf(scrap);
       setText('');
       setTagsText('');
@@ -253,7 +253,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
                         playing={audio.playingId === s.id}
                         onPlay={() => void (audio.playingId === s.id ? audio.pause() : audio.play(s))}
                         canPlay={audio.available && !recording}
-                        onSave={(next) => save(next).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
+                        onSave={(next, base) => save(next, base).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
                         onDelete={() => remove(s).catch((e: unknown) => setError(failureText("Couldn't delete the scrap.", e)))}
                         removing={removing.has(s.id)}
                         selecting={selecting}
@@ -309,7 +309,7 @@ function ScrapRow({
   playing: boolean;
   onPlay: () => void;
   canPlay: boolean;
-  onSave: (s: Scrap) => void;
+  onSave: (s: Scrap, base: Scrap) => void;
   onDelete: () => void;
   /** Being deleted with others: what's typed is dropped with it rather than saved on the way out. */
   removing: boolean;
@@ -322,7 +322,9 @@ function ScrapRow({
 }) {
   const c = useColors();
   const [text, setText] = useState(scrap.text);
-  const [tagsText, setTagsText] = useState(scrap.tags.join(', '));
+  const [tagsText, setTagsText] = useState(() => scrapFields(scrap).tagsText);
+  /** The scrap the fields were last filled from, so what's typed is told from what another device changed. */
+  const filled = useRef(scrap);
   const [startError, setStartError] = useState<string | null>(null);
 
   const latest = useRef({ text, tagsText, scrap, onSave });
@@ -335,16 +337,24 @@ function ScrapRow({
    */
   const save = useRef(() => {
     const { text: typed, tagsText: typedTags, scrap: s, onSave: put } = latest.current;
-    const words = typed.trim();
-    const keptWords = !words && !s.audio;
-    const tags = parseTags(typedTags);
-    const changes = { ...(words !== s.text && !keptWords ? { text: words } : {}), ...(tags.join(',') !== s.tags.join(',') ? { tags } : {}) };
+    const { text: words, tags } = typedChanges(filled.current, { text: typed, tagsText: typedTags });
+    const keptWords = !typed.trim() && !s.audio;
+    const changes = { ...(words !== undefined && words !== s.text && !keptWords ? { text: words } : {}), ...(tags && tags.join(',') !== s.tags.join(',') ? { tags } : {}) };
     const next = Object.keys(changes).length > 0 ? editScrap(s, changes, new Date()) : s;
-    if (!deleted.current && next !== s) put(next);
-    return { keptWords, tags, scrap: next };
+    if (!deleted.current && next !== s) put(next, s);
+    return { keptWords, tags: next.tags, scrap: next };
   }).current;
   // Saved when a field is left, and when the fields go away without being left: the row closed with
   // the keyboard still up, or the screen left. (Not for a scrap just deleted, which the save would bring back.)
+  // Changed since the fields were filled: saved here, or changed on another device and read again.
+  useEffect(() => {
+    if (filled.current === scrap) return;
+    const { text: typed, tagsText: typedTags } = latest.current;
+    const now = refilledFields(filled.current, scrap, { text: typed, tagsText: typedTags });
+    filled.current = scrap;
+    setText(now.text);
+    setTagsText(now.tagsText);
+  }, [scrap]);
   function saveText() {
     if (save().keptWords) setText(scrap.text);
   }
@@ -442,7 +452,13 @@ function ScrapRow({
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <ScrapPlay scrap={scrap} edit={(changes: ScrapPlayChanges) => onSave(editScrapPlay(save().scrap, changes, new Date()))} />
+          <ScrapPlay
+            scrap={scrap}
+            edit={(changes: ScrapPlayChanges) => {
+              const now = save().scrap;
+              onSave(editScrapPlay(now, changes, new Date()), now);
+            }}
+          />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'flex-start' }}>
             <StartSongFromScrap latest={() => save().scrap} onSave={onSave} disabled={removing} />
             <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} />

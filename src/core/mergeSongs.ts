@@ -1,7 +1,8 @@
 import { freeName } from './clipboard';
+import { newId } from './id';
 import type { Library } from './library';
 import { trashedFile } from './trash';
-import type { Album, Setlist, Song } from './types';
+import type { Album, Setlist, Song, Track } from './types';
 import type { Scrap } from './scraps';
 import { pluginStateFiles } from './plugins';
 import { savedLyricsFile } from './savedLyrics';
@@ -14,23 +15,14 @@ import { UNTITLED } from './song';
  *
  * What `from` brings, added to what `into` has: its lyrics (after `into`'s, a blank line between), its
  * takes, tracks (with every setting, names made unique), sections, notes, tags, things to work on, line
- * versions, drafts of the lyrics, rhyme corrections and Learn progress, its deleted takes, and the lyrics
+ * versions, drafts of the lyrics, rhyme corrections, how sure each line is and Learn progress, its deleted takes, and the lyrics
  * it saved under a name (src/core/savedLyrics.ts). `into` keeps its own song
  * details, and only those it hasn't set (no key, no tempo...) are filled in from `from`; its title,
  * status, color, font, song reverb, song echo, whole-mix effects and mix versions stay as they were.
  */
 export function mergeSongs(into: Song, from: Song, now: Date): Song {
   const takeIds = new Set(into.takes.map((t) => t.id));
-  const trackIds = new Set(into.tracks.map((t) => t.id));
-  const names = new Set(into.tracks.map((t) => t.name));
-  const tracks = from.tracks
-    .filter((t) => !trackIds.has(t.id))
-    .map((t) => {
-      const name = freeName(t.name, names);
-      names.add(name);
-      // A track soloed in the other song would silence every track already here.
-      return { ...t, name, solo: false };
-    });
+  const { tracks, idOf } = tracksToBring(into, from, now);
   const merged: Song = {
     ...into,
     lyrics: joinText(into.lyrics, from.lyrics),
@@ -41,11 +33,36 @@ export function mergeSongs(into: Song, from: Song, now: Date): Song {
     sections: byId(into.sections, from.sections),
     updatedAt: now.toISOString(),
   };
-  const lists = { recall: byId(into.recall, from.recall), alternates: byId(into.alternates, from.alternates), drafts: byId(into.drafts, from.drafts), rhymeOverrides: byId(into.rhymeOverrides, from.rhymeOverrides), workOn: byId(into.workOn, from.workOn) };
+  const lists = { recall: byId(into.recall, from.recall), alternates: byId(into.alternates, from.alternates), drafts: byId(into.drafts, from.drafts), rhymeOverrides: byId(into.rhymeOverrides, from.rhymeOverrides), workOn: byId(into.workOn, from.workOn), sureness: byId(into.sureness, from.sureness) };
   for (const [k, v] of Object.entries(lists)) if (v.length > 0) Object.assign(merged, { [k]: v });
-  const deleted = byId(into.deletedTakes, from.deletedTakes).filter((d) => !takeIds.has(d.take.id));
+  const fromDeleted = from.deletedTakes?.map((d) => ({ ...d, clips: d.clips.map((c) => ({ ...c, trackId: idOf(c.trackId) })) }));
+  const deleted = byId(into.deletedTakes, fromDeleted).filter((d) => !takeIds.has(d.take.id));
   if (deleted.length > 0) merged.deletedTakes = deleted;
   return fillDetails(merged, from);
+}
+
+/**
+ * The tracks `from` brings, and the id each of its tracks has in the merged song. Both songs can have a
+ * track with one id: pasting clips into another song makes their track there with the same id
+ * (src/core/clipboard.ts), and a duplicated song keeps every id. Such a track comes in as one of its own,
+ * under a new id, unless it is the same in both, since leaving it out would lose what is only on this one.
+ */
+function tracksToBring(into: Song, from: Song, now: Date): { tracks: Track[]; idOf: (id: string) => string } {
+  const there = new Map(into.tracks.map((t) => [t.id, t]));
+  const content = (t: Track) => JSON.stringify({ ...t, name: '', solo: false });
+  const bringing = from.tracks.filter((t) => !there.has(t.id) || content(there.get(t.id)!) !== content(t));
+  const ids = new Map(bringing.filter((t) => there.has(t.id)).map((t) => [t.id, newId(now)]));
+  const idOf = (id: string) => ids.get(id) ?? id;
+  const names = new Set(into.tracks.map((t) => t.name));
+  const tracks = bringing.map((t): Track => {
+    const name = freeName(t.name, names);
+    names.add(name);
+    // A track soloed in the other song would silence every track already here.
+    const own: Track = { ...t, id: idOf(t.id), name, solo: false, ...(t.group ? { group: idOf(t.group) } : {}), ...(t.duck ? { duck: { ...t.duck, under: idOf(t.duck.under) } } : {}) };
+    // Its clips can be on both tracks too, and a clip is found by its id alone.
+    return ids.has(t.id) ? { ...own, clips: t.clips.map((c) => ({ ...c, id: newId(now) })), ...(t.lanes ? { lanes: t.lanes.map((c) => ({ ...c, id: newId(now) })) } : {}) } : own;
+  });
+  return { tracks, idOf };
 }
 
 /** `into`'s song details, with those it hasn't set taken from `from`. A cover's artist and original key only go onto a cover. */
@@ -173,7 +190,7 @@ export async function mergeSongInto(library: Library, fromId: string, intoId: st
   }
   for (const s of (await library.listScraps()).scraps) {
     const next = swapInScrap(s, from, merged, now);
-    if (next) await library.saveScrap(next);
+    if (next) await library.saveScrap(next, s);
   }
   await library.deleteSong(fromId);
   return merged;

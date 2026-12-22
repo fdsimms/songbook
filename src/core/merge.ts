@@ -90,7 +90,7 @@ function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeIte
   return out;
 }
 
-function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof T)[]): T {
+export function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof T)[]): T {
   const out = { ...theirs };
   // Base's keys too: an optional field cleared here (a fade set back to none) is a change, not a gap.
   for (const key of new Set([...Object.keys(ours), ...Object.keys(base)]) as Set<keyof T>) {
@@ -118,7 +118,7 @@ function mergeKeys<T extends object>(base: T | undefined, ours: T | undefined, t
 }
 
 /** Tags one at a time: one added on either side is kept, one removed on either side is removed. */
-function mergeTags(base: string[], ours: string[], theirs: string[]): string[] {
+export function mergeTags(base: string[], ours: string[], theirs: string[]): string[] {
   const gone = new Set(base.filter((tag) => !ours.includes(tag) || !theirs.includes(tag)));
   return [...new Set([...ours, ...theirs])].filter((tag) => !gone.has(tag));
 }
@@ -295,8 +295,8 @@ export function rebaseOnSave(sent: Song, written: Song, current: Song): Song {
  * Two versions of a song saved at once with no version known to both: what iCloud keeps aside as a
  * conflict when two devices saved while out of touch (`Library.loadSong`). With nothing to tell an
  * addition on one side from a removal on the other, nothing is removed: takes, tracks, clips,
- * sections and marks from either version are all kept, and where both have the same one, or the same
- * field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
+ * sections, marks, notes, tab notes, a section's beat and tags from either version are all kept, and where
+ * both have the same one, or the same field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
  *
  * Lyrics are one field, so the lyrics saved first would be lost; when they differ they're kept at the
  * end of the notes instead (`CONFLICT_LYRICS`), for the person to take what they want from.
@@ -307,13 +307,24 @@ export function mergeConflict(a: Song, b: Song): Song {
     const ids = new Set((other ?? []).map((x) => x.id));
     return (list ?? []).filter((x) => ids.has(x.id));
   };
+  const newerTracks = new Map(newer.tracks.map((t) => [t.id, t]));
+  // A track both have, emptied of everything on it that merges by id or by section. Kept recordings too:
+  // one only the older version has would otherwise read as removed by the newer. A tab only the older has
+  // isn't in the base at all, for the same reason.
+  const emptied = ({ lanes: _lanes, tab, ...t }: Track): Track => ({
+    ...t,
+    clips: [],
+    ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}),
+    ...(tab && newerTracks.get(t.id)?.tab ? { tab: { ...tab, notes: [] } } : {}),
+    ...(t.drums ? { drums: { ...t.drums, beats: {} } } : {}),
+  });
   // A base holding only what both have, emptied of what's inside it, so every item either side has
   // reads as added there and nothing reads as removed.
   const base: Song = {
     ...older,
     takes: inNewer(older.takes, newer.takes).map((t) => ({ ...t, marks: [] })),
-    // Kept recordings too: one only the older version has would otherwise read as removed by the newer.
-    tracks: inNewer(older.tracks, newer.tracks).map(({ lanes: _lanes, ...t }) => ({ ...t, clips: [], ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}) })),
+    tracks: inNewer(older.tracks, newer.tracks).map(emptied),
+    tags: [],
     sections: [],
     alternates: [],
     drafts: [],

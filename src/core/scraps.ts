@@ -1,5 +1,6 @@
 import { newId } from './id';
 import { storedTakeDb } from './boost';
+import { mergeFields, mergeTags } from './merge';
 import { scrapPlayOf, withScrapPlay, type ScrapChord } from './scrapPlay';
 import { editSong, newSong } from './song';
 import type { Song } from './types';
@@ -65,6 +66,54 @@ export function editScrap(scrap: Scrap, changes: Partial<Pick<Scrap, 'text' | 't
     ...(changes.text !== undefined ? { text: changes.text } : {}),
     ...(changes.tags !== undefined ? { tags: cleanTags(changes.tags) } : {}),
     updatedAt: now.toISOString(),
+  };
+}
+
+/** What a scrap's two fields hold while it's open in the list: its words, and its tags in one line. */
+export interface ScrapFields {
+  text: string;
+  tagsText: string;
+}
+
+export function scrapFields(scrap: Scrap): ScrapFields {
+  return { text: scrap.text, tagsText: scrap.tags.join(', ') };
+}
+
+/**
+ * What the person changed in the fields since they were filled from `filled`. Compared with that and never
+ * with the scrap as it is now: when another device changed it since, a field nobody typed in still holds
+ * the old words, and saving those would undo the other device's edit.
+ */
+export function typedChanges(filled: Scrap, typed: ScrapFields): Partial<Pick<Scrap, 'text' | 'tags'>> {
+  const text = typed.text.trim();
+  const tags = parseTags(typed.tagsText);
+  return { ...(text !== filled.text.trim() ? { text } : {}), ...(tags.join(',') !== filled.tags.join(',') ? { tags } : {}) };
+}
+
+/** The fields once the scrap they were filled from (`filled`) is now `scrap`: one typed in keeps what was typed, the other shows the scrap as it is. */
+export function refilledFields(filled: Scrap, scrap: Scrap, typed: ScrapFields): ScrapFields {
+  const changes = typedChanges(filled, typed);
+  const now = scrapFields(scrap);
+  return {
+    // Left as typed when it already says the same, so a space just typed at the end isn't taken away.
+    text: changes.text !== undefined || typed.text.trim() === scrap.text.trim() ? typed.text : now.text,
+    tagsText: changes.tags !== undefined || parseTags(typed.tagsText).join(',') === scrap.tags.join(',') ? typed.tagsText : now.tagsText,
+  };
+}
+
+/**
+ * Two devices' changes to a scrap since `base`, as `mergeSong` does for a song: a field changed here wins,
+ * otherwise the other's is kept; tags merge one at a time, and every song either put it in stays in "Used in".
+ */
+export function mergeScrap(base: Scrap, ours: Scrap, theirs: Scrap): Scrap {
+  const gone = new Set(base.usedIn.map((u) => u.songId).filter((id) => ![ours, theirs].every((s) => s.usedIn.some((u) => u.songId === id))));
+  const uses = new Map<string, ScrapUse>();
+  for (const u of [...ours.usedIn, ...theirs.usedIn]) if (!gone.has(u.songId) && !(uses.has(u.songId) && uses.get(u.songId)!.at >= u.at)) uses.set(u.songId, u);
+  return {
+    ...mergeFields(base, ours, theirs, ['tags', 'usedIn', 'updatedAt']),
+    tags: mergeTags(base.tags, ours.tags, theirs.tags),
+    usedIn: [...uses.values()].sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0)),
+    updatedAt: ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt,
   };
 }
 

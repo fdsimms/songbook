@@ -59,6 +59,46 @@ describe('mergeSongs', () => {
     expect(merged.tracks[1]).toMatchObject({ id: 'tr2', solo: false, volume: 0.5, clips: [{ id: 'c2', takeId: 't2', start: 4 }] });
   });
 
+  it('brings a track the song already has one like, from clips pasted between the two', () => {
+    // Pasting t1's clip from the other song made track tr1 here, under the id it has there.
+    let from = addTake(addTake(words(), take('t1'), NOW), take('t2'), NOW);
+    from = addTrack(from, track('g', 'Band', { isGroup: true }), NOW);
+    from = addTrack(from, track('tr1', 'Guitar', { volume: 0.5, group: 'g', clips: [{ id: 'c1', takeId: 't1', start: 0, offset: 0, length: 3 }, { id: 'c2', takeId: 't2', start: 4, offset: 0, length: 3 }] }), NOW);
+    from = addTrack(from, track('v', 'Vocal', { duck: { on: true, under: 'tr1', db: 6 } }), NOW);
+    from = { ...from, deletedTakes: [{ id: 't3', take: take('t3'), deletedAt: NOW.toISOString(), clips: [{ trackId: 'tr1', trackName: 'Guitar', clip: { id: 'c3', takeId: 't3', start: 8, offset: 0, length: 1 } }] }] };
+    const into = music();
+    const merged = mergeSongs(into, from, LATER);
+    expect(merged.tracks[0]).toEqual(into.tracks[0]);
+    const guitar = merged.tracks.find((t) => t.name === 'Guitar 2')!;
+    expect(guitar).toMatchObject({ volume: 0.5, group: 'g' });
+    expect(guitar.clips.map((c) => c.takeId)).toEqual(['t1', 't2']);
+    expect(new Set(merged.tracks.map((t) => t.id)).size).toBe(4);
+    const clips = merged.tracks.flatMap((t) => t.clips.map((c) => c.id));
+    expect(new Set(clips).size).toBe(clips.length);
+    // What pointed at it still does.
+    expect(merged.tracks.find((t) => t.id === 'v')!.duck!.under).toBe(guitar.id);
+    expect(merged.deletedTakes![0].clips[0].trackId).toBe(guitar.id);
+  });
+
+  it('keeps a track in the group it came with when both songs have a group of that id', () => {
+    const into = addTrack(music(), track('g', 'Band', { isGroup: true }), NOW);
+    let from = addTrack(words(), track('g', 'Band', { isGroup: true, volume: 0.25 }), NOW);
+    from = addTrack(from, track('v', 'Vocal', { group: 'g' }), NOW);
+    const merged = mergeSongs(into, from, LATER);
+    const vocal = merged.tracks.find((t) => t.id === 'v')!;
+    expect(merged.tracks.find((t) => t.id === vocal.group)).toMatchObject({ name: 'Band 2', volume: 0.25 });
+  });
+
+  it('leaves out a track that is the same in both, as in a duplicated song', () => {
+    const into = music();
+    expect(mergeSongs(into, { ...into, id: 'copy', title: 'Harbor Lights copy' }, LATER).tracks).toEqual(into.tracks);
+  });
+
+  it('brings how sure each line is', () => {
+    const from: Song = { ...words(), sureness: [{ id: 's1', line: 'The ferry is late', level: 'unsure' }] };
+    expect(mergeSongs(music(), from, LATER).sureness).toEqual(from.sureness);
+  });
+
   it('fills in only the details the song hasn’t set, a tempo with its time signature', () => {
     const into = editSong(newSong('A', NOW), { key: 'D' }, NOW);
     const from = editSong(newSong('B', NOW), { key: 'E', bpm: 120, beatsPerBar: 6, beatUnit: 8, capo: 2, status: 'done' }, NOW);

@@ -37,7 +37,7 @@ import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
 import { useScrubSound } from './useScrubSound';
-import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { EngineTakenError, letGoOfEngine, onEngineTaken, ownsEngine, stillOwned, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { applyMaster } from './matchLoudness';
 import { keepInScraps, loadClips, seekOne, seekSong, setClipGains, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
@@ -354,11 +354,16 @@ export function useTransport(args: {
     return { ...t, trackId };
   };
 
+  /** Says why a start failed, unless something else took the engine while it waited, which isn't a failure. */
+  const sayFailed = (what: string, e: unknown) => {
+    if (!(e instanceof EngineTakenError)) setMessage(failureText(what, e));
+  };
+
   /** Loads clips into the engine unless they're what it already holds. */
   const load = useCallback(
     async (clips: (ScheduledClip & { path?: string })[], mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix) => {
       if (!engine) return;
-      await loadClips(engine, latest.current.song, latest.current.storage, clips, mix, songReverb, wholeMix);
+      await loadClips(engine, () => stillOwned(owner), latest.current.song, latest.current.storage, clips, mix, songReverb, wholeMix);
     },
     [engine],
   );
@@ -706,7 +711,7 @@ export function useTransport(args: {
         showPlaying(what, null, at, true);
       } catch (e) {
         playing.current = null;
-        setMessage(failureText("Couldn't play the song.", e));
+        sayFailed("Couldn't play the song.", e);
       }
     }),
     [begin, engine, halt, listenFrom, owner, setPosition],
@@ -775,7 +780,7 @@ export function useTransport(args: {
       } catch (e) {
         playing.current = null;
         playingOne.current = null;
-        setMessage(failureText(`Couldn't play ${what.name}.`, e));
+        sayFailed(`Couldn't play ${what.name}.`, e);
       }
     }),
     [begin, engine, halt, listenFrom, owner],
@@ -812,7 +817,7 @@ export function useTransport(args: {
       setMode('playing');
     } catch (e) {
       playing.current = null;
-      setMessage(failureText("Couldn't play the click.", e));
+      sayFailed("Couldn't play the click.", e);
     }
   }), [begin, engine, halt, load, speedFor]);
 
@@ -840,7 +845,7 @@ export function useTransport(args: {
       setMode('recording');
     } catch (e) {
       target.current = null;
-      setMessage(failureText("Couldn't start recording.", e));
+      sayFailed("Couldn't start recording.", e);
     }
   }), [begin, engine, ensureMicrophone, halt, load, speedFor]);
 
@@ -911,7 +916,7 @@ export function useTransport(args: {
       } catch (e) {
         target.current = null;
         playing.current = null;
-        setMessage(failureText("Couldn't start recording.", e));
+        sayFailed("Couldn't start recording.", e);
       }
     }),
     [begin, engine, ensureMicrophone, halt, load, speedFor],
@@ -953,7 +958,7 @@ export function useTransport(args: {
       } catch (e) {
         target.current = null;
         playing.current = null;
-        setMessage(failureText("Couldn't start recording.", e));
+        sayFailed("Couldn't start recording.", e);
       }
     }),
     [begin, engine, ensureMicrophone, halt, load, speedFor],

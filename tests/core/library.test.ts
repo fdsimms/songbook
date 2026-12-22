@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, fileUrlOf, join, moveSongs, parseSettings } from '../../src/core/library';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
-import { markUsed, newScrap } from '../../src/core/scraps';
+import { editScrap, markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
 import { NO_PROGRESS, recordAnswer } from '../../src/core/ear';
 import { addToAlbum, coverFile, editAlbum, newAlbum } from '../../src/core/album';
@@ -332,8 +332,8 @@ describe('the rummage bin', () => {
     await lib.saveSong(newSong('Song', NOW), null);
     const older = newScrap('Older', [], NOW);
     const newer = newScrap('Newer', ['title'], LATER);
-    await lib.saveScrap(older);
-    await lib.saveScrap(newer);
+    await lib.saveScrap(older, null);
+    await lib.saveScrap(newer, null);
     expect((await lib.listScraps()).scraps.map((s) => s.text)).toEqual(['Newer', 'Older']);
     const { songs, unreadable } = await lib.listSongs();
     expect(songs.map((s) => s.title)).toEqual(['Song']);
@@ -343,11 +343,23 @@ describe('the rummage bin', () => {
   it('saves a change over the scrap', async () => {
     const { lib } = setup();
     const s = newScrap('Line', [], NOW);
-    await lib.saveScrap(s);
-    await lib.saveScrap(markUsed(s, { id: 'x', title: 'Song' }, LATER));
+    await lib.saveScrap(s, null);
+    await lib.saveScrap(markUsed(s, { id: 'x', title: 'Song' }, LATER), null);
     const { scraps } = await lib.listScraps();
     expect(scraps).toHaveLength(1);
     expect(scraps[0].usedIn.map((u) => u.title)).toEqual(['Song']);
+  });
+
+  it('keeps what another device changed since the scrap was read', async () => {
+    const { lib } = setup();
+    const s = newScrap('The last warm day', ['sad'], NOW);
+    await lib.saveScrap(s, null);
+    await lib.saveScrap(markUsed(editScrap(s, { text: 'Edited on the Mac' }, LATER), { id: 'x', title: 'Song' }, LATER), s);
+    // The phone still has it as it was, and adds a tag.
+    const written = await lib.saveScrap(editScrap(s, { tags: ['sad', 'title'] }, LATER), s);
+    expect(written).toMatchObject({ text: 'Edited on the Mac', tags: ['sad', 'title'] });
+    expect(written.usedIn.map((u) => u.songId)).toEqual(['x']);
+    expect(await lib.loadScrap(s.id)).toEqual(written);
   });
 
   it('moves a recording in and deletes it with its scrap', async () => {
@@ -359,7 +371,7 @@ describe('the rummage bin', () => {
     expect(await files.readText(lib.scrapPath(file))).toBe('sound');
     expect(await files.exists('/tmp/rec-1.caf')).toBe(false);
     const s = { ...newScrap('', [], NOW, { file, duration: 1 }), id };
-    await lib.saveScrap(s);
+    await lib.saveScrap(s, null);
     await lib.deleteScrap(s);
     expect(await files.exists(lib.scrapPath(file))).toBe(false);
     expect((await lib.listScraps()).scraps).toEqual([]);
@@ -380,10 +392,10 @@ describe('moveSongs', () => {
     const cloud = new Library(files, '/cloud');
     const a = newScrap('From the phone', [], NOW);
     const b = newScrap('Both', [], NOW);
-    await device.saveScrap(a);
-    await device.saveScrap(b);
+    await device.saveScrap(a, null);
+    await device.saveScrap(b, null);
     await files.writeText(device.scrapPath('rec.m4a'), 'sound');
-    await cloud.saveScrap({ ...b, text: 'From the Mac' });
+    await cloud.saveScrap({ ...b, text: 'From the Mac' }, null);
     await moveSongs(files, '/device', '/cloud');
     // rec.m4a has no scrap of its own, so it's listed as one found (`listScraps`).
     expect((await cloud.listScraps()).scraps.map((s) => s.text).sort()).toEqual(['', 'From the Mac', 'From the phone']);
@@ -608,8 +620,8 @@ describe('recordings with no scrap', () => {
   it('reads a scrap as its file has it now, and null once it is gone', async () => {
     const { lib } = setup();
     const s = newScrap('A line', [], NOW);
-    await lib.saveScrap(s);
-    await lib.saveScrap(markUsed(s, { id: 'song', title: 'Porch Light' }, LATER));
+    await lib.saveScrap(s, null);
+    await lib.saveScrap(markUsed(s, { id: 'song', title: 'Porch Light' }, LATER), null);
     expect((await lib.loadScrap(s.id))!.usedIn.map((u) => u.songId)).toEqual(['song']);
     await lib.deleteScrap(s);
     expect(await lib.loadScrap(s.id)).toBeNull();

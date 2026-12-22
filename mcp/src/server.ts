@@ -7,6 +7,7 @@ import { z, type ZodTypeAny } from 'zod';
 import { Library } from '../../src/core/library';
 import { decodeWithAfconvert } from './levels';
 import { NodeFiles } from './nodeFiles';
+import { oneAtATime } from './oneAtATime';
 import { SKILLS, skillDocument, skillUri } from './skills';
 import { TOOLS, type Input } from './tools';
 
@@ -44,6 +45,7 @@ const server = new McpServer({ name: 'tinpan', version: '1.0.0' }, {
     "They keep a music production deck in Franki (the deck \"Music Production\" in Trivia). When what they ask about is a general fact worth remembering, such as what a control does, a frequency range or a delay time at a tempo, suggest a card for it in one line and make it only if they say yes, with Franki's tools if you have them. It is never a card about their own songs, and never a lyric, chord or line.",
 });
 
+const writing = oneAtATime();
 for (const tool of TOOLS) {
   server.registerTool(
     tool.name,
@@ -55,7 +57,8 @@ for (const tool of TOOLS) {
     },
     async (args: Record<string, unknown>) => {
       try {
-        const result = await tool.run({ library, now: new Date(), decode: decodeWithAfconvert }, args);
+        const run = async () => tool.run({ library, now: new Date(), decode: decodeWithAfconvert }, args);
+        const result = await (tool.write ? writing(run) : run());
         // A guide is a document, sent as it is rather than as an escaped JSON string.
         return { content: [{ type: 'text' as const, text: typeof result === 'string' ? result : JSON.stringify(result, null, 2) }] };
       } catch (e) {

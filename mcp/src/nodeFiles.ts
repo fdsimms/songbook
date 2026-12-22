@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -40,11 +41,20 @@ export class NodeFiles implements Files {
     }
   }
 
-  /** Written beside the file and renamed over it, so iCloud never uploads half a song. */
+  /**
+   * Written beside the file and renamed over it, so iCloud never uploads half a song. The temporary name is
+   * this write's own: with one shared by every write of a file, a second write (another tool call, or a second
+   * Claude's server) went into the file the first had already renamed into place, and left it unreadable.
+   */
   async writeText(path: string, text: string): Promise<void> {
-    const temp = join(dirname(path), `.${basename(path)}.tmp`);
-    await writeFile(temp, text, 'utf8');
-    await rename(temp, path);
+    const temp = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
+    try {
+      await writeFile(temp, text, 'utf8');
+      await rename(temp, path);
+    } catch (e) {
+      await rm(temp, { force: true }).catch(() => undefined);
+      throw e;
+    }
   }
 
   async makeDir(path: string): Promise<void> {

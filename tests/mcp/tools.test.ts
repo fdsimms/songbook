@@ -101,8 +101,8 @@ describe('reading', () => {
 
   it('lists scraps, filtered by tag', async () => {
     const { ctx, library } = await setup();
-    await library.saveScrap(newScrap('a loose line', ['sad'], NOW));
-    await library.saveScrap(newScrap('another', ['happy'], NOW));
+    await library.saveScrap(newScrap('a loose line', ['sad'], NOW), null);
+    await library.saveScrap(newScrap('another', ['happy'], NOW), null);
     const r = (await tool('list_scraps').run(ctx, { tag: '#sad' })) as { scraps: { text: string }[] };
     expect(r.scraps.map((s) => s.text)).toEqual(['a loose line']);
   });
@@ -216,7 +216,7 @@ describe('writing', () => {
   it('tags a scrap and leaves its words alone', async () => {
     const { ctx, library } = await setup();
     const scrap = newScrap('a loose line', [], NOW);
-    await library.saveScrap(scrap);
+    await library.saveScrap(scrap, null);
     expect(await tool('tag_scrap').run(ctx, { id: scrap.id, tags: ['#Sad', 'sad', 'slow'] })).toEqual({ id: scrap.id, tags: ['sad', 'slow'] });
     expect((await library.loadScrap(scrap.id))!.text).toBe('a loose line');
   });

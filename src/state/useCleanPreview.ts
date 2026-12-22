@@ -120,7 +120,8 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
         const file = which === 'before' ? x.before : await afterOf(p, w, s, x, st);
         if (mine !== run.current) return;
         await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n, db }, from, previewSegments(x.seconds));
-        if (mine !== run.current) return void (await engine.stop().catch(() => undefined));
+        // Not when something else has started since (src/state/engineOwner.ts): that may be a recording.
+        if (mine !== run.current) return void (ownsEngine(owner) && (await engine.stop().catch(() => undefined)));
         setHearing(which);
       } catch (e) {
         if (mine !== run.current) return;

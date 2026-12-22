@@ -3,6 +3,7 @@ import { SYNTH_VOICES, type SynthVoice } from '../core/synth';
 import { scheduleOf } from '../core/timeline';
 import type { Song } from '../core/types';
 import { heardWithKeys } from '../core/volume';
+import { EngineTakenError } from './engineOwner';
 import { duckLevels } from './levels';
 import { loadClips, soundOf } from './playback';
 import type { Storage } from './storage';
@@ -31,8 +32,12 @@ export async function openKeys(song: Song, storage: Storage | null, trackId: str
   if (!engine.isRunning()) {
     try {
       const heard = heardWithKeys(song, trackId);
+      // Something started while a file was being fetched: loading now would cut it off.
+      const onlyWhileIdle = () => {
+        if (engine.isRunning()) throw new EngineTakenError();
+      };
       const sound = soundOf(heard, await duckLevels(heard, storage), storage, null);
-      await loadClips(engine, heard, storage, scheduleOf(heard), sound.mix, sound.songReverb, sound.wholeMix);
+      await loadClips(engine, onlyWhileIdle, heard, storage, scheduleOf(heard), sound.mix, sound.songReverb, sound.wholeMix);
     } catch {
       // The keys still sound, without the track's effects, until the song is next played.
     }
