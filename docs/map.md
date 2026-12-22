@@ -317,6 +317,7 @@ Pure TypeScript, tested.
 - Toast.tsx (a message floating over the bottom of a screen: Undo, Copied, background work)
 - AppKeys.tsx (the Mac's shortcuts everywhere: Command-1 to Command-4 for the sections, Command-comma for Settings, Command-[ for Back)
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
+- NavigationColors.tsx (the app's colors as the navigation's theme, so nothing behind a screen is its default light gray)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
 - SongFilters.tsx (the song list's stage pills and its Filter menu of kinds and sorts, on a phone)
