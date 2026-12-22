@@ -263,7 +263,8 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
           noun="scraps"
           count={picked.length}
           total={shown.length}
-          bottom={insets.bottom}
+          // In a tab the inset is the tab bar's top edge: leave a gap above it.
+          bottom={insets.bottom + space.md}
           onAll={() => selection.all(shown.map((s) => s.id))}
           onNone={selection.none}
           onCancel={stopSelecting}
