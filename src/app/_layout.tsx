@@ -12,6 +12,7 @@ import { isSidebarRoute } from '../core/sidebar';
 import { Sidebar, SIDEBAR_W, useSidebarVisible } from '../ui/Sidebar';
 import { SpotlightHost } from '../ui/Spotlight';
 import { AppKeys } from '../ui/AppKeys';
+import { CloseButton } from '../ui/CloseButton';
 import { View } from 'react-native';
 import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
@@ -86,8 +87,8 @@ function Screens() {
           <Stack.Screen name="microphone" />
           <Stack.Screen name="delay" />
           <Stack.Screen name="deleted" />
-          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
-          <Stack.Screen name="merge" options={{ title: 'Merge into a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
+          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true, animation: 'default', headerRight: () => <CloseButton /> }} />
+          <Stack.Screen name="merge" options={{ title: 'Merge into a song', presentation: 'modal', headerShown: true, animation: 'default', headerRight: () => <CloseButton /> }} />
           <Stack.Screen name="album/[id]" />
           <Stack.Screen name="mastering/[id]" />
           <Stack.Screen name="setlist/[id]" />

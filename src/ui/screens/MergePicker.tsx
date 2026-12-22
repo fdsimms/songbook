@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { COLUMN } from '../../core/layout';
@@ -25,6 +25,11 @@ export function MergePicker({ fromId }: { fromId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const from = songs.find((s) => s.id === fromId);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => void (open.current = false);
+  }, []);
   const fromTitle = from?.title.trim() || UNTITLED;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -45,7 +50,8 @@ export function MergePicker({ fromId }: { fromId: string }) {
     }
     await refresh();
     // Close this sheet, then open the song merged into in place of the one that's gone.
-    router.dismiss();
+    // It may have been closed while the merge ran, and a second dismiss would take the screen under it.
+    if (open.current) router.dismiss();
     router.replace({ pathname: '/song/[id]', params: { id: into.id, merged: fromTitle } });
   }
 
