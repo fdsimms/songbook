@@ -5,7 +5,7 @@ import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInst
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, editSection, mixLoop, newSection } from '../../core/loop';
 import { dragRange, grabRange, rangeIsOn, rangeLoop, rangeOver, type LoopRange, type RangeGrab } from '../../core/loopRange';
-import { deskPanes, narrowTracks, panelShare, sheetPlacement, tracksChrome } from '../../core/layout';
+import { deskMiddle, deskPanes, narrowTracks, panelShare, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
@@ -211,7 +211,7 @@ export function LayersPane({
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
-  const narrow = narrowTracks(settings.trackWidth, win.width, win.height);
+  const narrow = narrowTracks(settings.trackWidth, win.width, win.height, split ? deskMiddle(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths) : win.width);
   // Rows set by a pinch up and down (src/core/trackHeight.ts). A compact row has room for the narrow controls only.
   const rowH = trackRowHeight(settings.trackHeight);
   const narrowHeader = narrow || rowH < TRACK_HEIGHTS.normal;

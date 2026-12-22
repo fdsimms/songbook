@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
+import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -56,10 +56,14 @@ describe('the Tracks tab chrome', () => {
   });
 
   it('lets the person\'s own choice win over the default', () => {
-    expect(narrowTracks(null, 393, 852)).toBe(true);
-    expect(narrowTracks(null, 1180, 820)).toBe(false);
-    expect(narrowTracks('wide', 393, 852)).toBe(false);
-    expect(narrowTracks('narrow', 1180, 820)).toBe(true);
+    expect(narrowTracks(null, 393, 852, 393)).toBe(true);
+    expect(narrowTracks(null, 1440, 900, 720)).toBe(false);
+    expect(narrowTracks('wide', 393, 852, 393)).toBe(false);
+    expect(narrowTracks('narrow', 1440, 900, 720)).toBe(true);
+  });
+  it('starts them narrow in a roomy window that leaves Tracks little room', () => {
+    expect(narrowTracks(null, 1024, 768, 440)).toBe(true);
+    expect(narrowTracks('wide', 1024, 768, 440)).toBe(false);
   });
 });
 
@@ -224,6 +228,27 @@ describe('deskPanes', () => {
     expect(p.inspector.size).toBe(INSPECTOR_RANGE.least);
     expect(p.lyrics.size).toBe(300);
     expect(deskPanes(860, both, { lyrics: 520, inspector: 560 }, false)).toMatchObject({ lyrics: { size: 260 }, inspector: { size: 280 } });
+  });
+  it('leaves the middle more room in a small window, from the widths nobody chose', () => {
+    const at = (w: number, chosen: DeskWidths, drums = false) => {
+      const p = deskPanes(w, both, chosen, drums);
+      return [p.lyrics.size, p.inspector.size];
+    };
+    expect(at(1024, usual)).toEqual([304, 280]);
+    expect(at(1100, usual)).toEqual([340, 320]);
+    expect(at(1180, usual)).toEqual([340, 380]);
+    // A Drums track's beats take what the middle can spare, and leave the lyrics where they were.
+    expect(at(1024, usual, true)).toEqual([304, 400]);
+    expect(at(1180, usual, true)).toEqual([340, 520]);
+    expect(at(860, usual, true)).toEqual(at(860, usual));
+    // A chosen width stays, as long as the middle has its least.
+    expect(at(1024, { lyrics: 340, inspector: 364 })).toEqual([340, 364]);
+    expect(at(1024, { lyrics: null, inspector: 380 })).toEqual([304, 380]);
+  });
+  it('says how wide the middle is, whatever track is open', () => {
+    expect(deskMiddle(1024, both, usual)).toBe(440);
+    expect(deskMiddle(1024, { lyrics: false, inspector: true }, usual)).toBe(644);
+    expect(deskMiddle(1024, { lyrics: false, inspector: false }, usual)).toBe(1024);
   });
   it('lets a drag go as far as leaves the middle its room', () => {
     expect(deskPanes(1200, both, usual, false).lyrics.range.most).toBe(1200 - TAKES_MIN_W - 380);

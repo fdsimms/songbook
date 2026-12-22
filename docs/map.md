@@ -369,4 +369,5 @@ Added at prebuild by plugins/withShareExtension.js and plugins/withWidgetExtensi
 ## tests/
 
 - vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
+- the grays' contrast, and the share extension's copy of them (contrast.test.ts)
 - checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, and noLooseTokens.test.ts for corners, text sizes and gaps written as numbers)
