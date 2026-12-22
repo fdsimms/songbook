@@ -10,6 +10,7 @@ import {
   isUntouched,
   layerAlongside,
   layerInPlaceOf,
+  nameTyped,
   newSong,
   nextTakeName,
   nextTrackName,
@@ -79,6 +80,15 @@ describe('instrumental', () => {
     const b = summarize(newSong('Porch Light', NOW));
     expect(filterByKind([a, b], 'instrumental').map((s) => s.title)).toEqual(['Waltz']);
     expect(filterByKind([a, b], 'original')).toHaveLength(2);
+  });
+});
+
+describe('nameTyped', () => {
+  it('keeps the name it had while the field is blank', () => {
+    expect(nameTyped('Chorus idea', 'Take 1')).toBe('Chorus idea');
+    expect(nameTyped('Chorus ', 'Take 1')).toBe('Chorus ');
+    expect(nameTyped('', 'Take 1')).toBe('Take 1');
+    expect(nameTyped('  ', 'Take 1')).toBe('Take 1');
   });
 });
 

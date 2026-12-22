@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
-import { MergeGoneError, mergeFiles, mergeSongInto, mergeSongs, swapInAlbum, swapInScrap, swapInSetlist } from '../../src/core/mergeSongs';
+import { copyFilesOf, MergeGoneError, mergeFiles, mergeSongInto, mergeSongs, swapInAlbum, swapInScrap, swapInSetlist } from '../../src/core/mergeSongs';
 import { addToAlbum, newAlbum } from '../../src/core/album';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist } from '../../src/core/setlist';
@@ -149,6 +149,18 @@ describe('mergeFiles', () => {
   });
 });
 
+describe('copyFilesOf', () => {
+  it('adds the plugin settings of the whole mix and the mix versions, each once', () => {
+    const plugin = (state: string) => ({ id: state, name: 'Verb', manufacturer: 'Acme', type: 'aufx', subtype: 'verb', maker: 'acme', on: true, state: `plugins/${state}` });
+    const song = {
+      ...addTrack(addTake(words(), take('t2'), NOW), track('tr2', 'Vocal', { plugins: [plugin('track')] } as Partial<Track>), NOW),
+      wholeMix: { plugins: [plugin('whole')] },
+      mixVersions: [{ id: 'v', name: 'Louder', savedAt: NOW.toISOString(), tracks: { tr2: { plugins: [plugin('track'), plugin('version')] } }, wholeMix: { plugins: [plugin('versionWhole')] } }],
+    } as unknown as Song;
+    expect(copyFilesOf(song).needed).toEqual(['audio/t2.m4a', 'plugins/track', 'plugins/version', 'plugins/whole', 'plugins/versionWhole']);
+  });
+});
+
 describe('swapping the merged song for the one it went into', () => {
   it('puts it in the merged song’s place on a setlist, or leaves it out when that song is already there', () => {
     const set = addToSetlist(addToSetlist(addToSetlist(newSetlist('Gig', NOW), 'a', NOW), 'from', NOW), 'b', NOW);
@@ -198,7 +210,7 @@ describe('mergeSongInto', () => {
     expect((await lib.lyricsVersions(into.id)).map((v) => v.lyrics)).toEqual(['Old words']);
     expect((await lib.loadSetlist(set.id))?.songIds).toEqual([into.id]);
     expect(await lib.loadSong(from.id)).toBeNull();
-    expect((await lib.deletedSongs()).map((d) => d.title)).toEqual(['Untitled idea']);
+    expect((await lib.deletedSongs()).songs.map((d) => d.title)).toEqual(['Untitled idea']);
   });
 
   it('changes nothing when a recording can’t be copied, and takes back what it copied', async () => {

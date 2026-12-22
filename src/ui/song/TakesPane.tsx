@@ -30,6 +30,7 @@ import { PanelDock } from './PanelDock';
 import { useDrumInspector } from './DrumInspector';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
+import { NameField } from '../NameField';
 import { TakeMarks } from './TakeMarks';
 import { DayLine, GroupHeader, LatestBadge, ShowMore, withDays } from './TakeGroups';
 import { NotesFromTake } from './NotesFromTake';
@@ -694,7 +695,7 @@ function TakeDetails({
       {onClose ? <PanelHeader kind="Take" title={take.name} onClose={onClose} /> : null}
       {marks ? <TakeMarks take={take} editing change={change} onPlayFrom={marks.onPlayFrom} disabled={disabled} /> : null}
       <View style={{ gap: space.md, marginTop: onClose ? space.md : space.xs }}>
-        <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
+        <NameField key={take.id} value={take.name} onName={(name) => edit({ name })} placeholder="e.g. Chorus idea" />
         <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
         <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
         {compareChoices(song.takes, take).length > 0 ? (

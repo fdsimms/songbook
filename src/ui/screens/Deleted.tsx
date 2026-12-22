@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { COLUMN } from '../../core/layout';
 import { Alert, Platform, ScrollView, View } from 'react-native';
 import { failureText } from '../../core/failure';
-import type { SongSummary } from '../../core/types';
+import type { DeletedSong } from '../../core/library';
 import { useApp } from '../../state/AppState';
-import { Button, Empty, Group, Notice, Row, usePageEnd } from '../kit';
+import { Body, Button, Empty, Group, Notice, Row, usePageEnd } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { space, useContentMax } from '../theme';
 
@@ -13,13 +13,16 @@ export function Deleted() {
   const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
   const { storage, refresh } = useApp();
-  const [songs, setSongs] = useState<(SongSummary & { folder: string })[] | null>(null);
+  const [songs, setSongs] = useState<DeletedSong[] | null>(null);
+  const [unreadable, setUnreadable] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!storage) return;
     try {
-      setSongs(await storage.library.deletedSongs());
+      const deleted = await storage.library.deletedSongs();
+      setSongs(deleted.songs);
+      setUnreadable(deleted.unreadable.length);
     } catch (e) {
       setError(failureText("Couldn't read Recently Deleted.", e));
     }
@@ -57,7 +60,7 @@ export function Deleted() {
     ]);
   }
 
-  if (songs && songs.length === 0) {
+  if (songs && songs.length === 0 && unreadable === 0) {
     return (
       <View style={{ flex: 1 }}>
         <ScreenHeader title="Recently Deleted" column={COLUMN.form} />
@@ -73,14 +76,19 @@ export function Deleted() {
         {error ? <Notice text={error} /> : null}
         {songs ? (
           <>
-            <Group footer="Songs you delete wait here until you delete them for good.">
-              {songs.map((s) => (
-                <Row key={s.folder} title={s.title}>
-                  <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.folder)} />
-                </Row>
-              ))}
-            </Group>
-            <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} />
+            {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 song is' : `${unreadable} songs are`} still downloading from iCloud, or couldn't be read.</Body> : null}
+            {songs.length > 0 ? (
+              <>
+                <Group footer="Songs you delete wait here until you delete them for good.">
+                  {songs.map((s) => (
+                    <Row key={s.folder} title={s.title}>
+                      <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.folder)} />
+                    </Row>
+                  ))}
+                </Group>
+                <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} />
+              </>
+            ) : null}
           </>
         ) : null}
       </ScrollView>

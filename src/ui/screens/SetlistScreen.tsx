@@ -8,6 +8,7 @@ import { searchSongs } from '../../core/search';
 import { useApp } from '../../state/AppState';
 import { useSetlist } from '../../state/useSetlists';
 import { Body, Button, Card, Divider, Field, Gone, IconButton, Label, Notice } from '../kit';
+import { NameField } from '../NameField';
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
 import { useSongPreviews } from '../../state/songPlay';
@@ -71,7 +72,7 @@ export function SetlistScreen({ id }: { id: string }) {
       <ScreenHeader title={setlist.name.trim() || 'Setlist'} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         {saveError ? <Notice text={saveError} /> : null}
-        <Field label="Name" value={setlist.name} onChangeText={(name) => change((s) => renameSetlist(s, name, now()))} />
+        <NameField key={setlist.id} value={setlist.name} onName={(name) => change((s) => renameSetlist(s, name, now()))} />
         <Field label="Notes" optional multiline value={setlist.notes} onChangeText={(notes) => change((s) => setSetlistNotes(s, notes, now()))} placeholder="e.g. The set ran long. Cut a song next time." />
 
         <View style={{ gap: space.sm }}>

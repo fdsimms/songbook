@@ -8,7 +8,7 @@ import { lookUp } from './mixGuide';
 import { SKILL_NAMES, SKILLS_BY_NAME, skillCatalog, skillDocument } from './skills';
 import { keyTonic } from '../../src/core/chords';
 import { TUNING_PRESETS, tuningLabel, tuningName, tuningNotes } from '../../src/core/tuning';
-import { change, loadOrThrow, scrapId, str, UNREADABLE } from './access';
+import { change, loadOrThrow, scrapId, str, unread } from './access';
 import { FILING_TOOLS } from './filing';
 import { HOUSEKEEPING_TOOLS } from './housekeeping';
 import type { Library } from '../../src/core/library';
@@ -62,6 +62,11 @@ export interface Tool {
   description: string;
   /** Whether it changes a file. */
   write: boolean;
+  /**
+   * Whether it can take away or replace something already there (a marker, a list's songs), so a client that
+   * asks before such a change asks. `tests/mcp/tools.test.ts` pins which do.
+   */
+  destructive?: true;
   input: Record<string, Input>;
   run(ctx: Context, args: Record<string, unknown>): Promise<unknown>;
 }
@@ -93,7 +98,7 @@ export const TOOLS: Tool[] = [
       const { songs, unreadable } = await library.listSongs({ repair: false });
       return {
         songs: songs.map((s) => ({ id: s.id, title: s.title, status: s.status, kind: s.kind, artist: s.artist || undefined, instrumental: s.instrumental || undefined, tags: s.tags, takes: s.takeCount, tracks: s.trackCount, updatedAt: s.updatedAt, firstLine: s.firstLine })),
-        ...(unreadable > 0 ? { unreadable, note: `${unreadable} song files ${UNREADABLE}` } : {}),
+        ...unread(unreadable, 'song'),
       };
     },
   },
@@ -241,8 +246,11 @@ export const TOOLS: Tool[] = [
     write: false,
     input: { query: { kind: 'query', description: 'Words to look for. All of them must be in the song.' } },
     async run({ library }, { query }) {
-      const { songs } = await library.listSongs({ repair: false });
-      return searchSongs(songs, String(query)).map((m) => ({ id: m.song.id, title: m.song.title, status: m.song.status, matchedLine: m.line ?? undefined }));
+      const { songs, unreadable } = await library.listSongs({ repair: false });
+      return {
+        songs: searchSongs(songs, String(query)).map((m) => ({ id: m.song.id, title: m.song.title, status: m.song.status, matchedLine: m.line ?? undefined })),
+        ...unread(unreadable, 'song'),
+      };
     },
   },
   {
@@ -257,7 +265,7 @@ export const TOOLS: Tool[] = [
         scraps: scraps
           .filter((s) => !want || s.tags.includes(want))
           .map((s) => ({ id: s.id, text: s.text, tags: s.tags, recording: s.audio ? { seconds: Math.round(s.duration) } : undefined, createdAt: s.createdAt, usedIn: s.usedIn.map((u) => u.title), ...(playLines(s).length || s.howTo ? { play: { tuning: s.tuning ? tuningLabel(s.tuning) : undefined, capo: s.capo, key: s.key, bpm: s.bpm, howItGoes: s.howTo, chords: s.chords?.map((c) => ({ name: c.name, frets: fretsText(c.frets) })) } } : {}) })),
-        ...(unreadable > 0 ? { unreadable } : {}),
+        ...unread(unreadable, 'scrap'),
       };
     },
   },
@@ -427,6 +435,7 @@ export const TOOLS: Tool[] = [
     name: 'tag_scrap',
     description: 'Sets the tags on a scrap in the rummage bin (replaces its list). The scrap itself is not changed.',
     write: true,
+    destructive: true,
     input: {
       id: { kind: 'id', description: 'The scrap id from list_scraps.' },
       tags: { kind: 'text', description: 'All the tags the scrap should have.', many: true },

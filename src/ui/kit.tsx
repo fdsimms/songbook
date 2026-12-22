@@ -23,6 +23,7 @@ import {
 import { type Colors, dim, PaneContext, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
 import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
+import { useNameInput } from './useNameInput';
 import { useScrollHold } from './song/ScrollHold';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextEditing } from '../state/textEditing';
@@ -296,7 +297,7 @@ function StepperButton({ button: b, first, compact, tight, short, disabled }: { 
 }
 
 /** The top of a panel (a clip's, a track's): what kind of thing it is, its name, and a close button. */
-export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Close', mark, menu }: { kind: string; title?: string; /** Makes the title a field, so tapping it renames what the panel is about. */ onRename?: (name: string) => void; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode; /** A button before Close, such as a `MoreMenu` of the panel's actions. */ menu?: React.ReactNode }) {
+export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Close', mark, menu }: { kind: string; title?: string; /** Makes the title a field, so tapping it renames what the panel is about; give the header a `key` of that. */ onRename?: (name: string) => void; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode; /** A button before Close, such as a `MoreMenu` of the panel's actions. */ menu?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -311,7 +312,7 @@ export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Clos
         )}
         {title !== undefined && onRename ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
-            <TextInput accessibilityLabel="Name" value={title} onChangeText={onRename} placeholderTextColor={c.inkFaint} style={{ flex: 1, padding: 0, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }} />
+            <TitleInput title={title} onRename={onRename} />
             <Icon name="pencil" size={14} color={c.inkFaint} fallback="✎" />
           </View>
         ) : title ? (
@@ -324,6 +325,12 @@ export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Clos
       <IconButton icon="xmark.circle.fill" label={closeLabel} color={c.inkFaint} diameter={36} onPress={onClose} fallback="×" />
     </View>
   );
+}
+
+/** A panel's title as a field (`useNameInput`: a blank name is never saved). */
+function TitleInput({ title, onRename }: { title: string; onRename: (name: string) => void }) {
+  const c = useColors();
+  return <TextInput accessibilityLabel="Name" {...useNameInput(title, onRename)} style={{ flex: 1, padding: 0, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }} />;
 }
 
 /** An on/off switch, the same everywhere: in the song's color on a song's screens. */

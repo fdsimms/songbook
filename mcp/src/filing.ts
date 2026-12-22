@@ -124,6 +124,7 @@ export const FILING_TOOLS: Tool[] = [
     name: 'delete_section',
     description: "Takes a section's marker off a song. No audio or lyrics are deleted. A Drums track's beat for that section stops playing, so check with them first if the song has one.",
     write: true,
+    destructive: true,
     input: { songId: SONG, sectionId: { kind: 'id', description: 'The section id from get_song.' } },
     async run({ library, now }, args) {
       return sectionsOf(await change(library, args.songId, (s) => removeSection(s, sectionIn(s, args.sectionId).id, now)));
@@ -167,6 +168,7 @@ export const FILING_TOOLS: Tool[] = [
     name: 'update_take_mark',
     description: 'Changes what a mark on a take says, or removes the mark.',
     write: true,
+    destructive: true,
     input: {
       songId: SONG,
       takeId: { kind: 'id', description: 'The take id from get_song.' },
@@ -197,6 +199,7 @@ export const FILING_TOOLS: Tool[] = [
     name: 'save_setlist',
     description: 'Makes a setlist, or renames one or changes which songs are on it and in what order. To change one, pass its id; songIds replaces the whole list, so read it first. A song can be on a setlist twice.',
     write: true,
+    destructive: true,
     input: {
       id: { kind: 'id', description: 'The setlist to change, from list_setlists_and_albums. Leave out to make a new one.', optional: true },
       name: { kind: 'text', description: "The setlist's name. Needed for a new one.", optional: true },
@@ -219,6 +222,7 @@ export const FILING_TOOLS: Tool[] = [
     name: 'save_album',
     description: 'Makes an album or EP, or renames one or changes which songs are on it and in what order. To change one, pass its id; songIds replaces the whole track list, so read it first. A song is on an album once.',
     write: true,
+    destructive: true,
     input: {
       id: { kind: 'id', description: 'The album to change, from list_setlists_and_albums. Leave out to make a new one.', optional: true },
       name: { kind: 'text', description: "The album's name. Needed for a new one.", optional: true },

@@ -32,8 +32,16 @@ export async function loadOrThrow(library: Library, id: unknown): Promise<Song> 
   return song;
 }
 
-/** A folder renamed or copied in Finder is put right by the app when it lists songs; a tool that only reads leaves it be. */
-export const UNREADABLE = "couldn't be read (still downloading from iCloud, damaged, or in a folder renamed in Finder, which opening Tinpan puts right).";
+/**
+ * What a tool that lists things adds when some of them couldn't be read, so an agent never takes the list for
+ * all there is. A folder renamed or copied in Finder is put right by the app when it lists songs; a tool that
+ * only reads leaves it be.
+ */
+export function unread(count: number, thing: 'song' | 'scrap'): { unreadable?: number; note?: string } {
+  if (count === 0) return {};
+  const why = thing === 'song' ? 'still downloading from iCloud, damaged, or in a folder renamed in Finder, which opening Tinpan puts right' : 'still downloading from iCloud, or damaged';
+  return { unreadable: count, note: `${count} ${thing} ${count === 1 ? 'file' : 'files'} couldn't be read (${why}).` };
+}
 
 /** Saves the change against the version it was made from, so a recording made on the phone meanwhile is merged, not lost. */
 export async function change(library: Library, id: unknown, edit: (song: Song) => Song): Promise<Song> {

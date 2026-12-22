@@ -4,6 +4,7 @@ import type { Library } from './library';
 import { trashedFile } from './trash';
 import type { Album, Setlist, Song, Track } from './types';
 import type { Scrap } from './scraps';
+import { versionTrackMixes, wholeMixesOf } from './mixVersions';
 import { pluginStateFiles } from './plugins';
 import { savedLyricsFile } from './savedLyrics';
 import { UNTITLED } from './song';
@@ -117,6 +118,15 @@ export function mergeFiles(from: Song): { needed: string[]; trashed: string[][] 
   for (const t of from.tracks) for (const made of [...Object.values(t.cleaned ?? {}), ...Object.values(t.tuned ?? {})]) needed.add(made.file);
   for (const f of pluginStateFiles(from.tracks)) needed.add(f);
   return { needed: [...needed], trashed: (from.deletedTakes ?? []).map((d) => [trashedFile(d.take.file), d.take.file]) };
+}
+
+/**
+ * The files an exact copy of `from` names, as `mergeFiles` lists them: those, and the plugin settings the whole
+ * mix and the mix versions hold, which a merge leaves behind (`into` keeps its own mix) and a copy doesn't.
+ */
+export function copyFilesOf(from: Song): { needed: string[]; trashed: string[][] } {
+  const { needed, trashed } = mergeFiles(from);
+  return { needed: [...new Set([...needed, ...pluginStateFiles([...versionTrackMixes(from), ...wholeMixesOf(from)])])], trashed };
 }
 
 /**
