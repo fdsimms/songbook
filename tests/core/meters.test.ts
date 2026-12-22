@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meterFill, meterOver, nextMeter, OVER_HOLD, PEAK_FALL, PEAK_HOLD, SILENT_METER, squeezeFill, squeezeLabel, squeezeOf } from '../../src/core/meters';
+import { markFill, meterFill, meterOver, nextHeldPeak, peakLabel, nextMeter, OVER_HOLD, PEAK_FALL, PEAK_HOLD, SILENT_METER, squeezeFill, squeezeLabel, squeezeOf } from '../../src/core/meters';
 
 describe('meterFill', () => {
   it('is the square root of the level, held to the bar', () => {
@@ -66,5 +66,25 @@ describe('the compression meter', () => {
     expect(squeezeFill(30)).toBe(1);
     expect(squeezeLabel(4.24)).toBe('4.2 dB');
     expect(squeezeLabel(0)).toBe('0.0 dB');
+  });
+});
+
+describe('the whole mix peak number', () => {
+  it('keeps the loudest sample until it is cleared', () => {
+    let held = nextHeldPeak(null, 0.5);
+    held = nextHeldPeak(held, 0.7);
+    expect(nextHeldPeak(held, 0.1)).toBe(0.7);
+  });
+
+  it('says dB under full volume, "Over" at the top, and "Mix" before anything plays', () => {
+    expect(peakLabel(null)).toBe('Mix');
+    expect(peakLabel(0)).toBe('Silent');
+    expect(peakLabel(0.5)).toBe('−6.0 dB');
+    expect(peakLabel(1)).toBe('Over');
+  });
+
+  it('puts the marks where the bar would reach at those levels', () => {
+    expect(markFill(0)).toBe(1);
+    expect(markFill(-12)).toBeCloseTo(meterFill(0.2512), 3);
   });
 });

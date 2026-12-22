@@ -6,6 +6,8 @@
  */
 
 import { tooLoud } from './levels';
+import { fromDb, toDb } from './loudness';
+import { dbChangeLabel } from './volume';
 
 /** How long the peak mark stays at a peak before it starts to fall, in seconds. */
 export const PEAK_HOLD = 1.5;
@@ -78,4 +80,27 @@ export function squeezeFill(db: number): number {
 /** "4.2 dB". */
 export function squeezeLabel(db: number): string {
   return `${(Math.round(db * 10) / 10).toFixed(1)} dB`;
+}
+
+/** The marks on the whole mix's meter, in dB under full volume. */
+export const METER_MARKS = [0, -6, -12, -24];
+
+/** How far along a meter's bar a mark sits: where `meterFill` puts a level of `db`. */
+export function markFill(db: number): number {
+  return meterFill(fromDb(db));
+}
+
+/** The loudest sample since the peak number was last cleared, with a report of `level` taken in. */
+export function nextHeldPeak(held: number | null, level: number): number {
+  return Math.max(held ?? 0, level);
+}
+
+/**
+ * The number under the whole mix's meter: the held peak, or "Mix" when nothing has played since it was
+ * cleared. At full volume it's "Over": the engine's readings stop there, so there's no amount to give.
+ */
+export function peakLabel(held: number | null): string {
+  if (held === null) return 'Mix';
+  if (tooLoud(held)) return 'Over';
+  return held > 0 ? dbChangeLabel(toDb(held)) : 'Silent';
 }
