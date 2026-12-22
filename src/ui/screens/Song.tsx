@@ -277,7 +277,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const loopSection = rangeLoop(loopRange);
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
-  const notice = transport.message ?? saveError ?? (merged ? `"${merged}" is merged into this song.` : null);
+  const notice = transport.message ?? saveError ?? (merged ? `"${merged}" was merged into this song.` : null);
   // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
   const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + songToastLift(split)} disabled={locked} onUndo={undo} onRedo={redo} />;
   const message = notice ? <Notice text={notice} done={!transport.message && !saveError} onDismiss={transport.message ? transport.clearMessage : !saveError && merged ? () => setMerged(null) : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
