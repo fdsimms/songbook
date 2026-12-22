@@ -193,6 +193,22 @@ describe('tightenClip', () => {
     expect(r.clips[r.clips.length - 1].offset + r.clips[r.clips.length - 1].length).toBeCloseTo(4, 6);
   });
 
+  it('never reaches back before the clip when its first note moves later: what is before the note moves with it', () => {
+    // The first note is 0.12 s in and has 0.18 s to go: there isn't that much of the clip to fill the gap with.
+    const late = struck(4, [0.12, 0.62, 1.1, 1.63]);
+    const clip = clipOf({ start: 0.7, offset: 0, length: 3 });
+    for (const strength of [0.6, 1]) {
+      const r = tightenClip({ clip, levels: late, bucket: B, bpm: 120, unit: 4, grid: 1, swing: 0, strength, origin: 0, newId });
+      expect(Math.min(...r.clips.map((c) => c.offset))).toBeGreaterThanOrEqual(0);
+      expect(r.clips[0]).toMatchObject({ id: 'c', offset: 0 });
+      expect(r.clips[0].start).toBeCloseTo(0.7 + 0.18 * strength, 2);
+      expect(landings(r.clips, [0.12])[0]).toBeCloseTo(0.82 + 0.18 * strength, 2);
+    }
+    // Nor to what was trimmed off the front.
+    const trimmed = tightenClip({ clip: clipOf({ start: 0.7, offset: 1, length: 2 }), levels: struck(4, [1.12, 1.62]), bucket: B, bpm: 120, unit: 4, grid: 1, swing: 0, strength: 1, origin: 0, newId });
+    expect(trimmed.clips[0].offset).toBe(1);
+  });
+
   it('gives a clip that starts on its first note no piece before it, and never starts before the song', () => {
     const clip = clipOf({ start: 0, offset: 0.02, length: 2 });
     const early = struck(3, [0.03, 0.52]);

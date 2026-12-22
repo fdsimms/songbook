@@ -3106,11 +3106,18 @@ public class SongAudioModule: Module {
     input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
       self?.tunerReceived(buffer)
     }
-    if !engine.isRunning {
-      engine.prepare()
-      try engine.start()
-    }
+    // On from here, so a start that throws takes the tap off again: one left on the input bus makes the
+    // next installTap there (the tuner's or a recording's) raise an exception, which ends the app.
     tuning = true
+    if !engine.isRunning {
+      do {
+        engine.prepare()
+        try engine.start()
+      } catch {
+        stopTuner()
+        throw error
+      }
+    }
   }
 
   private func stopTuner() {

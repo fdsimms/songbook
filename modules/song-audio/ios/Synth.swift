@@ -392,7 +392,7 @@ final class LiveKeys {
       self.unit = unit
     }
     self.trackId = trackId
-    program = UInt8(min(3, max(0, voice)))
+    program = UInt8(min(SynthKernel.shapes.count - 1, max(0, voice)))
     connect(engine: engine, to: destination)
     lock.lock()
     send = unit.auAudioUnit.scheduleMIDIEventBlock

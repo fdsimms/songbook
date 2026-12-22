@@ -486,6 +486,9 @@ describe('the organ voice', () => {
     expect(swift).toContain(`(${shape.attack}, ${shape.release}, ${shape.lowPass}), // organ`);
     // The voice is picked by program change in SYNTH_VOICES order, and the unit accepts up to the last.
     expect(swift).toContain(`voice = min(${SYNTH_VOICES.length - 1}, max(0, v))`);
+    // The open keyboard sends the voice it was given, up to the last too: held to fewer, Organ played as Warm.
+    expect(swift).toContain('program = UInt8(min(SynthKernel.shapes.count - 1, max(0, voice)))');
+    expect(swift.match(/static let shapes[^=]*= \[\n((?: +\(.*\n)+)/)![1].trim().split('\n')).toHaveLength(SYNTH_VOICES.length);
     expect(SYNTH_VOICES.indexOf('organ')).toBe(4);
   });
 });

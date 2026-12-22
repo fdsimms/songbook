@@ -6,7 +6,7 @@ import { placeOf, restartAt, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
 import { startGate } from '../core/starting';
 import { songLength } from '../core/timeline';
-import type { Song } from '../core/types';
+import type { Settings, Song } from '../core/types';
 import { useApp } from './AppState';
 import { carryOn, takeBack } from './carried';
 import { EngineTakenError, letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
@@ -85,13 +85,16 @@ export function useFilePlayer(
   const whatOf = (file: FileToPlay): Extract<Playing, { kind: 'take' | 'song' }> =>
     file.mixOf ? { kind: 'song', loop: null } : { kind: 'take', takeId: file.source.key, until: file.duration };
   /**
-   * A mix as a list plays it. The metronome is for the song screen's own Play: a mix played from a list is heard without it.
-   * And at streaming loudness, whatever the Tracks tab is set to: a list is for listening, next to other music.
+   * The settings a list plays with, here and once handed on (`handOff`). The metronome is for the song screen's own
+   * Play: a mix played from a list is heard without it. And at streaming loudness, whatever the Tracks tab is set
+   * to: a list is for listening, next to other music.
    */
+  const listSettings = (): Settings => ({ ...latest.current.settings, metronome: false, matchLoudness: true });
+  /** A mix as a list plays it. */
   const mixSetup = (song: Song, st: NonNullable<PlaybackSetup['storage']>): PlaybackSetup => ({
     song,
     storage: st,
-    settings: { ...latest.current.settings, metronome: false, matchLoudness: true },
+    settings: listSettings(),
     practice: AS_RECORDED,
     mono: false,
     comparing: null,
@@ -277,7 +280,7 @@ export function useFilePlayer(
       clearNowPlaying(owner);
       return;
     }
-    const { storage: st, settings: set } = latest.current;
+    const { storage: st } = latest.current;
     const what = file ?? held!.file;
     const at = file ? placeOf(whatOf(file), engine.position()) : held!.at;
     playing.current = null;
@@ -287,7 +290,7 @@ export function useFilePlayer(
     setPosition(0);
     clearNowPlaying(owner);
     const song = what.mixOf ? mixSong.current : null;
-    carryOn({ source: what.source, song, storage: st, settings: set, practice: AS_RECORDED, mono: false, comparing: null, what: whatOf(what), one: what.mixOf ? null : oneOf(what), playing: !!file, at });
+    carryOn({ source: what.source, song, storage: st, settings: listSettings(), practice: AS_RECORDED, mono: false, comparing: null, what: whatOf(what), one: what.mixOf ? null : oneOf(what), playing: !!file, at });
     letGoOfEngine(owner);
   }, [engine, gate, owner]);
 
@@ -307,7 +310,7 @@ export function useFilePlayer(
       mixSong.current = h.song;
       file = { source: h.source, path: '', duration: songLength(h.song), label: '', mixOf: h.song.id };
     } else if (h.one?.path) {
-      file = { source: h.source, path: h.one.path, duration: h.one.duration, label: h.one.label };
+      file = { source: h.source, path: h.one.path, duration: h.one.duration, label: h.one.label, db: h.one.db };
     } else return;
     takeEngine(owner);
     if (!h.playing) {
