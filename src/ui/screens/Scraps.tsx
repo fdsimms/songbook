@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
-import { allTags, editScrap, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
+import { allTags, editScrap, findScraps, isOfKind, newScrap, parseTags, type Scrap, type ScrapKind } from '../../core/scraps';
 import { editScrapPlay, type ScrapPlayChanges } from '../../core/scrapPlay';
 import { formatTime } from '../../core/timeline';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -15,6 +15,7 @@ import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Notice, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
+import { ScrapKindFilter } from '../ScrapKindFilter';
 import { ScrapPlay } from '../ScrapPlay';
 import { StartSongFromScrap } from '../StartSongFromScrap';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
@@ -39,8 +40,11 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   const [text, setText] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [query, setQuery] = useState(startQuery ?? '');
+  const [kind, setKind] = useState<ScrapKind>('all');
   useEffect(() => {
-    if (startQuery !== undefined) setQuery(startQuery);
+    if (startQuery === undefined) return;
+    setQuery(startQuery);
+    setKind('all');
   }, [startQuery]);
   const [tag, setTag] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -50,9 +54,13 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   const typed = useRef({ text, tagsText });
   typed.current = { text, tagsText };
 
+  // A scrap just added is never left out of the list by the kind picked.
+  const showKindOf = (scrap: Scrap) => setKind((k) => (isOfKind(scrap, k) ? k : 'all'));
+
   const focused = useIsFocused();
   const audio = useScrapAudio(focused, async (scrap) => {
     await save(scrap);
+    showKindOf(scrap);
     // Clear only what went with this recording: the next one may already be going, with its own words.
     setText((t) => (t.trim() === scrap.text ? '' : t));
     setTagsText((t) => (parseTags(t).join(' ') === scrap.tags.join(' ') ? '' : t));
@@ -73,7 +81,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   });
   const tags = useMemo(() => allTags(scraps), [scraps]);
   const shownTag = tag && tags.includes(tag) ? tag : null;
-  const shown = useMemo(() => findScraps(scraps, query, shownTag), [scraps, query, shownTag]);
+  const shown = useMemo(() => findScraps(scraps, query, shownTag, kind, open), [scraps, query, shownTag, kind, open]);
   const now = new Date();
 
   // Picking scraps to delete together. Only scraps in the list count, so one a search took out of it is never deleted unseen.
@@ -152,7 +160,9 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
       return;
     }
     try {
-      await save(newScrap(text, parseTags(tagsText), new Date()));
+      const scrap = newScrap(text, parseTags(tagsText), new Date());
+      await save(scrap);
+      showKindOf(scrap);
       setText('');
       setTagsText('');
       setError(null);
@@ -216,6 +226,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         {scraps.length > 0 ? (
           <View style={{ gap: space.md }}>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
+            <ScrapKindFilter value={kind} onChange={setKind} />
             <TagFilter tags={tags} value={shownTag} onChange={setTag} />
           </View>
         ) : null}
@@ -224,7 +235,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         {!loaded ? null : scraps.length === 0 ? (
           <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
         ) : shown.length === 0 ? (
-          <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or show all tags.' : 'Choose All to see every scrap.'} />
+          <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or choose All.' : 'Choose All to see every scrap.'} />
         ) : (
           <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
             {(rowLayout) => (

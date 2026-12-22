@@ -112,7 +112,7 @@ export function spotlightHits(query: string, sources: SpotlightSources, limit: n
   for (const setlist of sources.setlists) add({ kind: 'setlist', setlist }, nameTier(setlist.name || 'Setlist', words));
   for (const album of sources.albums) add({ kind: 'album', album }, nameTier(album.name.trim() || UNTITLED_ALBUM, words));
   // Scraps match as Scraps' own search does; one whose words hold the search ranks above one matched by a tag.
-  for (const scrap of findScraps(sources.scraps, query, null)) add({ kind: 'scrap', scrap }, Math.max(1, nameTier(scrap.text, words)));
+  for (const scrap of findScraps(sources.scraps, query, null, 'all')) add({ kind: 'scrap', scrap }, Math.max(1, nameTier(scrap.text, words)));
   scored.sort((a, b) => b.tier - a.tier || KIND_ORDER[a.hit.kind] - KIND_ORDER[b.hit.kind] || a.at - b.at);
   return { hits: scored.slice(0, limit).map((s) => s.hit), total: scored.length };
 }
