@@ -37,6 +37,7 @@ export function PlayKeys({
   height,
   hint,
   playback,
+  frame,
 }: {
   song: Song;
   storage: Storage | null;
@@ -52,6 +53,11 @@ export function PlayKeys({
   hint?: boolean;
   /** The song's playback, to record along with; none where the song can't be played from here. */
   playback: KeysPlayback | null;
+  /**
+   * Lays out the keyboard inside the screen that has a bar under it, and hands that bar the Record button (the
+   * note editor's Play view). Null in a short window, where Record stays beside the keys so they keep the height.
+   */
+  frame?: (keys: React.ReactElement, record: React.ReactNode) => React.ReactElement;
 }) {
   const c = useColors();
   const win = useWindowDimensions();
@@ -147,12 +153,14 @@ export function PlayKeys({
   const recordLabel = rec.recording ? 'Stop recording' : 'Record what you play as notes';
   const onRecord = rec.recording ? rec.stop : rec.start;
   const recordOff = !rec.recording && !playback?.available;
-  // A round button beside the keys in a short window; with its word where there's a row to spare.
+  // A round button beside the keys in a short window; otherwise red with its word, big where a bar takes it (`frame`).
+  const barred = !!frame && !short;
   const record = playback ? (
     short ? (
       <IconButton icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} label={recordLabel} color={rec.recording ? c.onAccent : c.record} background={rec.recording ? c.record : c.fill} diameter={34} disabled={recordOff} onPress={onRecord} fallback={rec.recording ? '■' : '●'} />
     ) : (
-      <Button title={rec.recording ? 'Stop' : 'Record'} icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} kind={rec.recording ? 'primary' : 'secondary'} small accessibilityLabel={recordLabel} disabled={recordOff} onPress={onRecord} />
+      // The bar's says what it stops, since Play beside it reads Stop while the song plays.
+      <Button title={!rec.recording ? 'Record' : barred ? 'Stop recording' : 'Stop'} icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} kind="record" small={!barred} style={barred ? { minHeight: 52 } : undefined} accessibilityLabel={recordLabel} disabled={recordOff} onPress={onRecord} />
     )
   ) : null;
   // Keep: the last run played with Record off, added as if Record had been on (src/core/keysCapture.ts).
@@ -180,7 +188,7 @@ export function PlayKeys({
   ) : (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       {title ? <Label style={{ flexGrow: 1 }}>{title}</Label> : null}
-      {record}
+      {barred ? null : record}
       {keep}
       {lower}
       {higher}
@@ -204,7 +212,7 @@ export function PlayKeys({
     </>
   );
 
-  return (
+  const keys = (
     <View style={{ gap: space.sm, flex: height === undefined ? 1 : undefined }}>
       {short ? null : controls}
       {notes}
@@ -271,6 +279,7 @@ export function PlayKeys({
       {hint && !short ? <Body soft style={{ fontSize: size.small }}>Touch a key to hear it. Hold it to hold the note.</Body> : null}
     </View>
   );
+  return frame ? frame(keys, barred ? record : null) : keys;
 }
 
 /** A phone turned sideways (src/core/layout.ts `LANDSCAPE_BELOW`), where height is what's short. */

@@ -23,7 +23,7 @@ import {
   meterTempo,
 } from '../../src/core/song';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
-import { addClip, addTrack, lyricPreview, newTrack, titleFromLyrics } from '../../src/core/song';
+import { addClip, addTrack, lyricPreview, newTrack, quotedLyrics, titleFromLyrics } from '../../src/core/song';
 import { randomSongName } from '../../src/core/songNames';
 import type { Note, Song, TabNote, Take } from '../../src/core/types';
 
@@ -602,5 +602,12 @@ describe('changing the tempo', () => {
     expect(tempoToSave('abc', four)).toBeNull();
     // In 6/8 it's typed in dotted quarters and saved in eighths.
     expect(tempoToSave('60', { beatsPerBar: 6, beatUnit: 8 })).toEqual({ bpm: 180 });
+  });
+});
+
+describe('quotedLyrics', () => {
+  it('quotes the line a search found instead of the start', () => {
+    expect(quotedLyrics(['a', 'b'], null)).toBe('"a / b"');
+    expect(quotedLyrics(['a', 'b'], 'b')).toBe('"b"');
   });
 });

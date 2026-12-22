@@ -26,6 +26,7 @@ export function LoopSoloBar({
   playLabel,
   playDisabled,
   linesAbove,
+  above,
 }: {
   solo: boolean;
   onSolo: () => void;
@@ -46,6 +47,8 @@ export function LoopSoloBar({
   playDisabled: boolean;
   /** The two lines above the buttons rather than under them. */
   linesAbove?: boolean;
+  /** A button of the screen's own, the full width, just over Solo, Loop and Play (the Keys keyboard's Record). */
+  above?: React.ReactNode;
 }) {
   const c = useColors();
   const lineH = Math.round(20 * useTextScale());
@@ -58,6 +61,7 @@ export function LoopSoloBar({
   return (
     <View style={{ gap: space.sm }}>
       {linesAbove ? lines : null}
+      {above}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Switch title="Solo" icon="speaker.wave.2.fill" fallback="♪" on={solo} label={soloLabel} onPress={onSolo} />
         <Switch title="Loop" icon="repeat" fallback="↻" on={loop} label={loopLabel} disabled={loopDisabled} onPress={onLoop} />

@@ -1,23 +1,18 @@
 import { useRouter } from 'expo-router';
-import { COLUMN } from '../../core/layout';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
 import { failureText } from '../../core/failure';
+import { UNTITLED } from '../../core/song';
 import { useApp } from '../../state/AppState';
 import { useInbox, type InboxAs } from '../../state/useInbox';
-import { Body, Empty, Notice, Segmented } from '../kit';
+import { Body, Empty, Segmented } from '../kit';
 import { HelpLabel } from '../song/EffectParts';
-import { CoverBadge, StatusBadge } from '../StatusBadge';
-import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { SongChoiceList } from '../SongChoiceList';
 
 /** Picking the song a shared recording goes into. It's added as a take (on a track of its own, if picked), and the song opens. */
 export function ImportPicker({ itemId }: { itemId: string }) {
-  const contentWidth = useContentMax(COLUMN.form);
-  const c = useColors();
   const router = useRouter();
   const { songs } = useApp();
   const { items, loaded, toSong } = useInbox();
-  const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [as, setAs] = useState<InboxAs>('take');
@@ -27,10 +22,6 @@ export function ImportPicker({ itemId }: { itemId: string }) {
     open.current = true;
     return () => void (open.current = false);
   }, []);
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? songs.filter((s) => s.title.toLowerCase().includes(q)) : songs;
-  }, [songs, query]);
 
   async function pick(songId: string) {
     if (!item || busy) return;
@@ -53,14 +44,10 @@ export function ImportPicker({ itemId }: { itemId: string }) {
   if (!item) return <Empty title="This recording isn't waiting anymore" body="It may already be in a song." />;
 
   return (
-    <FlatList
-      data={shown}
-      keyExtractor={(s) => s.id}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: space.lg, gap: space.sm, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
-      ListHeaderComponent={
-        <View style={{ gap: space.md, paddingBottom: space.sm }}>
+    <SongChoiceList
+      songs={songs}
+      header={
+        <>
           <HelpLabel
             name="Add as"
             text={
@@ -82,42 +69,13 @@ export function ImportPicker({ itemId }: { itemId: string }) {
             value={as}
             onChange={setAs}
           />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search songs"
-            placeholderTextColor={c.inkFaint}
-            accessibilityLabel="Search songs"
-            style={{ backgroundColor: c.fill, color: c.ink, borderRadius: radius.sm, paddingHorizontal: space.md, minHeight: 40, fontSize: size.body }}
-          />
-          {error ? <Notice text={error} /> : null}
-        </View>
+        </>
       }
-      ListEmptyComponent={<Empty title={songs.length === 0 ? 'No songs yet' : 'No songs match'} />}
-      renderItem={({ item: s }) => (
-        <Pressable
-          onPress={() => void pick(s.id)}
-          disabled={busy}
-          accessibilityRole="button"
-          style={({ pressed }) => ({
-            backgroundColor: c.surface,
-            borderRadius: radius.md,
-            borderWidth: 1,
-            borderColor: c.border,
-            padding: space.lg,
-            gap: space.xs,
-            opacity: pressed || busy ? dim.pressed : 1,
-          })}
-        >
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-            {s.title}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: space.xs }}>
-            <StatusBadge status={s.status} />
-            {s.kind === 'cover' ? <CoverBadge /> : null}
-          </View>
-        </Pressable>
-      )}
+      error={error}
+      disabled={busy}
+      emptyTitle="No songs yet"
+      labelFor={(s) => `Add to ${s.title.trim() || UNTITLED}`}
+      onPick={(s) => void pick(s.id)}
     />
   );
 }

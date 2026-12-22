@@ -1,7 +1,7 @@
 import { STATUSES, type SongSort, type SongSummary } from './types';
 
 /**
- * Searching the song list: the title, a cover's artist, tags and every line of the lyrics (`SongSummary.lyricLines`).
+ * Searching the song list and the sheets that pick a song: the title, a cover's artist, tags and every line of the lyrics (`SongSummary.lyricLines`).
  * Case, curly quotes and extra spaces don't matter, and every word of the search has to be in the
  * song, though not next to each other.
  */

@@ -256,6 +256,31 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     playback.play(from);
   };
 
+  // The bar along the bottom. The Play view's has the keyboard's Record button on it (PlayKeys.tsx `frame`).
+  const transportBar = (record: React.ReactNode) => (
+    <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, paddingHorizontal: space.lg, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
+      <View style={{ width: '100%', maxWidth: 480 }}>
+        <LoopSoloBar
+          linesAbove
+          above={record}
+          solo={track.solo}
+          onSolo={() => change((s) => editTrack(s, trackId, { solo: !track.solo }, new Date()))}
+          soloLabel={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+          soloLine={`Playing ${track.name} alone`}
+          loop={loopOn && !!loopWin}
+          onLoop={toggleLoop}
+          loopLabel={loopOn ? 'Loop is on. Turn it off.' : loopWin ? `Loop ${barsLabel(loopWin)}` : 'Loop'}
+          loopLine={loopWin ? `Looping ${barsLabel(loopWin)}` : ''}
+          loopDisabled={!loopWin}
+          playing={running}
+          onPlay={play}
+          playLabel={running ? 'Stop' : loopOn && loopWin ? `Play ${barsLabel(loopWin)} on a loop` : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'}
+          playDisabled={false}
+        />
+      </View>
+    </View>
+  );
+
   const switcher = (
     <Segmented
       options={[
@@ -283,10 +308,23 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
       </View>
 
       {view === 'play' ? (
-        <View style={{ flex: 1, padding: space.lg, gap: space.md }}>
-          {switcher}
-          <PlayKeys song={song} storage={storage} track={track} change={change} hint playback={keysPlayback} />
-        </View>
+        <PlayKeys
+          song={song}
+          storage={storage}
+          track={track}
+          change={change}
+          hint
+          playback={keysPlayback}
+          frame={(keys, record) => (
+            <>
+              <View style={{ flex: 1, padding: space.lg, gap: space.md }}>
+                {switcher}
+                {keys}
+              </View>
+              {transportBar(record)}
+            </>
+          )}
+        />
       ) : (
       <ScrollHoldContext.Provider value={pageHolds}>
       <HeldScrollView flag={pageHeld} style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
@@ -381,26 +419,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
       </ScrollHoldContext.Provider>
       )}
 
-      <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, paddingHorizontal: space.lg, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
-        <View style={{ width: '100%', maxWidth: 480 }}>
-          <LoopSoloBar
-            linesAbove
-            solo={track.solo}
-            onSolo={() => change((s) => editTrack(s, trackId, { solo: !track.solo }, new Date()))}
-            soloLabel={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
-            soloLine={`Playing ${track.name} alone`}
-            loop={loopOn && !!loopWin}
-            onLoop={toggleLoop}
-            loopLabel={loopOn ? 'Loop is on. Turn it off.' : loopWin ? `Loop ${barsLabel(loopWin)}` : 'Loop'}
-            loopLine={loopWin ? `Looping ${barsLabel(loopWin)}` : ''}
-            loopDisabled={!loopWin}
-            playing={running}
-            onPlay={play}
-            playLabel={running ? 'Stop' : loopOn && loopWin ? `Play ${barsLabel(loopWin)} on a loop` : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'}
-            playDisabled={false}
-          />
-        </View>
-      </View>
+      {view === 'play' ? null : transportBar(null)}
     </View>
     <SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} />
     </SongDetailsContext.Provider>
