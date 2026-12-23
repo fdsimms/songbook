@@ -31,6 +31,7 @@ export type TermId =
   | 'songEcho'
   | 'wholeMix'
   | 'drums'
+  | 'bass808'
   | 'glue'
   | 'hearInMono'
   | 'matchLoudness'
@@ -138,6 +139,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   drums: {
     name: 'Drums',
     text: 'Tap a sound\'s name to hear it on its own. Tap steps to build a beat: once for a hit, twice for a louder hit, three times to clear. Each part of the song has its own beat, so pick a part first. The strip shows every bar, an outlined bar plays the fill, and tapping a bar opens it.',
+  },
+  bass808: {
+    name: '808',
+    text: 'A deep bass that plays one note at a time. Tap a square for a note, tap it again to slide it into the next one, and once more to clear it. Drive adds higher tones, so it can be heard on a small speaker. Slide is how long a slide takes.',
   },
   songEcho: {
     name: 'Song echo',

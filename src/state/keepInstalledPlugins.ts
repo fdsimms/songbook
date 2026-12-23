@@ -6,7 +6,7 @@ import { deviceName } from './plugins';
 import type { Storage } from './storage';
 
 /**
- * Keeps this device's installed effect plugins in the songs folder (src/core/installedPlugins.ts) for
+ * Keeps this device's installed effect plugins and instruments in the songs folder (src/core/installedPlugins.ts) for
  * the MCP, read again each time the app comes to the front since one can be installed meanwhile. A
  * list that can't be read leaves the last one in place, and nothing is shown: it only feeds the MCP.
  */

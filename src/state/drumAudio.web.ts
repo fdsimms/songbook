@@ -13,8 +13,8 @@ export async function playDrum(sound: DrumSound): Promise<void> {
   await playSamples(voices[sound]);
 }
 
-export async function playBass(key: string, note: number): Promise<void> {
-  await playSamples(bassVoice(key, note, OUTPUT_RATE));
+export async function playBass(key: string, note: number, drive: number): Promise<void> {
+  await playSamples(bassVoice(key, note, drive, OUTPUT_RATE));
 }
 
 async function playSamples(samples: Float32Array): Promise<void> {

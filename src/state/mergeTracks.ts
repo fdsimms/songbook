@@ -5,7 +5,7 @@ import { kWeightingList } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { addMerge, mergedName, mergeGain, mergePlan, PLAIN_MASTER } from '../core/mixdown';
 import type { Song } from '../core/types';
-import { NO_WHOLE_MIX } from '../core/wholeMix';
+import { nativeWholeMix } from '../core/wholeMix';
 import { duckLevels } from './levels';
 import type { ShareResult } from './share';
 import { engineMix, ensurePluginStates, lateForRender } from './plugins';
@@ -35,11 +35,12 @@ async function merged(song: Song, trackIds: readonly string[], storage: Storage,
   await ensurePluginStates(mix, storage);
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
-  // Not the whole mix: the merge becomes a track, which goes through it again when it plays.
-  const { segments, render } = await lateForRender(mix, NO_WHOLE_MIX, withFades(songSegments(plan.schedule), plan.schedule), clips, { length: plan.length, from: plan.start, kWeights: k, truePeak: [] as number[] });
-  const { peak } = await engine.measure(clips, mix, segments, PLAIN_MASTER, plan.songReverb, NO_WHOLE_MIX, render);
+  // Not the whole mix's effects: the merge becomes a track, which goes through them again when it plays.
+  const wholeMix = nativeWholeMix(song, 'none');
+  const { segments, render } = await lateForRender(mix, wholeMix, withFades(songSegments(plan.schedule), plan.schedule), clips, { length: plan.length, from: plan.start, kWeights: k, truePeak: [] as number[] });
+  const { peak } = await engine.measure(clips, mix, segments, PLAIN_MASTER, plan.songReverb, wholeMix, render);
   const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
-  const { path: temp } = await engine.export(clips, mix, segments, master, plan.songReverb, NO_WHOLE_MIX, { ...render, name: `merge-${Date.now()}`, format: 'lossless' });
+  const { path: temp } = await engine.export(clips, mix, segments, master, plan.songReverb, wholeMix, { ...render, name: `merge-${Date.now()}`, format: 'lossless' });
   const duration = await engine.duration(temp);
   const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
   const now = new Date();

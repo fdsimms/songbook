@@ -1,5 +1,6 @@
 import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
 import { hasPluginsOn, nativePlugins, parsePlugins, pluginsOf, type NativePlugin } from './plugins';
+import { nativeBeat, type NativeBeat } from './songBeat';
 import type { Song, TrackEffects, TrackPlugin } from './types';
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
 import { nativeSaturation, parseSaturation, SATURATION_START, type NativeSaturation } from './saturation';
@@ -79,6 +80,8 @@ export interface NativeWholeMix extends NativeEq, NativeSaturation {
   widthSides: number;
   /** Its plugins as the engine loads them: settings files relative to the song's folder here, made absolute by the state layer (`engineWholeMix`). */
   plugins: NativePlugin[];
+  /** The song's tempo and beat, which every plugin in the mix is told, the tracks' included (src/core/songBeat.ts). Here because everything that plays or mixes a song is handed its whole mix. */
+  beat: NativeBeat | null;
 }
 
 /** Glue's attack and release, in seconds: slow enough to let a drum's hit through, back in time for the next. */
@@ -94,7 +97,7 @@ const GLUE_RELEASE = 0.15;
  */
 export type WholeMixUse = 'mix' | 'stems' | 'none';
 
-export function nativeWholeMix(song: Pick<Song, 'wholeMix'>, use: WholeMixUse): NativeWholeMix {
+export function nativeWholeMix(song: Pick<Song, 'wholeMix'> & Parameters<typeof nativeBeat>[0], use: WholeMixUse): NativeWholeMix {
   const m = wholeMixOf(song);
   // A gentle amount nudges only the loudest moments; a strong one squeezes more, and a little of what
   // it takes off is given back so turning Glue on doesn't make the song noticeably quieter.
@@ -110,6 +113,7 @@ export function nativeWholeMix(song: Pick<Song, 'wholeMix'>, use: WholeMixUse): 
     glueRelease: GLUE_RELEASE,
     ...nativeWidth({ on: use !== 'none' && m.width.on, amount: m.width.amount }),
     plugins: use === 'mix' ? nativePlugins(m) : [],
+    beat: nativeBeat(song),
   };
 }
 

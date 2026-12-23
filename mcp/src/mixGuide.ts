@@ -9,7 +9,7 @@
  * points: it describes how to get to a sound the person asked for, never what the song should be.
  */
 
-import { DRUM_SOUND_LABEL } from '../../src/core/drums';
+import { BASS_SLIDE_SECONDS, DRUM_SOUND_LABEL } from '../../src/core/drums';
 import { DEFAULT_DUCK_BACK, DEFAULT_DUCK_SOUND, DUCK_BACK_BEATS, DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
 import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
 import { DE_ESS_AT } from '../../src/core/deess';
@@ -28,7 +28,8 @@ import { HIGHEST, LOWEST, WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
 import { STARTING_SOUNDS, SOUND_NAME } from '../../src/core/sounds';
-import { FIND_PLUGINS, FIND_PLUGIN_KINDS } from '../../src/core/findPlugins';
+import { FIND_EFFECT_KINDS, FIND_PLUGINS, findPluginsOf } from '../../src/core/findPlugins';
+import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../src/core/synth';
 import { MATCH_AMOUNTS, MATCH_AMOUNT_LABEL, MATCH_MOST_BANDS, MATCH_MOST_DB } from '../../src/core/matchEq';
 
 export { GOALS, type GuideGoal };
@@ -129,6 +130,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Rounds off the loudest moments and adds warmth and thickness, like tape or a warm amp. A little goes a long way.',
     shown: [S('Saturation', 'ui/song/Effects.tsx')],
+  },
+  {
+    id: 'bass808',
+    name: '808 drive and slide',
+    where: "On the Tracks tab, tap the Drums track's name. Drive and Slide are under the 808 grid, and set the 808 for the whole track.",
+    does: 'The 808 is a very low, pure bass note that phone and laptop speakers barely play. Drive bends it so it gains higher tones those speakers can play, without making it louder overall. Slide is how long it takes to move to the next note where one slides into another.',
+    values: `Drive goes from None to 100%, starting at None. Slide is Quick (${BASS_SLIDE_SECONDS.quick} seconds), Medium (${BASS_SLIDE_SECONDS.medium}) or Long (${BASS_SLIDE_SECONDS.long}), starting at Medium.`,
+    shown: [S('Drive', 'ui/song/BassSoundRow.tsx'), S('Slide', 'ui/song/BassSoundRow.tsx')],
   },
   {
     id: 'autoWah',
@@ -328,6 +337,13 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     shown: [S('Sound', 'ui/song/SoundRow.tsx'), S('As recorded', 'ui/song/SoundRow.tsx'), S("Save this track's sound", 'ui/song/SoundRow.tsx')],
   },
   {
+    id: 'keysSound',
+    name: 'Sound on a Keys track',
+    where: "Tracks tab: tap a Keys track, then Sound in its Notes card. The small button with the sound's name on the keyboard and in Edit notes opens the same list.",
+    does: "What a Keys track's notes play on. Under Tinpan are its own synth sounds. Under Instruments from other apps are the synths and pianos installed on this device that work as plugins; one of those also has its presets and Show its controls under the row. Tapping a sound plays a note on it and picks it, and the track is made again in that sound. On a device without the instrument the track plays as it last sounded.",
+    shown: [S('Instruments from other apps', 'ui/song/VoicePicker.tsx'), S('Find instruments', 'ui/song/VoicePicker.tsx'), S('Show its controls', 'ui/song/PluginControls.tsx')],
+  },
+  {
     id: 'copyEffects',
     name: 'Copy effects from',
     where: `${SECTION('Effects')}: Copy effects from..., then pick the track and which of its effects to copy.`,
@@ -454,7 +470,8 @@ const VALUES: Record<string, string> = {
   duck: `By from ${DUCK_LEAST} dB to ${DUCK_MOST} dB. On each hit, Back up in is ${DUCK_BACK_BEATS.join(', ')} beats, starting at ${DEFAULT_DUCK_BACK}, and Hits starts at ${DRUM_SOUND_LABEL[DEFAULT_DUCK_SOUND]}.`,
   clipVolume: `From ${dB(LEAST_VOLUME_DB)} to ${dB(MOST_VOLUME_DB)}, in tenths of a dB, starting at 0 dB, as recorded. It comes before the track's effects.`,
   soundRow: `Starting sounds: ${STARTING_SOUNDS.map((x) => SOUND_NAME[x]).join(', ')}.`,
-  findPlugins: `${FIND_PLUGIN_KINDS.map((k) => `${k.title}: ${FIND_PLUGINS.filter((p) => p.kind === k.kind).map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}`).join('. ')}.`,
+  keysSound: `Tinpan's sounds: ${SYNTH_VOICES.map((v) => SYNTH_VOICE_LABEL[v]).join(', ')}. Find instruments lists ${findPluginsOf('instrument').map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}.`,
+  findPlugins: `${FIND_EFFECT_KINDS.map((k) => `${k.title}: ${FIND_PLUGINS.filter((p) => p.kind === k.kind).map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}`).join('. ')}.`,
   matchEq: `${MATCH_AMOUNTS.map((a) => MATCH_AMOUNT_LABEL[a]).join(', ')}. Adds up to ${MATCH_MOST_BANDS} bands to the whole mix's EQ, each held to ${MATCH_MOST_DB} dB.`,
   share: `Streaming brings the mix to ${LOUDNESS_TARGET.streaming} LUFS and Loud to ${LOUDNESS_TARGET.loud} LUFS (LUFS is the loudness measure over the whole song; a higher number is louder). Both are held at ${CEILING_DB} dB or lower at the loudest moment. As mixed keeps the level and only turns it down as far as keeps its loudest moment at ${CEILING_DB} dB.`,
 };

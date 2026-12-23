@@ -2,7 +2,7 @@ import { bitsLabel, rateLabel } from '../../src/core/bitcrusher';
 import { shapeLabel } from '../../src/core/transientShaper';
 import { WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
-import { DRUM_SOUND_LABEL } from '../../src/core/drums';
+import { BASS_SLIDE_LABEL, DRUM_SOUND_LABEL, bassSoundOf, hasBass } from '../../src/core/drums';
 import { duckBack, duckOf, duckSound, hasDrumHits } from '../../src/core/duck';
 import { effectOrderOf, heardOrder, STEP_LABEL, type EffectStep } from '../../src/core/effectOrder';
 import {
@@ -43,6 +43,7 @@ import { voiceOf } from '../../src/core/noteTrack';
 import { compareSummary } from '../../src/core/reference';
 import { savedSoundOf, type SavedSound } from '../../src/core/savedSounds';
 import { SOUND_NAME, soundOf } from '../../src/core/sounds';
+import { instrumentOf } from '../../src/core/instruments';
 import { SYNTH_VOICE_LABEL } from '../../src/core/synth';
 import { hasSoundRow } from '../../src/core/trackPanel';
 
@@ -160,9 +161,11 @@ function linesOf(t: Track) {
 /**
  * What the track's Sound row has picked: a saved sound of the owner's, a starting sound, As recorded
  * (its effects off), or settings of the owner's own that match none of them. A Keys track has no Sound
- * row; it names the synth sound it plays on instead. Groups, drums and references have neither.
+ * row; it names the synth sound, or the instrument from another app, it plays on instead. Groups, drums and references have neither.
  */
 function soundRowOf(t: Track, effects: TrackEffects, sounds: readonly SavedSound[]) {
+  const instrument = instrumentOf(t);
+  if (instrument) return { instrument: { name: instrument.name, maker: instrument.maker, ...(instrument.preset ? { preset: instrument.preset } : {}) } };
   if (t.notes) return { synthSound: SYNTH_VOICE_LABEL[voiceOf(t)] };
   if (!hasSoundRow(t)) return {};
   const saved = savedSoundOf(t, sounds);
@@ -195,6 +198,7 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     ...(t.volume > 0 && trackGain(t, tracks) === 0 ? { heard: false } : {}),
     ...(t.reference ? {} : { reverbSend: sendLabel(t.songReverbSend ?? 0), echoSend: sendLabel(t.songEchoSend ?? 0) }),
     ...soundRowOf(t, effects, sounds),
+    ...(t.drums && hasBass(t.drums) ? { bass808: { drive: pct(bassSoundOf(t.drums).drive), slide: BASS_SLIDE_LABEL[bassSoundOf(t.drums).slide] } } : {}),
     // On, in the order they play, as the Order list shows them. A plugin's preset is the one last picked, until its controls were changed.
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),
     ...(off.length > 0 ? { effectsOff: off } : {}),

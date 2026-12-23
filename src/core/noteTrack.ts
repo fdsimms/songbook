@@ -1,4 +1,5 @@
 import { newId } from './id';
+import { parsePlugins } from './plugins';
 import { SYNTH_VOICES, type SynthVoice } from './synth';
 import { gridSeconds, nearestOnGrid, swingApplies } from './tighten';
 import type { Note, NoteTrack, Song, Track } from './types';
@@ -74,11 +75,15 @@ export function editNotes(song: Song, trackId: string, fn: (notes: Note[]) => No
   return { ...song, tracks, updatedAt: now.toISOString() };
 }
 
-/** Gives a note track another sound. The default is kept as no key at all, so a file that never chose one reads back the same. */
+/**
+ * Gives a note track one of Tinpan's sounds. The default is kept as no key at all, so a file that never chose one
+ * reads back the same. An instrument it was on is switched off, not dropped, so picking it again finds its settings.
+ */
 export function setNoteVoice(song: Song, trackId: string, voice: SynthVoice, now: Date): Song {
   const track = song.tracks.find((t) => t.id === trackId);
-  if (!track?.notes || voiceOf(track) === voice) return song;
-  const { voice: _was, ...rest } = track.notes;
+  if (!track?.notes || (voiceOf(track) === voice && !track.notes.instrument?.on)) return song;
+  const { voice: _was, ...kept } = track.notes;
+  const rest: NoteTrack = kept.instrument?.on ? { ...kept, instrument: { ...kept.instrument, on: false } } : kept;
   const notes: NoteTrack = voice === DEFAULT_NOTE_VOICE ? rest : { ...rest, voice };
   return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, notes } : t)), updatedAt: now.toISOString() };
 }
@@ -201,5 +206,6 @@ export function parseNoteTrack(v: unknown): NoteTrack | null {
     notes.push(tidyNote({ id, pitch, start, length, velocity: num(n.velocity) ?? DEFAULT_VELOCITY }));
   }
   const voice = (v as { voice?: unknown }).voice;
-  return { notes: sortNotes(notes), ...(SYNTH_VOICES.includes(voice as SynthVoice) && voice !== DEFAULT_NOTE_VOICE ? { voice: voice as SynthVoice } : {}) };
+  const instrument = parsePlugins([(v as { instrument?: unknown }).instrument])?.[0];
+  return { notes: sortNotes(notes), ...(SYNTH_VOICES.includes(voice as SynthVoice) && voice !== DEFAULT_NOTE_VOICE ? { voice: voice as SynthVoice } : {}), ...(instrument ? { instrument } : {}) };
 }

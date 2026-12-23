@@ -19,6 +19,7 @@ import { newSong } from '../core/song';
 import { writeFret } from '../core/tab';
 import { tuneStart, withStrength } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
+import { nativeBeat } from '../core/songBeat';
 import { newNoteTrack, sortNotes } from '../core/noteTrack';
 import { notePlan, placeNotes } from '../core/noteSound';
 import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums, setBass, setRoll } from '../core/drums';
@@ -317,17 +318,17 @@ function withDemoMixVersions(song: Song, now: Date): Song {
 
 /**
  * A Drums track (src/core/drums.ts): a rock beat with a fill into the chorus, and a two-bar pop beat
- * for the chorus, its second bar ending on a snare pickup and a triplet hat roll, with an 808 that slides in its first. Placed as if made, with no audio behind it.
+ * for the chorus, its second bar ending on a snare pickup and a triplet hat roll, with an 808, driven a little, that slides up an octave in its first. Placed as if made, with no audio behind it.
  */
 function withDemoDrums(song: Song, now: Date): Song {
   // The chorus's first bar has an 808 under it that slides from its third note to its fourth; its second bar's last hat is a triplet roll.
-  const chorusBass = (steps: DrumSteps) => [[0, 0, false], [6, -2, false], [8, 3, true], [12, 0, false]].reduce((acc, [at, note, slide]) => setBass(acc, at as number, { note: note as number, slide: slide as boolean }, 16), steps);
+  const chorusBass = (steps: DrumSteps) => [[0, 0, false], [6, -2, false], [8, 0, true], [12, 12, false]].reduce((acc, [at, note, slide]) => setBass(acc, at as number, { note: note as number, slide: slide as boolean }, 16), steps);
   const rock = STARTER_BEATS.find((b) => b.name === 'Rock')!;
   const pop = STARTER_BEATS.find((b) => b.name === 'Pop')!;
   const track: Track = {
     ...newDrumTrack(song, now),
     id: 't5', // taken: a track added to the sample song above needs another id, or it collides with this one
-    drums: { beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: chorusBass(pop.steps), moreBars: [setRoll({ ...pop.steps, snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1] }, 'hat', 14, 3, 16)], swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
+    drums: { bassDrive: 0.5, beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: chorusBass(pop.steps), moreBars: [setRoll({ ...pop.steps, snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1] }, 'hat', 14, 3, 16)], swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
   };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = drumPlan(withTrack, track)!;
@@ -353,7 +354,7 @@ function withDemoNotes(song: Song, now: Date): Song {
   // Pumps under the Drums' kick (src/core/duck.ts `hitDips`).
   const track: Track = { ...newNoteTrack('Keys', now), id: 't6', duck: { on: true, under: 't5', db: 6, onHits: true }, notes: { notes: sortNotes(notes), voice: 'electricPiano' } };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
-  const plan = notePlan(track)!;
+  const plan = notePlan(track, nativeBeat(song))!;
   return placeNotes(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 

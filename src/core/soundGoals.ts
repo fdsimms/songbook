@@ -77,11 +77,12 @@ export const GOALS: readonly GuideGoal[] = [
   {
     id: 'thin',
     goal: 'It sounds thin and needs warmth',
-    words: ['thin', 'weak', 'small', 'warm', 'warmth', 'body', 'fuller', 'full', 'fat', 'thicker', 'richer', 'cold', 'sterile'],
+    words: ['thin', 'weak', 'small', 'warm', 'warmth', 'body', 'fuller', 'full', 'fat', 'thicker', 'richer', 'cold', 'sterile', '808', 'phone speaker', 'small speaker', 'no bass'],
     why: 'Missing low middle or bass, sometimes from cutting too much, or a clean recording with nothing to round it out.',
     try: [
       { control: 'eq', how: 'A gentle Bass boost (a low shelf) of a few dB, or check that a cut is not taking out the body.' },
       { control: 'saturation', how: 'Adds warmth and thickness; start low.' },
+      { control: 'bass808', how: 'If the 808 disappears on a phone, turn up its Drive until you can follow its notes there.' },
       { control: 'compression', how: 'With a Slow attack it can make a part feel denser.' },
       { control: 'chorus', how: 'A little thickens a clean guitar or keys; keep it low on a lead voice.' },
       { control: 'songReverb', how: 'A little shared room can make a dry part sound bigger.' },

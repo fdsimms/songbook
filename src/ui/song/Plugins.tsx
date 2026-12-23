@@ -1,29 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { SongAudio, type NativePluginDetails } from '../../../modules/song-audio';
-import { errorDetail, failureText } from '../../core/failure';
 import { newId } from '../../core/id';
 import {
   noPluginsNotice,
   pluginChoices,
   pluginNotice,
-  namedPresets,
   pluginStatus,
   pluginsOf,
   withPluginAdded,
   withPluginOn,
   withPluginRemoved,
-  withPluginState,
   type PluginInfo,
 } from '../../core/plugins';
 import { editSong, editTrack } from '../../core/song';
 import { wholeMixOf } from '../../core/wholeMix';
 import type { Section, Song, Track, TrackPlugin } from '../../core/types';
-import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
+import { deviceName, pluginsUnavailable, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, Icon, Label, Notice } from '../kit';
-import { PluginPresets } from './PluginPresets';
+import { Body, Button, Icon } from '../kit';
+import { PluginControls, PluginNotice } from './PluginControls';
 import { HelpLabel, ListRow, SubLabel, type EffectRow } from './EffectParts';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
@@ -196,119 +192,32 @@ export function PluginRow({
   row: EffectRow;
   playback: PluginPlayback;
 }) {
-  const c = useColors();
   const editPlugins = home.edit;
   const open = row.open;
-  // The sheet stays open across renders: its button reaches the playback as it is now, not as it was.
-  const playbackNow = useRef(playback);
-  playbackNow.current = playback;
   const failure = usePluginFailure(home.id, plugin.id);
   const status = pluginStatus(plugin, installed, failure, false);
   const notice = pluginNotice(plugin, status, home.name, deviceName());
-  const usable = !!SongAudio && !!storage && status.kind !== 'missing' && status.kind !== 'failed';
-  const [details, setDetails] = useState<NativePluginDetails | null>(null);
-  const [busy, setBusy] = useState<'controls' | 'preset' | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-
-  // What the plugin offers, read once it's opened, and again when its settings change.
-  useEffect(() => {
-    const engine = SongAudio;
-    if (!open || !engine || !storage || status.kind === 'missing') return;
-    let stopped = false;
-    engine
-      .pluginDetails(home.id, enginePlugin(song.id, plugin, storage))
-      .then((d) => {
-        if (stopped) return;
-        setDetails(d);
-        notePluginFailure(home.id, plugin.id, null);
-      })
-      .catch((e) => !stopped && notePluginFailure(home.id, plugin.id, errorDetail(e)));
-    return () => {
-      stopped = true;
-    };
-    // The plugin is asked again only when which one it is or its settings change.
-  }, [open, storage, status.kind, home.id, song.id, plugin.id, plugin.state]);
-
-  async function showControls() {
-    const engine = SongAudio;
-    if (!engine || !storage) return;
-    setBusy('controls');
-    setMessage(null);
-    try {
-      const native = enginePlugin(song.id, plugin, storage);
-      const tapped = engine.addListener('onPluginSheet', (e) => {
-        if (e.action === 'on' || e.action === 'off') editPlugins((list) => withPluginOn(list, plugin.id, e.action === 'on'));
-        else if (e.action === 'play') playbackNow.current.play();
-        else playbackNow.current.stop();
-      });
-      const temp = await engine.showPlugin(home.id, native, plugin.name).finally(() => tapped.remove());
-      // Whatever preset it's on now, if the knobs still match one.
-      const after = await engine.pluginDetails(home.id, native).catch(() => null);
-      const file = await savePluginState(storage, song.id, temp, plugin.id);
-      editPlugins((list) => withPluginState(list, plugin.id, file, after?.preset ?? null));
-    } catch (e) {
-      setMessage(failureText(`Couldn't show ${plugin.name}'s controls.`, e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function pickPreset(name: string) {
-    const engine = SongAudio;
-    if (!engine || !storage) return;
-    setBusy('preset');
-    setMessage(null);
-    try {
-      const temp = await engine.setPluginPreset(home.id, enginePlugin(song.id, plugin, storage), name);
-      const file = await savePluginState(storage, song.id, temp, plugin.id);
-      editPlugins((list) => withPluginState(list, plugin.id, file, name));
-    } catch (e) {
-      setMessage(failureText(`Couldn't switch ${plugin.name} to its ${name} preset.`, e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const presets = namedPresets(details?.presets ?? []);
+  const c = useColors();
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <ListRow title={plugin.name} detail={plugin.maker ? `Plugin by ${plugin.maker}` : 'Plugin'} on={plugin.on} onToggle={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} row={row} />
-      {notice ? (
-        <View style={{ flexDirection: 'row', gap: space.smd, padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>
-          <Icon name="exclamationmark.triangle" color={c.song} size={18} fallback="!" />
-          <Text style={{ flex: 1, color: c.ink, fontSize: size.callout, lineHeight: 20 }}>{notice}</Text>
-        </View>
-      ) : null}
+      {notice ? <PluginNotice text={notice} /> : null}
       {open ? (
-        <View style={{ gap: space.md }}>
-          {usable && !details ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <ActivityIndicator size="small" color={c.inkSoft} />
-              <Body soft>Opening {plugin.name}</Body>
-            </View>
-          ) : null}
-          {usable && presets.length > 0 ? (
-            <View style={{ gap: space.xsm }}>
-              <Label>Presets</Label>
-              <Chips
-                options={presets.map((p) => ({ value: p, title: p }))}
-                value={plugin.preset ?? details?.preset ?? null}
-                onPick={(p) => void pickPreset(p)}
-                label={(p) => `${p} preset`}
-                disabled={busy !== null}
-              />
-            </View>
-          ) : null}
-          {usable && details ? <PluginPresets songId={song.id} plugin={plugin} storage={storage} own={presets} edit={editPlugins} disabled={busy !== null} hasControls={details.hasControls} /> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {usable && details?.hasControls !== false ? (
-              <Button title="Show its controls" icon="slider.horizontal.3" busy={busy === 'controls'} disabled={busy !== null} onPress={() => void showControls()} />
-            ) : null}
-            <Button title="Remove" kind="danger" onPress={() => editPlugins((list) => withPluginRemoved(list, plugin.id))} />
-          </View>
-          {usable && details && !details.hasControls ? <Body soft>{presets.length > 0 ? `${plugin.name} has no controls of its own. Pick one of its presets instead.` : `${plugin.name} has no controls or presets to change.`}</Body> : null}
-          {message ? <Notice text={message} /> : null}
-        </View>
+        <PluginControls
+          songId={song.id}
+          homeId={home.id}
+          plugin={plugin}
+          status={status}
+          storage={storage}
+          edit={editPlugins}
+          onSheet={(action) => {
+            if (action === 'on' || action === 'off') editPlugins((list) => withPluginOn(list, plugin.id, action === 'on'));
+            else if (action === 'play') playback.play();
+            else playback.stop();
+          }}
+        >
+          <Button title="Remove" kind="danger" onPress={() => editPlugins((list) => withPluginRemoved(list, plugin.id))} />
+        </PluginControls>
       ) : null}
     </View>
   );

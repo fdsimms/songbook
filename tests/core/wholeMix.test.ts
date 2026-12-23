@@ -64,6 +64,7 @@ describe('nativeWholeMix', () => {
       widthOn: true,
       widthSides: 0.8,
       plugins: [],
+      beat: null,
     });
   });
 

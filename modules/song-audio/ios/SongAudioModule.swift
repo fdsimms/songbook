@@ -328,6 +328,20 @@ struct WholeMixRecord: Record {
   @Field var widthSides: Double = 1
   /// Its effect plugins (src/core/plugins.ts `nativePlugins`), after the width, in the order they play.
   @Field var plugins: [PluginRecord] = []
+  /// The song's tempo and beat, told to every plugin in the mix (PluginClock.swift); nil without a tempo.
+  @Field var beat: BeatRecord?
+}
+
+/// src/core/songBeat.ts `NativeBeat`.
+struct BeatRecord: Record {
+  @Field var tempo: Double = 120
+  @Field var beats: Double = 4
+  @Field var unit: Int = 4
+  @Field var barOne: Double = 0
+
+  var songBeat: SongBeat? {
+    tempo > 0 && beats > 0 && unit > 0 ? SongBeat(tempo: tempo, beats: beats, unit: unit, barOne: barOne) : nil
+  }
 }
 
 /// The whole mix: every track and the song reverb and echo go into `input`, then through the EQ, saturation, Glue and width,
@@ -355,6 +369,8 @@ final class WholeMixBus {
   /// The units of its own wired in now (`apply`), and its plugins in the order they play (`setPlugins`).
   private var builtIn: [(String, AVAudioNode)] = []
   private(set) var plugins: [PluginSlot] = []
+  /// What tells them the song's tempo (PluginClock.swift).
+  private var clock: PluginClock?
   /// Told when a plugin couldn't be opened (its id and why), or opened (nil): set for playback only.
   var reported: ((String, String?) -> Void)?
 
@@ -468,7 +484,8 @@ final class WholeMixBus {
   /// kept (with a newer settings file applied), ones the last `load` left open (`kept`) are wired in again, new ones
   /// are opened, and the rest are taken out. Asynchronous for playback (`opening` is left when each is done) and
   /// waited for in a mixdown (`now`).
-  func setPlugins(_ records: [PluginRecord], opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
+  func setPlugins(_ records: [PluginRecord], clock: PluginClock, opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
+    self.clock = clock
     var next: [PluginSlot] = []
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
@@ -521,6 +538,7 @@ final class WholeMixBus {
       guard let settled = PluginHost.formats(for: unit, rate: format.sampleRate) else { return false }
       slot.formats = settled
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(slot.after)
     engine.attach(unit)
     return true
@@ -532,6 +550,7 @@ final class WholeMixBus {
       slot.failure = "It doesn't take stereo or mono sound."
       return
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(unit)
     slot.unit = unit
     slot.formats = formats
@@ -693,6 +712,8 @@ final class TrackChain {
 
   /// Its plugins in the order they play (`setPlugins`), and the engine and format they're wired in with.
   private(set) var plugins: [PluginSlot] = []
+  /// What tells them the song's tempo (PluginClock.swift).
+  private var clock: PluginClock?
   private weak var engine: AVAudioEngine?
   private let format: AVAudioFormat
   /// Told when a plugin couldn't be opened (its id and why), or opened (nil): set for playback only.
@@ -783,8 +804,9 @@ final class TrackChain {
   /// file applied), ones the last `load` left open (`kept`) are wired in again, new ones are opened, and
   /// the rest are taken out. Opening is asynchronous for playback (`opening` is left when each is done)
   /// and waited for in a mixdown (`now`), which also renders offline.
-  func setPlugins(_ records: [PluginRecord], opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
+  func setPlugins(_ records: [PluginRecord], clock: PluginClock, opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
     guard let engine = engine else { return }
+    self.clock = clock
     var next: [PluginSlot] = []
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
@@ -840,6 +862,7 @@ final class TrackChain {
       guard let settled = PluginHost.formats(for: unit, rate: format.sampleRate) else { return false }
       slot.formats = settled
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(slot.after)
     engine.attach(unit)
     return true
@@ -852,6 +875,7 @@ final class TrackChain {
       slot.failure = "It doesn't take stereo or mono sound."
       return
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(unit)
     slot.unit = unit
     slot.formats = formats
@@ -1358,11 +1382,20 @@ public class SongAudioModule: Module {
   /// Made on first use.
   private lazy var monoCheck = WidthUnit.make()
   /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
-  private var rate: Double = 1
+  private var rate: Double = 1 { didSet { tellClock() } }
   private let transcriber = Transcriber()
   /// The synth a Keys track is played on live while a keyboard is open (Synth.swift, `armKeys`). While it's
   /// armed the engine runs with nothing playing, so a key sounds at once.
   private let keys = LiveKeys()
+  /// The instrument from another app a Keys track plays on, while one is in use (Plugins.swift).
+  private let instrument = HeldInstrument()
+  /// Whether JS is playing the track's notes through it while its controls are open (`showPlugin`).
+  private var auditioning = false
+  /// Where instruments' sounds are made (`renderInstrument`): seconds of work each, so not on the queue every
+  /// other call waits its turn on. The ids asked to stop are read from it, under the lock.
+  private let instrumentQueue = DispatchQueue(label: "tinpan.instrument", qos: .userInitiated)
+  private let instrumentLock = NSLock()
+  private var cancelledInstruments = Set<String>()
   /// MIDI keyboards playing the synth while it's armed (MidiInput.swift).
   private let midi = MidiInput()
   /// The drum sounds a tap plays while the Drums editor is open (Hits.swift, `armHits`). Like the synth,
@@ -1379,9 +1412,11 @@ public class SongAudioModule: Module {
   private var beatClick: AVAudioPCMBuffer?
 
   /// The transport: when playback started (host time) and the timeline time it started at.
-  private var startHost: UInt64 = 0
-  private var startAt: Double = 0
-  private var running = false
+  private var startHost: UInt64 = 0 { didSet { tellClock() } }
+  private var startAt: Double = 0 { didSet { tellClock() } }
+  private var running = false { didSet { tellClock() } }
+  /// Tells the plugins the song's tempo and where playback is (PluginClock.swift).
+  private let clock = PluginClock()
 
   /// The open `openRead` and `openWrite` sessions, by id. Functions can run on more than one thread.
   private let sampleLock = NSLock()
@@ -1439,8 +1474,8 @@ public class SongAudioModule: Module {
   private var sweepTimer: Timer?
   /// The section looping now (`setSweepLoop`), so a filter sweep follows song time round it the way the
   /// music does (src/core/loop.ts `loopTime`), not the run time of the unrolled passes. 0 long is none.
-  private var sweepLoopStart: Double = 0
-  private var sweepLoopLength: Double = 0
+  private var sweepLoopStart: Double = 0 { didSet { tellClock() } }
+  private var sweepLoopLength: Double = 0 { didSet { tellClock() } }
   /// What iOS reported for the output and input when the recording began, for placing it: a recording
   /// ended by headphones disconnecting must be moved back by the delay it was made with.
   private var recordRoute: [String: Any]?
@@ -1500,7 +1535,7 @@ public class SongAudioModule: Module {
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources")
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -1591,9 +1626,10 @@ public class SongAudioModule: Module {
 
     /// Changes levels, effects and plugins while playing (mute, solo, a volume drag, reverb turned on).
     AsyncFunction("setMix") { (mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) in
+      self.clock.set(beat: wholeMix.beat?.songBeat)
       for m in mix {
         self.chains[m.trackId]?.apply(m)
-        self.chains[m.trackId]?.setPlugins(m.plugins, opening: nil)
+        self.chains[m.trackId]?.setPlugins(m.plugins, clock: self.clock, opening: nil)
         // Put in a group or taken out of one while playing: a group added since the last load has no
         // chain yet, so its tracks go to the whole mix until the next one (the app loads again then).
         if let whole = self.wholeMix?.input {
@@ -1602,7 +1638,7 @@ public class SongAudioModule: Module {
       }
       self.songReverb?.apply(songReverb)
       self.wholeMix?.apply(wholeMix)
-      self.wholeMix?.setPlugins(wholeMix.plugins, opening: nil)
+      self.wholeMix?.setPlugins(wholeMix.plugins, clock: self.clock, opening: nil)
       self.moveSweeps()
     }.runOnQueue(.main)
 
@@ -1624,9 +1660,11 @@ public class SongAudioModule: Module {
       ProcessInfo.processInfo.isiOSAppOnMac
     }
 
-    /// The effect plugins installed on this device (src/core/plugins.ts `pluginChoices` picks which are offered).
-    AsyncFunction("installedPlugins") { () -> [[String: Any]] in
-      PluginHost.installed()
+    /// The audio units installed on this device (src/core/plugins.ts `pluginChoices` and src/core/instruments.ts
+    /// `instrumentChoices` pick which are offered). It can wait a few seconds for iOS's list, so it isn't on the
+    /// queue every other call waits its turn on.
+    AsyncFunction("installedPlugins") { (promise: Promise) in
+      DispatchQueue.global(qos: .userInitiated).async { promise.resolve(PluginHost.installed()) }
     }
 
     /// Seconds each track's plugins that are on delay it, by track id (src/core/plugins.ts `withLatency`):
@@ -1709,15 +1747,26 @@ public class SongAudioModule: Module {
               promise.reject(NoScreenException())
               return
             }
+            let plays = PluginHost.isInstrument(plugin)
+            self.auditioning = false
+            // An instrument's Play plays the track's notes on it, over and over until Stop: JS sends them
+            // (src/core/instruments.ts `auditionPhrase`), so whether it's playing is what was last asked.
             let playback = PluginSheet.Playback(
-              isRunning: { [weak self] in self?.running ?? false },
-              ask: { [weak self] play in self?.sendEvent("onPluginSheet", ["action": play ? "play" : "stop"]) }
+              isRunning: { [weak self] in (plays ? self?.auditioning : self?.running) ?? false },
+              ask: { [weak self] play in
+                if plays { self?.auditioning = play }
+                self?.sendEvent("onPluginSheet", ["action": play ? "play" : "stop"])
+              }
             )
-            let power = PluginSheet.Power(
+            let power = plays ? nil : PluginSheet.Power(
               on: plugin.on,
               ask: { [weak self] on in self?.sendEvent("onPluginSheet", ["action": on ? "on" : "off"]) }
             )
-            let sheet = PluginSheet(content: view, title: title, playback: playback, power: power) {
+            let note = plays
+              ? "The instrument's own controls, as its maker designed them. Play plays the track's notes on it as you change them. What you set here is saved with the song."
+              : "The plugin's own controls, as its maker designed them. What you set here is saved with the song."
+            let sheet = PluginSheet(content: view, title: title, playback: playback, power: power, note: note) {
+              self.auditioning = false
               self.saveState(of: unit, trackId: trackId, plugin: plugin, promise: promise)
             }
             let nav = UINavigationController(rootViewController: sheet)
@@ -2079,11 +2128,85 @@ public class SongAudioModule: Module {
     /// Opens the live synth on `trackId` with `voice` (0 to 6, src/core/synth.ts `SYNTH_VOICES` order),
     /// wired into the track's chain when the loaded arrangement has it, and starts the engine if nothing
     /// else has. Again with the same track changes the voice, and restarts an engine an interruption stopped.
-    AsyncFunction("armKeys") { (trackId: String, voice: Int) in
-      self.keys.arm(trackId: trackId, voice: voice, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
-      self.resumeLive()
-      self.listenToMidi()
+    /// With `instrument` the keys play that instead, once it's open; rejects with why when it can't be, leaving
+    /// the keys as they were.
+    AsyncFunction("armKeys") { (trackId: String, voice: Int, instrument: PluginRecord?, promise: Promise) in
+      let arm = { (unit: AVAudioUnit?) -> Bool in
+        let armed = self.keys.arm(trackId: trackId, voice: voice, instrument: unit, clock: self.clock, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
+        if armed {
+          self.resumeLive()
+          self.listenToMidi()
+        }
+        return armed
+      }
+      guard let plugin = instrument else {
+        _ = arm(nil)
+        promise.resolve(nil)
+        return
+      }
+      self.instrument.open(plugin) { slot, failure in
+        guard let unit = slot?.unit else {
+          promise.reject(self.whyNotOpen(plugin, failure))
+          return
+        }
+        if arm(unit) {
+          promise.resolve(nil)
+        } else {
+          promise.reject(PluginFailedException("It doesn't give stereo or mono sound."))
+        }
+      }
     }.runOnQueue(.main)
+
+    /// The notes in `events` (src/core/instruments.ts `instrumentEvents`) played through a copy of `plugin` with
+    /// its settings into a new temporary file (Instrument.swift), and its path, or null when `cancelInstrument`
+    /// stopped it. `onInstrument` { id, done } says how far along it is.
+    AsyncFunction("renderInstrument") { (id: String, plugin: PluginRecord, events: [Double], options: InstrumentRecord, promise: Promise) in
+      self.instrumentQueue.async {
+        let stopped = { () -> Bool in
+          self.instrumentLock.lock()
+          defer { self.instrumentLock.unlock() }
+          return self.cancelledInstruments.contains(id)
+        }
+        defer {
+          self.instrumentLock.lock()
+          self.cancelledInstruments.remove(id)
+          self.instrumentLock.unlock()
+        }
+        if stopped() {
+          promise.resolve(nil)
+          return
+        }
+        guard let unit = PluginHost.openNow(plugin) else {
+          promise.reject(self.whyNotOpen(plugin, nil))
+          return
+        }
+        do {
+          var told = -1
+          let path = try InstrumentRender.write(
+            unit: unit, events: InstrumentRender.events(events), seconds: options.seconds, rate: options.rate, knee: options.knee, top: options.top, beat: options.beat?.songBeat,
+            cancelled: stopped,
+            progress: { done in
+              let percent = Int(done * 100)
+              if percent == told { return }
+              told = percent
+              self.sendEvent("onInstrument", ["id": id, "done": done])
+            }
+          )
+          promise.resolve(path as Any?)
+        } catch let error as InstrumentError {
+          promise.reject(PluginFailedException(error.errorDescription ?? ""))
+        } catch {
+          promise.reject(error)
+        }
+      }
+    }
+
+    /// Stops a `renderInstrument` going or waiting its turn; it resolves with null.
+    Function("cancelInstrument") { (id: String) in
+      self.instrumentLock.lock()
+      self.cancelledInstruments.insert(id)
+      self.instrumentLock.unlock()
+    }
 
     /// Closes the live synth, letting every note go, and stops the engine if nothing else needs it.
     AsyncFunction("disarmKeys") { () in
@@ -2188,6 +2311,10 @@ public class SongAudioModule: Module {
 
   // MARK: - The transport
 
+  private func tellClock() {
+    clock.set(transport: PluginClock.Transport(running: running, startAt: startAt, startHost: startHost, rate: rate, loopStart: sweepLoopStart, loopLength: sweepLoopLength))
+  }
+
   private func position() -> Double {
     position(at: mach_absolute_time())
   }
@@ -2228,6 +2355,7 @@ public class SongAudioModule: Module {
     masterOn = false
     loadStale = false
     engine.mainMixerNode.outputVolume = 1
+    clock.set(beat: wholeMix.beat?.songBeat)
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
     let whole = WholeMixBus(engine: engine, format: mainFormat, destination: musicMixer)
@@ -2240,7 +2368,7 @@ public class SongAudioModule: Module {
     whole.reported = { [weak self] pluginId, reason in
       self?.sendEvent("onPlugin", ["trackId": WholeMixBus.id, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
     }
-    whole.setPlugins(wholeMix.plugins, opening: opening, kept: { r in kept.removeValue(forKey: "\(WholeMixBus.id)|\(r.id)|\(PluginHost.key(r))") })
+    whole.setPlugins(wholeMix.plugins, clock: clock, opening: opening, kept: { r in kept.removeValue(forKey: "\(WholeMixBus.id)|\(r.id)|\(PluginHost.key(r))") })
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix.
       let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
@@ -2249,7 +2377,7 @@ public class SongAudioModule: Module {
       chain.reported = { [weak self] pluginId, reason in
         self?.sendEvent("onPlugin", ["trackId": trackId, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
       }
-      chain.setPlugins(m.plugins, opening: opening, kept: { r in kept.removeValue(forKey: "\(trackId)|\(r.id)|\(PluginHost.key(r))") })
+      chain.setPlugins(m.plugins, clock: clock, opening: opening, kept: { r in kept.removeValue(forKey: "\(trackId)|\(r.id)|\(PluginHost.key(r))") })
       chains[m.trackId] = chain
     }
     moveSweeps()
@@ -2296,6 +2424,7 @@ public class SongAudioModule: Module {
 
   /// The plugin open on the loaded track `trackId`, or on the whole mix when that's `WholeMixBus.id`.
   private func loadedPlugin(_ trackId: String, _ plugin: PluginRecord) -> PluginSlot? {
+    if PluginHost.isInstrument(plugin) { return instrument.held(plugin) }
     if trackId == WholeMixBus.id { return wholeMix?.plugin(plugin.id, component: PluginHost.key(plugin)) }
     return chains[trackId]?.plugin(plugin.id, component: PluginHost.key(plugin))
   }
@@ -2308,14 +2437,22 @@ public class SongAudioModule: Module {
       use(unit)
       return
     }
-    spare(plugin) { unit, failure in
+    let opened = { (unit: AVAudioUnit?, failure: String?) in
       guard let unit = unit else {
-        let why: Exception = PluginHost.isInstalled(plugin) ? PluginFailedException(failure ?? "") : PluginMissingException()
-        promise.reject(why)
+        promise.reject(self.whyNotOpen(plugin, failure))
         return
       }
       use(unit)
     }
+    if PluginHost.isInstrument(plugin) {
+      instrument.open(plugin) { slot, failure in opened(slot?.unit, failure) }
+    } else {
+      spare(plugin, done: opened)
+    }
+  }
+
+  private func whyNotOpen(_ plugin: PluginRecord, _ failure: String?) -> Exception {
+    PluginHost.isInstalled(plugin) ? PluginFailedException(failure ?? "") : PluginMissingException()
   }
 
   /// Copies of plugins opened to ask them something (presets, their delay) or to show their controls
@@ -3501,16 +3638,20 @@ public class SongAudioModule: Module {
     var moving: [TrackChain] = []
     // The whole mix's EQ and Glue, ahead of the limiter, as in playback.
     let whole = WholeMixBus(engine: engine, format: format, destination: bus)
+    // Plugins are told the song's time as it's rendered, a piece at a time.
+    let clock = PluginClock()
+    clock.set(beat: wholeMix.beat?.songBeat)
+    clock.move(to: from)
     whole.apply(wholeMix)
     // Its plugins are opened afresh and waited for, as the tracks' are, and told they're rendering offline.
-    whole.setPlugins(wholeMix.plugins, opening: nil, now: true)
+    whole.setPlugins(wholeMix.plugins, clock: clock, opening: nil, now: true)
     let room = SongReverbBus(engine: engine, format: format, destination: whole.input)
     room.apply(songReverb)
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix, as in playback.
       let chain = TrackChain(engine: engine, format: format, destination: mixers[m.into] ?? whole.input, songReverb: room)
       chain.apply(m)
-      chain.setPlugins(m.plugins, opening: nil, now: true)
+      chain.setPlugins(m.plugins, clock: clock, opening: nil, now: true)
       chain.follow(at: from)
       mixers[m.trackId] = chain.input
       if chain.moving { moving.append(chain) }
@@ -3561,6 +3702,7 @@ public class SongAudioModule: Module {
       let frames = AVAudioFrameCount(min(piece, left))
       let t = from + Double(done) / rate
       for chain in moving { chain.follow(at: t) }
+      clock.move(to: t)
       switch try engine.renderOffline(frames, to: buffer) {
       case .success:
         if leadIn { continue }
@@ -3748,6 +3890,15 @@ final class SampleReader {
     if let readError = readError { throw readError }
     return data
   }
+}
+
+/// How `renderInstrument` makes the file (src/state/instrumentSound.ts): how long, at what rate, and where its level is rounded off.
+struct InstrumentRecord: Record {
+  @Field var seconds: Double = 0
+  @Field var rate: Double = 44100
+  @Field var knee: Double = 0.9
+  @Field var top: Double = 0.98
+  @Field var beat: BeatRecord?
 }
 
 /// One `openWrite` session: a new file written the way a recording is, a piece at a time.

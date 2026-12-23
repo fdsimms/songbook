@@ -54,18 +54,18 @@ describe('velocity', () => {
 
 describe('the plan', () => {
   it('has none for a track with no notes, or one that is not a note track', () => {
-    expect(notePlan(withNotes([]).track)).toBeNull();
-    expect(notePlan({ ...newNoteTrack('x', T0), notes: undefined })).toBeNull();
+    expect(notePlan(withNotes([]).track, null)).toBeNull();
+    expect(notePlan({ ...newNoteTrack('x', T0), notes: undefined }, null)).toBeNull();
   });
 
   it('ends a second after the last note so it can ring out, on the soft voice until one is chosen', () => {
-    const plan = notePlan(withNotes([note('a', 60, 1, 2)]).track)!;
+    const plan = notePlan(withNotes([note('a', 60, 1, 2)]).track, null)!;
     expect(plan.seconds).toBe(4);
     expect(plan.voice).toBe(DEFAULT_NOTE_VOICE);
   });
 
   it('keys on what is heard: pitch, time, length, velocity and voice, but not ids', () => {
-    const key = (notes: Note[], voice?: 'warm') => notePlan(withNotes(notes, voice).track)!.key;
+    const key = (notes: Note[], voice?: 'warm') => notePlan(withNotes(notes, voice).track, null)!.key;
     const base = key([note('a', 60, 0)]);
     expect(key([note('other-id', 60, 0)])).toBe(base);
     expect(key([note('a', 61, 0)])).not.toBe(base);
@@ -79,17 +79,17 @@ describe('the plan', () => {
   it('refuses notes that go past ten minutes with a plain reason, and has no plan for them', () => {
     const { track } = withNotes([note('a', 60, MAX_NOTE_SECONDS - 0.5, 2)]);
     expect(notesRefusal(track)).toBe('Notes go up to 10 minutes. Keys goes on past that.');
-    expect(notePlan(track)).toBeNull();
+    expect(notePlan(track, null)).toBeNull();
     expect(notesRefusal(withNotes([note('a', 60, 10)]).track)).toBeNull();
     // Right at the limit with the ring-out is still fine.
-    expect(notePlan(withNotes([note('a', 60, MAX_NOTE_SECONDS - 2, 1)]).track)).not.toBeNull();
+    expect(notePlan(withNotes([note('a', 60, MAX_NOTE_SECONDS - 2, 1)]).track, null)).not.toBeNull();
   });
 });
 
 describe('placing the sound, and noticing it is stale', () => {
   it('is placed as the only clip from the start, playing a take no recording list shows', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
-    const plan = notePlan(track)!;
+    const plan = notePlan(track, null)!;
     expect(notesPlaced(song, track, plan)).toBe(false);
     const placed = placeNotes(song, track.id, plan, 'drums/x.m4a', T1);
     const t = placed.tracks[0];
@@ -100,18 +100,18 @@ describe('placing the sound, and noticing it is stale', () => {
 
   it('is stale once the notes or the voice change, and the old sound is dropped when the new one is placed', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
-    const placed = placeNotes(song, track.id, notePlan(track)!, 'drums/a.m4a', T1);
+    const placed = placeNotes(song, track.id, notePlan(track, null)!, 'drums/a.m4a', T1);
     const moved = { ...placed, tracks: [{ ...placed.tracks[0], notes: { notes: [note('a', 62, 0)] } }] };
-    expect(notesPlaced(moved, moved.tracks[0], notePlan(moved.tracks[0])!)).toBe(false);
-    const again = placeNotes(moved, track.id, notePlan(moved.tracks[0])!, 'drums/b.m4a', T1);
+    expect(notesPlaced(moved, moved.tracks[0], notePlan(moved.tracks[0], null)!)).toBe(false);
+    const again = placeNotes(moved, track.id, notePlan(moved.tracks[0], null)!, 'drums/b.m4a', T1);
     expect(again.takes.map((t) => t.file)).toEqual(['drums/b.m4a']);
     const voiced = setNoteVoice(again, track.id, 'bright', T1);
-    expect(notesPlaced(voiced, voiced.tracks[0], notePlan(voiced.tracks[0])!)).toBe(false);
+    expect(notesPlaced(voiced, voiced.tracks[0], notePlan(voiced.tracks[0], null)!)).toBe(false);
   });
 
   it('is stale when a clip no longer plays the sound where it is in the song, and not when one is only trimmed', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
-    const plan = notePlan(track)!;
+    const plan = notePlan(track, null)!;
     const placed = placeNotes(song, track.id, plan, 'drums/a.m4a', T1);
     const clip = placed.tracks[0].clips[0];
     expect(notesPlaced(placed, { ...placed.tracks[0], clips: [{ ...clip, start: 1 }] }, plan)).toBe(false);
@@ -121,7 +121,7 @@ describe('placing the sound, and noticing it is stale', () => {
 
   it('keeps an existing take of the same sound, with the file found here', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
-    const plan = notePlan(track)!;
+    const plan = notePlan(track, null)!;
     const once = placeNotes(song, track.id, plan, 'drums/a.m4a', T1);
     const twice = placeNotes(once, track.id, plan, 'drums/a.caf', T1);
     expect(twice.takes).toHaveLength(1);
@@ -130,13 +130,13 @@ describe('placing the sound, and noticing it is stale', () => {
 
   it('does nothing for a track that is not a note track', () => {
     const song = { ...newSong('S', T0), tracks: [{ ...newNoteTrack('x', T0), notes: undefined }] };
-    const plan = notePlan(withNotes([note('a', 60, 0)]).track)!;
+    const plan = notePlan(withNotes([note('a', 60, 0)]).track, null)!;
     expect(placeNotes(song, song.tracks[0].id, plan, 'f', T1)).toBe(song);
   });
 
   it('takes the sound off when there is nothing to play, keeping the notes', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
-    const placed = placeNotes(song, track.id, notePlan(track)!, 'drums/a.m4a', T1);
+    const placed = placeNotes(song, track.id, notePlan(track, null)!, 'drums/a.m4a', T1);
     const emptied = { ...placed, tracks: [{ ...placed.tracks[0], notes: { notes: [] } }] };
     const cleared = clearNotes(emptied, track.id, T1);
     expect(cleared.tracks[0].clips).toEqual([]);
@@ -146,13 +146,13 @@ describe('placing the sound, and noticing it is stale', () => {
 
   it('goes with the track when it is deleted', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
-    const placed = placeNotes(song, track.id, notePlan(track)!, 'drums/a.m4a', T1);
+    const placed = placeNotes(song, track.id, notePlan(track, null)!, 'drums/a.m4a', T1);
     expect(removeTrack(placed, track.id, T1).takes).toEqual([]);
   });
 
   it('is the same take on two devices, so a merge keeps one', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
-    const plan = notePlan(track)!;
+    const plan = notePlan(track, null)!;
     const mine = placeNotes(song, track.id, plan, 'drums/a.m4a', T1);
     const theirs = placeNotes(song, track.id, plan, 'drums/a.m4a', T1);
     expect(mergeSong(song, mine, theirs).takes).toHaveLength(1);
@@ -160,7 +160,7 @@ describe('placing the sound, and noticing it is stale', () => {
 
   it('reads back from the song file with its voice', () => {
     const { song, track } = withNotes([note('a', 60, 0)], 'warm');
-    const placed = placeNotes(song, track.id, notePlan(track)!, 'drums/a.m4a', T1);
+    const placed = placeNotes(song, track.id, notePlan(track, null)!, 'drums/a.m4a', T1);
     const back = parseSong(serializeSong(placed));
     expect(back.tracks[0].notes?.voice).toBe('warm');
     expect(back.takes[0].made).toBe(true);
@@ -416,7 +416,7 @@ describe('a new Keys track from a take', () => {
     const song = { ...newSong('S', T0), takes: [take] };
     const a = addNotesFromTake(song, take, heard, 'soft', T1).tracks[0];
     const b = addNotesFromTake(song, take, heard.map((n, i) => ({ ...n, id: `x${i}` })), 'soft', T1).tracks[0];
-    expect(notesKey(a.notes!.notes, 'soft', 20)).toBe(notesKey(b.notes!.notes, 'soft', 20));
+    expect(notesKey(a.notes!.notes, 'soft', null, 20, null)).toBe(notesKey(b.notes!.notes, 'soft', null, 20, null));
   });
 });
 
@@ -441,7 +441,7 @@ describe('the sample song', () => {
     const track = song.tracks.find((t) => t.notes);
     expect(track).toBeDefined();
     expect(track!.notes!.voice).toBe('electricPiano');
-    const plan = notePlan(track!)!;
+    const plan = notePlan(track!, null)!;
     expect(notesPlaced(song, track!, plan)).toBe(true);
     expect(song.tracks.map((t) => t.id)).toEqual([...new Set(song.tracks.map((t) => t.id))]);
   });

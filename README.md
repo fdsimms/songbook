@@ -113,7 +113,11 @@ synth.
   Recording again over part of a track plays the new recording there and keeps the old one as a lane,
   so nothing is lost. The joins fade over a moment so they don't click.
 - **Note tracks**: notes you can edit, played on one of the synth sounds (Bright, Hollow, Soft, Warm, Organ, Electric piano, Piano),
-  picked from a list that plays each one as it's tapped. Open a
+  picked from a list that plays each one as it's tapped. The list also has the instruments from other apps on this
+  device (Audio Units, the synths and pianos that work in GarageBand), and Find instruments, a short list of ones to
+  get from the App Store. A track on one has the instrument's presets and its own controls, where Play plays the
+  track's notes over and over as you change them. Tinpan plays the notes through it into the track's sound, so the song
+  still plays on a device that doesn't have the instrument; only a change to the notes waits for one that does. Open a
   take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
@@ -148,7 +152,9 @@ synth.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
-  floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. The sounds are made on the
+  floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. An 808 bass has a grid of its own, two octaves
+  shown one at a time: tap a note, and tap it again to slide into the next. Drive adds higher tones so it's heard on
+  a small speaker, and Slide sets how long a slide takes. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
   length changes, so it mixes, shares and merges like any recording. While you record a track, the
   beat goes on for a minute past the end of the song, so you can play on. It needs a tempo.
@@ -214,7 +220,8 @@ synth.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
   lists), such as an amp sim for a guitar recorded clean from an interface. A new one plays after the
   plugins already there and before the track's own EQ and the rest, and the Order list moves it.
-  Each has its own switch, its presets and its own controls (saved with the song). They're heard on playback,
+  They're told the song's tempo, time signature and where bar 1 is, so an arpeggiator or a synced echo inside one
+  keeps to the song. Each has its own switch, its presets and its own controls (saved with the song). They're heard on playback,
   in Share mix and Merge tracks, and in wired headphones while recording onto the track; stems "As
   recorded" leave them out. A plugin that isn't installed on a device is skipped there, with a note
   saying so, and its settings are kept. Add an effect also has Find plugins: a short list of effect apps
@@ -436,7 +443,7 @@ It can't hear the audio, but `get_levels` measures how loud each track and the m
 section from the recordings (before effects, so it compares sections rather than giving Share mix's
 loudness; it uses the Mac's `afconvert` to read them), and `get_mix_check` reads the last Check the
 mix you ran on the phone (the phone keeps it in `mixcheck.json` in the song's folder). `get_installed_plugins` lists
-the effect plugins installed on each device, which the phone and the Mac each keep in a file of their own in
+the effect plugins and instruments installed on each device, which the phone and the Mac each keep in a file of their own in
 the `Installed plugins` folder, so it can say which plugin you already have suits a sound (it can't see a
 plugin's own controls).
 

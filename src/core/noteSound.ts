@@ -1,10 +1,12 @@
 import { hash, withoutUnusedMade } from './drums';
+import { INSTRUMENT_TAIL, instrumentKey, instrumentOf } from './instruments';
 import { madePlaced, madeTake, rebindMade } from './madeClips';
 import { MOST_NOTES, newNoteTrack, notesEnd, setNoteVoice, sortNotes, tidyNote, voiceOf, MIN_NOTE_LENGTH } from './noteTrack';
 import { addTrack } from './song';
 import { isStruck, Struck } from './struck';
 import { LOWEST_NOTE, OUTPUT_RATE, finishVersion, frameTime, lowPass, noteFrequency, playNotes, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
-import type { Clip, Note, Song, Take, Track } from './types';
+import { beatKey, type NativeBeat } from './songBeat';
+import type { Clip, Note, Song, Take, Track, TrackPlugin } from './types';
 import { newId } from './id';
 
 /**
@@ -16,10 +18,14 @@ import { newId } from './id';
  * recorded": it is kept out of Takes, dropped when no clip plays it (`withoutUnusedMade`) and kept in the
  * song's `drums/` folder like a Drums track's.
  *
- * What it's made from is summed up by `notesKey`: the same notes (at the millisecond) on the same voice
+ * On an instrument from another app (src/core/instruments.ts) the engine plays the same notes through it into
+ * the file instead, and everything after that is the same.
+ *
+ * What it's made from is summed up by `notesKey`: the same notes (at the millisecond) on the same voice or instrument
  * make the same key, the take's id and its file's name come from it, and a track is up to date when its
  * clip plays that take (`notesPlaced`). src/state/useNoteSound.ts makes it again whenever that changes.
- * Note ids and the song's tempo are not in the key: neither changes what is heard.
+ * Note ids are not in the key, and the song's tempo only for an instrument, whose arpeggiator or echo may keep
+ * to it (src/core/songBeat.ts): nothing else changes what is heard.
  */
 
 /** The longest a note track is made, as long as Drums: ten minutes of float samples is about 100 MB to hand the engine. */
@@ -69,10 +75,13 @@ export function velocityGain(velocity: number): number {
 
 // ==== What a note track plays ====
 
+/** How long the track's sound goes on after its last note, to ring out. */
+const tailOf = (track: Pick<Track, 'notes'>): number => (instrumentOf(track) ? INSTRUMENT_TAIL : TAIL);
+
 /** Why the note track can't be made into sound, or null when it can. */
 export function notesRefusal(track: Pick<Track, 'name' | 'notes'>): string | null {
   const notes = track.notes?.notes ?? [];
-  if (notesEnd(notes) + TAIL > MAX_NOTE_SECONDS) return `Notes go up to ${MAX_NOTE_SECONDS / 60} minutes. ${track.name} goes on past that.`;
+  if (notesEnd(notes) + tailOf(track) > MAX_NOTE_SECONDS) return `Notes go up to ${MAX_NOTE_SECONDS / 60} minutes. ${track.name} goes on past that.`;
   return null;
 }
 
@@ -80,23 +89,28 @@ export function notesRefusal(track: Pick<Track, 'name' | 'notes'>): string | nul
 export interface NotePlan {
   notes: Note[];
   voice: SynthVoice;
-  /** How long the file is: the last note's end and a second to ring out. */
+  /** The instrument from another app that plays them in place of `voice`, or null. */
+  instrument: TrackPlugin | null;
+  /** How long the file is: the last note's end and a while to ring out (`tailOf`). */
   seconds: number;
   key: string;
+  /** The song's tempo and beat, for the instrument. */
+  beat: NativeBeat | null;
 }
 
 /** The plan for `track`'s sound, or null when it has no notes or can't be made (`notesRefusal`). */
-export function notePlan(track: Track): NotePlan | null {
+export function notePlan(track: Track, beat: NativeBeat | null): NotePlan | null {
   const notes = track.notes?.notes ?? [];
   if (!track.notes || notes.length === 0 || notesRefusal(track)) return null;
   const voice = voiceOf(track);
-  const seconds = Math.ceil((notesEnd(notes) + TAIL) * 1000) / 1000;
-  return { notes: [...notes], voice, seconds, key: notesKey(notes, voice, seconds) };
+  const instrument = instrumentOf(track);
+  const seconds = Math.ceil((notesEnd(notes) + tailOf(track)) * 1000) / 1000;
+  return { notes: [...notes], voice, instrument, seconds, beat, key: notesKey(notes, voice, instrument, seconds, beat) };
 }
 
-/** A short name for exactly this sound: the notes to the millisecond, the voice and the sound's version. */
-export function notesKey(notes: readonly Note[], voice: SynthVoice, seconds: number): string {
-  let text = `v${SOUND_VERSION};${voice};${Math.round(seconds * 1000)};`;
+/** A short name for exactly this sound: the notes to the millisecond, the voice or the instrument and its settings, and the sound's version. */
+export function notesKey(notes: readonly Note[], voice: SynthVoice, instrument: TrackPlugin | null, seconds: number, beat: NativeBeat | null): string {
+  let text = `v${SOUND_VERSION};${instrument ? `${instrumentKey(instrument)};${beatKey(beat)}` : voice};${Math.round(seconds * 1000)};`;
   for (const n of notes) text += `${Math.round(n.start * 1000)}:${Math.round(n.length * 1000)}:${n.pitch}:${n.velocity};`;
   // The `n` apart from a drums key, since both are kept in the same folder.
   return `n${hash(text, 0x811c9dc5)}${hash(text, 0x01000193)}`;

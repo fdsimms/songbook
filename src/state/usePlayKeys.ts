@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useIsFocused } from 'expo-router';
 import { AppState } from 'react-native';
-import type { SynthVoice } from '../core/synth';
+import { instrumentKey, type KeysSound } from '../core/instruments';
 import type { Song } from '../core/types';
 import { closeKeys, openKeys } from './keysSound';
 import type { Storage } from './storage';
@@ -22,7 +22,7 @@ interface Opened {
   song: Song;
   storage: Storage | null;
   trackId: string;
-  voice: SynthVoice;
+  sound: KeysSound;
   /** Whether the keyboard's screen is in view. */
   shown: boolean;
 }
@@ -55,37 +55,52 @@ export function useKeysTrack(): string | null {
   return useSyncExternalStore(subscribe, () => heardTrack, () => heardTrack);
 }
 
-/** Opens the synth for the keyboard on top, or closes it when none is left or its screen is out of view. */
-async function apply(): Promise<void> {
-  const top = open[open.length - 1]?.current;
-  if (top?.shown) await openKeys(top.song, top.storage, top.trackId, top.voice);
-  else await closeKeys();
+let opening = false;
+const setOpening = (now: boolean) => {
+  if (now === opening) return;
+  opening = now;
+  for (const l of listeners) l();
+};
+
+/** Whether an instrument from another app is being opened for the keyboard on top, which can take a few seconds. */
+export function useInstrumentOpening(): boolean {
+  return useSyncExternalStore(subscribe, () => opening, () => opening);
 }
 
-let queue: Promise<void> = Promise.resolve();
+/** Opens the synth for the keyboard on top, or closes it when none is left or its screen is out of view. */
+async function apply(): Promise<boolean> {
+  const top = open[open.length - 1]?.current;
+  if (top?.shown) {
+    setOpening(!!top.sound.instrument);
+    return openKeys(top.song, top.storage, top.trackId, top.sound).finally(() => setOpening(false));
+  }
+  await closeKeys();
+  return false;
+}
+
+let queue: Promise<boolean> = Promise.resolve(false);
 
 /**
  * `apply`, one at a time, each reading the keyboards as they are when it runs: an open still loading the
  * song can't finish after the close that followed it and leave the synth open with no keyboard.
  */
-function follow(): Promise<void> {
+function follow(): Promise<boolean> {
   queue = queue.then(apply, apply);
   return queue;
 }
 
-/** Whether the synth is open on what the keyboard on top last asked for, once it has finished opening: false when it couldn't be. */
+/** Whether the synth is open on what the keyboard on top last asked for, once it has finished opening: false when it couldn't be, or when an instrument couldn't and the keys play a Tinpan sound instead. */
 export function keysReady(): Promise<boolean> {
-  return queue.then(
-    () => true,
-    () => false,
-  );
+  return queue.catch(() => false);
 }
 
 /** Opens the synth while this keyboard is on screen, and says whether it's the one played from other keys (on top, and in view). */
-export function usePlayKeys(song: Song, storage: Storage | null, trackId: string, voice: SynthVoice): boolean {
+export function usePlayKeys(song: Song, storage: Storage | null, trackId: string, sound: KeysSound): boolean {
   const shown = useIsFocused();
-  const mine = useRef<Opened>({ song, storage, trackId, voice, shown });
-  mine.current = { song, storage, trackId, voice, shown };
+  const mine = useRef<Opened>({ song, storage, trackId, sound, shown });
+  mine.current = { song, storage, trackId, sound, shown };
+  // Its settings too: a preset picked is opened on the keys.
+  const key = `${sound.voice};${sound.instrument ? `${sound.instrument.id}|${instrumentKey(sound.instrument)}` : ''}`;
 
   useEffect(() => {
     open.push(mine);
@@ -97,7 +112,7 @@ export function usePlayKeys(song: Song, storage: Storage | null, trackId: string
     };
   }, []);
 
-  // A new track or voice, the screen in view again or out of it, and the app back in front (a call or
+  // A new track or sound, the screen in view again or out of it, and the app back in front (a call or
   // another app may have stopped the engine).
   useEffect(() => {
     changed();
@@ -106,7 +121,7 @@ export function usePlayKeys(song: Song, storage: Storage | null, trackId: string
       if (state === 'active' && open[open.length - 1] === mine) void follow().catch(() => undefined);
     });
     return () => sub.remove();
-  }, [trackId, voice, shown]);
+  }, [trackId, key, shown]);
 
   return useSyncExternalStore(subscribe, () => playedRef === mine, () => playedRef === mine);
 }

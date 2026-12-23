@@ -7,9 +7,10 @@ const NOW = new Date(2026, 11, 19, 12);
 const unit = (name: string, maker: string, manufacturer = 'abcd', type = 'aufx'): PluginInfo => ({ type, subtype: name.slice(0, 4), manufacturer, name, maker });
 
 describe('savedInstalledPlugins', () => {
-  it("keeps only what the picker offers, and says what Find plugins knows each is", () => {
-    const saved = savedInstalledPlugins([unit('Blackhole', 'Eventide'), unit('AUPeakLimiter', 'Apple', 'appl'), unit('Synth', 'Acme', 'acme', 'aumu'), unit('Mystery', 'Acme')], 'iPhone', NOW);
-    expect(saved.plugins).toEqual([{ name: 'Blackhole', maker: 'Eventide', kind: 'reverb', does: 'Large, long reverb' }, { name: 'Mystery', maker: 'Acme' }]);
+  it("keeps only what the pickers offer, effects then instruments, and says what Find plugins knows each is", () => {
+    const saved = savedInstalledPlugins([unit('Blackhole', 'Eventide'), unit('AUPeakLimiter', 'Apple', 'appl'), unit('Synth', 'Acme', 'acme', 'aumu'), unit('King of FM', 'AudioKit Pro', 'akit', 'aumu'), unit('Mystery', 'Acme')], 'iPhone', NOW);
+    expect(saved.plugins).toEqual([{ name: 'Blackhole', maker: 'Eventide', kind: 'reverb', does: 'Large, long reverb' }, { name: 'Mystery', maker: 'Acme' }, { name: 'King of FM', maker: 'AudioKit Pro', kind: 'instrument', does: 'Eighties FM synth and electric pianos' }, { name: 'Synth', maker: 'Acme', kind: 'instrument' }]);
+    expect(parseSavedInstalledPlugins(JSON.stringify(saved))).toEqual(saved);
     expect(saved.device).toBe('iPhone');
   });
 

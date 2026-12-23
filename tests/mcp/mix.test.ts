@@ -90,6 +90,9 @@ describe('describeMix', () => {
     expect(mix.tracks[1]).toMatchObject({ turnedDownUnder: { track: 'Vocal', by: '−6.0 dB', when: 'While it sounds' } });
     const drums = track('Drums', { drums: { beats: {} } });
     const pumped = describeMix(song([drums, track('Pad', { duck: { on: true, under: drums.id, db: 6, onHits: true } })]), []);
+    expect(pumped.tracks[0]).not.toHaveProperty('bass808');
+    const low = track('Drums', { drums: { bassDrive: 0.5, beats: { other: { swing: 0, steps: { bass: [6] } } } } });
+    expect(describeMix(song([low]), []).tracks[0]).toMatchObject({ bass808: { drive: '50%', slide: 'Medium' } });
     expect(pumped.tracks[1]).toMatchObject({ turnedDownUnder: { when: 'On each hit', hits: 'Kick', backUpInBeats: 0.75 } });
   });
 

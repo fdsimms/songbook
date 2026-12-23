@@ -46,7 +46,7 @@ final class PluginSlot {
   }
 }
 
-/// Finding, opening, saving and showing effect plugins (Audio Units other apps install). What's offered,
+/// Finding, opening, saving and showing effect plugins and instruments (Audio Units other apps install). What's offered,
 /// the order and what a missing one says are decided in src/core/plugins.ts.
 enum PluginHost {
   /// A four-character code as iOS stores it.
@@ -67,6 +67,11 @@ enum PluginHost {
     AudioComponentDescription(componentType: code(p.type), componentSubType: code(p.subtype), componentManufacturer: code(p.manufacturer), componentFlags: 0, componentFlagsMask: 0)
   }
 
+  /// Whether it's an instrument a Keys track plays on (`HeldInstrument`) rather than an effect.
+  static func isInstrument(_ p: PluginRecord) -> Bool {
+    p.type == "aumu"
+  }
+
   static func key(_ p: PluginRecord) -> String {
     "\(p.type)|\(p.subtype)|\(p.manufacturer)"
   }
@@ -76,17 +81,17 @@ enum PluginHost {
   /// developers, not documented by Apple.
   ///
   /// Every Audio Unit iOS lists, of any type: src/core/plugins.ts `pluginChoices` keeps the effects (plain and
-  /// MIDI-controlled) and leaves out Apple's. Asked for with a test and with wildcard descriptions for the
-  /// effect types, and the answers merged, so the screen can say how many iOS reported.
+  /// MIDI-controlled), `instrumentChoices` (src/core/instruments.ts) the instruments, and both leave out Apple's.
+  /// Asked for with a test and with wildcard descriptions for those types, and the answers merged, so the screen can say how many iOS reported.
   ///
   /// iOS finds other apps' Audio Unit extensions in the background, so the first answer after the app starts
-  /// can hold only Apple's and the app's own. When no effect from another maker is in it, it's asked again
+  /// can hold only Apple's and the app's own. When no effect or instrument from another maker is in it, it's asked again
   /// for a few seconds before that's taken as the answer. Unconfirmed without a device: that this is why
   /// GarageBand's plugins weren't listed. The retry costs a short wait when there truly are none.
   static func installed() -> [[String: Any]] {
     var out = collect()
     var waited = 0.0
-    while !hasOtherMakersEffect(out) && waited < 4 {
+    while !hasOtherMakersPlugin(out) && waited < 4 {
       Thread.sleep(forTimeInterval: 0.5)
       waited += 0.5
       out = collect()
@@ -94,18 +99,18 @@ enum PluginHost {
     return out
   }
 
-  private static func hasOtherMakersEffect(_ list: [[String: Any]]) -> Bool {
+  private static func hasOtherMakersPlugin(_ list: [[String: Any]]) -> Bool {
     list.contains { item in
       let type = item["type"] as? String ?? ""
       let maker = item["manufacturer"] as? String ?? ""
-      return (type == "aufx" || type == "aumf") && maker != "appl" && maker != "Tinp"
+      return (type == "aufx" || type == "aumf" || type == "aumu") && maker != "appl" && maker != "Tinp"
     }
   }
 
   private static func collect() -> [[String: Any]] {
     let manager = AVAudioUnitComponentManager.shared()
     var found = manager.components(passingTest: { _, _ in true })
-    for type in [kAudioUnitType_Effect, kAudioUnitType_MusicEffect] {
+    for type in [kAudioUnitType_Effect, kAudioUnitType_MusicEffect, kAudioUnitType_MusicDevice] {
       let wildcard = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0)
       found += manager.components(matching: wildcard)
     }
@@ -215,6 +220,58 @@ enum PluginHost {
   }
 }
 
+/// The one instrument from another app held open for playing live, asking its presets and showing its controls,
+/// so a preset picked or a knob turned is heard on the keys at once. Kept after the keyboard closes, since a
+/// large one takes seconds to open; another one opened takes its place. All on the main queue.
+final class HeldInstrument {
+  private(set) var slot: PluginSlot?
+  /// What's being opened, and who's waiting for it.
+  private var waiting: [String: [(PluginSlot?, String?) -> Void]] = [:]
+  /// The last one asked for, which is the one kept when two were being opened at once.
+  private var wanted = ""
+
+  private static func key(_ p: PluginRecord) -> String {
+    "\(p.id)|\(PluginHost.key(p))"
+  }
+
+  /// The instrument when it's this one.
+  func held(_ p: PluginRecord) -> PluginSlot? {
+    guard let slot = slot, slot.unit != nil, slot.id == p.id, slot.component == PluginHost.key(p) else { return nil }
+    return slot
+  }
+
+  /// Calls `done` with the instrument open and on `p`'s settings, or with why it couldn't be opened.
+  func open(_ p: PluginRecord, done: @escaping (PluginSlot?, String?) -> Void) {
+    let key = Self.key(p)
+    wanted = key
+    let ready: (PluginSlot?, String?) -> Void = { slot, failure in
+      if let slot = slot { TrackChain.applyState(p.state, to: slot) }
+      done(slot, failure)
+    }
+    if let slot = held(p) {
+      ready(slot, nil)
+      return
+    }
+    if waiting[key] != nil {
+      waiting[key]?.append(ready)
+      return
+    }
+    waiting[key] = [ready]
+    PluginHost.open(p) { [weak self] unit, failure in
+      guard let self = self else { return }
+      var opened: PluginSlot?
+      if let unit = unit {
+        let slot = PluginSlot(p)
+        slot.unit = unit
+        slot.opening = false
+        opened = slot
+        if self.wanted == key { self.slot = slot }
+      }
+      for call in self.waiting.removeValue(forKey: key) ?? [] { call(opened, failure) }
+    }
+  }
+}
+
 /// The sheet a plugin's own controls are shown in: Play or Stop, its title, a power button, Done, the plugin's
 /// view, and a line under it. `closed` is called once, whether Done was tapped or the sheet swiped away.
 final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDelegate {
@@ -235,17 +292,20 @@ final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDeleg
   private let content: UIViewController
   private var closed: (() -> Void)?
   private let playback: Playback
-  private let power: Power
+  /// None for an instrument: it's switched off by picking another sound.
+  private let power: Power?
+  private let note: String
   private var powerOn: Bool
   private var shownRunning: Bool?
   private var timer: Timer?
 
-  init(content: UIViewController, title: String, playback: Playback, power: Power, closed: @escaping () -> Void) {
+  init(content: UIViewController, title: String, playback: Playback, power: Power?, note: String, closed: @escaping () -> Void) {
     self.content = content
     self.closed = closed
     self.playback = playback
     self.power = power
-    self.powerOn = power.on
+    self.note = note
+    self.powerOn = power?.on ?? true
     super.init(nibName: nil, bundle: nil)
     navigationItem.title = title
     showPower()
@@ -255,6 +315,10 @@ final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDeleg
   /// Done, with the power button beside it (the first item is the rightmost). Blue while the plugin is on, grey while it's off.
   private func showPower() {
     let done = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
+    guard power != nil else {
+      navigationItem.rightBarButtonItem = done
+      return
+    }
     let item = UIBarButtonItem(image: UIImage(systemName: "power"), style: .plain, target: self, action: #selector(togglePower))
     item.tintColor = powerOn ? .systemBlue : .secondaryLabel
     item.accessibilityLabel = "Plugin"
@@ -265,7 +329,7 @@ final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDeleg
 
   @objc private func togglePower() {
     powerOn.toggle()
-    power.ask(powerOn)
+    power?.ask(powerOn)
     showPower()
   }
 
@@ -301,7 +365,7 @@ final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDeleg
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
     let note = UILabel()
-    note.text = "The plugin's own controls, as its maker designed them. What you set here is saved with the song."
+    note.text = self.note
     note.font = .preferredFont(forTextStyle: .footnote)
     note.adjustsFontForContentSizeCategory = true
     note.textColor = .secondaryLabel

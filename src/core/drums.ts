@@ -5,7 +5,7 @@ import { MAX_BEATS, UNITS, beatUnitOf, groupsOf } from './timeSignature';
 import { PUNCH_FADE } from './punch';
 import { madePlaced, madeTake, playedOf, rebindMade } from './madeClips';
 import { OUTPUT_RATE, seeded } from './synth';
-import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
+import type { BassSlide, DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
 
 /**
  * Drum beats. A Drums track holds a beat for each section of the song (and one for the bars outside
@@ -142,7 +142,17 @@ export function rollsOf(steps: DrumSteps, sound: DrumSound, n: number): number[]
 
 /** The lowest and highest 808 note, in half steps from the song's key. */
 export const LOWEST_BASS = -5;
-export const HIGHEST_BASS = 7;
+export const HIGHEST_BASS = 19;
+
+/** The two octaves the 808's grid shows one of at a time (BassLane.tsx), lowest and highest note included; the note where they meet is in both. */
+export const BASS_OCTAVES = { low: [LOWEST_BASS, 7], high: [7, HIGHEST_BASS] } as const;
+export type BassOctave = keyof typeof BASS_OCTAVES;
+
+/** Which way a note is from the octave shown, for the arrow over its step: null when it's in view. */
+export function outOfView(note: number, octave: BassOctave): 'above' | 'below' | null {
+  const [lowest, highest] = BASS_OCTAVES[octave];
+  return note < lowest ? 'below' : note > highest ? 'above' : null;
+}
 
 /** An 808 step's value: 0 off, else the note (`LOWEST_BASS` to `HIGHEST_BASS`) and whether it slides into the next note. */
 export function bassValue(note: number, slide: boolean): number {
@@ -443,6 +453,44 @@ export function bassHz(key: string, note: number): number {
   return 440 * Math.pow(2, (root + note - 69) / 12);
 }
 
+export const BASS_SLIDES: readonly BassSlide[] = ['quick', 'medium', 'long'];
+export const BASS_SLIDE_LABEL: Record<BassSlide, string> = { quick: 'Quick', medium: 'Medium', long: 'Long' };
+/** How long each slide takes to reach the next note, in seconds. */
+export const BASS_SLIDE_SECONDS: Record<BassSlide, number> = { quick: 0.05, medium: 0.12, long: 0.3 };
+
+/** How a track's 808 sounds: how hard it's driven (0 to 1) and how long its slides take. */
+export interface BassSound {
+  drive: number;
+  slide: BassSlide;
+}
+
+export const PLAIN_BASS: BassSound = { drive: 0, slide: 'medium' };
+
+export function bassSoundOf(drums: Drums): BassSound {
+  return { drive: drums.bassDrive ?? PLAIN_BASS.drive, slide: drums.bassSlide ?? PLAIN_BASS.slide };
+}
+
+/** A Drums track's 808 sound changed, for every beat it plays. A setting back where it starts isn't kept. */
+export function editBassSound(song: Song, trackId: string, patch: Partial<BassSound>, now: Date): Song {
+  const track = song.tracks.find((t) => t.id === trackId);
+  if (!track?.drums) return song;
+  const { drive, slide } = { ...bassSoundOf(track.drums), ...patch };
+  const { bassDrive: _drive, bassSlide: _slide, ...rest } = track.drums;
+  const drums = { ...rest, ...bassSoundFields(drive, slide) };
+  return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, drums } : t)), updatedAt: now.toISOString() };
+}
+
+/** The 808's sound as it's kept: a whole percent of drive, and only what differs from `PLAIN_BASS`. */
+function bassSoundFields(drive: unknown, slide: unknown): Pick<Drums, 'bassDrive' | 'bassSlide'> {
+  const percent = typeof drive === 'number' && Number.isFinite(drive) ? Math.round(Math.min(1, Math.max(0, drive)) * 100) : 0;
+  return { ...(percent > 0 ? { bassDrive: percent / 100 } : {}), ...(slide === 'quick' || slide === 'long' ? { bassSlide: slide } : {}) };
+}
+
+/** Whether any beat on the track has an 808 note. */
+export function hasBass(drums: Drums): boolean {
+  return Object.values(drums.beats).some((b) => [...barsOf(b), ...(b.fill ? [b.fill] : [])].some((steps) => (steps.bass ?? []).some((v) => bassOf(v))));
+}
+
 /** Every hit a Drums track plays, in time order. */
 export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>, drums: Drums): DrumHit[] {
   const n = stepsPerBar(song);
@@ -487,6 +535,7 @@ export interface DrumPlan {
   hits: DrumHit[];
   /** The 808's notes, likewise. */
   bass: BassNote[];
+  bassSound: BassSound;
   /** How long the file is. */
   seconds: number;
   /** How much of it the track's clip plays: the song's bars and the ring-out after them. */
@@ -506,7 +555,8 @@ export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
   const hits = [...drumHits(song, track.drums), ...runOnHits(song, track.drums, runOnBars, played)];
   const seconds = runOnBars > 0 ? played + runOnBars * bar + TAIL : played;
   const bass = [...drumBass(song, track.drums, song.key), ...runOnBass(song, track.drums, runOnBars, played, song.key)];
-  return { hits, bass, seconds, played, key: drumsKey(hits, bass, seconds, played) };
+  const bassSound = bassSoundOf(track.drums);
+  return { hits, bass, bassSound, seconds, played, key: drumsKey(hits, bass, bassSound, seconds, played) };
 }
 
 /** The run-on's hits: `bars` bars of the other bars' beat, its bars in turn from its first, no fill, from `at` seconds into the file. */
@@ -546,11 +596,14 @@ function runOnBass(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: 
 }
 
 /** A short name for exactly this sound: the hits to the millisecond, the lengths and the kit's version. */
-export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], seconds: number, played: number): string {
+export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], sound: BassSound, seconds: number, played: number): string {
   let text = `v${KIT_VERSION};${Math.round(seconds * 1000)};${Math.round(played * 1000)};`;
   for (const h of hits) text += `${Math.round(h.at * 1000)}${h.sound[0]}${h.sound === 'openHat' ? 'o' : ''}${h.level}${h.gain === undefined ? '' : `g${Math.round(h.gain * 100)}`};`;
   // Only when there are some, so beats made before the 808 keep the names their files have.
-  for (const b of bass) text += `${Math.round(b.at * 1000)}b${Math.round(b.hz * 100)}${b.slide ? 's' : ''};`;
+  // `s2`: a slid note's sound changed (it comes back up to full), and only beats with one are made again.
+  for (const b of bass) text += `${Math.round(b.at * 1000)}b${Math.round(b.hz * 100)}${b.slide ? 's2' : ''};`;
+  if (bass.length > 0 && sound.drive > 0) text += `d${Math.round(sound.drive * 100)};`;
+  if (bass.some((b) => b.slide) && sound.slide !== PLAIN_BASS.slide) text += `${sound.slide};`;
   return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
 }
 
@@ -649,7 +702,7 @@ export function editBeat(song: Song, trackId: string, key: string, fn: (beat: Dr
     const next = fn(beatFor(t.drums, key));
     const beat = withBars({ steps: {}, swing: clampSwing(next.swing), ...(next.fill ? { fill: tidySteps(next.fill, n) } : {}) }, barsOf(next).map((b) => tidySteps(b, n)));
     changed = true;
-    return { ...t, drums: { beats: { ...t.drums.beats, [key]: beat } } };
+    return { ...t, drums: { ...t.drums, beats: { ...t.drums.beats, [key]: beat } } };
   });
   return changed ? { ...song, tracks, updatedAt: now.toISOString() } : song;
 }
@@ -663,7 +716,7 @@ export function withFill(beat: DrumBeat, on: boolean): DrumBeat {
   return beat.fill ? beat : { ...beat, fill: STARTER_FILL };
 }
 
-/** A track's beats as read from a song file: rows of steps (`hitValue`), swing in range. Null when it has none. */
+/** A track's beats and 808 sound as read from a song file: rows of steps (`hitValue`), swing and drive in range. Null when it has no beats. */
 export function parseDrums(v: unknown): Drums | null {
   if (!v || typeof v !== 'object') return null;
   const raw = (v as { beats?: unknown }).beats;
@@ -677,7 +730,8 @@ export function parseDrums(v: unknown): Drums | null {
     const beat: DrumBeat = { steps: {}, swing: clampSwing(typeof b.swing === 'number' ? b.swing : 0), ...(fill ? { fill } : {}) };
     beats[key] = withBars(beat, [parseSteps(b.steps) ?? {}, ...more]);
   }
-  return { beats };
+  const { bassDrive, bassSlide } = v as { bassDrive?: unknown; bassSlide?: unknown };
+  return { beats, ...bassSoundFields(bassDrive, bassSlide) };
 }
 
 function parseSteps(v: unknown): DrumSteps | null {
@@ -813,17 +867,50 @@ function levelGain(level: number): number {
   return level >= 2 ? 1 : 0.55;
 }
 
-/** How long a note's pitch takes to slide into the next one, and how long an 808 rings after its last note. */
-const BASS_GLIDE = 0.12;
+/** How long an 808 rings after its last note, how fast it dies away, and how long a slid note takes to come back up to full. */
 const BASS_RING = 1.2;
+const BASS_FADE = 0.9;
+const BASS_LIFT = 0.03;
+/** The bend every 808 has, and how much Drive adds to it at full. */
+const BASS_BEND = 1.6;
+const MOST_BEND = 10;
+/** How far off center Drive pushes the wave at full: bent unevenly, it gains the even overtones as well as the odd. */
+const MOST_LEAN = 0.35;
+
+/**
+ * The 808's wave for a drive: a sine bent over, more as it's driven, which adds the higher tones a small
+ * speaker can play. Kept centered on zero, and as loud overall as it is undriven, so Drive changes the tone
+ * and not the balance. With none it is the wave the 808 always had.
+ */
+function bassShape(drive: number): (sine: number) => number {
+  if (drive <= 0) return (x) => Math.tanh(BASS_BEND * x);
+  const bend = BASS_BEND + drive * MOST_BEND;
+  const lean = drive * MOST_LEAN;
+  // Its middle and its power over one turn, against the undriven wave's.
+  const points = 2048;
+  let sum = 0, power = 0, plain = 0;
+  for (let i = 0; i < points; i++) {
+    const sine = Math.sin((2 * Math.PI * i) / points);
+    const v = Math.tanh(bend * (sine + lean));
+    sum += v;
+    power += v * v;
+    plain += Math.tanh(BASS_BEND * sine) ** 2;
+  }
+  const middle = sum / points;
+  const gain = Math.sqrt(plain / points / (power / points - middle * middle));
+  return (x) => (Math.tanh(bend * (x + lean)) - middle) * gain;
+}
 
 /**
  * The 808 added to `out`: one note at a time, a sine that starts a little high and falls onto its pitch,
  * rings out, and is cut by the next note. A note that slides isn't cut: the next note's pitch is reached by
- * gliding from the last, and the sound carries on from where it was. A note still sounding where the file
- * ends is faded over its last 8 ms, as a drum hit is.
+ * gliding from wherever the last one had got to, and it comes back up to full as it starts, so it's as loud
+ * as a new note without the start of one. A note still sounding where the file ends is faded over its last
+ * 8 ms, as a drum hit is.
  */
-export function renderBass(out: Float32Array, notes: readonly BassNote[], rate: number): void {
+export function renderBass(out: Float32Array, notes: readonly BassNote[], sound: BassSound, rate: number): void {
+  const shape = bassShape(sound.drive);
+  const glide = BASS_SLIDE_SECONDS[sound.slide];
   let i = 0;
   while (i < notes.length) {
     // The notes of one sound: this one and each that the one before slides into.
@@ -834,30 +921,38 @@ export function renderBass(out: Float32Array, notes: readonly BassNote[], rate: 
     const from = Math.round(first.at * rate);
     const to = Math.min(out.length, Math.round(stop * rate));
     let phase = 0;
+    // The note playing, and the pitch and level the sound had as it began.
+    let playing = i;
+    let hz = first.hz;
+    let level = 1;
+    let fromHz = hz;
+    let fromLevel = 1;
     for (let k = from; k < to; k++) {
       if (k < 0) continue;
       const t = k / rate;
-      // The pitch: that of the note playing, sliding to the next from where that starts.
-      let hz = first.hz;
-      for (let j = i + 1; j <= last; j++) {
-        const into = Math.min(1, Math.max(0, (t - notes[j].at) / BASS_GLIDE));
-        if (into > 0) hz = notes[j - 1].hz * Math.pow(notes[j].hz / notes[j - 1].hz, into);
+      while (playing < last && t >= notes[playing + 1].at) {
+        playing++;
+        fromHz = hz;
+        fromLevel = level;
       }
+      const into = t - notes[playing].at;
+      hz = playing === i ? first.hz : fromHz * Math.pow(notes[playing].hz / fromHz, Math.min(1, into / glide));
+      level = (playing === i ? 1 : fromLevel + (1 - fromLevel) * Math.min(1, into / BASS_LIFT)) * Math.exp(-into / BASS_FADE);
       const since = t - first.at;
       const drop = since < 0.04 ? 1 + 0.6 * (1 - since / 0.04) : 1;
       phase += (2 * Math.PI * hz * drop) / rate;
       const attack = Math.min(1, since / 0.004);
       const ring = k >= to - Math.round(rate * 0.008) ? (to - k) / Math.round(rate * 0.008) : 1;
-      out[k] += Math.tanh(1.6 * Math.sin(phase)) * 0.6 * attack * Math.exp(-since / 0.9) * ring;
+      out[k] += shape(Math.sin(phase)) * 0.6 * attack * level * ring;
     }
     i = last + 1;
   }
 }
 
 /** One 808 note on its own, for hearing a pitch before it is put in a beat: the same sound `renderBass` makes in the beat. */
-export function bassVoice(key: string, note: number, rate = OUTPUT_RATE): Float32Array {
+export function bassVoice(key: string, note: number, drive: number, rate = OUTPUT_RATE): Float32Array {
   const out = new Float32Array(Math.round(BASS_RING * rate));
-  renderBass(out, [{ at: 0, hz: bassHz(key, note), slide: false }], rate);
+  renderBass(out, [{ at: 0, hz: bassHz(key, note), slide: false }], { ...PLAIN_BASS, drive }, rate);
   return out;
 }
 
@@ -867,7 +962,7 @@ export function bassVoice(key: string, note: number, rate = OUTPUT_RATE): Float3
  * pile up past full scale they're bent back rather than clipped. A hit still sounding where the file
  * ends is faded out over the file's last 8 ms rather than stopped dead, which is a click.
  */
-export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[], seconds: number, rate = OUTPUT_RATE): Generator<number, Float32Array> {
+export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[], bassSound: BassSound, seconds: number, rate = OUTPUT_RATE): Generator<number, Float32Array> {
   const voices = drumVoices(rate);
   const out = new Float32Array(Math.max(1, Math.round(seconds * rate)));
   // When the next hat after each hit comes, for cutting an open hat short.
@@ -893,7 +988,7 @@ export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[]
     }
     if (h % 64 === 63) yield h / hits.length;
   }
-  renderBass(out, bass, rate);
+  renderBass(out, bass, bassSound, rate);
   for (let i = 0; i < out.length; i++) {
     const v = out[i];
     const a = Math.abs(v);

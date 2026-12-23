@@ -1,16 +1,19 @@
 import { SongAudio } from '../../modules/song-audio';
-import { SYNTH_VOICES, type SynthVoice } from '../core/synth';
+import { errorDetail } from '../core/failure';
+import type { KeysSound } from '../core/instruments';
+import { SYNTH_VOICES } from '../core/synth';
 import { scheduleOf } from '../core/timeline';
 import type { Song } from '../core/types';
 import { heardWithKeys } from '../core/volume';
 import { EngineTakenError } from './engineOwner';
 import { duckLevels } from './levels';
 import { loadClips, soundOf } from './playback';
+import { enginePlugin, notePluginFailure } from './plugins';
 import type { Storage } from './storage';
 
 /**
  * The sound of a Keys track played live (src/ui/song/PlayKeys.tsx): the engine's own synth (Synth.swift),
- * playing into the track's chain so a key sounds through the track's effects, while the song plays or
+ * or the instrument from another app the track is on (src/core/instruments.ts), playing into the track's chain so a key sounds through the track's effects, while the song plays or
  * not. src/state/keysSound.web.ts is the web preview's, the same synth (src/core/liveSynth.ts) through Web
  * Audio.
  */
@@ -21,14 +24,17 @@ export function keysHeard(): boolean {
 }
 
 /**
- * Opens the synth on `trackId`, with `voice`. With nothing playing, the song is loaded first (as Play
+ * Opens the synth on `trackId`, with `sound`. With nothing playing, the song is loaded first (as Play
  * loads it), so the track's effects are there to play through; while something plays, the engine is left
  * as it is and the keys go through the track if what's loaded has it. The track is heard either way, muted
  * or not (`heardWithKeys`; the transport hears it the same way while the keyboard is open).
+ *
+ * An instrument that can't be opened here leaves the keys on the track's Tinpan sound, and why is noted for
+ * the screens to say (`usePluginFailure`). True when the keys play what was asked for.
  */
-export async function openKeys(song: Song, storage: Storage | null, trackId: string, voice: SynthVoice): Promise<void> {
+export async function openKeys(song: Song, storage: Storage | null, trackId: string, { voice, instrument }: KeysSound): Promise<boolean> {
   const engine = SongAudio;
-  if (!engine) return;
+  if (!engine) return false;
   if (!engine.isRunning()) {
     try {
       const heard = heardWithKeys(song, trackId);
@@ -42,7 +48,20 @@ export async function openKeys(song: Song, storage: Storage | null, trackId: str
       // The keys still sound, without the track's effects, until the song is next played.
     }
   }
-  await engine.armKeys(trackId, SYNTH_VOICES.indexOf(voice));
+  if (instrument && storage) {
+    try {
+      const native = enginePlugin(song.id, instrument, storage);
+      // Settings the other device saved may not be here yet; without them it opens as it starts.
+      if (native.state) await storage.ensureDownloaded(native.state).catch(() => undefined);
+      await engine.armKeys(trackId, SYNTH_VOICES.indexOf(voice), native);
+      notePluginFailure(trackId, instrument.id, null);
+      return true;
+    } catch (e) {
+      notePluginFailure(trackId, instrument.id, errorDetail(e));
+    }
+  }
+  await engine.armKeys(trackId, SYNTH_VOICES.indexOf(voice), null);
+  return !instrument;
 }
 
 export function keyDown(pitch: number, velocity: number): void {

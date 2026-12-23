@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
 import { clearNotes, notePlan, notesPlaced, noteTakeId, placeNotes, renderNotes, type NotePlan } from '../core/noteSound';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
+import { nativeBeat } from '../core/songBeat';
+import { instrumentInstalled, renderInstrument } from './instrumentSound';
 import { writeAudio } from './samples';
 import type { Storage } from './storage';
 import { beginJob, type RunningJob } from './jobs';
@@ -11,7 +14,8 @@ import { statusStore } from './statusStore';
 import type { Change } from './useSong';
 
 /**
- * Keeps each note track's sound up to date with its notes and voice (src/core/noteSound.ts decides what
+ * Keeps each note track's sound up to date with its notes and voice, or the instrument from another app they
+ * play on, which a device without it leaves as it last sounded (instrumentSound.ts; src/core/noteSound.ts decides what
  * it plays), as useDrums.ts does for beats: a short while after the notes or the voice last changed, the
  * sound is made again in the background (found where the same notes were made before, on this device or
  * the other, or rendered here and written by the engine) and put on the track. Not while a recording runs.
@@ -41,10 +45,8 @@ export function notesUnavailable(): string | null {
 
 const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-/** Renders `plan`, letting the screen draw between pieces, and moves the file into the song's `drums/` folder. Null when `stopped` says so first. */
-async function makeNotesFile(storage: Storage, songId: string, plan: NotePlan, stopped: () => boolean, progress: (done: number) => void): Promise<string | null> {
-  const engine = SongAudio;
-  if (!engine) return null;
+/** `plan` on its synth voice as a temporary file, letting the screen draw between pieces. Null when `stopped` says so first. */
+async function writeVoice(plan: NotePlan, stopped: () => boolean, progress: (done: number) => void): Promise<string | null> {
   const render = renderNotes(plan.notes, plan.voice, plan.seconds, OUTPUT_RATE);
   let step = render.next();
   while (!step.done) {
@@ -53,7 +55,14 @@ async function makeNotesFile(storage: Storage, songId: string, plan: NotePlan, s
     await breather();
     step = render.next();
   }
-  const temp = await writeAudio(step.value, OUTPUT_RATE);
+  return writeAudio(step.value, OUTPUT_RATE);
+}
+
+/** Makes the sound of `plan` and moves the file into the song's `drums/` folder. Null when `stopped` says so first. */
+async function makeNotesFile(storage: Storage, songId: string, plan: NotePlan, stopped: () => boolean, progress: (done: number) => void): Promise<string | null> {
+  if (!SongAudio) return null;
+  const temp = plan.instrument ? await renderInstrument(songId, storage, { ...plan, instrument: plan.instrument }, stopped, progress) : await writeVoice(plan, stopped, progress);
+  if (!temp) return null;
   // Stopped while it was written (a recording started): the sound is made again once it ends.
   if (stopped()) {
     void storage.files.remove(temp).catch(() => undefined);
@@ -67,6 +76,16 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
   latest.current = song;
   // Files known to be there this session, so a placed track isn't checked again and again.
   const present = useRef(new Set<string>());
+  // Whether a track is waiting for an instrument this device hasn't got: looked for again when the app comes
+  // back to the front, since that's how one just installed is found.
+  const waiting = useRef(false);
+  const [looks, setLooks] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && waiting.current) setLooks((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
 
   // What each note track should play, and whether it does, as one string, so the effect below runs again
   // only when the work changes. Worked out again only when the song changes, not on every redraw of the playhead.
@@ -75,7 +94,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
       (song?.tracks ?? [])
         .flatMap((t) => {
           if (!song || !t.notes) return [];
-          const plan = notePlan(t);
+          const plan = notePlan(t, nativeBeat(song));
           // Notes that can't be heard now (none, or too long) are taken off rather than left playing out of date.
           if (!plan) return t.clips.length > 0 ? [`${t.id}::clear`] : [];
           const placed = notesPlaced(song, t, plan);
@@ -91,6 +110,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
     if (!songId || !storage || !engine || busy) return;
     let stopped = false;
     const timer = setTimeout(async () => {
+      waiting.current = false;
       for (const item of work ? work.split(',') : []) {
         const [trackId, key, what] = item.split(':');
         if (stopped) return;
@@ -98,7 +118,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
           change(
             (s) => {
               const t = s.tracks.find((x) => x.id === trackId);
-              return t && !notePlan(t) ? clearNotes(s, trackId, new Date()) : s;
+              return t && !notePlan(t, nativeBeat(s)) ? clearNotes(s, trackId, new Date()) : s;
             },
             { now: true, history: false },
           );
@@ -106,11 +126,18 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
         }
         const now = latest.current;
         const track = now?.tracks.find((t) => t.id === trackId);
-        const plan = track ? notePlan(track) : null;
+        const plan = now && track ? notePlan(track, nativeBeat(now)) : null;
         if (!now || !plan || plan.key !== key) continue;
         let job: RunningJob | null = null;
         try {
           let file = await storage.library.findMadeTake(now.id, plan.key);
+          if (!file && plan.instrument && !(await instrumentInstalled(plan.instrument))) {
+            // The track's Sound says so (src/core/instruments.ts `instrumentNotice`), and what it last sounded like is left on it.
+            waiting.current = true;
+            setStatus(trackId, null);
+            continue;
+          }
+          if (stopped) return;
           if (!file) {
             setStatus(trackId, { making: true });
             // Only each whole percent is passed on to the track's row.
@@ -134,7 +161,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
             (s) => {
               // Only if the notes still make this sound: they may have changed while it was made.
               const t = s.tracks.find((x) => x.id === trackId);
-              const p = t ? notePlan(t) : null;
+              const p = t ? notePlan(t, nativeBeat(s)) : null;
               if (!t || !p || p.key !== plan.key) return s;
               if (notesPlaced(s, t, p) && s.takes.find((x) => x.id === noteTakeId(p.key))?.file === made) return s;
               return placeNotes(s, trackId, p, made, new Date());
@@ -154,7 +181,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
       stopped = true;
       clearTimeout(timer);
     };
-  }, [work, songId, storage, busy, change]);
+  }, [work, songId, storage, busy, change, looks]);
 
   // Nothing is being made once the song is closed.
   useEffect(() => () => status.clear(), []);

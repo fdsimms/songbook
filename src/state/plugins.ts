@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { SongAudio, type NativeMix } from '../../modules/song-audio';
 import { nativePlugins, pluginStateFile, withLatency, withLeadIn, withPluginPaths, withWholeLatency, type NativePlugin, type PluginInfo } from '../core/plugins';
 import type { Segment } from '../core/loop';
@@ -11,9 +11,10 @@ import { statusStore } from './statusStore';
 import type { Storage } from './storage';
 
 /**
- * Effect plugins on the phone's side: the list of what's installed, why a loaded plugin couldn't be
+ * Plugins on the phone's side, effects and instruments alike: the list of what's installed, why a loaded plugin couldn't be
  * opened, its settings saved into the song, and the delay its plugins add made up for before playing
- * or mixing. What's offered and what a track does with them is src/core/plugins.ts.
+ * or mixing. What's offered and what a track does with them is src/core/plugins.ts
+ * and src/core/instruments.ts.
  */
 
 /** Why the plugins can't be used here at all (the web preview), or null. */
@@ -36,31 +37,37 @@ export function useInstalledPluginsFailure(): string | null {
 }
 
 /**
- * The effect plugins installed on this device, read again each time a screen shows them (one can be
- * installed while the app is open). Null until read, and always on the web preview.
+ * The effect plugins and instruments installed on this device, read again each time a screen shows them (one can be
+ * installed while the app is open) and when the app comes back to the front. Null until read, and always on the web preview.
+ * `wanted` false leaves it unread, for a screen that only sometimes needs it.
  */
-export function useInstalledPlugins(): PluginInfo[] | null {
+export function useInstalledPlugins(wanted = true): PluginInfo[] | null {
   const [installed, setInstalled] = useState<PluginInfo[] | null>(null);
   useEffect(() => {
     const engine = SongAudio;
-    if (!engine) return;
+    if (!engine || !wanted) return;
     let stopped = false;
-    engine
-      .installedPlugins()
-      .then((list) => {
-        if (stopped) return;
-        lookupFailures.set('installed', null);
-        setInstalled(list);
-      })
-      .catch((e) => {
-        if (stopped) return;
-        lookupFailures.set('installed', { text: failureText("Couldn't read the list of plugins.", e) });
-        setInstalled([]);
-      });
+    const read = () =>
+      void engine
+        .installedPlugins()
+        .then((list) => {
+          if (stopped) return;
+          lookupFailures.set('installed', null);
+          setInstalled(list);
+        })
+        .catch((e) => {
+          if (stopped) return;
+          lookupFailures.set('installed', { text: failureText("Couldn't read the list of plugins.", e) });
+          setInstalled([]);
+        });
+    read();
+    // Back from the App Store, where one may just have been installed.
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && read());
     return () => {
       stopped = true;
+      sub.remove();
     };
-  }, []);
+  }, [wanted]);
   return installed;
 }
 
