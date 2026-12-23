@@ -1,4 +1,5 @@
 import type { StruckVoice } from './struck';
+import type { SweepVoice } from './sweep';
 import { formatTime } from './timeline';
 import type { Take } from './types';
 
@@ -18,13 +19,16 @@ import type { Take } from './types';
  * let the screen draw between pieces of a long take instead of freezing it.
  */
 
-/** The voices that hold one wave for as long as a note lasts (`voiceWave`); the others are struck and fade (src/core/struck.ts). */
+/** The voices that hold one wave for as long as a note lasts (`voiceWave`); the others are struck and fade (src/core/struck.ts) or are sweeps of noise (src/core/sweep.ts). */
 export type HeldVoice = 'bright' | 'hollow' | 'soft' | 'warm' | 'organ';
-export type SynthVoice = HeldVoice | StruckVoice;
+/** The voices that play a tune: all but the noise sweeps. What a synth version or notes from a take can be played on. */
+export type PitchedVoice = HeldVoice | StruckVoice;
+export type SynthVoice = PitchedVoice | SweepVoice;
 
-export const SYNTH_VOICES: readonly SynthVoice[] = ['bright', 'hollow', 'soft', 'warm', 'organ', 'electricPiano', 'piano'];
+export const PITCHED_VOICES: readonly PitchedVoice[] = ['bright', 'hollow', 'soft', 'warm', 'organ', 'electricPiano', 'piano'];
+export const SYNTH_VOICES: readonly SynthVoice[] = [...PITCHED_VOICES, 'noiseUp', 'noiseDown'];
 
-export const SYNTH_VOICE_LABEL: Record<SynthVoice, string> = { bright: 'Bright', hollow: 'Hollow', soft: 'Soft', warm: 'Warm', organ: 'Organ', electricPiano: 'Electric piano', piano: 'Piano' };
+export const SYNTH_VOICE_LABEL: Record<SynthVoice, string> = { bright: 'Bright', hollow: 'Hollow', soft: 'Soft', warm: 'Warm', organ: 'Organ', electricPiano: 'Electric piano', piano: 'Piano', noiseUp: 'Noise sweep up', noiseDown: 'Noise sweep down' };
 
 /**
  * What a synth version listens for: `chords` hears every note sounding at once (a guitar, a piano),
@@ -411,6 +415,8 @@ const VOICE: Record<SynthVoice, VoiceShape> = {
   organ: { attack: 0.005, release: 0.04, lowPass: 0 },
   electricPiano: { attack: 0.0015, release: 0.18, lowPass: 0 },
   piano: { attack: 0.0015, release: 0.18, lowPass: 0 },
+  noiseUp: { attack: 0.02, release: 0.03, lowPass: 0 },
+  noiseDown: { attack: 0.005, release: 0.3, lowPass: 0 },
 };
 
 /** Warm's three saws, detuned by this many cents either side of the note, so they beat slowly. */

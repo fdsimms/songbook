@@ -29,6 +29,7 @@ import { ANALYSIS_RATE, HOP, FRAME, LOWEST_NOTE, SYNTH_VOICES, hearTake, frameTi
 import { canTune } from '../../src/core/tune';
 import { isAutomatic } from '../../src/core/jobs';
 import { demoSong } from '../../src/state/demo';
+import { isSweep } from '../../src/core/sweep';
 import type { Note, Song, Take, Track } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 11, 12);
@@ -220,6 +221,8 @@ describe('rendering', () => {
       const out = run([note('a', 60, 0.2, 0.3)], voice, 2);
       expect(Math.abs(out[Math.round(0.2 * RATE)])).toBeLessThan(0.01);
       expect(Math.abs(out[out.length - 1])).toBeLessThan(0.001);
+      // Noise is nothing but steps between samples.
+      if (isSweep(voice)) continue;
       // No step between neighboring samples anywhere near a click (a full-scale jump).
       let jump = 0;
       for (let i = 1; i < out.length; i++) jump = Math.max(jump, Math.abs(out[i] - out[i - 1]));

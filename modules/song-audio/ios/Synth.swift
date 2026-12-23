@@ -6,8 +6,8 @@ import AVFoundation
 /// `SynthKernel.render` runs `LiveSynth.render` step for step, which is where it's tested (and checked
 /// there against the note track's own sound, `renderNotes`). Change one, change the other.
 ///
-/// The voice is chosen by MIDI program change, 0 to 6 in the order of src/core/synth.ts `SYNTH_VOICES`
-/// (bright, hollow, soft, warm, organ, electricPiano, piano), so everything the unit is told is a MIDI message.
+/// The voice is chosen by MIDI program change, 0 to 8 in the order of src/core/synth.ts `SYNTH_VOICES`
+/// (bright, hollow, soft, warm, organ, electricPiano, piano, noiseUp, noiseDown), so everything the unit is told is a MIDI message.
 final class SynthUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_MusicDevice,
@@ -94,9 +94,13 @@ final class SynthKernel {
     (0.005, 0.04, 0), // organ
     (0.0015, 0.18, 0), // electricPiano
     (0.0015, 0.18, 0), // piano
+    (0.02, 0.03, 0), // noiseUp
+    (0.005, 0.3, 0), // noiseDown
   ]
-  /// The first of the struck voices (Struck.swift), src/core/struck.ts `STRUCK_VOICES`: they come last.
+  /// The first of the struck voices (Struck.swift), src/core/struck.ts `STRUCK_VOICES`, and after them the first of the
+  /// noise sweeps (Sweep.swift), src/core/sweep.ts `SWEEP_VOICES`.
   static let firstStruck = 5
+  static let firstSweep = 7
 
   struct Voice {
     var active = false
@@ -125,7 +129,9 @@ final class SynthKernel {
   private var voices = [Voice](repeating: Voice(), count: SynthKernel.maxVoices * 2)
   /// A struck note's state, for each of `voices`.
   private let struck = (0..<SynthKernel.maxVoices * 2).map { _ in Struck() }
-  /// A struck note's next samples.
+  /// A noise sweep's state, for each of `voices`.
+  private let sweeps = (0..<SynthKernel.maxVoices * 2).map { _ in Sweep() }
+  /// The next samples of a struck note or a sweep.
   private var block: UnsafeMutablePointer<Double>?
   private var voice = 3
   private var rate = 48000.0
@@ -163,7 +169,7 @@ final class SynthKernel {
   }
 
   private func setVoice(_ v: Int) {
-    voice = min(6, max(0, v))
+    voice = min(8, max(0, v))
     let shape = Self.shapes[voice]
     attack = max(1, Int((shape.attack * rate).rounded()))
     release = max(1, Int((shape.release * rate).rounded()))
@@ -239,7 +245,9 @@ final class SynthKernel {
     let frequency = 440 * pow(2, (Double(pitch) - 69) / 12)
     let dt = frequency / rate
     let v = Double(min(127, max(1, velocity)))
-    if voice >= Self.firstStruck {
+    if voice >= Self.firstSweep {
+      sweeps[i].start(up: voice == Self.firstSweep, pitch: pitch, length: Int((Sweep.live * rate).rounded()), rate: rate)
+    } else if voice >= Self.firstStruck {
       struck[i].start(piano: voice > Self.firstStruck, f: frequency, velocity: v, rate: rate)
     }
     voices[i] = Voice(
@@ -315,7 +323,9 @@ final class SynthKernel {
       var v = voices[i]
       let fall = v.stolen ? steal : release
       let hit = v.voice >= Self.firstStruck ? block : nil
-      if let hit = hit { struck[i].fill(hit, count) }
+      if let hit = hit {
+        if v.voice >= Self.firstSweep { sweeps[i].fill(hit, count) } else { struck[i].fill(hit, count) }
+      }
       var done = false
       for s in offset..<(offset + count) {
         let env: Double

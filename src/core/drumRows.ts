@@ -7,7 +7,7 @@ import type { DrumRow, Drums, DrumSound } from './types';
  */
 
 /** Every row there can be, in the order the grid lists them. */
-export const DRUM_SOUNDS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom', 'tambourine', 'shaker', 'sleighBells'];
+export const DRUM_SOUNDS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom', 'crash', 'tambourine', 'shaker', 'sleighBells'];
 
 export const DRUM_SOUND_LABEL: Record<DrumSound, string> = {
   kick: 'Kick',
@@ -16,6 +16,7 @@ export const DRUM_SOUND_LABEL: Record<DrumSound, string> = {
   hat: 'Hat',
   openHat: 'Open hat',
   tom: 'Tom',
+  crash: 'Crash',
   tambourine: 'Tambourine',
   shaker: 'Shaker',
   sleighBells: 'Sleigh bells',
@@ -31,10 +32,10 @@ export const STARTING_ROWS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'ha
  * which most drum apps follow. Shaker (82) and sleigh bells (83, "jingle bell") are from General MIDI 2 and
  * Roland's drum map, so fewer apps have them.
  */
-export const STANDARD_NOTE: Record<DrumSound, number> = { kick: 36, snare: 38, clap: 39, hat: 42, openHat: 46, tom: 45, tambourine: 54, shaker: 82, sleighBells: 83 };
+export const STANDARD_NOTE: Record<DrumSound, number> = { kick: 36, snare: 38, clap: 39, hat: 42, openHat: 46, tom: 45, crash: 49, tambourine: 54, shaker: 82, sleighBells: 83 };
 
 /** Other notes a drum pad may send for a sound, for playing Tinpan's own kit from one. */
-const ALSO: Partial<Record<DrumSound, readonly number[]>> = { kick: [35], snare: [40], hat: [44], tom: [41, 43, 47, 48, 50], shaker: [69, 70] };
+const ALSO: Partial<Record<DrumSound, readonly number[]>> = { kick: [35], snare: [40], hat: [44], tom: [41, 43, 47, 48, 50], crash: [57], shaker: [69, 70] };
 
 export const LOWEST_NOTE = 0;
 export const HIGHEST_NOTE = 127;

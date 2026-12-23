@@ -338,7 +338,7 @@ export interface NoteTrack {
 }
 
 /** The sounds a Drums track plays, in the order the step editor lists them (src/core/drumRows.ts). */
-export type DrumSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom' | 'tambourine' | 'shaker' | 'sleighBells';
+export type DrumSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom' | 'crash' | 'tambourine' | 'shaker' | 'sleighBells';
 
 /**
  * Each sound's steps through one bar, four to a beat: 0 is off, 1 a hit, 2 a louder hit. A hit can be a

@@ -43,6 +43,8 @@ export const EMPTY_SONG_BARS = 8;
 
 /** Left on after the last bar, so the last hit rings out rather than being cut off. Another app's drums get as long as any instrument does (`INSTRUMENT_TAIL`). */
 export const DRUM_TAIL = 1;
+/** How long a crash rings, and what's left on instead when one near the end would be cut off by `DRUM_TAIL`. */
+export const CRASH_SECONDS = 3;
 
 /**
  * How long the drums go on past the end of the song while a layer is recorded (`drumsRunOn`), so
@@ -558,7 +560,7 @@ export function drumBass(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
 }
 
 /**
- * What a Drums track is made from, worked out once. The file holds the song's bars and a second to
+ * What a Drums track is made from, worked out once. The file holds the song's bars and a while to
  * ring out (`played`, what the track's clip plays), then the run-on: `RUN_ON_SECONDS` more of the
  * other bars' beat, with no fill, which only a layer recording plays (`drumsRunOn`).
  */
@@ -590,11 +592,13 @@ export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
   const end = barOneOf(song) + drumBars(song).length * bar;
   const drums = track.drums;
   const instrument = instrumentOf(track);
-  const tail = instrument ? INSTRUMENT_TAIL : DRUM_TAIL;
+  const own = drumHits(song, drums);
+  const ringing = own.some((h) => h.sound === 'crash' && h.at + CRASH_SECONDS > end + DRUM_TAIL);
+  const tail = instrument ? INSTRUMENT_TAIL : ringing ? CRASH_SECONDS : DRUM_TAIL;
   const played = end + tail;
   // Never past the longest drums there can be.
   const runOnBars = Math.max(0, Math.min(Math.ceil(RUN_ON_SECONDS / bar - 1e-6), Math.floor((MAX_DRUM_SECONDS - end) / bar + 1e-6)));
-  const hits = [...drumHits(song, track.drums), ...runOnHits(song, track.drums, runOnBars, played)];
+  const hits = [...own, ...runOnHits(song, track.drums, runOnBars, played)];
   const seconds = runOnBars > 0 ? played + runOnBars * bar + tail : played;
   const plan = { hits, seconds, played, tail, beat: nativeBeat(song) };
   // With nothing to play it's silence, which needs no app to make.
@@ -668,7 +672,7 @@ function runOnBass(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: 
 }
 
 /** A sound's letters in a key. Never changed: the drums a song already has are found by them. */
-const SOUND_CODE: Record<DrumSound, string> = { kick: 'k', snare: 's', clap: 'c', hat: 'h', openHat: 'oo', tom: 't', tambourine: 'ta', shaker: 'sh', sleighBells: 'sl' };
+const SOUND_CODE: Record<DrumSound, string> = { kick: 'k', snare: 's', clap: 'c', hat: 'h', openHat: 'oo', tom: 't', crash: 'cr', tambourine: 'ta', shaker: 'sh', sleighBells: 'sl' };
 
 /** A short name for exactly this sound: the hits to the millisecond, the lengths and the kit's version. */
 export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], sound: BassSound, seconds: number, played: number): string {
@@ -954,6 +958,17 @@ export function drumVoices(rate = OUTPUT_RATE): Record<DrumSound, Float32Array> 
 
   const tom = drop(len(0.45), rate, 170, 100, 0.06, 0.15);
 
+  // A big thin plate: low metal tones under a wash of noise, the brightest of it gone first.
+  const crash = jingles(len(CRASH_SECONDS), rate, [410, 587, 853, 1270, 1890, 2830], 0.75, [0], 9, 0);
+  const wash = noise(crash.length, 10);
+  biquad(wash, 'highpass', 2600, 0.6, rate);
+  const splash = noise(crash.length, 11);
+  biquad(splash, 'highpass', 6500, 0.7, rate);
+  for (let i = 0; i < crash.length; i++) {
+    const t = i / rate;
+    crash[i] = crash[i] * 0.7 + wash[i] * 0.55 * Math.exp(-t / 0.55) + splash[i] * (0.8 * Math.exp(-t / 0.06) + 0.35 * Math.exp(-t / 0.3));
+  }
+
   // Small jingles: high tones that don't line up, over a little noise, shaken twice close together.
   const tambourine = jingles(len(0.3), rate, [5400, 6900, 8300, 9700, 11300], 0.09, [0, 0.018], 6, 0.5);
   // Beads thrown forward: noise that swells before it stops.
@@ -973,6 +988,7 @@ export function drumVoices(rate = OUTPUT_RATE): Record<DrumSound, Float32Array> 
     hat: shaped(hat, rate, 0.3),
     openHat: shaped(openHat, rate, 0.3),
     tom: shaped(tom, rate, 0.65),
+    crash: shaped(crash, rate, 0.5),
     tambourine: shaped(tambourine, rate, 0.32),
     shaker: shaped(shaker, rate, 0.3),
     sleighBells: shaped(sleighBells, rate, 0.3),

@@ -341,7 +341,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     id: 'keysSound',
     name: 'Sound on a Keys track',
     where: "Tracks tab: tap a Keys track, then Sound in its Notes card. The small button with the sound's name on the keyboard and in Edit notes opens the same list.",
-    does: "What a Keys track's notes play on. Under Tinpan are its own synth sounds. Under Instruments from other apps are the synths and pianos installed on this device that work as plugins; one of those also has its presets and Show its controls under the row. Tapping a sound plays a note on it and picks it, and the track is made again in that sound. On a device without the instrument the track plays as it last sounded.",
+    does: "What a Keys track's notes play on. Under Tinpan are its own synth sounds, and Noise sweep up and Noise sweep down: hiss that opens or closes over the whole length of a note, for a build into a chorus or the start of one. Under Instruments from other apps are the synths and pianos installed on this device that work as plugins; one of those also has its presets and Show its controls under the row. Tapping a sound plays a note on it and picks it, and the track is made again in that sound. On a device without the instrument the track plays as it last sounded.",
     shown: [S('Instruments from other apps', 'ui/song/VoicePicker.tsx'), S('Find instruments', 'ui/song/VoicePicker.tsx'), S('Show its controls', 'ui/song/PluginControls.tsx')],
   },
   {

@@ -112,7 +112,8 @@ synth.
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.
   Recording again over part of a track plays the new recording there and keeps the old one as a lane,
   so nothing is lost. The joins fade over a moment so they don't click.
-- **Note tracks**: notes you can edit, played on one of the synth sounds (Bright, Hollow, Soft, Warm, Organ, Electric piano, Piano),
+- **Note tracks**: notes you can edit, played on one of the synth sounds (Bright, Hollow, Soft, Warm, Organ, Electric piano, Piano, and
+  a noise sweep up or down for building into a chorus, as long as the note it's on),
   picked from a list that plays each one as it's tapped. The list also has the instruments from other apps on this
   device (Audio Units, the synths and pianos that work in GarageBand), and Find instruments, a short list of ones to
   get from the App Store. A track on one has the instrument's presets and its own controls, where Play plays the
@@ -151,7 +152,7 @@ synth.
   Notes that would start before the song does are left out, and the card says how many.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
-  a hit and another for a louder one. Add a sound adds a tambourine, a shaker or sleigh bells. Touch and hold a hit
+  a hit and another for a louder one. Add a sound adds a crash, a tambourine, a shaker or sleigh bells. Touch and hold a hit
   to set its loudness (1 to 127) or roll it. Tap a sound's name to hear it and open its settings: mute, solo, its
   loudness in every beat, moving it to a track of its own, or taking it out. Sound at the top picks what the beats
   play on: Tinpan's kit, or a drum app on this device that works as a plugin, with its presets and controls. In an

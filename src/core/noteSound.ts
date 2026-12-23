@@ -4,6 +4,7 @@ import { madePlaced, madeTake, rebindMade } from './madeClips';
 import { MOST_NOTES, newNoteTrack, notesEnd, setNoteVoice, sortNotes, tidyNote, voiceOf, MIN_NOTE_LENGTH } from './noteTrack';
 import { addTrack } from './song';
 import { isStruck, Struck } from './struck';
+import { isSweep, Sweep } from './sweep';
 import { LOWEST_NOTE, OUTPUT_RATE, finishVersion, frameTime, lowPass, noteFrequency, playNotes, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
 import { beatKey, type NativeBeat } from './songBeat';
 import type { Clip, Note, Song, Take, Track, TrackPlugin } from './types';
@@ -151,7 +152,7 @@ export function clearNotes(song: Song, trackId: string, now: Date): Song {
  * `notes` played on `voice` as `seconds` of mono audio at `rate`. Each note comes up over the voice's
  * attack (never more than half the note, so a short note still reaches its level), holds, and falls away
  * over the voice's release after it ends, so no note starts or stops with a click. A struck voice fades
- * while it's held too (src/core/struck.ts). Its loudness is its
+ * while it's held too (src/core/struck.ts), and a noise sweep takes the note's length (src/core/sweep.ts). Its loudness is its
  * velocity (`velocityGain`), the same wherever it is in the track: a dense chord elsewhere is rounded off
  * where it plays (`softClip`), never by turning the whole track down. Yields how far along it is, 0 to 1, every so often.
  */
@@ -159,8 +160,8 @@ export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds:
   const out = new Float32Array(Math.max(0, Math.round(seconds * rate)));
   const shape = voiceShape(voice);
   const release = Math.max(1, Math.round(shape.release * rate));
-  // A struck note's next samples, worked out a block at a time.
-  const block = new Float64Array(isStruck(voice) ? 1024 : 0);
+  // A struck note's or a sweep's next samples, worked out a block at a time.
+  const block = new Float64Array(isStruck(voice) || isSweep(voice) ? 1024 : 0);
   let worked = 0;
   for (let i = 0; i < notes.length; i++) {
     const n = notes[i];
@@ -174,11 +175,11 @@ export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds:
     let [p0, p1, p2] = WARM_PHASES;
     const gain = PER_NOTE * velocityGain(n.velocity);
     const envelope = (k: number) => (k < attack ? k / attack : k < body ? 1 : 1 - (k - body) / release);
-    if (isStruck(voice)) {
-      const struck = new Struck(voice, noteFrequency(n.pitch), n.velocity, rate);
+    if (isStruck(voice) || isSweep(voice)) {
+      const made = isStruck(voice) ? new Struck(voice, noteFrequency(n.pitch), n.velocity, rate) : new Sweep(voice, n.pitch, body, rate);
       for (let from = start; from < end; from += block.length) {
         const count = Math.min(block.length, end - from);
-        struck.fill(block, count);
+        made.fill(block, count);
         for (let b = 0; b < count; b++) out[from + b] += block[b] * envelope(from + b - start) * gain;
       }
     } else for (let s = start; s < end; s++) {
@@ -211,7 +212,7 @@ export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds:
  * when there are no notes.
  */
 export function* playHeard(frames: Float32Array[], voice: SynthVoice, duration: number, rate = OUTPUT_RATE): Generator<number, Float32Array | null> {
-  if (!isStruck(voice)) return yield* playNotes(frames, voice, duration, rate);
+  if (!isStruck(voice) && !isSweep(voice)) return yield* playNotes(frames, voice, duration, rate);
   const out = yield* renderNotes(notesFromFrames(frames, new Date(0)), voice, duration, rate);
   return finishVersion(out, rate) ? out : null;
 }

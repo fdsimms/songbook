@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NO_INSTRUMENTS, instrumentChoices, instrumentNotice, type KeysSound } from '../../core/instruments';
 import { COLUMN } from '../../core/layout';
 import { pluginStatus, samePlugin, type PluginInfo } from '../../core/plugins';
-import { SYNTH_VOICES, SYNTH_VOICE_LABEL, type SynthVoice } from '../../core/synth';
+import { isSweep, LIVE_SWEEP } from '../../core/sweep';
+import { PITCHED_VOICES, SYNTH_VOICES, SYNTH_VOICE_LABEL, type SynthVoice } from '../../core/synth';
 import type { Song, TrackPlugin } from '../../core/types';
 import { keyDown, keyUp } from '../../state/keysSound';
 import { deviceName, pluginsUnavailable, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
@@ -27,12 +28,15 @@ export const VOICE_HINT: Record<SynthVoice, string> = {
   organ: 'Clean sine tones stacked at the note and above it, held at full level while a key is down, like a drawbar organ.',
   electricPiano: 'Mellow and bell-like. Notes fade as they are held, and hard ones are brighter.',
   piano: 'A simple piano. Notes fade as they are held, and hard ones are brighter.',
+  noiseUp: 'Hiss that gets brighter and louder until the note ends, for building into a chorus. Make the note as long as the build. Higher notes sweep higher.',
+  noiseDown: 'Hiss that starts bright and gets darker and quieter until the note ends, for the start of a chorus. Higher notes sweep higher.',
 };
 
-/** The note played when a sound is tapped (middle C), how loud, and for how long. */
+/** The note played when a sound is tapped (middle C), how loud, and for how long. A sweep plays all the way. */
 const TRY_NOTE = 60;
 const TRY_VELOCITY = 96;
 const TRY_MS = 900;
+const tryMs = (sound: KeysSound) => (!sound.instrument && sound.voice && isSweep(sound.voice) ? LIVE_SWEEP * 1000 : TRY_MS);
 
 export interface PickerProps {
   song: Song;
@@ -44,7 +48,7 @@ export interface PickerProps {
   /**
    * For a Keys track: the instruments from other apps, in the same list (src/core/instruments.ts). `picked` is the one
    * it's on, in place of `voice`; `make` is an installed one as the track's. Absent where only Tinpan's sounds
-   * can be used: a synth version and notes from a take.
+   * can be used: a synth version and notes from a take. Those play a tune, so they aren't offered the noise sweeps.
    */
   instruments?: { picked: TrackPlugin | null; make: (info: PluginInfo) => TrackPlugin; onPick: (instrument: TrackPlugin) => void };
   /** While recording: a tap picks the sound without playing it, since the microphone would hear it. */
@@ -127,6 +131,7 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
   const insets = useSafeAreaInsets();
   const contentWidth = useContentMax(COLUMN.list);
   const [sound, setSound] = useState<KeysSound>({ voice: first, instrument: instruments?.picked ?? null });
+  const voices = instruments ? SYNTH_VOICES : PITCHED_VOICES;
   // Counted, so tapping the sound already picked plays it again.
   const [taps, setTaps] = useState(0);
   usePlayKeys(song, storage, trackId ?? '', sound);
@@ -134,6 +139,8 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
   // After `usePlayKeys`, whose own effect has asked for the new sound by the time this waits for it.
   const muted = useRef(quiet);
   muted.current = quiet;
+  const playing = useRef(sound);
+  playing.current = sound;
   useEffect(() => {
     if (taps === 0 || muted.current) return;
     let live = true;
@@ -145,7 +152,7 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
       timer = setTimeout(() => {
         timer = null;
         keyUp(TRY_NOTE);
-      }, TRY_MS);
+      }, tryMs(playing.current));
     });
     return () => {
       live = false;
@@ -165,13 +172,13 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
         <View style={{ gap: space.sm }}>
           {instruments ? <Label>Tinpan</Label> : null}
           <SoundList>
-            {SYNTH_VOICES.map((v, i) => (
+            {voices.map((v, i) => (
               <SoundChoice
                 key={v}
                 name={SYNTH_VOICE_LABEL[v]}
                 detail={VOICE_HINT[v]}
                 on={!sound.instrument && v === sound.voice}
-                last={i === SYNTH_VOICES.length - 1}
+                last={i === voices.length - 1}
                 onPress={() => {
                   tap();
                   setSound({ voice: v, instrument: null });
