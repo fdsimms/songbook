@@ -25,6 +25,8 @@ import { TabSection } from './TabSection';
 import { canTab, tabSummary } from '../../core/tab';
 import type { PluginPlayback } from './Plugins';
 import { TrackTakes } from './TrackTakes';
+import { TrackTile } from './TrackTile';
+import { useTrackColor } from './trackColor';
 
 /** Asks, then deletes the track or group: the panel's Delete button and Spotlight's Delete track. */
 export function confirmDeleteTrack(track: Track, change: Change, onDone: () => void): void {
@@ -98,6 +100,7 @@ export function TrackPanel({
   scopeSwitch?: React.ReactNode;
 }) {
   const c = useColors();
+  const trackColor = useTrackColor();
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
   // The row of Clean up, Pitch correction or an effect that's open: one at a time.
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -119,6 +122,7 @@ export function TrackPanel({
         kind={track.isGroup ? 'Group' : 'Track'}
         title={track.name}
         onRename={(name) => edit({ name })}
+        tile={<TrackTile track={track} color={trackColor(song, track).block} side={44} />}
         menu={<MoreMenu label="More" items={actions} icon="ellipsis" fallback="⋯" color={c.inkSoft} diameter={36} />}
         onClose={onDone}
       />

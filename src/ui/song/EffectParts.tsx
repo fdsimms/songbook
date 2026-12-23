@@ -8,6 +8,7 @@ import { Icon, Label, pressDim, Slider, Switch } from '../kit';
 import { MARK_SIZE, useNoteHelp, useTermHelp } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { useBlockColor } from './TrackAccent';
 
 /**
  * The pieces every effect's settings are built from, on a track (Effects.tsx), its EQ (EqPanel.tsx), the
@@ -89,9 +90,9 @@ export function Effect({ title, help, on, onToggle, children }: { title: string;
   const row = useContext(EffectRowContext);
   if (row)
     return (
-      <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+      <View style={{ gap: space.md }}>
         <ListRow title={title} help={help} on={on} onToggle={onToggle} row={row} />
-        {row.open && on ? children : null}
+        {row.open && on ? <View style={{ gap: space.md, paddingBottom: space.sm }}>{children}</View> : null}
       </View>
     );
   return (
@@ -104,14 +105,19 @@ export function Effect({ title, help, on, onToggle, children }: { title: string;
 
 /**
  * An effect's line in a track's list: its number in the order, its name and what it's set to, which
- * opens it, and its switch. A plugin's card (Plugins.tsx) uses the same line.
+ * opens it, and its switch, on a block: in the track's color while it's on (`TrackAccent`), gray while it's off, so what
+ * changes the sound is seen without reading. A plugin's card (Plugins.tsx) uses the same line.
  */
 export function ListRow({ title, help, on, onToggle, row, detail }: { title: string; help?: TermId; on: boolean; onToggle: (on: boolean) => void; row: EffectRow; /** A second line under the name that stays while it's open (a plugin's maker). */ detail?: string }) {
   const c = useColors();
-  const note = useTermHelp(help);
+  const block = useBlockColor();
+  const lit = on && block !== null;
+  const ink = lit ? c.onTrack : on ? c.ink : c.inkSoft;
+  const soft = lit ? c.onTrack : c.inkSoft;
+  const note = useTermHelp(help, null, lit ? c.onTrack : undefined);
   return (
     <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: radius.md, backgroundColor: lit ? block : c.fill, paddingLeft: space.md, paddingRight: space.smd, paddingVertical: space.xsm }}>
         {/* The space up to the switch is part of the button: a thumb aimed at the chevron often lands just right of it. */}
         <Pressable
           accessibilityRole="button"
@@ -126,32 +132,32 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
               width: 24,
               height: 24,
               borderRadius: radius.pill,
-              backgroundColor: row.number ? c.fill : 'transparent',
+              backgroundColor: row.number ? (lit ? c.onTrack : c.raised) : 'transparent',
               borderWidth: row.number ? 0 : 1,
-              borderColor: c.border,
+              borderColor: c.controlEdge,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            {row.number ? <Text style={{ color: c.inkSoft, fontSize: size.caption, fontWeight: weight.semibold, ...tabular }}>{row.number}</Text> : null}
+            {row.number ? <Text style={{ color: lit ? block : c.inkSoft, fontSize: size.caption, fontWeight: weight.semibold, ...tabular }}>{row.number}</Text> : null}
           </View> : null}
           <View style={{ flex: 1, gap: space.xxs }}>
-            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
-            {detail ? <Text style={{ color: c.inkSoft, fontSize: size.caption }}>{detail}</Text> : null}
+            <Text style={{ color: ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+            {detail ? <Text style={{ color: soft, fontSize: size.caption }}>{detail}</Text> : null}
             {row.open ? null : (
-              <Text style={{ color: c.inkSoft, fontSize: size.small }} numberOfLines={2}>
+              <Text style={{ color: soft, fontSize: size.small }} numberOfLines={2}>
                 {row.summary}
               </Text>
             )}
           </View>
           <View style={{ width: 44, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
+            <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={lit ? c.onTrack : c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
           </View>
         </Pressable>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.smd }}>
           {row.open ? note.button : null}
           {row.grip}
-          <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
+          <Switch onBlock={lit} value={on} onValueChange={onToggle} accessibilityLabel={title} />
         </View>
       </View>
       {row.open ? note.panel : null}

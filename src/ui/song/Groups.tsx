@@ -5,7 +5,8 @@ import { isSilenced } from '../../core/volume';
 import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Chips, Label, Mark } from '../kit';
-import { dim, radius, size, space, trackColors, useColors } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
+import { useTrackColor } from './trackColor';
 
 /**
  * Group tracks on Layers (src/core/groups.ts): which group a track plays through, in its panel; which
@@ -43,6 +44,7 @@ export function TrackGroupPicker({ song, track, change, running }: { song: Song;
 /** The tracks in a group, in the group's panel: a box for each track that can be in one. */
 export function GroupTracks({ song, group, change }: { song: Song; group: Track; change: Change }) {
   const c = useColors();
+  const trackColor = useTrackColor();
   const choices = song.tracks.filter(canJoinGroup);
   return (
     <View style={{ gap: space.xs }}>
@@ -62,7 +64,7 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? dim.pressed : 1 })}
           >
             <Mark kind="check" on={on} />
-            <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
+            <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColor(song, t).block }} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
               {own && !on ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>In {own.name}</Text> : null}
@@ -81,6 +83,7 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
  */
 export function GroupLane({ song, group, pps }: { song: Song; group: Track; pps: number }) {
   const c = useColors();
+  const trackColor = useTrackColor();
   const silenced = isSilenced(group, song.tracks);
   return (
     <>
@@ -88,14 +91,14 @@ export function GroupLane({ song, group, pps }: { song: Song; group: Track; pps:
         <View
           key={span.start}
           pointerEvents="none"
-          style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: radius.xs, borderWidth: 1, borderColor: c.inkFaint, backgroundColor: c.fill, overflow: 'hidden', opacity: silenced ? 0.4 : 1 }}
+          style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: radius.md, backgroundColor: c.fill, overflow: 'hidden', opacity: silenced ? 0.4 : 1 }}
         >
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: space.xsm, paddingTop: space.xxs }}>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.sm, paddingTop: space.xsm }}>
             {group.name}
           </Text>
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, flexDirection: 'row' }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 6, flexDirection: 'row' }}>
             {span.members.map((id) => (
-              <View key={id} style={{ flex: 1, backgroundColor: trackColors[song.tracks.findIndex((t) => t.id === id) % trackColors.length] }} />
+              <View key={id} style={{ flex: 1, backgroundColor: trackColor(song, { id }).block }} />
             ))}
           </View>
         </View>

@@ -15,7 +15,8 @@ import { TempoFileRow } from './TempoFileRow';
 import { LeftOutNotice } from './LeftOutNotice';
 import { useNoteHelp, useTermHelp } from '../TermHelp';
 import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
-import { dim, radius, size, space, tabular, trackColors, useColors } from '../theme';
+import { useTrackColor } from './trackColor';
+import { dim, radius, size, space, tabular, useColors } from '../theme';
 
 /**
  * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), each
@@ -40,6 +41,7 @@ export function SharePanel({
   onClose: () => void;
 }) {
   const c = useColors();
+  const trackColor = useTrackColor();
   const [mode, setMode] = useState<'mix' | 'stems' | 'alarm'>('mix');
   // Muted tracks start unpicked: they aren't part of the song as it sounds. Groups too, which would be
   // their tracks a second time.
@@ -164,8 +166,6 @@ export function SharePanel({
           <View>
             {withClips.map((t) => {
               const on = picked.includes(t.id);
-              // A group's own color is the soft ink, as on Layers.
-              const color = t.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(t) % trackColors.length];
               return (
                 <Pressable
                   key={t.id}
@@ -176,7 +176,7 @@ export function SharePanel({
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? dim.pressed : 1 })}
                 >
                   <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
-                  <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: color }} />
+                  <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColor(song, t).block }} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
                     {t.isGroup ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Its tracks in one file</Text> : null}

@@ -343,7 +343,6 @@ export function DrumBeats({ song, storage, track, color, change, transport, disa
             bars={bars}
             shown={bar}
             starts={starts}
-            color={color}
             disabled={disabled}
             onShow={(b) => {
               if (running) following.current = false;
@@ -753,7 +752,7 @@ function StepRow({
               width: cellW,
               height: cellH,
               marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
-              borderRadius: cellW > 20 ? radius.xs : 4,
+              borderRadius: cellW > 20 ? radius.sm : radius.xs,
               backgroundColor: v === 0 ? c.fill : withAlpha(color, hitShade(velocity)),
               opacity: heard ? 1 : dim.disabled,
               borderWidth: s === marker || s === rolling ? stroke.ring : v === 0 && starts.includes(s) ? 1 : 0,
@@ -762,7 +761,7 @@ function StepRow({
               justifyContent: 'center',
             }}
           >
-            {v > 0 && rolls[s] > 1 ? <Text style={{ color: c.onColor, fontSize: size.tiny, fontWeight: weight.bold }}>{rolls[s]}</Text> : null}
+            {v > 0 && rolls[s] > 1 ? <Text style={{ color: hitShade(velocity) < 0.6 ? c.ink : c.onTrack, fontSize: size.tiny, fontWeight: weight.bold }}>{rolls[s]}</Text> : null}
           </Pressable>
         );
       })}

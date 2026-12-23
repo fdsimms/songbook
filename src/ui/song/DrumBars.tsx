@@ -14,7 +14,6 @@ export function DrumBars({
   bars,
   shown,
   starts,
-  color,
   disabled,
   onShow,
   onAdd,
@@ -23,7 +22,6 @@ export function DrumBars({
   shown: number;
   /** Where each group of steps starts, then the bar's length (`stepGroups`). */
   starts: number[];
-  color: string;
   disabled: boolean;
   onShow: (bar: number) => void;
   onAdd: () => void;
@@ -54,14 +52,14 @@ export function DrumBars({
               gap: space.xs,
               backgroundColor: on ? c.raised : c.fill,
               borderWidth: 1,
-              borderColor: on ? color : 'transparent',
+              borderColor: on ? c.accent : 'transparent',
             })}
           >
             <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>Bar {b + 1}</Text>
             <View style={{ flexDirection: 'row', gap: 1 }}>
               {Array.from({ length: n }, (_, s) => {
                 const hit = DRUM_SOUNDS.some((sound) => (steps[sound]?.[s] ?? 0) > 0);
-                return <View key={s} style={{ width: 4, height: 4, borderRadius: radius.xxs, marginLeft: s > 0 && starts.includes(s) ? 2 : 0, backgroundColor: hit ? color : c.border }} />;
+                return <View key={s} style={{ width: 4, height: 4, borderRadius: radius.xxs, marginLeft: s > 0 && starts.includes(s) ? 2 : 0, backgroundColor: hit ? c.accent : c.border }} />;
               })}
             </View>
           </Pressable>

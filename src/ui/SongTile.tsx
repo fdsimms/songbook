@@ -7,9 +7,12 @@ import { canReadPeaks, useSongPeaks } from '../state/peaks';
 import type { Storage } from '../state/storage';
 import { radius, useColors, useWideScale, weight } from './theme';
 
-/** The plain color for a song color key, for a tile or a band. */
+/**
+ * A song's color as a bright block with dark ink (`onTrack`) on it, like a track's clips: its tile, its card at the top
+ * of the list, its mark beside the title. The band at the top of its screen is the deeper `light`, with white on it.
+ */
 export function songTileColor(key: SongColorKey): string {
-  return (SONG_COLORS.find((c) => c.key === key) ?? SONG_COLORS[0]).light;
+  return (SONG_COLORS.find((c) => c.key === key) ?? SONG_COLORS[0]).dark;
 }
 
 /** How many bars a song's tile draws of its waveform. */
@@ -17,7 +20,7 @@ const TILE_BARS = 7;
 
 /**
  * A square in the song's color with a letter or number in it: the song's place in a list (the song list,
- * setlists). White on every song color, in light and dark alike. Given `wave`, it draws the song's
+ * setlists). Dark ink on every song color, in light and dark alike. Given `wave`, it draws the song's
  * waveform as a few bars instead of the letter (the song list, `SongWaveTile`): null while it's read, which
  * is the plain color, so the tile never swaps a letter for a waveform.
  */
@@ -33,9 +36,9 @@ export function SongTile({ color, text, side: phoneSide = 48, wave }: { color: S
       style={{ width: side, height: side, borderRadius: Math.round(side * 0.29), backgroundColor: songTileColor(color), alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: barW - 1 }}
     >
       {wave === undefined ? (
-        <Text style={{ color: c.onColor, fontSize: Math.round(phoneSide * 0.45), fontWeight: weight.bold }}>{text}</Text>
+        <Text style={{ color: c.onTrack, fontSize: Math.round(phoneSide * 0.45), fontWeight: weight.bold }}>{text}</Text>
       ) : (
-        bars.map((h, i) => <View key={i} style={{ width: barW, height: Math.max(barW, Math.round(h * side * 0.52)), borderRadius: radius.pill, backgroundColor: 'rgba(255, 255, 255, 0.9)' }} />)
+        bars.map((h, i) => <View key={i} style={{ width: barW, height: Math.max(barW, Math.round(h * side * 0.52)), borderRadius: radius.pill, backgroundColor: c.onTrack }} />)
       )}
     </View>
   );

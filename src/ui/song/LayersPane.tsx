@@ -6,7 +6,7 @@ import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInst
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, editSection, mixLoop, newSection } from '../../core/loop';
 import { dragRange, grabRange, rangeIsOn, rangeLoop, rangeOver, type LoopRange, type RangeGrab } from '../../core/loopRange';
-import { deskMiddle, deskPanes, narrowTracks, panelShare, sheetPlacement, tracksChrome } from '../../core/layout';
+import { deskMiddle, deskPanes, narrowTracks, panelShare, sheetPlacement, trackColumn, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
@@ -43,9 +43,8 @@ import { useClipBoard } from '../../state/clipboard';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
 import { Body, Button, Icon, NudgeRow, PanelBody, PanelHeader, pressDim, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
-import { dim, radius, size, space, stroke, tabular, trackColors, tracking, useColors, useSongLayout, weight } from '../theme';
+import { dim, radius, size, space, stroke, tabular, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
 import { Waveform } from '../Waveform';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
@@ -62,7 +61,7 @@ import { NotesLaneHeader, NotesLaneRow, NOTES_H, showsNotes } from './NotesLane'
 import { TabLaneHeader, TabLaneRow, TAB_H, showsTab } from './TabLane';
 import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
-import { NEW_ROW, TrackDragLayer, useTrackDrag, type TrackDragHandlers } from './TrackDrag';
+import { NEW_ROW, TrackDragLayer, useTrackDrag } from './TrackDrag';
 import { useGroupTracks } from './GroupTracksSheet';
 import { groupOf, layerRows, membersOf, setGroup } from '../../core/groups';
 import { TightenClip } from './Tighten';
@@ -74,7 +73,6 @@ import { canPickClip, groupShift, moveClips, pickedClips, togglePicked } from '.
 import { SelectionDot } from '../RowSelection';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
-import { hasEffects } from '../../core/effects';
 import { moveSectionTo } from '../../core/arrange';
 import { newId } from '../../core/id';
 import { laidOver } from '../../core/overlap';
@@ -82,16 +80,21 @@ import { isMadeTrack, moveMade, playedOf } from '../../core/madeClips';
 import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
+import { Playhead } from './Playhead';
 import { SectionBar } from './SectionHandles';
-import { TrackFader, TrackPan } from './TrackFader';
+import { useWordsLane, WordsLane, WordsLaneHeader } from './WordsLane';
+import { MadeClip } from './MadeClip';
+import { useTrackColor } from './trackColor';
+import { TrackAccent } from './TrackAccent';
+import { TrackDock } from './TrackDock';
+import { HEADER_W, NEW_ROW_H, NewTrackHeader, TrackHeader } from './TrackHeader';
 import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, PlayheadSteps, songIsPlaying } from './LayerTransport';
-import { LANE_H, LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
+import { LANE_H, LaneHeaders, LaneRows } from './TakeLanes';
 import { HeldScrollView, ScrollHoldContext, TimelineScrollContext, useHoldFlag, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
 import type { LayersTarget } from '../../core/songSearch';
 import { useLayersFocus, useTrackCommands } from './TrackCommands';
-import { LaneToggle } from './LaneToggle';
 import { EffectPanel } from './EffectPanel';
 import type { EffectStep } from '../../core/effectOrder';
 import { reopenSpotlight } from '../Spotlight';
@@ -132,14 +135,6 @@ function pickTrack(selection: Selection, id: string): Selection {
   return selection?.kind === 'track' && selection.id === id ? null : { kind: 'track', id };
 }
 
-/** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
-const HEADER_W = 168;
-/** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record, which fit on a track in a group too. */
-const NARROW_HEADER_W = 104;
-/** Mute, solo and record in narrow mode: smaller than the full header's, a little apart. */
-const NARROW_TOGGLE = { width: 26, height: 24 };
-/** The New track row, shorter than a track's: it holds only a name and R. */
-const NEW_ROW_H = 48;
 /** The loop strip along the top of the ruler, where the loop range is drawn and dragged, and the ruler's numbers below it. */
 const RANGE_STRIP_H = 12;
 const RULER_H = 28 + RANGE_STRIP_H;
@@ -215,7 +210,13 @@ export function LayersPane({
   const narrow = narrowTracks(settings.trackWidth, win.width, win.height, split ? deskMiddle(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths) : win.width);
   // Rows set by a pinch up and down (src/core/trackHeight.ts). A compact row has room for the narrow controls only.
   const rowH = trackRowHeight(settings.trackHeight);
-  const narrowHeader = narrow || rowH < TRACK_HEIGHTS.normal;
+  // The words and chords along the top, with the ball (WordsLane.tsx).
+  const wordsLane = useWordsLane(song);
+  /** Where the tracks' rows start, under the ruler, the sections and the words. */
+  const lanesTop = RULER_H + SECTION_H + wordsLane.height;
+  const column = trackColumn(narrow || rowH < TRACK_HEIGHTS.normal, win.width, win.height);
+  // The track whose controls are above the transport, where the column has only tiles (TrackDock.tsx).
+  const [docked, setDocked] = useState<string | null>(null);
   const chrome = tracksChrome(win.width, win.height);
   const page = useRef<ScrollViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -264,6 +265,8 @@ export function LayersPane({
     setNoteEntry(track.id);
   }
   const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
+  const toggleWords = () => void updateSettings({ wordsLane: !settings.wordsLane });
+  const wordsTitle = settings.wordsLane ? 'Hide the words and chords' : 'Show the words and chords';
   // Where the panel's handle left it, kept as a share of the pane so it holds its proportion when the window or the phone turns.
   const onPanelResize = useCallback(
     (size: number) => void updateSettings({ panelSize: { ...settings.panelSize, [dock.edge]: panelShare(size, pane, dock.edge) } }),
@@ -346,6 +349,15 @@ export function LayersPane({
     stop: () => void transport.stop(),
   };
 
+  // Picking a track's clip, or a track to record on, picks the track.
+  const dockTrack = song.tracks.find((t) => t.id === docked) ?? armedTrack ?? layerRows(song.tracks)[0] ?? null;
+  const clipOn = selection?.kind === 'clip' ? song.tracks.find((t) => t.clips.some((k) => k.id === selection.id))?.id : undefined;
+  useEffect(() => {
+    if (clipOn) setDocked(clipOn);
+  }, [clipOn]);
+  useEffect(() => {
+    if (armed !== 'new') setDocked(armed);
+  }, [armed]);
   // A deleted track can't stay armed.
   useEffect(() => {
     if (armed !== 'new' && !song.tracks.some((t) => t.id === armed)) setArmed('new');
@@ -469,7 +481,7 @@ export function LayersPane({
       const midY = (t[0].pageY + t[1].pageY) / 2;
       page.current?.measureInWindow((_x, top) => {
         const screenY = midY - top;
-        heightAnchor.current = { place: rowPlace(latestRows.current, pageY.current + screenY - rowsTop.current - RULER_H - SECTION_H), screenY };
+        heightAnchor.current = { place: rowPlace(latestRows.current, pageY.current + screenY - rowsTop.current - lanesTop), screenY };
       });
     }
     pinch.current = { dist: upDown ? Math.abs(t[0].pageY - t[1].pageY) : gap(t), pps, seconds: (scrollX.current + mid) / pps, upDown, height: settings.trackHeight, last: settings.trackHeight };
@@ -664,16 +676,15 @@ export function LayersPane({
     setSelection({ kind: 'section', id: section.id });
   }
 
+  const trackColor = useTrackColor();
   // In the order Layers shows them, each group with its tracks under it (src/core/groups.ts); a track
   // keeps its color by where it is in the song.
-  // A group's own color is the soft ink, so it never looks like one of its tracks.
-  const colorOf = (track: Track | null, index: number) => (track?.isGroup ? c.inkSoft : trackColors[index % trackColors.length]);
   // A folded group shows only its own row, whose lane carries a block over where its tracks have sound.
   const lanes = [
     ...layerRows(song.tracks)
       .filter((t) => !folded.includes(groupOf(song.tracks, t)?.id ?? ''))
-      .map((t) => ({ track: t as Track | null, index: song.tracks.indexOf(t), member: !!groupOf(song.tracks, t) })),
-    { track: null, index: song.tracks.length, member: false },
+      .map((t) => ({ track: t as Track | null, member: !!groupOf(song.tracks, t) })),
+    { track: null, member: false },
   ];
   // How tall each row is with what's shown under it, as drawn below (src/core/trackRows.ts).
   const rows = lanes.map(({ track }) => ({
@@ -707,7 +718,7 @@ export function LayersPane({
     const a = heightAnchor.current;
     if (!a) return;
     // After the rows have their new height, scroll so the same row is under the fingers again.
-    const frame = requestAnimationFrame(() => page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + placeTop(latestRows.current, a.place) - a.screenY), animated: false }));
+    const frame = requestAnimationFrame(() => page.current?.scrollTo({ y: Math.max(0, rowsTop.current + lanesTop + placeTop(latestRows.current, a.place) - a.screenY), animated: false }));
     return () => cancelAnimationFrame(frame);
   }, [rowH]);
   const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : selection.kind === 'effect' ? `${selection.track}:${selection.effect}` : ''}` : '';
@@ -715,7 +726,7 @@ export function LayersPane({
     if (!selection || mixing || selection.kind === 'section' || selection.kind === 'merge') return null;
     const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;
     const lane = lanes.findIndex((l) => l.track?.id === trackId);
-    return lane < 0 ? null : rowsTop.current + RULER_H + SECTION_H + rowTop(rows, lane) - rowH / 2;
+    return lane < 0 ? null : rowsTop.current + lanesTop + rowTop(rows, lane) - rowH / 2;
   });
   // A newly selected clip opens on its own controls, with its panel put away.
   useEffect(() => {
@@ -733,17 +744,22 @@ export function LayersPane({
   const panel = (
     <>
           {selection?.kind === 'effect' && effectTrack ? (
-            <EffectPanel song={song} track={effectTrack} effect={selection.effect} storage={storage} change={change} playing={songPlaying} onDone={() => setSelection(null)} onOpenTrack={() => setSelection({ kind: 'track', id: effectTrack.id })} onSearch={reopenSpotlight} />
+            <TrackAccent song={song} track={effectTrack}>
+              <EffectPanel song={song} track={effectTrack} effect={selection.effect} storage={storage} change={change} playing={songPlaying} onDone={() => setSelection(null)} onOpenTrack={() => setSelection({ kind: 'track', id: effectTrack.id })} onSearch={reopenSpotlight} />
+            </TrackAccent>
           ) : selectedClip && !showTrack ? (
-            <ClipPanel song={song} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={running} />
+            <TrackAccent song={song} track={clipTrack}>
+              <ClipPanel song={song} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={running} />
+            </TrackAccent>
           ) : showTrack ? (
+            <TrackAccent song={song} track={showTrack}>
             <View style={{ gap: space.md }}>
             {showTrack.drums ? (
               <DrumBeats
                 song={song}
                 storage={storage}
                 track={showTrack}
-                color={trackColors[song.tracks.indexOf(showTrack) % trackColors.length]}
+                color={trackColor(song, showTrack).block}
                 change={change}
                 transport={transport}
                 disabled={recording}
@@ -777,6 +793,7 @@ export function LayersPane({
               scopeSwitch={scopeSwitch}
             />
             </View>
+            </TrackAccent>
           ) : selection?.kind === 'songReverb' ? (
             <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'songEcho' ? (
@@ -972,7 +989,8 @@ export function LayersPane({
                   ...(mixing
                     ? []
                     : [
-                        { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, group: true, onPress: () => zoomBy(1.5) },
+                        { title: wordsTitle, icon: 'text.quote' as const, group: true, onPress: toggleWords },
+                        { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, onPress: () => zoomBy(1.5) },
                         { title: 'Zoom out', icon: 'minus.magnifyingglass' as const, onPress: () => zoomBy(1 / 1.5) },
                         { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', icon: narrow ? ('arrow.left.and.right' as const) : ('arrow.right.to.line' as const), onPress: toggleNarrow },
                       ]),
@@ -1015,21 +1033,28 @@ export function LayersPane({
         ) : (
         <View onLayout={(e) => (rowsTop.current = e.nativeEvent.layout.y)} style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
-          <View style={{ width: Math.round((narrowHeader ? NARROW_HEADER_W : HEADER_W) * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
+          <View style={{ width: Math.round(HEADER_W[column] * (column === 'tiles' ? 1 : textScale)), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
               {chrome.oneRowToolbar ? <PlayheadSteps song={song} transport={transport} ruler beatsOnly={narrow} /> : null}
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add a section at the playhead"
-              disabled={running}
-              onPress={addSectionAtPlayhead}
-              style={pressDim({ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? dim.disabled : 1 })}
-            >
-              <Icon name="plus" size={14} color={c.accent} fallback="+" />
-              <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Section</Text>
-            </Pressable>
-            {lanes.map(({ track, index, member }) =>
+            <View style={{ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add a section at the playhead"
+                disabled={running}
+                onPress={addSectionAtPlayhead}
+                style={pressDim({ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: running ? dim.disabled : 1 })}
+              >
+                <Icon name="plus" size={14} color={c.accent} fallback="+" />
+                <Text numberOfLines={1} style={{ flexShrink: 1, color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>{column === 'tiles' ? '' : 'Section'}</Text>
+              </Pressable>
+              {/* Over the row it shows and hides. */}
+              <Pressable accessibilityRole="switch" accessibilityLabel="Words and chords" accessibilityState={{ checked: settings.wordsLane }} hitSlop={8} onPress={toggleWords} style={pressDim()}>
+                <Icon name="text.quote" size={14} color={settings.wordsLane ? c.accent : c.inkFaint} fallback="❝" />
+              </Pressable>
+            </View>
+            <WordsLaneHeader shape={wordsLane} narrow={column !== 'wide'} />
+            {lanes.map(({ track, member }) =>
               track ? (
                 <View key={track.id} onLayout={trackDrag.onBox(track.id)}>
                 <TrackHeader
@@ -1038,16 +1063,21 @@ export function LayersPane({
                   drag={trackDrag.handlers(track.id)}
                   folded={track.isGroup ? folded.includes(track.id) : undefined}
                   onFold={track.isGroup && membersOf(song.tracks, track.id).length > 0 ? () => setFolded((f) => (f.includes(track.id) ? f.filter((id) => id !== track.id) : [...f, track.id])) : undefined}
-                  narrow={narrowHeader}
+                  column={column}
                   rowH={rowH}
                   lanes={lanesOf(song, track).length}
                   lanesOpen={lanesOpen === track.id}
                   onLanes={() => setLanesOpen(lanesOpen === track.id ? null : track.id)}
-                  color={colorOf(track, index)}
-                  selected={(selection?.kind === 'track' && selection.id === track.id) || effectTrack?.id === track.id}
+                  color={trackColor(song, track).block}
+                  selected={column === 'tiles' && !hasPanel ? dockTrack?.id === track.id : (selection?.kind === 'track' && selection.id === track.id) || effectTrack?.id === track.id}
                   armed={armed === track.id}
                   disabled={recording}
-                  onSelect={() => !trackDrag.justDropped() && setSelection(pickTrack(selection, track.id))}
+                  onSelect={() => {
+                    if (trackDrag.justDropped()) return;
+                    // Its controls come up above the transport first; its panel opens from there, or on a second tap.
+                    if (column !== 'tiles' || hasPanel || dockTrack?.id === track.id) setSelection(pickTrack(selection, track.id));
+                    setDocked(track.id);
+                  }}
                   onEffects={() => {
                     setSelection({ kind: 'track', id: track.id });
                     void updateSettings({ trackPanel: 'effects' });
@@ -1057,17 +1087,17 @@ export function LayersPane({
                   onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
                   onEdit={(changes) => change((s) => editTrack(s, track.id, changes, new Date()))}
                 />
-                {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={colorOf(track, index)} transport={transport} /> : null}
-                {showsNotes(track) ? <NotesLaneHeader color={colorOf(track, index)} /> : null}
-                {showsTab(track) ? <TabLaneHeader song={song} color={colorOf(track, index)} /> : null}
+                {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={trackColor(song, track).block} transport={transport} bare={column === 'tiles'} /> : null}
+                {showsNotes(track) ? <NotesLaneHeader color={trackColor(song, track).block} /> : null}
+                {showsTab(track) ? <TabLaneHeader song={song} color={trackColor(song, track).block} bare={column === 'tiles'} /> : null}
                 </View>
               ) : (
                 <View key="new" onLayout={trackDrag.onBox(NEW_ROW)}>
-                  <NewTrackHeader armed={armed === 'new'} disabled={recording} narrow={narrowHeader} onArm={() => setArmed('new')} />
+                  <NewTrackHeader armed={armed === 'new'} disabled={recording} narrow={column !== 'wide'} onArm={() => setArmed('new')} />
                 </View>
               ),
             )}
-            <TrackDragLayer drag={trackDrag} tracks={song.tracks} colorOf={(t) => colorOf(t, song.tracks.indexOf(t))} />
+            <TrackDragLayer drag={trackDrag} tracks={song.tracks} colorOf={(t) => trackColor(song, t).block} />
           </View>
 
           <View
@@ -1105,7 +1135,7 @@ export function LayersPane({
             enabled={!pinching}
             style={{ flexGrow: 0 }}
           >
-            <View style={{ width }}>
+            <View style={{ width, backgroundColor: c.surface }}>
               <Ruler width={width} pps={pps} grid={song} range={loopRange} rangeLocked={loopLocked} onRange={setLoopRange} onRangeToggle={() => loopRange && setLoop({ ...loopRange, on: !loopRange.on })} onRangeDone={rangeDone} snap={rangeSnap} rangeMinLength={rangeMinLength} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
               <SectionLane
                 song={song}
@@ -1120,7 +1150,9 @@ export function LayersPane({
                 onMove={(id, at) => change((s) => moveSectionTo(s, id, at, newId, new Date()), { now: true })}
                 onDragging={setSectionDragging}
               />
-              {lanes.map(({ track, index }) => (
+              <BeatGrid pps={pps} grid={song} width={width} />
+              <WordsLane song={song} shape={wordsLane} pps={pps} width={width} onSeek={(t) => !justDragged() && seek(t)} />
+              {lanes.map(({ track }) => (
                 <React.Fragment key={track?.id ?? 'new'}>
                 <Pressable
                   accessibilityLabel={track ? `${track.name} timeline` : 'New track timeline'}
@@ -1131,7 +1163,7 @@ export function LayersPane({
                     // While picking, a tap off the clips only moves the playhead: Done ends it.
                     if (!picking) setSelection(null);
                   }}
-                  style={{ height: track ? rowH : NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
+                  style={{ height: track ? rowH : NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border }}
                 >
                   {track ? null : <NewTrackHint armed={armed === 'new'} />}
                   {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} /> : null}
@@ -1143,7 +1175,7 @@ export function LayersPane({
                           song={song}
                           clip={clip}
                           pps={pps}
-                          color={colorOf(track, index)}
+                          color={trackColor(song, track).block}
                           dim={isSilenced(track, song.tracks)}
                           selected={picking ? picking.includes(clip.id) : selection?.kind === 'clip' && selection.id === clip.id}
                           picking={picking ? !track.drums && !track.notes : false}
@@ -1179,15 +1211,16 @@ export function LayersPane({
                       ))
                     : null}
                   {/* An empty track has nothing for the dips to turn down, so its lane stays clear. */}
-                  {track && track.clips.length > 0 ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={rowH} color={colorOf(track, index)} /> : null}
+                  {track && track.clips.length > 0 ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={rowH} color={trackColor(song, track).line} /> : null}
                   {track ? (
                     <LineLanes
+                      song={song}
                       track={track}
                       kind={shownLineKind(track, lineKind)}
                       pps={pps}
                       width={width}
                       height={rowH}
-                      color={colorOf(track, index)}
+                      color={trackColor(song, track).line}
                       editing={selectedTrack?.id === track.id && !recording}
                       picked={selectedTrack?.id === track.id ? point : null}
                       onPick={setPoint}
@@ -1208,7 +1241,7 @@ export function LayersPane({
                         bottom: 4,
                         left: recordFrom.current * pps,
                         width: Math.max(2, (transport.position - recordFrom.current) * pps),
-                        borderRadius: radius.xs,
+                        borderRadius: radius.md,
                         backgroundColor: c.record,
                         opacity: 0.35,
                       }}
@@ -1216,17 +1249,13 @@ export function LayersPane({
                   ) : null}
                 </Pressable>
                 {track && lanesOpen === track.id && lanesOf(song, track).length > 1 ? (
-                  <LaneRows song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} locked={running} />
+                  <LaneRows song={song} track={track} color={trackColor(song, track)} pps={pps} width={width} storage={storage} change={change} locked={running} />
                 ) : null}
-                {track && showsNotes(track) ? <NotesLaneRow song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} playback={playback} playing={songPlaying} /> : null}
-                {track && showsTab(track) ? <TabLaneRow song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} /> : null}
+                {track && showsNotes(track) ? <NotesLaneRow song={song} track={track} color={trackColor(song, track).line} pps={pps} width={width} storage={storage} change={change} playback={playback} playing={songPlaying} /> : null}
+                {track && showsTab(track) ? <TabLaneRow song={song} track={track} color={trackColor(song, track).line} pps={pps} width={width} storage={storage} change={change} /> : null}
                 </React.Fragment>
               ))}
-              <BeatGrid pps={pps} grid={song} width={width} />
-              <View
-                pointerEvents="none"
-                style={{ position: 'absolute', top: 0, bottom: 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
-              />
+              <Playhead transport={transport} held={scrubbing} pps={pps} rulerH={RULER_H} wordsTop={RULER_H + SECTION_H} words={wordsLane} />
               {selectedSection && !sectionPanel && !sectionDragging ? (
                 <SectionBar
                   section={selectedSection}
@@ -1263,6 +1292,8 @@ export function LayersPane({
                   ? PICKING_HINT
                   : lanesOpen
                   ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.'
+                  : column === 'tiles'
+                  ? "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's picture for its volume, mute, solo and record, then Sound for its effects."
                   : "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's name for its effects."}
               </Text>
             </View>
@@ -1280,6 +1311,19 @@ export function LayersPane({
       </View>
       {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} playback={keysPlayback} /> : null}
 
+      {column === 'tiles' && dockTrack && !mixing && !hasPanel && !keysTrack ? (
+        <TrackDock
+          track={dockTrack}
+          color={trackColor(song, dockTrack).block}
+          armed={armed === dockTrack.id}
+          disabled={recording}
+          onMute={() => change((s) => editTrack(s, dockTrack.id, { muted: !dockTrack.muted }, new Date()))}
+          onSolo={() => change((s) => editTrack(s, dockTrack.id, { solo: !dockTrack.solo }, new Date()))}
+          onArm={() => setArmed(armed === dockTrack.id ? 'new' : dockTrack.id)}
+          onSound={() => setSelection({ kind: 'track', id: dockTrack.id })}
+          onEdit={(changes) => change((s) => editTrack(s, dockTrack.id, changes, new Date()))}
+        />
+      ) : null}
       {split ? null : <LayerTransport
         song={song}
         change={change}
@@ -1302,246 +1346,6 @@ export function LayersPane({
   );
 }
 
-function TrackHeader({
-  track,
-  member,
-  drag,
-  folded,
-  onFold,
-  narrow,
-  rowH,
-  color,
-  selected,
-  armed,
-  disabled,
-  onSelect,
-  onEffects,
-  onArm,
-  onMute,
-  onSolo,
-  onEdit,
-  lanes,
-  lanesOpen,
-  onLanes,
-}: {
-  track: Track;
-  /** In a group, so set in under the group's row. */
-  member: boolean;
-  /** Touch and hold the name to drag the track onto a group (src/ui/song/TrackDrag.tsx); none for a group or a reference. */
-  drag?: TrackDragHandlers;
-  /** On a group's header: whether its tracks are folded away, and how to fold or unfold them. */
-  folded?: boolean;
-  onFold?: () => void;
-  /** Narrow mode: the name, mute, solo and record only. Volume and pan are in the track's panel. */
-  narrow: boolean;
-  /** How tall the row is (`Settings.trackHeight`). */
-  rowH: number;
-  color: string;
-  selected: boolean;
-  armed: boolean;
-  disabled: boolean;
-  onSelect: () => void;
-  /** Selects the track with its effects showing (the FX mark, beside the name). */
-  onEffects: () => void;
-  onArm: () => void;
-  onMute: () => void;
-  onSolo: () => void;
-  /** Sets the track's volume or pan, from its fader and pan slider. */
-  onEdit: (changes: { volume?: number; pan?: number }) => void;
-  /** How many recordings the track can comp from (src/core/comp.ts); the toggle shows from two. */
-  lanes: number;
-  lanesOpen: boolean;
-  onLanes: () => void;
-}) {
-  const c = useColors();
-  if (narrow) {
-    return (
-      <Pressable accessible={false} onPress={onSelect} style={{ height: rowH, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
-        <View style={{ width: 4, backgroundColor: color }} />
-        {member ? <MemberLine /> : null}
-        <View style={{ flex: 1, paddingLeft: member ? space.md : 6, paddingRight: space.xxs, justifyContent: 'center', gap: space.xsm }}>
-          <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
-            <Pressable
-              onPress={onSelect}
-              accessibilityRole="button"
-              accessibilityLabel={`${track.name}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings`}
-              accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
-              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
-            >
-              <KindMark track={track} />
-              <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
-                {track.name}
-              </Text>
-            </Pressable>
-          </View>
-          <View style={{ flexDirection: 'row', gap: space.xxs }}>
-            <LaneToggle
-              letter="M"
-              label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
-              on={track.muted}
-              kind="mute"
-              onPress={onMute}
-              {...NARROW_TOGGLE}
-            />
-            <LaneToggle
-              letter="S"
-              label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
-              on={track.solo}
-              kind="solo"
-              onPress={onSolo}
-              {...NARROW_TOGGLE}
-            />
-            {track.reference || track.drums || track.notes || track.isGroup ? null : (
-              <LaneToggle
-                letter="R"
-                label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
-                on={armed}
-                kind="record"
-                disabled={disabled}
-                onPress={onArm}
-                {...NARROW_TOGGLE}
-              />
-            )}
-          </View>
-        </View>
-      </Pressable>
-    );
-  }
-  // A tap anywhere on the header that isn't a control selects the track, the same as its name.
-  return (
-    <Pressable accessible={false} onPress={onSelect} style={{ height: rowH, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
-      {/* The track's color, the same as its clips'. */}
-      <View style={{ width: 4, backgroundColor: color }} />
-      {member ? <MemberLine /> : null}
-      <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: space.xs }}>
-        <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
-        <Pressable
-          onPress={onSelect}
-          accessibilityRole="button"
-          accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
-          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
-          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
-        >
-          <KindMark track={track} />
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
-            {track.name}
-          </Text>
-          {track.reference ? <Icon name="book" size={12} color={c.inkSoft} fallback="R" /> : null}
-        </Pressable>
-        {/* Effects are on. A tap opens them in the track's panel. */}
-        {hasEffects(track) ? (
-          <Pressable
-            onPress={onEffects}
-            accessibilityRole="button"
-            accessibilityLabel={`Effects on ${track.name}, show them`}
-            hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
-            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: space.xs, paddingVertical: space.xxs, opacity: pressed ? dim.pressed : 1 })}
-          >
-            <Text style={{ color: c.inkSoft, fontSize: size.micro, fontWeight: weight.bold, letterSpacing: tracking.caps }}>FX</Text>
-          </Pressable>
-        ) : null}
-        {lanes > 1 ? <LanesToggle count={lanes} open={lanesOpen} name={track.name} onPress={onLanes} /> : null}
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <LaneToggle
-            letter="M"
-            label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
-            on={track.muted}
-            kind="mute"
-            onPress={onMute}
-          />
-          <LaneToggle
-            letter="S"
-            label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
-            on={track.solo}
-            kind="solo"
-            onPress={onSolo}
-          />
-          {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
-              Drums or a note track, whose clip is made again from the beats or notes, nor a group, which plays only its tracks. */}
-          {track.reference || track.drums || track.notes || track.isGroup ? null : (
-            <LaneToggle
-              letter="R"
-              label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
-              on={armed}
-              kind="record"
-              disabled={disabled}
-              onPress={onArm}
-            />
-          )}
-        </View>
-        <View style={{ marginTop: space.xs, marginBottom: space.xxs }}>
-          <TrackPan track={track} selected={selected} edit={onEdit} />
-        </View>
-      </View>
-      {/* The track's volume, with how loud it plays filling the groove. */}
-      <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
-        <TrackFader track={track} color={color} height={rowH - 16} selected={selected} edit={onEdit} hitSlop={{ left: 4, right: 8, top: 8, bottom: 8 }} />
-      </View>
-    </Pressable>
-  );
-}
-
-/** The mark before a track's name that says what it is made of: a waveform, piano keys or the drum grid. A group has its own mark. */
-const KIND_ICON: Record<TrackKind, { name: React.ComponentProps<typeof Icon>['name']; fallback: string }> = {
-  group: { name: 'square.stack.3d.up', fallback: '▤' },
-  drums: { name: 'square.grid.3x3.fill', fallback: '▦' },
-  synth: { name: 'pianokeys', fallback: '♪' },
-  audio: { name: 'waveform', fallback: '∿' },
-};
-function KindMark({ track }: { track: Track }) {
-  const c = useColors();
-  const mark = KIND_ICON[trackKindOf(track)];
-  return <Icon name={mark.name} size={12} color={c.inkSoft} fallback={mark.fallback} />;
-}
-
-/** Beside a track in a group, joining it to the group's row above. */
-function MemberLine() {
-  const c = useColors();
-  return <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 0, bottom: 0, width: 2, backgroundColor: c.inkFaint, opacity: 0.5 }} />;
-}
-
-/** Folds a group's tracks away, or shows them again. */
-function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={folded ? `Show the tracks in ${name}` : `Hide the tracks in ${name}`} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}>
-      <Icon name={folded ? 'chevron.right' : 'chevron.down'} size={12} color={c.inkSoft} fallback={folded ? '▸' : '▾'} />
-    </Pressable>
-  );
-}
-
-/** The New track row's header: an empty slot in the track's place. Only its R turns red while recording goes on it. */
-function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; disabled: boolean; narrow: boolean; onArm: () => void }) {
-  const c = useColors();
-  return (
-    <View style={{ height: NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
-      <View style={{ width: 4, backgroundColor: c.inkFaint, opacity: 0.5 }} />
-      <View style={{ flex: 1, margin: space.xsm, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <Icon name="plus" size={12} color={c.inkSoft} fallback="+" />
-        {/* The narrow column has room for the plus and R only: the name is left to the R's own label. */}
-        {narrow ? (
-          <View style={{ flex: 1 }} />
-        ) : (
-          <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-            New track
-          </Text>
-        )}
-        <LaneToggle
-          letter="R"
-          label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
-          on={armed}
-          kind="record"
-          disabled={disabled}
-          onPress={onArm}
-        />
-      </View>
-    </View>
-  );
-}
-
 /** The New track row's lane: a gray slot saying what recording there does. */
 function NewTrackHint({ armed }: { armed: boolean }) {
   const c = useColors();
@@ -1557,7 +1361,7 @@ function NewTrackHint({ armed }: { armed: boolean }) {
   );
 }
 
-/** The beat grid behind the tracks: a faint line on each beat, a stronger one on each bar. One layer over every row, so a long song doesn't need a line in each. */
+/** The beat grid behind the tracks' clips: a faint line on each beat, a stronger one on each bar. One layer under every row, so a long song doesn't need a line in each. */
 function BeatGrid({ pps, grid, width }: { pps: number; grid: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>; width: number }) {
   const c = useColors();
   const { bpm, beatsPerBar, barOne } = grid;
@@ -1719,6 +1523,10 @@ function Ruler({
     </View>
   );
 }
+
+/** A clip's rounded corners, and the ring around the one that's open: ink, which shows on every track's color. */
+const CLIP_CORNER = radius.md;
+const CLIP_RING = 3;
 
 function ClipBlock({
   rowH,
@@ -1940,33 +1748,33 @@ function ClipBlock({
           }
           style={{
             flex: 1,
-            borderRadius: radius.xs,
+            borderRadius: CLIP_CORNER,
             // The outline is drawn over the clip (below), not as a border, so selecting a clip
             // can't change the room its contents have. The padding is the selected outline's width.
             padding: space.xxs,
-            backgroundColor: color + '33',
+            backgroundColor: color,
             overflow: 'hidden',
             opacity: dim ? 0.4 : drag ? 0.8 : 1,
           }}
         >
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: space.xs, paddingTop: 1 }}>
+          <Text numberOfLines={1} style={{ color: c.onTrack, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.sm, paddingTop: space.xxs }}>
             {take?.name ?? ''}
           </Text>
-          <Waveform
+          {owner && isMadeTrack(owner) ? <MadeClip song={song} track={owner} clip={shown} pps={pps} height={rowH - 32} color={c.onTrack} /> : <Waveform
             peaks={peaks}
             bucket={PEAK_BUCKET}
             offset={shown.offset}
             length={shown.length}
             width={w - 4}
-            height={rowH - 30}
-            color={color}
+            height={rowH - 32}
+            color={c.onTrack}
             fadeIn={fadeIn}
             fadeOut={fadeOut}
             gain={clipGain(shown, take)}
             marks={take?.marks?.map((m) => m.at)}
-            markColor={c.ink}
-            clipColor={c.record}
-          />
+            markColor={c.onTrack}
+            clipColor={c.onTrackHot}
+          />}
           <ClipWords take={take} clip={shown} pps={pps} />
           <ClipVolumeBadge clip={shown} />
           {drag ? (
@@ -1976,13 +1784,15 @@ function ClipBlock({
           ) : null}
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.xs, borderWidth: selected ? stroke.ring : stroke.line, borderColor: selected ? c.accent : color }}
+            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: CLIP_CORNER, borderWidth: selected ? CLIP_RING : 0, borderColor: c.ink }}
           />
         </Pressable>
       </CutSurface>
       {picking ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 4, right: 4 }}>
-          <SelectionDot picked={selected} />
+          <View style={{ borderRadius: radius.pill, backgroundColor: c.bg }}>
+            <SelectionDot picked={selected} />
+          </View>
         </View>
       ) : null}
       {selected && !picking ? (
@@ -2025,7 +1835,7 @@ function EdgeHandle({ side, handlers }: { side: 'start' | 'end'; handlers: objec
       accessible={false}
       style={{ position: 'absolute', top: 0, bottom: 0, width: 36, [side === 'start' ? 'left' : 'right']: -12, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View style={{ width: 5, height: 22, borderRadius: radius.xxs, backgroundColor: c.ink }} />
+      <View style={{ width: 5, height: 22, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: 1, borderColor: c.ink }} />
     </View>
   );
 }

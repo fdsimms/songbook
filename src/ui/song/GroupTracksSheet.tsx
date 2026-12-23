@@ -6,7 +6,8 @@ import { COLUMN } from '../../core/layout';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Field, Mark, pressedRow, tap } from '../kit';
-import { radius, size, space, trackColors, useColors, useContentMax } from '../theme';
+import { radius, size, space, useColors, useContentMax } from '../theme';
+import { useTrackColor } from './trackColor';
 import { SheetModal } from '../SheetModal';
 import { SheetHeader } from '../SheetHeader';
 
@@ -27,6 +28,7 @@ export function useGroupTracks({ song, change }: { song: Song; change: Change })
 
 function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onClose: () => void }) {
   const c = useColors();
+  const trackColor = useTrackColor();
   const contentWidth = useContentMax(COLUMN.list);
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
@@ -68,7 +70,7 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: pressedRow(c, pressed) })}
               >
                 <Mark kind="check" on={on} />
-                <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
+                <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColor(song, t).block }} />
                 <View style={{ flex: 1, gap: space.xxs }}>
                   <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
                   {own ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{on ? `Moves out of ${own.name}` : `In ${own.name}`}</Text> : null}

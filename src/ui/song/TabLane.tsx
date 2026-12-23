@@ -28,12 +28,13 @@ const NOTE_W = 18;
 const lineY = (row: number): number => TOP + row * GAP;
 
 /** The tab row's side of the header: the track's color down its edge and the string letters. */
-export function TabLaneHeader({ song, color }: { song: Song; color: string }) {
+export function TabLaneHeader({ song, color, bare }: { song: Song; color: string; /** Beside a column of tiles, which stays as narrow at any text size. */ bare: boolean }) {
   const c = useColors();
+  const name = <Text style={{ position: 'absolute', left: 48, top: TAB_H / 2 - 8, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.bold }}>Tab</Text>;
   const letters = stringLetters(tuningOf(song));
   return (
     <View style={{ height: TAB_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
-      <View style={{ width: 4, backgroundColor: color }} />
+      <View style={{ width: 4, marginLeft: space.xs, marginVertical: space.xs, borderRadius: radius.pill, backgroundColor: color }} />
       <View style={{ paddingLeft: space.sm, paddingTop: TOP - 6 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {/* A string's row is 12 points at any text size, so its letter and numbers keep theirs: larger, they cover each other. */}
         <NoTextScale>
@@ -44,7 +45,7 @@ export function TabLaneHeader({ song, color }: { song: Song; color: string }) {
           ))}
         </NoTextScale>
       </View>
-      <Text style={{ position: 'absolute', left: 48, top: TAB_H / 2 - 8, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.bold }}>Tab</Text>
+      {bare ? <NoTextScale>{name}</NoTextScale> : name}
     </View>
   );
 }

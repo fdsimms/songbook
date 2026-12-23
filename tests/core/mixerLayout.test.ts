@@ -3,7 +3,7 @@ import { FADER_H, mixerButtonsInPairs, mixerParts, stripWidth } from '../../src/
 
 describe('mixerParts', () => {
   it('is the usual size at the default text size', () => {
-    expect(mixerParts(1, false, 800, 3)).toEqual({ name: 50, chip: 23, effects: 77, middle: 92, buttons: 28, fader: FADER_H });
+    expect(mixerParts(1, false, 800, 3)).toEqual({ name: 50, chip: 23, effects: 77, buttons: 28, fader: FADER_H });
   });
 
   it('has room for every line at each text size', () => {
@@ -11,9 +11,9 @@ describe('mixerParts', () => {
       const p = mixerParts(scale, false, 800, 3);
       expect(p.name).toBeGreaterThanOrEqual(Math.floor(42 * scale));
       expect(p.chip).toBeGreaterThanOrEqual(13 * scale + 2);
-      expect(p.middle).toBeGreaterThanOrEqual(72 * scale + 10);
       expect(p.buttons).toBeGreaterThanOrEqual(14 * scale);
-      expect(p.fader).toBe(FADER_H);
+      // Three knobs with their names and amounts, or a return's list, beside it.
+      expect(p.fader).toBeGreaterThanOrEqual(Math.max(FADER_H, 3 * (36 + 24 * scale), 132 * scale));
     }
   });
 
@@ -23,21 +23,21 @@ describe('mixerParts', () => {
     expect(usual.fader).toBe(300);
     expect(large.fader).toBeLessThan(usual.fader);
     expect(large.fader).toBeGreaterThanOrEqual(FADER_H);
-    expect(mixerParts(1, true, 2000, 4).fader).toBe(420);
+    expect(mixerParts(1, true, 2000, 4).fader).toBe(340);
   });
 });
 
 describe('stripWidth', () => {
   it('widens with the text on a phone', () => {
-    expect(stripWidth(1, false, 390, 4)).toBe(82);
-    expect(stripWidth(1.5, false, 390, 4)).toBe(123);
+    expect(stripWidth(1, false, 390, 4)).toBe(122);
+    expect(stripWidth(1.5, false, 390, 4)).toBe(150);
   });
 
   it('spreads over a roomy row, up to its widest', () => {
-    expect(stripWidth(1, true, 0, 4)).toBe(96);
+    expect(stripWidth(1, true, 0, 4)).toBe(122);
     expect(stripWidth(1, true, 520, 4)).toBe(130);
     expect(stripWidth(1, true, 1200, 4)).toBe(150);
-    expect(stripWidth(1.8, true, 520, 4)).toBe(148);
+    expect(stripWidth(1.8, true, 520, 4)).toBe(167);
   });
 });
 

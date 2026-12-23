@@ -2,6 +2,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 import React, { useContext, useState } from 'react';
 import { Text, View } from 'react-native';
+import { NoTextScale } from '../AppFont';
 import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
 import { NAME_THIS_SONG, needsName, UNTITLED } from '../../core/song';
@@ -19,6 +20,7 @@ import { songTileColor } from '../SongTile';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
 import { backToStart, backToStartDisabled, PlayheadSteps } from './LayerTransport';
+import { PlayStopButton, RecordButton } from './TransportButtons';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
 import { useMetronomeButton } from './useMetronomeButton';
@@ -69,14 +71,17 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
 function Readout({ value, caption, wide, color }: { value: string; caption: string; wide?: boolean; color?: string }) {
   const c = useColors();
   const scale = useWideScale();
+  // The toolbar's height follows the window and not the text size, so these do too: two larger lines were cut off in it.
   return (
     <View style={{ paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minWidth: wide ? Math.round(104 * scale) : undefined }}>
-      <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.lead : size.small, fontWeight: weight.semibold, ...tabular }}>
-        {value}
-      </Text>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro, ...tabular }}>
-        {caption}
-      </Text>
+      <NoTextScale>
+        <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: (wide ? size.lead : size.small) * scale, fontWeight: weight.semibold, ...tabular }}>
+          {value}
+        </Text>
+        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro * scale, ...tabular }}>
+          {caption}
+        </Text>
+      </NoTextScale>
     </View>
   );
 }
@@ -210,7 +215,7 @@ export function DeskToolbar({
 
       {/* The transport, and the readout beside it. */}
       <View onLayout={(e) => setCenterW(Math.ceil(e.nativeEvent.layout.width))} pointerEvents={ready ? 'auto' : 'none'} style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, hold]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: space.xxs, borderRadius: radius.sm, backgroundColor: c.fill }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm }}>
           {recording ? (
             <ToolButton
               icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
@@ -231,22 +236,19 @@ export function DeskToolbar({
               }}
             />
           )}
-          <ToolButton
-            icon={(running && !recording) || transport.stream.playing ? 'stop.fill' : 'play.fill'}
-            fallback={(running && !recording) || transport.stream.playing ? '■' : '▶'}
+          <PlayStopButton
+            wide
+            playing={(running && !recording) || transport.stream.playing}
+            diameter={BUTTON}
             label={(running && !recording) || transport.stream.playing ? 'Stop' : loop ? `Play ${loop.name} on a loop` : 'Play'}
             disabled={recording}
-            color={c.onAccent}
-            background={c.accent}
             onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
           />
-          <ToolButton
-            icon={recording ? 'stop.fill' : 'record.circle.fill'}
-            fallback={recording ? '■' : '●'}
+          <RecordButton
+            recording={recording}
+            diameter={BUTTON}
             label={recording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
             disabled={(running && !recording) || !transport.available}
-            color={recording ? c.onRecord : c.record}
-            background={recording ? c.record : c.recordSoft}
             onPress={() => (recording ? void transport.stop() : onRecord())}
           />
           <ToolButton

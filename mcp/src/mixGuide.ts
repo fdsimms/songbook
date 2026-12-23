@@ -49,7 +49,7 @@ export interface GuideControl {
   shown: { text: string; file: string }[];
 }
 
-const TRACK = "On the Tracks tab, tap the track's name to open its panel";
+const TRACK = "On the Tracks tab, tap the track's name to open its panel (on a phone held upright, tap its picture, then Sound)";
 /** A section of the panel that folds shut, under the controls that are always shown. */
 const SECTION = (name: string) => `${TRACK}, then open ${name}`;
 /** An effect's row: listed under Effects while it's on, and under Add an effect while it's off. */
@@ -64,23 +64,23 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'volume',
     name: 'Volume',
-    where: `${TRACK} (at the top of the panel), or drag the fader at the right of the track's row (shown while the track controls are Wide). Double-tap the fader for 0 dB.`,
+    where: `${TRACK} (at the top of the panel), or drag the fader along the bottom of the track's row (on a phone held upright, tap its picture and drag the fader above the transport). Double-tap the fader for 0 dB.`,
     does: 'How loud the track is in the mix, from Silent up to +12 dB; 0 dB is as recorded. Getting the volumes right does more than any effect.',
     shown: [S('Volume', 'ui/song/OverTheSong.tsx')],
   },
   {
     id: 'pan',
     name: 'Left and right',
-    where: `${TRACK} (at the top of the panel), or the short slider under the track's M and S buttons. Double-tap it to center.`,
+    where: `${TRACK} (at the top of the panel), or the yellow knob at the right of the track's row and on its strip in the mixer. Double-tap it to center.`,
     does: 'Where the track sits between the left and right speakers. Moving parts away from the center makes room for what stays there.',
-    shown: [S('Left and right', 'ui/song/OverTheSong.tsx')],
+    shown: [S('Left and right', 'ui/song/OverTheSong.tsx'), S('Pan', 'ui/song/Mixer.tsx')],
   },
   {
     id: 'muteSolo',
     name: 'M and S',
-    where: "The M (mute) and S (play only this track) buttons on the track's row on the Tracks tab.",
+    where: "The M (mute) and S (play only this track) buttons on the track's row on the Tracks tab (on a phone held upright, tap its picture and they're above the transport).",
     does: "Mute silences a track; S plays it alone. Soloing is for hearing a part closely, but judge changes with everything playing, since that's how it will be heard.",
-    shown: [S('M', 'ui/song/LayersPane.tsx'), S('S', 'ui/song/LayersPane.tsx')],
+    shown: [S('M', 'ui/song/TrackHeader.tsx'), S('S', 'ui/song/TrackHeader.tsx'), S('M', 'ui/song/TrackDock.tsx'), S('S', 'ui/song/TrackDock.tsx')],
   },
   {
     id: 'eq',
@@ -227,16 +227,16 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'songReverb',
     name: 'Song reverb',
-    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or with Song reverb send in each track's panel. In the mixer, holding a track's name and dragging it onto the Song reverb strip sends 25% of it there. The Song reverb switch at the top of its panel turns it off and back on without losing its space or any track's share, to hear the mix without it.`,
+    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or with Song reverb send in each track's panel. In the mixer, turn the blue Reverb knob on a track's strip, or hold a track's name and drag it onto the Song reverb strip to send 25% of it there. The Song reverb switch at the top of its panel turns it off and back on without losing its space or any track's share, to hear the mix without it.`,
     does: 'One reverb that every track can send some of itself to, so they sound like they were played in the same room. Its Volume turns all of it down at once, up to 0 dB.',
-    shown: [S('Song reverb', 'ui/song/Mixer.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song reverb send', 'core/lines.ts')],
+    shown: [S('Song reverb', 'ui/song/Mixer.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song reverb send', 'core/lines.ts'), S('Reverb', 'ui/song/Mixer.tsx')],
   },
   {
     id: 'songEcho',
     name: 'Song echo',
-    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel. In the mixer, holding a track's name and dragging it onto the Song echo strip sends 25% of it there. The Song echo switch at the top of its panel turns it off and back on without losing its settings or any track's share.`,
+    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel. In the mixer, turn the green Echo knob on a track's strip, or hold a track's name and drag it onto the Song echo strip to send 25% of it there. The Song echo switch at the top of its panel turns it off and back on without losing its settings or any track's share.`,
     does: 'One echo every track can send to, in time with the song. Its Volume turns all of it down at once, up to 0 dB.',
-    shown: [S('Song echo', 'ui/song/Mixer.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song echo send', 'core/lines.ts')],
+    shown: [S('Song echo', 'ui/song/Mixer.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song echo send', 'core/lines.ts'), S('Echo', 'ui/song/Mixer.tsx')],
   },
   {
     id: 'lines',

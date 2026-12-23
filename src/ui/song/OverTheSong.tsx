@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { LaneLine, onAClip } from './LaneLine';
 import {
   addLinePoint,
   drawnPoints,
@@ -23,7 +24,7 @@ import {
   type LineKind,
 } from '../../core/lines';
 import { formatTenths } from '../../core/timeline';
-import type { Track, ValueLine } from '../../core/types';
+import type { Song, Track, ValueLine } from '../../core/types';
 import { panFromTypedPercent, sendFromTypedPercent, typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
 import { faderOf, lineHeightOf, volumeLabel, volumeOfFader } from '../../core/volume';
 import { editTrack } from '../../core/song';
@@ -63,6 +64,7 @@ const pointName = (kind: LineKind) => `${LINE_NAME[kind].toLowerCase()} point`;
  * there. Its other lines are drawn faintly behind it.
  */
 export function LineLanes({
+  song,
   track,
   kind,
   pps,
@@ -74,6 +76,7 @@ export function LineLanes({
   onPick,
   onAdd,
 }: {
+  song: Song;
   track: Track;
   kind: LineKind;
   pps: number;
@@ -115,10 +118,10 @@ export function LineLanes({
       ) : null}
       <Svg width={width} height={height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
         {behind.map((k) => (
-          <Path key={k} d={pathOf(k)} stroke={color} strokeOpacity={edited || k !== 'volume' ? 0.45 : 1} strokeWidth={edited ? 1.5 : 2} strokeLinejoin="round" fill="none" />
+          <LaneLine key={k} d={pathOf(k)} song={song} clips={track.clips} pps={pps} width={width} height={height} color={color} opacity={edited || k !== 'volume' ? 0.45 : 1} strokeWidth={edited ? 1.5 : 2} />
         ))}
         {rest !== null ? <Path d={`M0 ${yOf(edited!, rest)} L${width} ${yOf(edited!, rest)}`} stroke={c.inkFaint} strokeWidth={1} strokeDasharray="3 3" /> : null}
-        {edited ? <Path d={pathOf(edited)} stroke={c.ink} strokeWidth={2} strokeLinejoin="round" fill="none" /> : null}
+        {edited ? <LaneLine d={pathOf(edited)} song={song} clips={track.clips} pps={pps} width={width} height={height} color={c.ink} strokeWidth={2} /> : null}
       </Svg>
       {edited ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: space.xs, top: 2, backgroundColor: c.bg, borderRadius: radius.xs, paddingHorizontal: space.xs }}>
@@ -144,7 +147,7 @@ export function LineLanes({
                 width: dot,
                 height: dot,
                 borderRadius: dot / 2,
-                backgroundColor: on ? c.accent : edited ? c.bg : color,
+                backgroundColor: on ? c.accent : edited ? c.bg : onAClip(track, p.at) ? c.onTrack : color,
                 borderWidth: edited ? stroke.ring : 0,
                 borderColor: on ? c.bg : c.ink,
               }}
@@ -229,6 +232,7 @@ export function VolumeSlider({ track, edit }: { track: Track; edit: Edit }) {
 
 /** Where a track sits between left and right. While its line is on, the line sets it and the slider waits. */
 export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
+  const c = useColors();
   const [pan, setPan] = useState(track.pan);
   useEffect(() => setPan(track.pan), [track.pan]);
   const follows = lineIsOn(track, 'pan');
@@ -252,7 +256,7 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
         />
       }
     >
-      <Slider label="Left and right" value={pan} min={-1} max={1} resetTo={0} disabled={follows} onChange={setPan}
+      <Slider label="Left and right" color={c.pan} value={pan} min={-1} max={1} resetTo={0} disabled={follows} onChange={setPan}
         onDone={(v) => {
           // Close to the middle is the middle, on the slider too.
           const snapped = snapPan(v);
@@ -270,6 +274,7 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
  * turned off, the send is kept and can still be set, and says it isn't heard.
  */
 export function SendSlider({ track, edit, to, busOn }: { track: Track; edit: Edit; to: 'reverb' | 'echo'; /** Whether the song reverb or echo it sends to is on (`SongReverb.on`, `SongEcho.on`). */ busOn: boolean }) {
+  const c = useColors();
   const kind = to === 'reverb' ? 'send' : 'echoSend';
   const saved = (to === 'reverb' ? track.songReverbSend : track.songEchoSend) ?? 0;
   const [send, setSend] = useState(saved);
@@ -298,6 +303,7 @@ export function SendSlider({ track, edit, to, busOn }: { track: Track; edit: Edi
     >
       <Slider
         label={label}
+        color={to === 'reverb' ? c.reverb : c.echo}
         value={send}
         resetTo={0}
         disabled={follows}

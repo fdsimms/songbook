@@ -131,7 +131,7 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
                   <Text style={{ color: c.ink, fontSize: size.body }}>{p.name}</Text>
                   {p.maker ? <Text style={{ color: c.inkSoft, fontSize: size.caption }}>{p.maker}</Text> : null}
                 </View>
-                <Icon name="plus" color={c.song} size={18} fallback="+" />
+                <Icon name="plus" color={c.accent} size={18} fallback="+" />
               </Pressable>
             ))}
           </View>
@@ -156,7 +156,7 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
             opacity: pressed ? dim.pressed : 1,
           })}
         >
-          <Icon name="magnifyingglass" color={c.song} size={18} fallback="?" />
+          <Icon name="magnifyingglass" color={c.accent} size={18} fallback="?" />
           <View style={{ flex: 1, gap: space.xxs }}>
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Find plugins</Text>
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>Browse effects in the App Store</Text>
@@ -197,9 +197,8 @@ export function PluginRow({
   const failure = usePluginFailure(home.id, plugin.id);
   const status = pluginStatus(plugin, installed, failure, false);
   const notice = pluginNotice(plugin, status, home.name, deviceName());
-  const c = useColors();
   return (
-    <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+    <View style={{ gap: space.md }}>
       <ListRow title={plugin.name} detail={plugin.maker ? `Plugin by ${plugin.maker}` : 'Plugin'} on={plugin.on} onToggle={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} row={row} />
       {notice ? <PluginNotice text={notice} /> : null}
       {open ? (

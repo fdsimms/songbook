@@ -133,6 +133,18 @@ export function narrowTracks(choice: 'narrow' | 'wide' | null, width: number, he
   return choice ? choice === 'narrow' : tracksChrome(width, height).narrowByDefault || tracksWidth < WIDE_TRACKS_FROM;
 }
 
+/**
+ * How the tracks are named beside the timeline: `wide` with every control, `narrow` with a short name, mute, solo and
+ * record, or on a phone held upright `tiles`, only each track's picture, with the picked track's controls above the
+ * transport (src/ui/song/TrackDock.tsx). A phone on its side has no height to give those, so it keeps `narrow`.
+ */
+export type TrackColumn = 'wide' | 'narrow' | 'tiles';
+
+export function trackColumn(narrow: boolean, width: number, height: number): TrackColumn {
+  if (!narrow) return 'wide';
+  return Math.min(width, height) < PHONE_BELOW && height > width ? 'tiles' : 'narrow';
+}
+
 export type SheetEdge = 'bottom' | 'right';
 
 export type SheetPlacement = {

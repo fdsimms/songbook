@@ -911,6 +911,8 @@ export interface Settings {
   trackWidth: 'narrow' | 'wide' | null;
   /** How tall the rows on Layers are: pinched up and down on the timeline (src/core/trackHeight.ts). */
   trackHeight: TrackHeight;
+  /** The song's words and chords, with the bouncing ball, along the top of the timeline (src/core/wordsRow.ts). */
+  wordsLane: boolean;
   /** In a roomy window (an iPad, a Mac window), the lyrics shown in a sidebar beside Takes and Tracks (src/core/layout.ts). */
   deskLyrics: boolean;
   /** In a roomy window, the inspector shown at the right of Tracks and Takes, holding the selected track's, clip's or section's panel, or the open take's details. */

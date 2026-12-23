@@ -177,6 +177,7 @@ export function IconButton({
   fallback,
   on,
   square,
+  pill,
   hitSlop = 6,
   children,
 }: {
@@ -192,6 +193,8 @@ export function IconButton({
   on?: boolean;
   /** A rounded square instead of a circle, for a toolbar of tools (the desk's). */
   square?: boolean;
+  /** Wider than it's tall, with round ends: the one that matters most in its row (the desk's Play). */
+  pill?: boolean;
   hitSlop?: number;
   /** Drawn in place of the icon, for a face no symbol has (the text size "A", "A/B"). */
   children?: React.ReactNode;
@@ -209,7 +212,7 @@ export function IconButton({
       hitSlop={hitSlop}
       onPress={onPress}
       style={({ pressed }) => ({
-        width: diameter,
+        width: pill ? Math.round(diameter * 1.8) : diameter,
         height: diameter,
         borderRadius: square ? radius.xs : diameter / 2,
         backgroundColor: background ?? (hover.hovered && !disabled ? c.hoverWash : 'transparent'),
@@ -300,11 +303,12 @@ function StepperButton({ button: b, first, compact, tight, short, disabled }: { 
 }
 
 /** The top of a panel (a clip's, a track's): what kind of thing it is, its name, and a close button. */
-export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Close', mark, menu }: { kind: string; title?: string; /** Makes the title a field, so tapping it renames what the panel is about; give the header a `key` of that. */ onRename?: (name: string) => void; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode; /** A button before Close, such as a `MoreMenu` of the panel's actions. */ menu?: React.ReactNode }) {
+export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Close', mark, menu, tile }: { kind: string; title?: string; /** Makes the title a field, so tapping it renames what the panel is about; give the header a `key` of that. */ onRename?: (name: string) => void; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode; /** A button before Close, such as a `MoreMenu` of the panel's actions. */ menu?: React.ReactNode; /** Before the name: a track's tile. */ tile?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-      <View style={{ flex: 1, gap: space.xxs }}>
+      {tile}
+      <View style={{ flex: 1, gap: space.xxs, paddingLeft: tile ? space.xs : 0 }}>
         {mark ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <Label>{kind}</Label>
@@ -345,7 +349,7 @@ const webThumb = (color: string) => (Platform.OS === 'web' ? ({ activeThumbColor
  * start on one flips it. The switch is drawn but takes no touches; a Pressable around it toggles on a
  * tap, and a Pressable lets go of the touch when the page scrolls.
  */
-export function Switch({ value, onValueChange, disabled, accessibilityLabel, style, testID, ...rest }: SwitchProps) {
+export function Switch({ value, onValueChange, disabled, accessibilityLabel, style, testID, onBlock, ...rest }: SwitchProps & { /** On a block in a track's color (EffectParts.tsx), where the accent wouldn't show: the block's ink while it's on. */ onBlock?: boolean }) {
   const c = useColors();
   return (
     <Pressable
@@ -358,10 +362,10 @@ export function Switch({ value, onValueChange, disabled, accessibilityLabel, sty
     >
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <NativeSwitch
-          trackColor={{ false: c.controlEdge, true: c.switchOn }}
+          trackColor={{ false: c.controlEdge, true: onBlock ? c.onTrack : c.switchOn }}
           ios_backgroundColor={c.controlEdge}
           thumbColor={Platform.OS === 'ios' ? undefined : c.surface}
-          {...webThumb(c.surface)}
+          {...webThumb(onBlock ? c.onColor : c.surface)}
           {...rest}
           value={value}
           disabled={disabled}
@@ -522,7 +526,7 @@ export function Segmented<T extends string>({
       {picked ? (
         <Animated.View
           pointerEvents="none"
-          style={[{ position: 'absolute', top: space.xxs, bottom: space.xxs, left: 0, borderRadius: radius.xs, backgroundColor: band ? c.bg : c.raised, ...shadow.knob }, piece]}
+          style={[{ position: 'absolute', top: space.xxs, bottom: space.xxs, left: 0, borderRadius: radius.xs, backgroundColor: band ? c.bandPicked : c.raised, ...shadow.knob }, piece]}
         />
       ) : null}
       {options.map((o) => (

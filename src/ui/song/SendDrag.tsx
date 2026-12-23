@@ -4,8 +4,9 @@ import { applySendDrop, edgeScrollStep, sendBusAt, type SendBus } from '../../co
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { dim, radius, shadow, size, space, stroke, trackColors, useColors, weight } from '../theme';
+import { dim, radius, shadow, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
+import { useTrackColor } from './trackColor';
 
 /**
  * Dragging a track onto the song reverb or song echo on the mixer's strips: hold the track's name, drag it
@@ -52,6 +53,7 @@ export interface SendDrag {
 
 export function useSendDrag({ song, change, kinds, width, onSent }: { song: Song; change: Change; kinds: readonly string[]; width: number; onSent: () => void }): SendDrag {
   const c = useColors();
+  const trackColor = useTrackColor();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const frameRef = useRef<HostInstance>(null);
   const scrollX = useRef(0);
@@ -159,7 +161,7 @@ export function useSendDrag({ song, change, kinds, width, onSent }: { song: Song
           ...shadow.lift,
         }}
       >
-        <View style={{ width: 4, height: 18, borderRadius: radius.pill, backgroundColor: track.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(track) % trackColors.length] }} />
+        <View style={{ width: 4, height: 18, borderRadius: radius.pill, backgroundColor: trackColor(song, track).block }} />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {track.name}
         </Text>
@@ -303,10 +305,10 @@ export function DropOutline({ dragging, over }: { dragging: boolean; over: boole
   if (!dragging) return null;
   return (
     <>
-      {over ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.accentSoft, opacity: 0.3 }} /> : null}
+      {over ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.lg, backgroundColor: c.accentSoft, opacity: 0.3 }} /> : null}
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: radius.sm, borderWidth: over ? stroke.ring : stroke.line, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.lg, borderWidth: over ? stroke.ring : stroke.line, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
       />
     </>
   );

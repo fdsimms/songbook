@@ -1,14 +1,16 @@
 import { createContext, useContext } from 'react';
 import { useColorScheme, useWindowDimensions } from 'react-native';
 import { contentMax, isRoomy, songLayout, tracksChrome, wideScale, type SongLayout, type TracksChrome } from '../core/layout';
-import { mix, type SongColor } from '../core/songColor';
+import { mix } from '../core/songColor';
 
 /**
  * The design tokens. Every color, size and gap comes from here, never a literal in a screen.
  *
  * White paper and ink, with color coming from the songs: each song has its own (src/core/songColor.ts),
  * which is the accent on its screens and its tile everywhere else. Outside a song the accent is ink.
- * Red is only for recording (and deleting). Waveforms take their track's color from `trackColors`.
+ * Red is only for recording (and deleting). Each track is one solid color (`trackColors`), the brightest
+ * thing on its screens, with dark ink (`onTrack`) on it. Yellow, light blue and green belong to what a
+ * knob does (`pan`, `reverb`, `echo`), so no track is ever one of those (tests/trackColors.test.ts).
  */
 const light = {
   bg: '#FFFFFF',
@@ -46,7 +48,30 @@ const light = {
   solo: '#E2A800',
   onSolo: '#16130F',
   chord: '#16130F',
-  playhead: '#D9362B',
+  /** Where the song is. Ink, not red, so it doesn't read as recording and shows on every track's color. */
+  playhead: '#16130F',
+  /** Play and Pause in the transport: green in every song, beside the red Record. */
+  play: '#3CC878',
+  onPlay: '#06291A',
+  /** What a knob, a slider or a line does, the same on every track whatever its color: left and right, the song reverb's send and the song echo's. Only those. */
+  pan: '#8F7400',
+  reverb: '#0A7F9C',
+  echo: '#1F8548',
+  /** The groove a fader's level or a knob's arc fills: deeper than `fill`, which a mixer strip is. */
+  well: '#D8D2C8',
+  /** A track's M, S and record buttons while off: a small key set into its header or strip, whether that's picked (`fill`) or not. */
+  key: '#DFDAD1',
+  /** What a fader is held by, on a track's color and on the well alike, and the edge that shows it on both. */
+  cap: '#FFFFFF',
+  capEdge: '#6B645C',
+  /** What sits on a track's own color (its clip, tile or drum pad): nearly black in light and dark alike, since every track color is a light one. The same on a song's tile and card (SongTile.tsx). */
+  onTrack: '#1C1420',
+  /** A label's pill on one of those colors. */
+  onTrackSoft: 'rgba(28, 20, 32, 0.12)',
+  /** Where a recording went over full volume, among the dark bars of its clip. Red, which says so everywhere else, vanishes on the coral track. */
+  onTrackHot: '#FFFFFF',
+  /** A group's color: it only holds other tracks, so it has none of theirs. */
+  group: '#BDB5C6',
   scrim: 'rgba(20, 16, 10, 0.4)',
   /** A switch that's on. */
   switchOn: '#C9501D',
@@ -66,14 +91,14 @@ const light = {
   /** The song's own color, for the band at the top of its screen: dark enough for `onSong` in light and dark alike. */
   song: '#C9501D',
   onSong: '#FFFFFF',
-  /** What sits on any color of its own (a song's tile, a track's clip or drum pad): white in light and dark alike. */
+  /** What sits on a song's own color (its tile or card): white in light and dark alike. On a track's color it's `onTrack`. */
   onColor: '#FFFFFF',
   /** A pale wash of white on the song's color: a button on the band. */
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
-  /** The playhead on a song's tile: yellow, which shows on every song color (`playhead` is red, which vanishes on Ember, Brick and Rose) and apart from the white waveform. Same in light and dark, as the tile is. */
-  onSongPlayhead: '#FFD93D',
   /** The track of a segmented control on the song's band: a dark wash of the song's color. */
   bandTrack: 'rgba(0, 0, 0, 0.16)',
+  /** The picked tab on the band. */
+  bandPicked: '#FFFFFF',
 };
 
 const dark: typeof light = {
@@ -101,7 +126,20 @@ const dark: typeof light = {
   solo: '#F2C230',
   onSolo: '#141216',
   chord: '#F3EFEA',
-  playhead: '#FF5A4C',
+  playhead: '#FFFFFF',
+  play: '#49D17E',
+  onPlay: '#06291A',
+  pan: '#FFE95C',
+  reverb: '#5FE0F0',
+  echo: '#4FDB86',
+  well: '#0B090C',
+  key: '#121014',
+  cap: '#FFFFFF',
+  capEdge: '#FFFFFF',
+  onTrack: '#1C1420',
+  onTrackSoft: 'rgba(28, 20, 32, 0.12)',
+  onTrackHot: '#FFFFFF',
+  group: '#BDB5C6',
   scrim: 'rgba(0, 0, 0, 0.6)',
   switchOn: '#C9501D',
   controlEdge: '#7F7787',
@@ -116,9 +154,9 @@ const dark: typeof light = {
   onSong: '#FFFFFF',
   onColor: '#FFFFFF',
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
-  onSongPlayhead: '#FFD93D',
   /** The track of a segmented control on the song's band: a dark wash of the song's color. */
   bandTrack: 'rgba(0, 0, 0, 0.16)',
+  bandPicked: '#141216',
 };
 
 export type Colors = typeof light;
@@ -129,8 +167,14 @@ const darkPane: Partial<Colors> = { inkFaint: '#A39BA4', controlEdge: '#8B8393',
 
 /** Light or dark as chosen in Settings; null follows the phone (set by `AppearanceScope`, src/ui/AppFont.tsx). */
 export const SchemeContext = createContext<'light' | 'dark' | null>(null);
+/** What colors the accent: a song (src/core/songColor.ts), or inside a track's settings that track (src/ui/song/TrackAccent.tsx). `key` is the color's name, no two the same. */
+export type AccentColor = { key: string; light: string; dark: string };
 /** The song whose screen this is, which colors the accent (the song screen, the performance view). */
-export const SongColorContext = createContext<SongColor | null>(null);
+export const SongColorContext = createContext<AccentColor | null>(null);
+/** The band at the top of a song without its color (`ColorBand`'s `plain`): what's drawn for the band is drawn for the page. */
+export const PlainBandContext = createContext(false);
+/** The plain band's colors, from the palette around it. */
+const plainBand = (c: Colors): Partial<Colors> => ({ song: c.bg, onSong: c.ink, onSongSoft: c.fill, bandTrack: c.fill, bandPicked: c.raised });
 
 export function useIsDark(): boolean {
   const chosen = useContext(SchemeContext);
@@ -139,7 +183,7 @@ export function useIsDark(): boolean {
 }
 
 /** The palette with the song's color as the accent: the light color on a light screen, its lighter version on a dark one. */
-export function songPalette(base: Colors, color: SongColor, isDark: boolean): Colors {
+export function songPalette(base: Colors, color: AccentColor, isDark: boolean): Colors {
   const accent = isDark ? color.dark : color.light;
   return {
     ...base,
@@ -160,17 +204,19 @@ export function useColors(): Colors {
   const song = useContext(SongColorContext);
   const base = isDark ? dark : light;
   const lifted = useContext(PaneContext) && isDark;
-  if (!song && !lifted) return base;
-  const key = `${song?.key}:${isDark}:${lifted}`;
+  const plain = useContext(PlainBandContext);
+  if (!song && !lifted && !plain) return base;
+  const key = `${song?.key}:${isDark}:${lifted}:${plain}`;
   let colors = songCache.get(key);
   if (!colors) {
     colors = song ? songPalette(base, song, isDark) : base;
-    songCache.set(key, (colors = lifted ? { ...colors, ...darkPane } : colors));
+    if (lifted) colors = { ...colors, ...darkPane };
+    if (plain) colors = { ...colors, ...plainBand(colors) };
+    songCache.set(key, colors);
   }
   return colors;
 }
 
-/** Track colors in order, for clip blocks and waveforms. */
 /** One color per rhyme group in a song's scheme, repeating after five (src/core/rhymeScheme.ts): light and dark. */
 /**
  * Behind the selections a text box can't show itself (the other matches ⌘D picked), drawn over it: the accent,
@@ -183,7 +229,22 @@ export const rhymeColors = {
   dark: ['#E8A04A', '#6FA3D2', '#8FCB8A', '#D58BC0', '#E5D36B'],
 };
 
-export const trackColors = ['#3E7CB1', '#C0703C', '#4C9A6A', '#9A5BB0', '#B8A23A', '#C24E6A'];
+/**
+ * Track colors in the order tracks are added, repeating after six (src/ui/song/trackColor.ts picks one): orange, violet,
+ * pink, blue, coral, orchid, so two tracks next to each other are always far apart. `block` is the solid color of a clip, a
+ * tile or a fader's level, the same in light and dark. `line` is for thin marks straight on the page (a note, a dot, a
+ * letter), which on a light screen need a darker version to show.
+ */
+export const trackColors = {
+  block: ['#FFA647', '#A285FF', '#FFA3C4', '#6AA0FF', '#FF7059', '#EE8BFF'],
+  line: {
+    light: ['#B05C00', '#6A45E0', '#C93A73', '#2465D6', '#CF3A22', '#A630C0'],
+    dark: ['#FFA647', '#A285FF', '#FFA3C4', '#6AA0FF', '#FF7059', '#EE8BFF'],
+  },
+};
+
+/** The bars over the timeline that name a section (src/core/sectionColor.ts picks one, the same for every Chorus): pale, so the clips under them stay brighter, and none of the knobs' three. Ink on them is `onTrack`. */
+export const sectionColors = ['#FFD3B0', '#D9CCFF', '#FFC9D8', '#CBD9FF', '#E9DCD0', '#F3C8F7'];
 
 /** `xsm` and `smd` are the half steps for tight places (between an icon and its label, inside a pill or a row's edge); `xxs` is between two lines of one thing (a title and its subtitle) or inside a segmented track. */
 export const space = { xxs: 2, xs: 4, xsm: 6, sm: 8, smd: 10, md: 12, lg: 16, xl: 24, xxl: 32 };

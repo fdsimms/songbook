@@ -72,7 +72,7 @@ export function EffectStrip({
   let heard = 0;
 
   const drag = useDragRows(shown, (from, to) => edit({ effectOrder: withStepMovedTo(track, shown[from], to, shown) }));
-  const grip = (s: StripStep) => (steps.length > 1 ? <DragGrip rows={drag} id={s.step} name={s.name} hint="Drag up or down to change where it plays in the order." onStep={(by) => edit({ effectOrder: withStepMoved(track, s.step, by, shown) })} /> : null);
+  const grip = (s: StripStep) => (steps.length > 1 ? <DragGrip rows={drag} id={s.step} name={s.name} color={s.on ? c.onTrack : undefined} hint="Drag up or down to change where it plays in the order." onStep={(by) => edit({ effectOrder: withStepMoved(track, s.step, by, shown) })} /> : null);
 
   function addEffect(key: keyof TrackEffects) {
     const e = effectsOf(track);
@@ -88,7 +88,7 @@ export function EffectStrip({
       {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} /> : null}
 
       {steps.length > 0 ? (
-      <View style={{ marginBottom: -space.md }}>
+      <View style={{ marginBottom: -space.sm }}>
         {steps.map((s) => {
           const plugin = s.kind === 'plugin' ? pluginsOf(track).find((p) => p.id === s.pluginId) : undefined;
           const row = {
@@ -100,7 +100,7 @@ export function EffectStrip({
             grip: grip(s),
           };
           return (
-            <DragRow key={s.step} rows={drag} id={s.step} style={{ paddingBottom: space.md }}>
+            <DragRow key={s.step} rows={drag} id={s.step} style={{ paddingBottom: space.sm }}>
               {s.kind === 'plugin' ? (
                 plugin ? <PluginRow song={song} home={{ id: track.id, name: track.name, edit: editPlugins }} plugin={plugin} installed={installed} storage={storage} row={row} playback={playback} /> : null
               ) : (
@@ -157,7 +157,7 @@ export function EffectStrip({
                 })}
               >
                 <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{EFFECT_NAME[key]}</Text>
-                <Icon name="plus" color={c.song} size={18} fallback="+" />
+                <Icon name="plus" color={c.accent} size={18} fallback="+" />
               </Pressable>
             ))}
           </View>

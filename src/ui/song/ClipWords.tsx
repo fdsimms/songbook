@@ -21,7 +21,7 @@ export function ClipWords({ take, clip, pps }: { take: Take | undefined; clip: P
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 2, height: size.tiny * scale * 1.4 }}>
       {placed.map((w, i) => (
-        <Text key={i} numberOfLines={1} style={{ position: 'absolute', left: w.x + 2, color: c.ink, fontSize: size.tiny }}>
+        <Text key={i} numberOfLines={1} style={{ position: 'absolute', left: w.x + 2, color: c.onTrack, fontSize: size.tiny }}>
           {w.text}
         </Text>
       ))}

@@ -205,6 +205,12 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ tapToUndo: 'no' })).tapToUndo).toBe(true);
   });
 
+  it('shows the words over the tracks until they are hidden', () => {
+    expect(parseSettings(null).wordsLane).toBe(true);
+    expect(parseSettings(JSON.stringify({ wordsLane: false })).wordsLane).toBe(false);
+    expect(parseSettings(JSON.stringify({ wordsLane: 'no' })).wordsLane).toBe(true);
+  });
+
   it('marks 2 seconds before the tap unless set to one of the choices', () => {
     expect(parseSettings(null).markBackUp).toBe(2);
     expect(parseSettings(JSON.stringify({ markBackUp: 5 })).markBackUp).toBe(5);

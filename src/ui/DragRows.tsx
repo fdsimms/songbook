@@ -66,7 +66,7 @@ export function DragRow({ rows, id, style, children }: { rows: DragRows; id: str
 }
 
 /** The handle a row is dragged by. What it's in holds still while it's held. VoiceOver moves the row a place at a time instead (`onStep`). */
-export function DragGrip({ rows, id, name, hint, onStep }: { rows: DragRows; id: string; name: string; hint: string; onStep: (by: -1 | 1) => void }) {
+export function DragGrip({ rows, id, name, hint, color, onStep }: { /** On a block in a track's color, the ink that shows on it. */ color?: string; rows: DragRows; id: string; name: string; hint: string; onStep: (by: -1 | 1) => void }) {
   const c = useColors();
   const hold = useScrollHold('down');
   const edge = useContext(EdgeContext);
@@ -129,7 +129,7 @@ export function DragGrip({ rows, id, name, hint, onStep }: { rows: DragRows; id:
       onAccessibilityAction={(e) => onStep(e.nativeEvent.actionName === 'earlier' ? -1 : 1)}
       style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}
     >
-      <Icon name="line.3.horizontal" color={c.inkFaint} size={16} fallback="≡" />
+      <Icon name="line.3.horizontal" color={color ?? c.inkFaint} size={16} fallback="≡" />
     </View>
   );
 }

@@ -46,6 +46,11 @@ export function normal(name: string): string {
     .trim();
 }
 
+/** A name as it's compared, with its number off: "Verse 2" and "verse" are both "verse". */
+export function withoutNumber(name: string): string {
+  return split(name).base;
+}
+
 /** "Verse 2" is the verse numbered 2; "Chorus" has no number. */
 function split(name: string): { base: string; n: number | null } {
   const m = /^(.*?)\s*(\d+)$/.exec(normal(name));

@@ -13,6 +13,7 @@ import type { Change } from '../../state/useSong';
 import { Icon, IconButton, tap } from '../kit';
 import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
+import type { TrackColor } from './trackColor';
 import { Waveform } from '../Waveform';
 
 /**
@@ -56,7 +57,7 @@ export function LanesToggle({ count, open, name, onPress }: { count: number; ope
 }
 
 /** The lanes' names, under the track's header, each with a button to hear it alone from the playhead. */
-export function LaneHeaders({ song, track, color, transport }: { song: Song; track: Track; color: string; transport: Transport }) {
+export function LaneHeaders({ song, track, color, transport, bare }: { song: Song; track: Track; color: string; transport: Transport; /** No room for the recording's name beside its play button, which says it. */ bare: boolean }) {
   const c = useColors();
   const lanes = lanesOf(song, track);
   const running = transport.mode !== 'stopped';
@@ -71,9 +72,11 @@ export function LaneHeaders({ song, track, color, transport }: { song: Song; tra
             style={{ height: LANE_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.md, paddingRight: space.xs }}
           >
             <View style={{ width: 8, height: 8, borderRadius: radius.pill, backgroundColor: color }} />
-            <Text numberOfLines={1} style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>
-              {lane.name}
-            </Text>
+            {bare ? null : (
+              <Text numberOfLines={1} style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>
+                {lane.name}
+              </Text>
+            )}
             <IconButton
               icon="play.fill"
               label={`Hear ${lane.name} alone from the playhead`}
@@ -104,7 +107,7 @@ export function LaneRows({
 }: {
   song: Song;
   track: Track;
-  color: string;
+  color: TrackColor;
   pps: number;
   width: number;
   storage: Storage | null;
@@ -151,7 +154,7 @@ function LaneRow({
   track: Track;
   lane: Lane;
   stretches: { start: number; end: number }[];
-  color: string;
+  color: TrackColor;
   pps: number;
   width: number;
   storage: Storage | null;
@@ -205,28 +208,32 @@ function LaneRow({
   );
 
   const shown = picking ? pickedStretch(picking.a, picking.b, song, snap) : null;
+  const wave = (ink: string, hot: string) => (
+    <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={ink} clipColor={hot} gain={clipGain({}, take)} />
+  );
   return (
     <View
       {...responder.panHandlers}
       accessible
       accessibilityLabel={`${lane.name}, a recording of ${track.name}. Drag across it to use it for that stretch.`}
-      style={{ height: LANE_H, width, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.bg }}
+      style={{ height: LANE_H, width, borderBottomWidth: 1, borderBottomColor: c.border }}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4, width: lane.length * pps, height: LANE_H - 9, borderRadius: radius.xs, backgroundColor: c.fill, opacity: 0.6 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4, width: lane.length * pps, height: LANE_H - 9, borderRadius: radius.sm, backgroundColor: c.fill, opacity: 0.6 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4 }}>{wave(c.inkFaint, c.record)}</View>
+      {/* What the track plays is the solid block its clip is, with the same waveform in dark over the gray one. */}
       {stretches.map((s) => (
         <View
           key={s.start}
           pointerEvents="none"
-          style={{ position: 'absolute', left: s.start * pps, top: 4, width: (s.end - s.start) * pps, height: LANE_H - 9, borderRadius: radius.xs, backgroundColor: color, opacity: 0.28 }}
-        />
+          style={{ position: 'absolute', left: s.start * pps, top: 4, width: (s.end - s.start) * pps, height: LANE_H - 9, borderRadius: radius.sm, backgroundColor: color.block, overflow: 'hidden' }}
+        >
+          <View style={{ position: 'absolute', left: (lane.start - s.start) * pps, top: 0 }}>{wave(c.onTrack, c.onTrackHot)}</View>
+        </View>
       ))}
-      <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4 }}>
-        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={color} clipColor={c.record} gain={clipGain({}, take)} />
-      </View>
       {shown ? (
         <View
           pointerEvents="none"
-          style={{ position: 'absolute', left: shown.start * pps, top: 2, width: (shown.end - shown.start) * pps, height: LANE_H - 5, borderRadius: radius.xs, borderWidth: stroke.ring, borderColor: color }}
+          style={{ position: 'absolute', left: shown.start * pps, top: 2, width: (shown.end - shown.start) * pps, height: LANE_H - 5, borderRadius: radius.sm, borderWidth: stroke.ring, borderColor: c.ink }}
         />
       ) : null}
     </View>

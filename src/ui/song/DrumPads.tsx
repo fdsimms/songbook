@@ -44,11 +44,11 @@ export function DrumPads({ rows, color, playing, songPlaying, app, disabled }: {
               tap();
               playing.play(sound, padVelocity(pressPosition(e).y, PAD_H));
             }}
-            style={{ width: '31%', flexGrow: 1, height: PAD_H, borderRadius: radius.md, justifyContent: 'flex-end', padding: space.sm, backgroundColor: lit === sound ? color : c.fill, opacity: disabled ? dim.disabled : 1 }}
+            style={{ width: '31%', flexGrow: 1, height: PAD_H, borderRadius: radius.lg, justifyContent: 'flex-end', padding: space.md, backgroundColor: lit === sound ? color : c.fill, opacity: disabled ? dim.disabled : 1 }}
           >
             {/* The louder half, shaded so it can be found without looking. */}
-            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: PAD_H / 2, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, backgroundColor: 'rgba(128,128,128,0.14)' }} />
-            <Text style={{ color: lit === sound ? c.onColor : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: PAD_H / 2, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, backgroundColor: 'rgba(128,128,128,0.14)' }} />
+            <Text style={{ color: lit === sound ? c.onTrack : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
           </Pad>
         ))}
       </View>

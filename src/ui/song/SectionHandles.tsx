@@ -27,6 +27,7 @@ const EDGE_SPEED = 14;
  */
 export function SectionBlock({
   section,
+  tint,
   pps,
   selected,
   looping,
@@ -40,6 +41,8 @@ export function SectionBlock({
   onDragging,
 }: {
   section: Section;
+  /** Its bar's color, the same for every section of its name (src/core/sectionColor.ts). */
+  tint: string;
   pps: number;
   selected: boolean;
   looping: boolean;
@@ -181,22 +184,22 @@ export function SectionBlock({
       onPress={onSelect}
       style={{
         flex: 1,
-        borderRadius: radius.xs,
-        paddingHorizontal: space.xsm,
+        borderRadius: radius.sm,
+        paddingHorizontal: space.sm,
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.xs,
-        backgroundColor: moving || looping ? c.accent : c.fill,
-        borderWidth: selected ? stroke.ring : 0,
-        borderColor: looping ? c.ink : c.accent,
+        backgroundColor: tint,
         overflow: 'hidden',
         ...(moving ? { ...shadow.lift, transform: [{ translateY: -3 }] } : null),
       }}
     >
-      {looping ? <Icon name="repeat" size={12} color={c.onAccent} fallback="↻" /> : null}
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: moving || looping ? c.onAccent : c.ink, fontSize: size.tiny, fontWeight: weight.semibold }}>
+      {looping ? <Icon name="repeat" size={12} color={c.onTrack} fallback="↻" /> : null}
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: c.onTrack, fontSize: size.tiny, fontWeight: weight.semibold }}>
         {section.name}
       </Text>
+      {/* Over what's in it, so picking it moves nothing. */}
+      {selected ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.sm, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
     </Pressable>
   );
   return (
@@ -251,9 +254,9 @@ function SectionHandle({ side, handlers }: { side: Edge; handlers: object }) {
       accessible={false}
       style={{ position: 'absolute', top: -3, bottom: -3, width: 36, [side === 'start' ? 'left' : 'right']: -18, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View style={{ width: 10, height: 22, borderRadius: radius.pill, backgroundColor: c.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xxs }}>
-        <View style={{ width: 1.5, height: 10, backgroundColor: c.onAccent, opacity: 0.7 }} />
-        <View style={{ width: 1.5, height: 10, backgroundColor: c.onAccent, opacity: 0.7 }} />
+      <View style={{ width: 10, height: 22, borderRadius: radius.pill, backgroundColor: c.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xxs }}>
+        <View style={{ width: 1.5, height: 10, backgroundColor: c.bg, opacity: 0.7 }} />
+        <View style={{ width: 1.5, height: 10, backgroundColor: c.bg, opacity: 0.7 }} />
       </View>
     </View>
   );

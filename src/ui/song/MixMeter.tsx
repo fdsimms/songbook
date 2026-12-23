@@ -6,11 +6,11 @@ import { clearHeldPeak, useHeldPeak, useMixMeter } from '../../state/meters';
 import { useTextScale } from '../AppFont';
 import { dim, radius, size, stroke, tabular, useColors } from '../theme';
 
-const BAR_W = 10;
+const BAR_W = 20;
 const LINE_H = 13;
 
 /**
- * The whole mix's meter on the mixer: a thin bar beside a dB scale, so it doesn't read as a fader, and
+ * The whole mix's meter on the mixer: a bar half a fader's width, with no cap, beside a dB scale, so it doesn't read as a fader, and
  * under it the loudest it has been, which stays after the song stops until it's tapped.
  */
 export function MixMeter({ height }: { height: number }) {
@@ -22,9 +22,9 @@ export function MixMeter({ height }: { height: number }) {
   const label = peakLabel(held);
   return (
     <>
-      <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ alignSelf: 'center', width: 22 + Math.round(22 * scale), height }}>
-        <View style={{ position: 'absolute', left: 4, top: 0, bottom: 0, width: BAR_W, borderRadius: radius.xxs, backgroundColor: c.fill, overflow: 'hidden' }}>
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.accent }} />
+      <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ alignSelf: 'center', width: BAR_W + 12 + Math.round(22 * scale), height }}>
+        <View style={{ position: 'absolute', left: 4, top: 0, bottom: 0, width: BAR_W, borderRadius: radius.sm, backgroundColor: c.well, overflow: 'hidden' }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.level }} />
         </View>
         {METER_MARKS.map((db) => {
           const y = (1 - markFill(db)) * height;

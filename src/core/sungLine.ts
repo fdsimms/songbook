@@ -1,7 +1,7 @@
 import { barNumberAt } from './arrange';
 import { letteredSections, parseLine } from './chords';
 import { formatTime } from './timeline';
-import type { Song } from './types';
+import type { Song, Track } from './types';
 import { lyricWords, normalizeWord } from './words';
 
 /**
@@ -21,20 +21,26 @@ export interface SungLine {
   at: number;
 }
 
-/** The longest run of `a` found in order in `b` (not necessarily side by side), and where in `b` it starts. */
-function inOrder(a: readonly string[], b: readonly string[]): { length: number; first: number } {
+/** Whether a track's clips can hold the song being sung: its own recordings, not a reference or a sound the app makes. */
+export function maySing(track: Pick<Track, 'reference' | 'drums' | 'notes' | 'isGroup'>): boolean {
+  return !track.reference && !track.drums && !track.notes && !track.isGroup;
+}
+
+/** The longest run of `a` found in order in `b` (not necessarily side by side), as pairs of where each word is in the two. */
+export function inOrder(a: readonly string[], b: readonly string[]): [number, number][] {
   // lengths[i][j]: the longest common subsequence of a[i..] and b[j..].
   const lengths = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--)
     for (let j = b.length - 1; j >= 0; j--) lengths[i][j] = a[i] === b[j] ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+  const pairs: [number, number][] = [];
   let i = 0;
   let j = 0;
   while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) return { length: lengths[0][0], first: j };
-    if (lengths[i + 1][j] >= lengths[i][j + 1]) i++;
+    if (a[i] === b[j]) pairs.push([i++, j++]);
+    else if (lengths[i + 1][j] >= lengths[i][j + 1]) i++;
     else j++;
   }
-  return { length: 0, first: -1 };
+  return pairs;
 }
 
 /**
@@ -50,7 +56,7 @@ export function whereSung(song: Pick<Song, 'lyrics' | 'tracks' | 'takes'>, lineI
   if (line.length < 2) return null;
   let best: (SungLine & { score: number }) | null = null;
   for (const track of song.tracks) {
-    if (track.reference || track.drums || track.notes || track.isGroup) continue;
+    if (!maySing(track)) continue;
     for (const clip of track.clips) {
       const take = song.takes.find((t) => t.id === clip.takeId);
       if (!take?.words) continue;
@@ -60,10 +66,10 @@ export function whereSung(song: Pick<Song, 'lyrics' | 'tracks' | 'takes'>, lineI
       const span = line.length + 2;
       for (let start = 0; start < said.length; start++) {
         if (!line.includes(said[start])) continue;
-        const { length, first } = inOrder(line, said.slice(start, start + span));
-        const score = length / line.length;
-        if (score < SUNG_LEAST_SHARE || length < 2) continue;
-        const at = Math.round((clip.start + heard[start + first].at - clip.offset) * 100) / 100;
+        const pairs = inOrder(line, said.slice(start, start + span));
+        const score = pairs.length / line.length;
+        if (score < SUNG_LEAST_SHARE || pairs.length < 2) continue;
+        const at = Math.round((clip.start + heard[start + pairs[0][1]].at - clip.offset) * 100) / 100;
         if (!best || score > best.score + 1e-9 || (Math.abs(score - best.score) < 1e-9 && at < best.at)) {
           best = { clipId: clip.id, takeName: take.name, at, score };
         }

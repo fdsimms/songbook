@@ -154,6 +154,7 @@ export const DEFAULT_SETTINGS: Settings = {
   snapValue: DEFAULT_SNAP,
   trackWidth: null,
   trackHeight: 'normal',
+  wordsLane: true,
   deskLyrics: true,
   deskInspector: true,
   deskWidths: { lyrics: null, inspector: null },
@@ -224,6 +225,7 @@ export function parseSettings(text: string | null): Settings {
       snapValue: isSnapValue(raw.snapValue) ? raw.snapValue : DEFAULT_SETTINGS.snapValue,
       // The old `narrowTracks` boolean is not read: it was written as false by every save, so a stored false never meant a choice.
       trackHeight: isTrackHeight(raw.trackHeight) ? raw.trackHeight : DEFAULT_SETTINGS.trackHeight,
+      wordsLane: typeof raw.wordsLane === 'boolean' ? raw.wordsLane : DEFAULT_SETTINGS.wordsLane,
       trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
       deskLyrics: typeof raw.deskLyrics === 'boolean' ? raw.deskLyrics : DEFAULT_SETTINGS.deskLyrics,
       deskInspector: typeof raw.deskInspector === 'boolean' ? raw.deskInspector : DEFAULT_SETTINGS.deskInspector,

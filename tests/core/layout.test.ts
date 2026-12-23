@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize } from '../../src/core/layout';
+import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, trackColumn, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -296,5 +296,17 @@ describe('fitDigits', () => {
     expect(fitted).toBeLessThan(33);
     expect(fitted * 6 * 0.62).toBeLessThanOrEqual(98);
     expect(fitDigits(12, 6, 33)).toBe(10);
+  });
+});
+
+describe('trackColumn', () => {
+  it('is tiles only on a phone held upright, where the picked track has a row of its own', () => {
+    expect(trackColumn(true, 393, 852)).toBe('tiles');
+    expect(trackColumn(true, 852, 393)).toBe('narrow');
+    expect(trackColumn(true, 1024, 768)).toBe('narrow');
+    expect(trackColumn(true, 820, 1180)).toBe('narrow');
+  });
+  it('has every control when it is not narrow, on a phone too', () => {
+    expect(trackColumn(false, 393, 852)).toBe('wide');
   });
 });
