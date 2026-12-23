@@ -4,7 +4,7 @@ import type { KeysSound } from '../core/instruments';
 import { SYNTH_VOICES } from '../core/synth';
 import { scheduleOf } from '../core/timeline';
 import type { Song } from '../core/types';
-import { heardWithKeys } from '../core/volume';
+import { heardWithKeys, isSilenced } from '../core/volume';
 import { EngineTakenError } from './engineOwner';
 import { duckLevels } from './levels';
 import { loadClips, soundOf } from './playback';
@@ -31,13 +31,22 @@ export function keysHeard(): boolean {
  *
  * An instrument that can't be opened here leaves the keys on the track's Tinpan sound, and why is noted for
  * the screens to say (`usePluginFailure`). True when the keys play what was asked for.
+ *
+ * A Drums track (`voice` null) has no Tinpan sound here: with no instrument, or one that can't be opened, the live
+ * keys are closed and its pads play Tinpan's kit (src/state/drumAudio.ts). Its mute and solo are left as they are,
+ * since its card is open the whole time it's being mixed, and while they silence it the pads go straight to the
+ * output, so a tap is still heard.
  */
 export async function openKeys(song: Song, storage: Storage | null, trackId: string, { voice, instrument }: KeysSound): Promise<boolean> {
   const engine = SongAudio;
   if (!engine) return false;
+  if (voice === null && !instrument) {
+    await engine.disarmKeys();
+    return true;
+  }
   if (!engine.isRunning()) {
     try {
-      const heard = heardWithKeys(song, trackId);
+      const heard = voice === null ? song : heardWithKeys(song, trackId);
       // Something started while a file was being fetched: loading now would cut it off.
       const onlyWhileIdle = () => {
         if (engine.isRunning()) throw new EngineTakenError();
@@ -53,15 +62,25 @@ export async function openKeys(song: Song, storage: Storage | null, trackId: str
       const native = enginePlugin(song.id, instrument, storage);
       // Settings the other device saved may not be here yet; without them it opens as it starts.
       if (native.state) await storage.ensureDownloaded(native.state).catch(() => undefined);
-      await engine.armKeys(trackId, SYNTH_VOICES.indexOf(voice), native);
+      await engine.armKeys(voice === null && silent(song, trackId) ? '' : trackId, voice === null ? 0 : SYNTH_VOICES.indexOf(voice), native);
       notePluginFailure(trackId, instrument.id, null);
       return true;
     } catch (e) {
       notePluginFailure(trackId, instrument.id, errorDetail(e));
     }
   }
+  if (voice === null) {
+    await engine.disarmKeys();
+    return false;
+  }
   await engine.armKeys(trackId, SYNTH_VOICES.indexOf(voice), null);
   return !instrument;
+}
+
+/** Whether the track's mute, or another's solo, keeps it from being heard. */
+export function silent(song: Song, trackId: string): boolean {
+  const track = song.tracks.find((t) => t.id === trackId);
+  return !!track && isSilenced(track, song.tracks);
 }
 
 export function keyDown(pitch: number, velocity: number): void {

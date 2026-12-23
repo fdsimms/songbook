@@ -1,7 +1,7 @@
 import { samePlugin, type PluginInfo, type PluginStatus } from './plugins';
 import { voiceOf } from './noteTrack';
 import type { SynthVoice } from './synth';
-import type { Note, NoteTrack, Song, Track, TrackPlugin } from './types';
+import type { Note, Song, Track, TrackPlugin } from './types';
 
 /**
  * Instruments from other apps: Audio Units that play notes (a synth, an electric piano), for a Keys track to
@@ -14,6 +14,8 @@ import type { Note, NoteTrack, Song, Track, TrackPlugin } from './types';
  * holds one of it open, wired where its own synth goes), and as the track's sound, its notes played through a
  * copy of it into a file (`Instrument.swift`), which src/core/noteSound.ts places like any other. So a song
  * still plays on a device the instrument isn't on: only a change to the notes needs it.
+ *
+ * A Drums track's beats play on one the same way (`Drums.instrument`), each row a note of it (src/core/drumRows.ts).
  *
  * What's decided here: which installed ones are offered, what's sent to one to play the notes
  * (`instrumentEvents`), how long it rings, what's played while its controls are open (`auditionPhrase`), and
@@ -46,20 +48,21 @@ export function instrumentChoices(installed: readonly PluginInfo[]): PluginInfo[
 /** What the list says when there are none. */
 export const NO_INSTRUMENTS = 'No instruments from other apps are installed. Synths and pianos from the App Store that work in GarageBand show up here.';
 
-/** The instrument a Keys track plays on, or null when it plays on one of Tinpan's own sounds. */
-export function instrumentOf(track: Pick<Track, 'notes'> | undefined): TrackPlugin | null {
-  const p = track?.notes?.instrument;
+/** The instrument a Keys track's notes or a Drums track's beats play on, or null when they play on Tinpan's own sounds. */
+export function instrumentOf(track: Partial<Pick<Track, 'notes' | 'drums'>> | undefined): TrackPlugin | null {
+  const p = track?.notes?.instrument ?? track?.drums?.instrument;
   return p?.on ? p : null;
 }
 
 /** What a Keys track's notes, and the keys played live on it, sound like: `instrument`, or `voice` while that's null or can't be used here. */
 export interface KeysSound {
-  voice: SynthVoice;
+  /** Null on a Drums track, whose own kit isn't the live synth's: its pads play it themselves (src/state/drumAudio.ts). */
+  voice: SynthVoice | null;
   instrument: TrackPlugin | null;
 }
 
-export function keysSoundOf(track: Pick<Track, 'notes'> | undefined): KeysSound {
-  return { voice: voiceOf(track), instrument: instrumentOf(track) };
+export function keysSoundOf(track: Partial<Pick<Track, 'notes' | 'drums'>> | undefined): KeysSound {
+  return { voice: track?.drums ? null : voiceOf({ notes: track?.notes }), instrument: instrumentOf(track) };
 }
 
 /**
@@ -78,14 +81,15 @@ export function setNoteInstrument(song: Song, trackId: string, instrument: Track
   return editInstrument(song, trackId, () => instrument, now);
 }
 
-/** Changes a note track's instrument (its settings, its preset), as the track has it when this runs. */
+/** Changes a Keys or Drums track's instrument (its settings, its preset), as the track has it when this runs. */
 export function editInstrument(song: Song, trackId: string, fn: (now: TrackPlugin | undefined) => TrackPlugin | undefined, now: Date): Song {
   const track = song.tracks.find((t) => t.id === trackId);
-  if (!track?.notes) return song;
-  const next = fn(track.notes.instrument);
-  if (!next || JSON.stringify(next) === JSON.stringify(track.notes.instrument)) return song;
-  const notes: NoteTrack = { ...track.notes, instrument: next };
-  return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, notes } : t)), updatedAt: now.toISOString() };
+  const holds = track?.notes ?? track?.drums;
+  if (!track || !holds) return song;
+  const next = fn(holds.instrument);
+  if (!next || JSON.stringify(next) === JSON.stringify(holds.instrument)) return song;
+  const changed: Pick<Track, 'notes' | 'drums'> = track.notes ? { notes: { ...track.notes, instrument: next } } : { drums: { ...track.drums!, instrument: next } };
+  return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, ...changed } : t)), updatedAt: now.toISOString() };
 }
 
 /** Exactly how an instrument sounds, as far as the song knows: which it is and its settings (a new file each time they change). */
@@ -147,11 +151,11 @@ export function auditionPhrase(notes: readonly Note[]): { notes: PhraseNote[]; s
   return { notes: out, seconds: Math.max(...out.map((n) => n.start + n.length)) + PHRASE_GAP };
 }
 
-/** What a Keys track's Sound says when its instrument can't be used here; `device` is what this device is called. Null when it can. */
-export function instrumentNotice(instrument: Pick<TrackPlugin, 'name'>, status: PluginStatus, device: string): string | null {
+/** What a Keys or Drums track's Sound says when its instrument can't be used here; `device` is what this device is called and `plays` what the track plays on it. Null when it can. */
+export function instrumentNotice(instrument: Pick<TrackPlugin, 'name'>, status: PluginStatus, device: string, plays: 'notes' | 'beats'): string | null {
   switch (status.kind) {
     case 'missing':
-      return `${instrument.name} isn't installed on this ${device}. The track plays as it last sounded. To hear changes to its notes, install ${instrument.name} or pick another sound.`;
+      return `${instrument.name} isn't installed on this ${device}. The track plays as it last sounded. To hear changes to its ${plays}, install ${instrument.name} or pick another sound.`;
     case 'failed':
       return `Couldn't open ${instrument.name}. The track plays as it last sounded.${status.reason ? ` ${status.reason}` : ''}`;
     default:

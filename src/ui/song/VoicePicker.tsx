@@ -57,45 +57,51 @@ export interface PickerProps {
  * chosen: a Keys track's Notes card (TrackSound.tsx), a synth version and notes from a take.
  */
 export function VoiceRow(props: PickerProps) {
-  const c = useColors();
-  const hover = useHover();
   const [open, setOpen] = useState(false);
   const { voice, disabled } = props;
   const instrument = props.instruments?.picked;
-  const name = instrument?.name ?? SYNTH_VOICE_LABEL[voice];
   return (
     <>
-      <Pressable
-        {...hover.props}
-        accessibilityRole="button"
-        accessibilityLabel={`Sound: ${name}${instrument?.maker ? `, by ${instrument.maker}` : ''}. Change it.`}
-        accessibilityState={{ disabled: !!disabled }}
-        disabled={disabled}
-        onPress={() => setOpen(true)}
-        style={({ pressed }) => ({
-          minHeight: 48,
-          paddingVertical: space.sm,
-          paddingHorizontal: space.md,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.smd,
-          borderWidth: 1,
-          borderColor: c.border,
-          borderRadius: radius.md,
-          backgroundColor: pressedRow(c, pressed, hover.hovered && !disabled ? c.hoverWash : c.bg),
-          opacity: disabled ? dim.disabled : 1,
-        })}
-      >
-        <View style={{ flex: 1, gap: space.xxs }}>
-          <Text style={{ color: c.ink, fontSize: size.body }}>{name}</Text>
-          {instrument?.maker ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{instrument.maker}</Text> : null}
-        </View>
-        <Icon name="chevron.right" color={c.inkFaint} size={13} fallback="›" />
-      </Pressable>
+      <SoundRowButton name={instrument?.name ?? SYNTH_VOICE_LABEL[voice]} maker={instrument?.maker} disabled={disabled} onPress={() => setOpen(true)} />
       <SheetModal visible={open} onClose={() => setOpen(false)}>
         <VoiceSheet {...props} onClose={() => setOpen(false)} />
       </SheetModal>
     </>
+  );
+}
+
+/** The row naming a track's sound, and its maker when it's another app's, that opens the list. A Drums track's too (DrumSound.tsx). */
+export function SoundRowButton({ name, maker, disabled, onPress }: { name: string; maker?: string; disabled?: boolean; onPress: () => void }) {
+  const c = useColors();
+  const hover = useHover();
+  return (
+    <Pressable
+      {...hover.props}
+      accessibilityRole="button"
+      accessibilityLabel={`Sound: ${name}${maker ? `, by ${maker}` : ''}. Change it.`}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 48,
+        paddingVertical: space.sm,
+        paddingHorizontal: space.md,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.smd,
+        borderWidth: 1,
+        borderColor: c.border,
+        borderRadius: radius.md,
+        backgroundColor: pressedRow(c, pressed, hover.hovered && !disabled ? c.hoverWash : c.bg),
+        opacity: disabled ? dim.disabled : 1,
+      })}
+    >
+      <View style={{ flex: 1, gap: space.xxs }}>
+        <Text style={{ color: c.ink, fontSize: size.body }}>{name}</Text>
+        {maker ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{maker}</Text> : null}
+      </View>
+      <Icon name="chevron.right" color={c.inkFaint} size={13} fallback="›" />
+    </Pressable>
   );
 }
 
@@ -180,6 +186,7 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
           <InstrumentList
             trackId={trackId}
             picked={sound.instrument}
+            plays="notes"
             onPick={(info) => {
               tap();
               const again = sound.instrument && samePlugin(sound.instrument, info);
@@ -196,7 +203,7 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
 }
 
 /** The instruments from other apps on this device, the one picked even when it isn't here, and Find instruments. */
-function InstrumentList({ trackId, picked, onPick }: { trackId: string; picked: TrackPlugin | null; onPick: (info: PluginInfo) => void }) {
+export function InstrumentList({ trackId, picked, plays, onPick }: { trackId: string; picked: TrackPlugin | null; plays: 'notes' | 'beats'; onPick: (info: PluginInfo) => void }) {
   const c = useColors();
   const installed = useInstalledPlugins();
   const lookupFailure = useInstalledPluginsFailure();
@@ -208,7 +215,7 @@ function InstrumentList({ trackId, picked, onPick }: { trackId: string; picked: 
   const status = picked ? pluginStatus(picked, installed, failure, false) : null;
   // Not on this device, but what the track is on: shown, so the list says what's picked.
   const missing = picked && status?.kind === 'missing' ? picked : null;
-  const notice = picked && status?.kind === 'failed' ? instrumentNotice(picked, status, deviceName()) : null;
+  const notice = picked && status?.kind === 'failed' ? instrumentNotice(picked, status, deviceName(), plays) : null;
   const rows = (choices?.length ?? 0) + (missing ? 1 : 0);
   return (
     <View style={{ gap: space.sm }}>
@@ -240,12 +247,12 @@ function InstrumentList({ trackId, picked, onPick }: { trackId: string; picked: 
   );
 }
 
-function SoundList({ children }: { children: React.ReactNode }) {
+export function SoundList({ children }: { children: React.ReactNode }) {
   const c = useColors();
   return <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>{children}</View>;
 }
 
-function SoundChoice({
+export function SoundChoice({
   name,
   detail,
   on = false,

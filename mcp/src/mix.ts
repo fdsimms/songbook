@@ -3,6 +3,8 @@ import { shapeLabel } from '../../src/core/transientShaper';
 import { WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
 import { BASS_SLIDE_LABEL, DRUM_SOUND_LABEL, bassSoundOf, hasBass } from '../../src/core/drums';
+import { drumNoteName, noteOf, rowDb, rowHeard } from '../../src/core/drumRows';
+import { rowsShown } from '../../src/core/drumTracks';
 import { duckBack, duckOf, duckSound, hasDrumHits } from '../../src/core/duck';
 import { effectOrderOf, heardOrder, STEP_LABEL, type EffectStep } from '../../src/core/effectOrder';
 import {
@@ -161,17 +163,39 @@ function linesOf(t: Track) {
 /**
  * What the track's Sound row has picked: a saved sound of the owner's, a starting sound, As recorded
  * (its effects off), or settings of the owner's own that match none of them. A Keys track has no Sound
- * row; it names the synth sound, or the instrument from another app, it plays on instead. Groups, drums and references have neither.
+ * row; it names the synth sound, or the instrument from another app, it plays on instead. A Drums
+ * track names another app's drums the same way, and Tinpan's kit when it's on that. Groups and references have neither.
  */
 function soundRowOf(t: Track, effects: TrackEffects, sounds: readonly SavedSound[]) {
   const instrument = instrumentOf(t);
   if (instrument) return { instrument: { name: instrument.name, maker: instrument.maker, ...(instrument.preset ? { preset: instrument.preset } : {}) } };
+  if (t.drums) return { drumSound: 'Tinpan kit' };
   if (t.notes) return { synthSound: SYNTH_VOICE_LABEL[voiceOf(t)] };
   if (!hasSoundRow(t)) return {};
   const saved = savedSoundOf(t, sounds);
   if (saved) return { sound: `${saved.name} (saved)` };
   const starting = soundOf(effects);
   return { sound: starting === null ? 'As recorded' : starting === undefined ? 'Own settings' : SOUND_NAME[starting] };
+}
+
+/** A Drums track's rows, each with what differs from how a row starts, and on another app's drums the note it plays there. */
+function drumRowsOf(t: Track) {
+  const drums = t.drums;
+  if (!drums) return {};
+  return {
+    rows: rowsShown(drums).map((s) => {
+      const row = drums.rows?.[s];
+      const note = noteOf(drums, s);
+      return {
+        name: DRUM_SOUND_LABEL[s],
+        ...(rowDb(drums, s) !== 0 ? { loudness: dbChangeLabel(rowDb(drums, s)) } : {}),
+        ...(row?.muted ? { muted: true } : {}),
+        ...(row?.solo ? { solo: true } : {}),
+        ...(rowHeard(drums, s) ? {} : { heard: false }),
+        ...(drums.instrument?.on ? { note, ...(drumNoteName(note) ? { usualNoteName: drumNoteName(note) } : {}) } : {}),
+      };
+    }),
+  };
 }
 
 function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
@@ -198,6 +222,7 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     ...(t.volume > 0 && trackGain(t, tracks) === 0 ? { heard: false } : {}),
     ...(t.reference ? {} : { reverbSend: sendLabel(t.songReverbSend ?? 0), echoSend: sendLabel(t.songEchoSend ?? 0) }),
     ...soundRowOf(t, effects, sounds),
+    ...drumRowsOf(t),
     ...(t.drums && hasBass(t.drums) ? { bass808: { drive: pct(bassSoundOf(t.drums).drive), slide: BASS_SLIDE_LABEL[bassSoundOf(t.drums).slide] } } : {}),
     // On, in the order they play, as the Order list shows them. A plugin's preset is the one last picked, until its controls were changed.
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),

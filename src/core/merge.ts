@@ -1,7 +1,8 @@
+import { DRUM_SOUNDS } from './drumRows';
 import { DEFAULT_EFFECTS } from './effects';
 import { sortNotes } from './noteTrack';
 import { sortTab } from './tab';
-import type { NoteTrack, Song, Track, TrackTab } from './types';
+import type { Drums, NoteTrack, Song, Track, TrackTab } from './types';
 
 /**
  * Two devices can change one song at once: lyrics typed on the Mac while the iPhone records a take.
@@ -123,6 +124,17 @@ export function mergeTags(base: string[], ours: string[], theirs: string[]): str
   return [...new Set([...ours, ...theirs])].filter((tag) => !gone.has(tag));
 }
 
+/** A Drums track's beats, a part at a time, and its rows' settings, each setting of each row on its own. */
+function mergeDrums(b: Drums, o: Drums, t: Drums): Drums {
+  const rows: NonNullable<Drums['rows']> = {};
+  for (const sound of DRUM_SOUNDS) {
+    const row = mergeKeys(b.rows?.[sound], o.rows?.[sound], t.rows?.[sound], {});
+    if (row && Object.keys(row).length > 0) rows[sound] = row;
+  }
+  const { rows: _rows, ...rest } = mergeFields(b, o, t, ['beats', 'rows']);
+  return { ...rest, beats: mergeFields(b.beats, o.beats, t.beats, []), ...(Object.keys(rows).length > 0 ? { rows } : {}) };
+}
+
 /** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
 function mergeTrack(b: Track, o: Track, t: Track): Track {
   const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums', 'notes', 'tab']);
@@ -133,7 +145,7 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
   if (effectLines) track.effectLines = effectLines;
   else delete track.effectLines;
   // A Drums track's beat for one section changed here and another's there: both changes are kept.
-  const drums = b.drums && o.drums && t.drums ? { ...mergeFields(b.drums, o.drums, t.drums, ['beats']), beats: mergeFields(b.drums.beats, o.drums.beats, t.drums.beats, []) } : pick(b.drums, o.drums, t.drums);
+  const drums = b.drums && o.drums && t.drums ? mergeDrums(b.drums, o.drums, t.drums) : pick(b.drums, o.drums, t.drums);
   if (drums) track.drums = drums;
   else delete track.drums;
   // A note track's notes merge by id: notes added on both devices are both kept, a note moved here and

@@ -2211,7 +2211,8 @@ public class SongAudioModule: Module {
     /// Closes the live synth, letting every note go, and stops the engine if nothing else needs it.
     AsyncFunction("disarmKeys") { () in
       guard self.keys.armed else { return }
-      self.midi.stop()
+      // An open Drums card still listens to MIDI pads.
+      if !self.hits.armed { self.midi.stop() }
       self.keys.disarm(engine: self.engine)
       if !self.running && !self.tuning && !self.live && self.engine.isRunning { self.engine.stop() }
     }.runOnQueue(.main)
@@ -2221,22 +2222,25 @@ public class SongAudioModule: Module {
     AsyncFunction("armHits") { (paths: [String]) throws in
       try self.hits.arm(paths: paths, engine: self.engine)
       self.resumeLive()
+      // MIDI pads play the drums too: JavaScript plays each on Tinpan's kit, or the open instrument plays it itself.
+      self.listenToMidi()
     }.runOnQueue(.main)
 
     /// Lets the drum sounds go, and stops the engine if nothing else needs it.
     AsyncFunction("disarmHits") { () in
       guard self.hits.armed else { return }
+      if !self.keys.armed { self.midi.stop() }
       self.hits.disarm(engine: self.engine)
       if !self.running && !self.tuning && !self.live && self.engine.isRunning { self.engine.stop() }
     }.runOnQueue(.main)
 
-    /// Plays the sound in `path` now, over whatever plays, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed.
-    AsyncFunction("hit") { (path: String) throws in
+    /// Plays the sound in `path` now at `gain` (1 is as it's written), over whatever plays, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed.
+    AsyncFunction("hit") { (path: String, gain: Double) throws in
       guard self.hits.armed else { return }
       // Stopped by something since (an interruption, the song stopping): started again here.
       self.resumeLive()
       guard self.engine.isRunning else { throw HitsNotHeardException() }
-      try self.hits.hit(path, engine: self.engine)
+      try self.hits.hit(path, gain: gain, engine: self.engine)
     }.runOnQueue(.main)
 
     /// One MIDI message to the live synth (note on 0x90, note off 0x80), straight from JavaScript's thread so a

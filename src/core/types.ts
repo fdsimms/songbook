@@ -64,6 +64,8 @@ export interface Take {
   made?: true;
   /** For a made take: how much of its sound the track's clips can play, the song's bars and their ring-out (a Drums track's file goes on past it into its run-on). Absent is a take made before this was written down (`playedOf`, src/core/madeClips.ts). */
   played?: number;
+  /** For a Drums track's take: how much of the end of `played`, and of its run-on, is the last hits ringing out. Absent is `DRUM_TAIL` (src/core/drums.ts). */
+  tail?: number;
   /**
    * How far the take plays turned up, in dB, with its file left exactly as recorded: a recording from the
    * phone's own microphone is turned up when it's made (src/core/boost.ts `recordingBoostDb`), and every
@@ -335,13 +337,14 @@ export interface NoteTrack {
   instrument?: TrackPlugin;
 }
 
-/** The sounds a Drums track plays, in the order the step editor lists them (src/core/drums.ts). */
-export type DrumSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom';
+/** The sounds a Drums track plays, in the order the step editor lists them (src/core/drumRows.ts). */
+export type DrumSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom' | 'tambourine' | 'shaker' | 'sleighBells';
 
 /**
  * Each sound's steps through one bar, four to a beat: 0 is off, 1 a hit, 2 a louder hit. A hit can be a
  * roll, several hits inside the step: add 10 for each hit after the first (11 is a plain hit rolled twice,
- * 32 a louder hit rolled four times; `hitValue`, src/core/drums.ts). A sound with no hits can be absent.
+ * 32 a louder hit rolled four times; `hitValue`, src/core/drums.ts). A hit set to a loudness of its own adds 100
+ * for each step of MIDI velocity (3801 is a hit at 38), and keeps the 1 or 2 it's nearest to. A sound with no hits can be absent.
  * `bass` is the 808's row: 0 is off, else the note and whether it slides into the next (`bassValue`).
  */
 export type DrumSteps = Partial<Record<DrumSound, number[]>> & { bass?: number[] };
@@ -372,6 +375,24 @@ export interface Drums {
   bassDrive?: number;
   /** How long an 808 slide takes to reach its next note, for every beat on the track. Absent is medium. */
   bassSlide?: BassSlide;
+  /** Each row's own settings (src/core/drumRows.ts). Absent, or a row absent, is as it starts. */
+  rows?: Partial<Record<DrumSound, DrumRow>>;
+  /**
+   * Drums from another app the beats play on in place of Tinpan's kit while it's `on` (src/core/instruments.ts), as
+   * a Keys track's notes play on one (`NoteTrack.instrument`). It has no 808, so those notes go on a track of their own (`separate808`).
+   */
+  instrument?: TrackPlugin;
+}
+
+export interface DrumRow {
+  /** The MIDI note it plays on another app's drums. Absent is where General MIDI puts the sound (`STANDARD_NOTE`). */
+  note?: number;
+  muted?: boolean;
+  solo?: boolean;
+  /** How much louder or softer than its hits it plays. Absent is 0. */
+  db?: number;
+  /** Whether it's in the grid while it has no hits. Absent is yes for the rows a track starts with, and no for the rest. */
+  shown?: boolean;
 }
 
 export type BassSlide = 'quick' | 'medium' | 'long';

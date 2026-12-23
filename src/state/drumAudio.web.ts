@@ -8,16 +8,16 @@ let context: AudioContext | null = null;
 let playing: AudioBufferSourceNode | null = null;
 let voices: ReturnType<typeof drumVoices> | null = null;
 
-export async function playDrum(sound: DrumSound): Promise<void> {
+export async function playDrum(sound: DrumSound, gain = 1): Promise<void> {
   voices ??= drumVoices(OUTPUT_RATE);
-  await playSamples(voices[sound]);
+  await playSamples(voices[sound], gain);
 }
 
 export async function playBass(key: string, note: number, drive: number): Promise<void> {
   await playSamples(bassVoice(key, note, drive, OUTPUT_RATE));
 }
 
-async function playSamples(samples: Float32Array): Promise<void> {
+async function playSamples(samples: Float32Array, gain = 1): Promise<void> {
   context ??= new AudioContext();
   await context.resume();
   playing?.stop();
@@ -25,7 +25,9 @@ async function playSamples(samples: Float32Array): Promise<void> {
   buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
   const source = context.createBufferSource();
   source.buffer = buffer;
-  source.connect(context.destination);
+  const level = context.createGain();
+  level.gain.value = gain;
+  source.connect(level).connect(context.destination);
   source.start();
   playing = source;
 }

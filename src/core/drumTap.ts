@@ -1,4 +1,5 @@
-import { barOfBeat, barSeconds, beatFor, clampSwing, drumBars, editBar, hitValue, levelOf, rollOf, rowValues, stepsPerBar, tidySteps, type DrumBar } from './drums';
+import { barOfBeat, barSeconds, beatFor, clampSwing, drumBars, editBar, rowValues, stepsPerBar, tidySteps, velocityOf, withVelocity, type DrumBar } from './drums';
+import { HIT_VELOCITY } from './drumRows';
 import { barIndexAt } from './grid';
 import type { DrumBeat, DrumSound, DrumSteps, Drums, Song } from './types';
 
@@ -41,23 +42,23 @@ export function padTarget(song: Timed, drums: Drums, position: number): PadTarge
   return best;
 }
 
-/** How hard a tap on a pad hits: the top half of the pad is the louder hit (2), the rest a normal one (1). A press with no place reads as normal. */
-export function padLevel(y: number, height: number): 1 | 2 {
-  return Number.isFinite(y) && height > 0 && y < height / 2 ? 2 : 1;
+/** How hard a tap on a pad hits: the top half of the pad is a louder hit, the rest a plain one. A press with no place reads as plain. */
+export function padVelocity(y: number, height: number): number {
+  return HIT_VELOCITY[Number.isFinite(y) && height > 0 && y < height / 2 ? 2 : 1];
 }
 
-/** `steps` with `sound` hitting on `step` at `level`. A step that already hits that hard or harder is left as it is. */
-export function hitStep(steps: DrumSteps, sound: DrumSound, step: number, n: number, level: 1 | 2): DrumSteps {
+/** `steps` with `sound` hitting on `step` as hard as `velocity`. A step that already hits that hard or harder is left as it is. */
+export function hitStep(steps: DrumSteps, sound: DrumSound, step: number, n: number, velocity: number): DrumSteps {
   if (step < 0 || step >= n) return steps;
   // The row as stored, so the rolls on its other steps (and this one's) stay.
   const row = rowValues(steps, sound, n);
-  if (levelOf(row[step]) >= level) return steps;
-  row[step] = hitValue(level, rollOf(row[step]));
+  if (velocityOf(row[step]) >= velocity) return steps;
+  row[step] = withVelocity(row[step], velocity);
   return tidySteps({ ...steps, [sound]: row }, n);
 }
 
 /** The beat with a tap on `sound` put on `target`: in the stretch's fill when that bar plays it, else in the beat's bar that comes round for it. */
-export function tapOnBeat(beat: DrumBeat, target: PadTarget, sound: DrumSound, n: number, level: 1 | 2): DrumBeat {
-  if (target.bar.last && beat.fill) return { ...beat, fill: hitStep(beat.fill, sound, target.step, n, level) };
-  return editBar(beat, barOfBeat(beat, target.bar.index), (steps) => hitStep(steps, sound, target.step, n, level));
+export function tapOnBeat(beat: DrumBeat, target: PadTarget, sound: DrumSound, n: number, velocity: number): DrumBeat {
+  if (target.bar.last && beat.fill) return { ...beat, fill: hitStep(beat.fill, sound, target.step, n, velocity) };
+  return editBar(beat, barOfBeat(beat, target.bar.index), (steps) => hitStep(steps, sound, target.step, n, velocity));
 }

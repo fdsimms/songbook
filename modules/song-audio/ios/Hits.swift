@@ -33,15 +33,17 @@ final class LiveHits {
     for path in paths where buffers[path] == nil { try hold(path, engine: engine) }
   }
 
-  /// Plays the sound in `path` now, reading it first if it isn't held. Nothing happens while the engine
+  /// Plays the sound in `path` now, `gain` times as loud as it's written, reading it first if it isn't held. Nothing happens while the engine
   /// isn't running (a player started then raises an exception) or nothing is armed.
-  func hit(_ path: String, engine: AVAudioEngine) throws {
+  func hit(_ path: String, gain: Double = 1, engine: AVAudioEngine) throws {
     guard engine.isRunning, armed else { return }
     if buffers[path] == nil { try hold(path, engine: engine) }
     guard let buffer = buffers[path], !players.isEmpty else { return }
     let player = players[next]
     next = (next + 1) % players.count
     player.stop()
+    // A player's own volume goes no further than 1, which only the very hardest hit on a turned-up row would pass.
+    player.volume = Float(min(1, max(0, gain)))
     player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
     player.play()
   }

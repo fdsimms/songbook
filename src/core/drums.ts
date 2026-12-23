@@ -5,7 +5,11 @@ import { MAX_BEATS, UNITS, beatUnitOf, groupsOf } from './timeSignature';
 import { PUNCH_FADE } from './punch';
 import { madePlaced, madeTake, playedOf, rebindMade } from './madeClips';
 import { OUTPUT_RATE, seeded } from './synth';
-import type { BassSlide, DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
+import { DRUM_SOUNDS, HIT_VELOCITY, PLAIN_GAIN, anySolo, clampVelocity, levelOfVelocity, loudnessVelocity, noteOf, rowGain, rowHeard, rowsField, velocityLoudness } from './drumRows';
+import { INSTRUMENT_TAIL, instrumentKey, instrumentOf } from './instruments';
+import { parsePlugins } from './plugins';
+import { beatKey, nativeBeat, type NativeBeat } from './songBeat';
+import type { BassSlide, DrumBeat, Drums, DrumSound, DrumSteps, Note, Song, Take, Track, TrackPlugin } from './types';
 
 /**
  * Drum beats. A Drums track holds a beat for each section of the song (and one for the bars outside
@@ -20,9 +24,7 @@ import type { BassSlide, DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Trac
  * clip plays that take (`drumsPlaced`). src/state/useDrums.ts makes it again whenever that changes.
  */
 
-export const DRUM_SOUNDS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom'];
-
-export const DRUM_SOUND_LABEL: Record<DrumSound, string> = { kick: 'Kick', snare: 'Snare', clap: 'Clap', hat: 'Hat', openHat: 'Open hat', tom: 'Tom' };
+export { DRUM_SOUNDS, DRUM_SOUND_LABEL } from './drumRows';
 
 /** The key in `Drums.beats` for the bars outside every section. */
 export const OTHER_BARS = 'other';
@@ -39,8 +41,8 @@ export const MAX_BEAT_BARS = 8;
 /** How long a song with nothing on it yet gets drums for, in bars. */
 export const EMPTY_SONG_BARS = 8;
 
-/** Left on after the last bar, so the last hit rings out rather than being cut off. */
-const TAIL = 1;
+/** Left on after the last bar, so the last hit rings out rather than being cut off. Another app's drums get as long as any instrument does (`INSTRUMENT_TAIL`). */
+export const DRUM_TAIL = 1;
 
 /**
  * How long the drums go on past the end of the song while a layer is recorded (`drumsRunOn`), so
@@ -105,10 +107,25 @@ export function hitValue(level: 1 | 2, roll: number): number {
   return level + 10 * (Math.min(MOST_ROLL, Math.max(1, Math.round(roll))) - 1);
 }
 
-/** A step's value as stored, or 0 when it isn't one (`hitValue` makes them). */
+/** A step's value as stored, or 0 when it isn't one (`hitValue` and `withVelocity` make them). */
 function validValue(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > hitValue(2, MOST_ROLL)) return 0;
-  return v % 10 === 1 || v % 10 === 2 ? v : 0;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v >= 100 * (127 + 1)) return 0;
+  const hit = v % 100;
+  return hit <= hitValue(2, MOST_ROLL) && (hit % 10 === 1 || hit % 10 === 2) ? v : 0;
+}
+
+/** How hard a hit is, 1 to 127: its own loudness when it has one, else a plain or a louder hit's. 0 for a step that's off. */
+export function velocityOf(v: number): number {
+  const ok = validValue(v);
+  if (ok === 0) return 0;
+  return Math.floor(ok / 100) || HIT_VELOCITY[levelOf(ok) as 1 | 2];
+}
+
+/** A hit as hard as `velocity`, with the roll `v` has. One as hard as a plain or a louder hit is that, so it reads the same as one that was tapped in. */
+export function withVelocity(v: number, velocity: number): number {
+  const hard = clampVelocity(velocity);
+  const level = levelOfVelocity(hard);
+  return hitValue(level, rollOf(v)) + (hard === HIT_VELOCITY[level] ? 0 : 100 * hard);
 }
 
 /** How hard a step hits: 0 off, 1 a hit, 2 a louder hit, whatever its roll. */
@@ -119,7 +136,7 @@ export function levelOf(v: number): number {
 /** How many hits a step makes: 1, or 2 to `MOST_ROLL` for a roll. */
 export function rollOf(v: number): number {
   const ok = validValue(v);
-  return ok > 0 ? 1 + Math.floor(ok / 10) : 1;
+  return ok > 0 ? 1 + Math.floor((ok % 100) / 10) : 1;
 }
 
 /** A sound's row `n` steps long as stored (`hitValue`), rolls included: cut short, or filled out with rests, for a bar of another length. */
@@ -187,7 +204,7 @@ export function tidySteps(steps: DrumSteps, n: number): DrumSteps {
   return out;
 }
 
-/** A tap on a step: off to a hit, a hit to a louder hit, a louder hit to off. */
+/** A tap on a step: off to a hit, a hit to a louder hit, a louder hit to off. One set to a loudness of its own goes on from the one it's nearest to. */
 export function cycleStep(steps: DrumSteps, sound: DrumSound, step: number, n: number): DrumSteps {
   if (step < 0 || step >= n) return steps;
   const row = rowValues(steps, sound, n);
@@ -202,7 +219,16 @@ export function setRoll(steps: DrumSteps, sound: DrumSound, step: number, roll: 
   if (step < 0 || step >= n) return steps;
   const row = rowValues(steps, sound, n);
   if (row[step] === 0) return steps;
-  row[step] = hitValue(levelOf(row[step]) as 1 | 2, roll);
+  row[step] = 100 * Math.floor(row[step] / 100) + hitValue(levelOf(row[step]) as 1 | 2, roll);
+  return tidySteps({ ...steps, [sound]: row }, n);
+}
+
+/** `steps` with the hit on `step` as hard as `velocity`, 1 to 127. A step with no hit is left alone. */
+export function setVelocity(steps: DrumSteps, sound: DrumSound, step: number, velocity: number, n: number): DrumSteps {
+  if (step < 0 || step >= n) return steps;
+  const row = rowValues(steps, sound, n);
+  if (row[step] === 0) return steps;
+  row[step] = withVelocity(row[step], velocity);
   return tidySteps({ ...steps, [sound]: row }, n);
 }
 
@@ -416,18 +442,22 @@ export interface DrumHit {
   sound: DrumSound;
   level: number;
   gain?: number;
+  /** How much louder or softer than `level` it plays, from its own loudness and its row's. Absent is as `level` is. */
+  by?: number;
 }
 
 /** The hits a step makes, pushed on `hits`: one, or a roll's evenly spaced hits in the step, the first quietest. */
-function pushStep(hits: DrumHit[], sound: DrumSound, value: number, at: number, step: number): void {
+function pushStep(hits: DrumHit[], sound: DrumSound, value: number, at: number, step: number, row: number): void {
   const level = levelOf(value);
   if (level === 0) return;
+  const own = value >= 100 ? velocityLoudness(velocityOf(value)) / levelGain(level) : 1;
+  const by = own * row === 1 ? {} : { by: own * row };
   const roll = rollOf(value);
   if (roll === 1) {
-    hits.push({ at, sound, level });
+    hits.push({ at, sound, level, ...by });
     return;
   }
-  for (let k = 0; k < roll; k++) hits.push({ at: at + (k * step) / roll, sound, level, gain: ROLL_FIRST + ((1 - ROLL_FIRST) * k) / (roll - 1) });
+  for (let k = 0; k < roll; k++) hits.push({ at: at + (k * step) / roll, sound, level, gain: ROLL_FIRST + ((1 - ROLL_FIRST) * k) / (roll - 1), ...by });
 }
 
 /** How loud a roll's first hit is, against its last. */
@@ -491,7 +521,7 @@ export function hasBass(drums: Drums): boolean {
   return Object.values(drums.beats).some((b) => [...barsOf(b), ...(b.fill ? [b.fill] : [])].some((steps) => (steps.bass ?? []).some((v) => bassOf(v))));
 }
 
-/** Every hit a Drums track plays, in time order. */
+/** Every hit a Drums track plays, in time order: none from a row that's muted, or silent under another's solo. */
 export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>, drums: Drums): DrumHit[] {
   const n = stepsPerBar(song);
   const step = barSeconds(song) / n;
@@ -501,8 +531,10 @@ export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
     const steps = bar.last && beat.fill ? beat.fill : barsOf(beat)[barOfBeat(beat, bar.index)];
     const swing = clampSwing(beat.swing);
     for (const sound of DRUM_SOUNDS) {
+      if (!rowHeard(drums, sound)) continue;
       const row = rowValues(steps, sound, n);
-      for (let s = 0; s < n; s++) pushStep(hits, sound, row[s], bar.start + s * step + (s % 2 === 1 ? swing * step : 0), step);
+      const gain = rowGain(drums, sound);
+      for (let s = 0; s < n; s++) pushStep(hits, sound, row[s], bar.start + s * step + (s % 2 === 1 ? swing * step : 0), step, gain);
     }
   }
   return hits.sort((a, b) => a.at - b.at || DRUM_SOUNDS.indexOf(a.sound) - DRUM_SOUNDS.indexOf(b.sound));
@@ -540,7 +572,14 @@ export interface DrumPlan {
   seconds: number;
   /** How much of it the track's clip plays: the song's bars and the ring-out after them. */
   played: number;
+  /** How much of `played` is ring-out after the last bar. */
+  tail: number;
   key: string;
+  /** The app's drums that play `notes`, or null for Tinpan's kit playing `hits` and `bass`. */
+  instrument: TrackPlugin | null;
+  notes: Note[];
+  /** The song's tempo and beat, for the instrument. */
+  beat: NativeBeat | null;
 }
 
 /** The plan for `track`'s drums, or null when the track has none or they can't be made (`drumsRefusal`). */
@@ -549,14 +588,45 @@ export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
   const bar = barSeconds(song);
   // The file starts at the song's start, so it holds the silence before bar 1 too.
   const end = barOneOf(song) + drumBars(song).length * bar;
-  const played = end + TAIL;
+  const drums = track.drums;
+  const instrument = instrumentOf(track);
+  const tail = instrument ? INSTRUMENT_TAIL : DRUM_TAIL;
+  const played = end + tail;
   // Never past the longest drums there can be.
   const runOnBars = Math.max(0, Math.min(Math.ceil(RUN_ON_SECONDS / bar - 1e-6), Math.floor((MAX_DRUM_SECONDS - end) / bar + 1e-6)));
   const hits = [...drumHits(song, track.drums), ...runOnHits(song, track.drums, runOnBars, played)];
-  const seconds = runOnBars > 0 ? played + runOnBars * bar + TAIL : played;
-  const bass = [...drumBass(song, track.drums, song.key), ...runOnBass(song, track.drums, runOnBars, played, song.key)];
+  const seconds = runOnBars > 0 ? played + runOnBars * bar + tail : played;
+  const plan = { hits, seconds, played, tail, beat: nativeBeat(song) };
+  // With nothing to play it's silence, which needs no app to make.
+  if (instrument && hits.length > 0) {
+    const notes = drumNotes(drums, hits, bar / stepsPerBar(song));
+    return { ...plan, bass: [], bassSound: PLAIN_BASS, instrument, notes, key: appDrumsKey(notes, instrument, seconds, played, plan.beat) };
+  }
+  // Another app's drums have no 808, and it's silent under a row's solo as any other row is.
+  const bass = instrument || anySolo(drums) ? [] : [...drumBass(song, track.drums, song.key), ...runOnBass(song, track.drums, runOnBars, played, song.key)];
   const bassSound = bassSoundOf(track.drums);
-  return { hits, bass, bassSound, seconds, played, key: drumsKey(hits, bass, bassSound, seconds, played) };
+  return { ...plan, bass, bassSound, instrument: null, notes: [], key: drumsKey(hits, bass, bassSound, seconds, played) };
+}
+
+/** How loud a hit is, where a louder hit is 1. */
+export function hitLoudness(hit: Pick<DrumHit, 'level' | 'gain' | 'by'>): number {
+  return levelGain(hit.level) * (hit.gain ?? 1) * (hit.by ?? 1);
+}
+
+/**
+ * The notes that play `hits` on another app's drums: each its row's note, as hard as Tinpan's kit would play it,
+ * and held for a step, since a synth stops when its note does where a sampled drum rings on by itself.
+ */
+export function drumNotes(drums: Pick<Drums, 'rows'>, hits: readonly DrumHit[], step: number): Note[] {
+  return hits.map((h, i) => ({ id: String(i), pitch: noteOf(drums, h.sound), start: h.at, length: step, velocity: loudnessVelocity(hitLoudness(h)) }));
+}
+
+/** `drumsKey` for beats played on another app's drums: the notes, which app and its settings, and the song's beat. */
+function appDrumsKey(notes: readonly Note[], instrument: TrackPlugin, seconds: number, played: number, beat: NativeBeat | null): string {
+  let text = `a1;${instrumentKey(instrument)};${beatKey(beat)};${Math.round(seconds * 1000)};${Math.round(played * 1000)};`;
+  for (const n of notes) text += `${Math.round(n.start * 1000)}:${Math.round(n.length * 1000)}:${n.pitch}:${n.velocity};`;
+  // The `a` apart from Tinpan's drums and a Keys track's notes, kept in the same folder.
+  return `a${hash(text, 0x811c9dc5)}${hash(text, 0x01000193)}`;
 }
 
 /** The run-on's hits: `bars` bars of the other bars' beat, its bars in turn from its first, no fill, from `at` seconds into the file. */
@@ -570,8 +640,10 @@ function runOnHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: 
   for (let b = 0; b < bars; b++) {
     const steps = barsOf(beat)[barOfBeat(beat, b)];
     for (const sound of DRUM_SOUNDS) {
+      if (!rowHeard(drums, sound)) continue;
       const row = rowValues(steps, sound, n);
-      for (let s = 0; s < n; s++) pushStep(hits, sound, row[s], at + b * bar + s * step + (s % 2 === 1 ? swing * step : 0), step);
+      const gain = rowGain(drums, sound);
+      for (let s = 0; s < n; s++) pushStep(hits, sound, row[s], at + b * bar + s * step + (s % 2 === 1 ? swing * step : 0), step, gain);
     }
   }
   return hits.sort((a, b) => a.at - b.at || DRUM_SOUNDS.indexOf(a.sound) - DRUM_SOUNDS.indexOf(b.sound));
@@ -595,10 +667,13 @@ function runOnBass(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: 
   return notes;
 }
 
+/** A sound's letters in a key. Never changed: the drums a song already has are found by them. */
+const SOUND_CODE: Record<DrumSound, string> = { kick: 'k', snare: 's', clap: 'c', hat: 'h', openHat: 'oo', tom: 't', tambourine: 'ta', shaker: 'sh', sleighBells: 'sl' };
+
 /** A short name for exactly this sound: the hits to the millisecond, the lengths and the kit's version. */
 export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], sound: BassSound, seconds: number, played: number): string {
   let text = `v${KIT_VERSION};${Math.round(seconds * 1000)};${Math.round(played * 1000)};`;
-  for (const h of hits) text += `${Math.round(h.at * 1000)}${h.sound[0]}${h.sound === 'openHat' ? 'o' : ''}${h.level}${h.gain === undefined ? '' : `g${Math.round(h.gain * 100)}`};`;
+  for (const h of hits) text += `${Math.round(h.at * 1000)}${SOUND_CODE[h.sound]}${h.level}${h.gain === undefined ? '' : `g${Math.round(h.gain * 100)}`}${h.by === undefined ? '' : `x${Math.round(h.by * 10000)}`};`;
   // Only when there are some, so beats made before the 808 keep the names their files have.
   // `s2`: a slid note's sound changed (it comes back up to full), and only beats with one are made again.
   for (const b of bass) text += `${Math.round(b.at * 1000)}b${Math.round(b.hz * 100)}${b.slide ? 's2' : ''};`;
@@ -640,7 +715,7 @@ export function drumsPlaced(song: Pick<Song, 'takes'>, track: Track, plan: DrumP
 export function placeDrums(song: Song, trackId: string, plan: DrumPlan, file: string, now: Date): Song {
   const track = song.tracks.find((t) => t.id === trackId && t.drums);
   if (!track) return song;
-  const take = madeTake(drumTakeId(plan.key), file, 'Drums', plan.seconds, plan.played, now);
+  const take = { ...madeTake(drumTakeId(plan.key), file, 'Drums', plan.seconds, plan.played, now), ...(plan.tail === DRUM_TAIL ? {} : { tail: plan.tail }) };
   // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
   const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file, played: plan.played } : t)) : [...song.takes, take];
   const clips = rebindMade(song, track, take.id, plan.played);
@@ -662,8 +737,9 @@ export function drumsRunOn(song: Song): Song {
     const played = take ? playedOf(song, t) : null;
     // Only a last clip that reaches the end of the song's bars goes on, and only where there is run-on left
     // (drums made before there was one, or with none left under the longest there can be, have none).
-    if (!clip || !take || played === null || clip.offset + clip.length < played - 1e-3 || take.duration <= played + TAIL + 1e-3) return t;
-    const end = clip.length - TAIL;
+    const tail = take?.tail ?? DRUM_TAIL;
+    if (!clip || !take || played === null || clip.offset + clip.length < played - 1e-3 || take.duration <= played + tail + 1e-3) return t;
+    const end = clip.length - tail;
     changed = true;
     return {
       ...t,
@@ -730,8 +806,9 @@ export function parseDrums(v: unknown): Drums | null {
     const beat: DrumBeat = { steps: {}, swing: clampSwing(typeof b.swing === 'number' ? b.swing : 0), ...(fill ? { fill } : {}) };
     beats[key] = withBars(beat, [parseSteps(b.steps) ?? {}, ...more]);
   }
-  const { bassDrive, bassSlide } = v as { bassDrive?: unknown; bassSlide?: unknown };
-  return { beats, ...bassSoundFields(bassDrive, bassSlide) };
+  const { bassDrive, bassSlide, rows, instrument } = v as { bassDrive?: unknown; bassSlide?: unknown; rows?: unknown; instrument?: unknown };
+  const app = parsePlugins([instrument])?.[0];
+  return { beats, ...bassSoundFields(bassDrive, bassSlide), ...rowsField(rows), ...(app ? { instrument: app } : {}) };
 }
 
 function parseSteps(v: unknown): DrumSteps | null {
@@ -814,6 +891,31 @@ function shaped(x: Float32Array, rate: number, peak: number): Float32Array {
   return x;
 }
 
+/**
+ * Metal jingles struck together: a tone at each of `tones`, a little out of tune from strike to strike, dying
+ * away over `decay` (the higher ones sooner), started again at each of `strikes`, with `hiss` of noise mixed in.
+ */
+function jingles(length: number, rate: number, tones: readonly number[], decay: number, strikes: readonly number[], seed: number, hiss: number): Float32Array {
+  const rand = seeded(seed);
+  const out = noise(length, seed + 100);
+  biquad(out, 'highpass', 6000, 0.7, rate);
+  for (let i = 0; i < length; i++) out[i] *= hiss * strikes.reduce((sum, at) => (i / rate >= at ? sum + Math.exp(-(i / rate - at) / (decay * 0.6)) : sum), 0);
+  for (const at of strikes) {
+    for (const tone of tones) {
+      const hz = tone * (1 + (rand() - 0.5) * 0.04);
+      if (hz > rate * 0.45) continue;
+      const from = Math.round(at * rate);
+      const phase = rand() * 2 * Math.PI;
+      const fall = decay * Math.sqrt(tones[0] / tone);
+      for (let i = from; i < length; i++) {
+        const t = (i - from) / rate;
+        out[i] += (Math.sin(2 * Math.PI * hz * t + phase) * Math.exp(-t / fall)) / tones.length;
+      }
+    }
+  }
+  return out;
+}
+
 /** Each sound once, at full strength, at `rate`. The same every time, so the same beats make the same file. */
 export function drumVoices(rate = OUTPUT_RATE): Record<DrumSound, Float32Array> {
   const len = (s: number) => Math.round(s * rate);
@@ -852,6 +954,18 @@ export function drumVoices(rate = OUTPUT_RATE): Record<DrumSound, Float32Array> 
 
   const tom = drop(len(0.45), rate, 170, 100, 0.06, 0.15);
 
+  // Small jingles: high tones that don't line up, over a little noise, shaken twice close together.
+  const tambourine = jingles(len(0.3), rate, [5400, 6900, 8300, 9700, 11300], 0.09, [0, 0.018], 6, 0.5);
+  // Beads thrown forward: noise that swells before it stops.
+  const shaker = noise(len(0.13), 7);
+  biquad(shaker, 'bandpass', 6500, 0.8, rate);
+  for (let i = 0; i < shaker.length; i++) {
+    const t = i / rate;
+    shaker[i] *= t < 0.035 ? (t / 0.035) ** 2 : Math.exp(-(t - 0.035) / 0.022);
+  }
+  // Bells on a strap: lower and longer than a tambourine's jingles, landing a few at a time.
+  const sleighBells = jingles(len(0.6), rate, [3150, 3720, 4480, 5230, 6310, 7450], 0.17, [0, 0.013, 0.031], 8, 0.12);
+
   return {
     kick: shaped(kick, rate, 0.9),
     snare: shaped(snare, rate, 0.7),
@@ -859,12 +973,15 @@ export function drumVoices(rate = OUTPUT_RATE): Record<DrumSound, Float32Array> 
     hat: shaped(hat, rate, 0.3),
     openHat: shaped(openHat, rate, 0.3),
     tom: shaped(tom, rate, 0.65),
+    tambourine: shaped(tambourine, rate, 0.32),
+    shaker: shaped(shaker, rate, 0.3),
+    sleighBells: shaped(sleighBells, rate, 0.3),
   };
 }
 
 /** How loud a hit plays: a plain hit is a little over half a louder one. */
 function levelGain(level: number): number {
-  return level >= 2 ? 1 : 0.55;
+  return level >= 2 ? 1 : PLAIN_GAIN;
 }
 
 /** How long an 808 rings after its last note, how fast it dies away, and how long a slid note takes to come back up to full. */
@@ -979,7 +1096,7 @@ export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[]
     let length = voice.length;
     if (hit.sound === 'openHat' && Number.isFinite(nextHat[h])) length = Math.min(length, Math.round(nextHat[h] * rate) - at);
     const fade = Math.min(length, Math.round(rate * 0.005));
-    const gain = levelGain(hit.level) * (hit.gain ?? 1);
+    const gain = hitLoudness(hit);
     if (at + length > out.length) cutOff = true;
     for (let i = 0; i < length && at + i < out.length; i++) {
       if (at + i < 0) continue;

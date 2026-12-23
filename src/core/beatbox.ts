@@ -224,10 +224,9 @@ export function beatWithHeard(beat: DrumBeat, heard: readonly DrumSteps[], use: 
     for (const sound of DRUM_SOUNDS) {
       const x = rowValues(a, sound, n);
       const y = rowOf(b, sound, n);
-      // A hit already there keeps its roll.
+      // A hit already there keeps its roll, and its own loudness unless what was heard is louder.
       out[sound] = x.map((v, s) => {
-        const level = Math.max(levelOf(v), y[s]);
-        return level === 0 ? 0 : hitValue(level as 1 | 2, rollOf(v));
+        return y[s] > levelOf(v) ? hitValue(y[s] as 1 | 2, rollOf(v)) : v;
       });
     }
     // Beatboxing hears no 808, so the beat's stays.

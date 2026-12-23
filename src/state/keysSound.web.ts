@@ -19,6 +19,8 @@ export function keysHeard(): boolean {
 }
 
 export async function openKeys(_song: Song, _storage: Storage | null, _trackId: string, { voice, instrument }: KeysSound): Promise<boolean> {
+  // A Drums track's app isn't here, and its pads play Tinpan's kit themselves (drumAudio.web.ts).
+  if (voice === null) return !instrument;
   if (!keysHeard()) return false;
   context ??= new AudioContext({ sampleRate: OUTPUT_RATE });
   if (synth) {
@@ -51,4 +53,9 @@ export async function closeKeys(): Promise<void> {
   node = null;
   // Let the last notes fall away before the sound is taken off.
   setTimeout(() => n?.disconnect(), 700);
+}
+
+/** Nothing to route here. */
+export function silent(): boolean {
+  return false;
 }

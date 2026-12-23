@@ -1,3 +1,5 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { newId } from '../core/id';
 import { INSTRUMENT_KNEE, instrumentEvents } from '../core/instruments';
@@ -10,8 +12,8 @@ import { enginePlugin } from './plugins';
 import type { Storage } from './storage';
 
 /**
- * A Keys track's notes played through an instrument from another app into a file, by the engine
- * (src/core/instruments.ts says what it's sent), for useNoteSound.ts to put on the track.
+ * A Keys track's notes, or a Drums track's beats, played through an instrument from another app into a file, by the
+ * engine (src/core/instruments.ts says what it's sent), for useNoteSound.ts or useDrums.ts to put on the track.
  */
 
 /** Whether the instrument is on this device. Asked of iOS each time, which waits a moment for its list just after the app opens. */
@@ -49,4 +51,23 @@ export async function renderInstrument(
     clearInterval(look);
     heard.remove();
   }
+}
+
+/**
+ * For making a track's sound on an instrument this device hasn't got: `waitFor` says one is wanted, and `looks` goes
+ * up when the app comes back to the front after that, since that's how one just installed is found.
+ */
+export function useWaitingInstrument(): { looks: number; waitFor: (waiting: boolean) => void } {
+  const waiting = useRef(false);
+  const [looks, setLooks] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && waiting.current) setLooks((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
+  const waitFor = useCallback((now: boolean) => {
+    waiting.current = now;
+  }, []);
+  return { looks, waitFor };
 }

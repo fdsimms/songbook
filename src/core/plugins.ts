@@ -115,10 +115,10 @@ export function pluginStateFile(pluginId: string, now: Date): string {
 
 /**
  * Every plugin settings file the song's tracks use, for clearing out the rest (`Library.cleanPluginStates`): their
- * effects' and a Keys track's instrument's (src/core/instruments.ts), whether or not it's the sound picked now.
+ * effects' and a Keys or Drums track's instrument's (src/core/instruments.ts), whether or not it's the sound picked now.
  */
-export function pluginStateFiles(tracks: readonly Pick<Track, 'plugins' | 'notes'>[]): Set<string> {
-  return new Set(tracks.flatMap((t) => [...pluginsOf(t), ...(t.notes?.instrument ? [t.notes.instrument] : [])].flatMap((p) => (p.state ? [p.state] : []))));
+export function pluginStateFiles(tracks: readonly Pick<Track, 'plugins' | 'notes' | 'drums'>[]): Set<string> {
+  return new Set(tracks.flatMap((t) => [...pluginsOf(t), ...(t.notes?.instrument ? [t.notes.instrument] : []), ...(t.drums?.instrument ? [t.drums.instrument] : [])].flatMap((p) => (p.state ? [p.state] : []))));
 }
 
 const code = (v: unknown): string | null => (typeof v === 'string' && v.length === 4 ? v : null);

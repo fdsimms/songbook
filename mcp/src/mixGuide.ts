@@ -10,6 +10,7 @@
  */
 
 import { BASS_SLIDE_SECONDS, DRUM_SOUND_LABEL } from '../../src/core/drums';
+import { HARDEST, HIT_VELOCITY, LEAST_ROW_DB, MOST_ROW_DB, SOFTEST } from '../../src/core/drumRows';
 import { DEFAULT_DUCK_BACK, DEFAULT_DUCK_SOUND, DUCK_BACK_BEATS, DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
 import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
 import { DE_ESS_AT } from '../../src/core/deess';
@@ -134,7 +135,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'bass808',
     name: '808 drive and slide',
-    where: "On the Tracks tab, tap the Drums track's name. Drive and Slide are under the 808 grid, and set the 808 for the whole track.",
+    where: "On the Tracks tab, tap the Drums track's name. Drive and Slide are under the 808 grid, and set the 808 for the whole track. The 808 is part of Tinpan's kit, so its grid isn't there on a track playing another app's drums.",
     does: 'The 808 is a very low, pure bass note that phone and laptop speakers barely play. Drive bends it so it gains higher tones those speakers can play, without making it louder overall. Slide is how long it takes to move to the next note where one slides into another.',
     values: `Drive goes from None to 100%, starting at None. Slide is Quick (${BASS_SLIDE_SECONDS.quick} seconds), Medium (${BASS_SLIDE_SECONDS.medium}) or Long (${BASS_SLIDE_SECONDS.long}), starting at Medium.`,
     shown: [S('Drive', 'ui/song/BassSoundRow.tsx'), S('Slide', 'ui/song/BassSoundRow.tsx')],
@@ -344,6 +345,20 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     shown: [S('Instruments from other apps', 'ui/song/VoicePicker.tsx'), S('Find instruments', 'ui/song/VoicePicker.tsx'), S('Show its controls', 'ui/song/PluginControls.tsx')],
   },
   {
+    id: 'drumSound',
+    name: 'Sound on a Drums track',
+    where: "Tracks tab: tap a Drums track, then Sound at the top of its Drums card.",
+    does: "What the beats play on: Tinpan kit, or under Instruments from other apps, a drum app installed on this device that works as a plugin. An app also has its presets and Show its controls under the row. The beats stay as they are, and 808 notes move to a track of their own. Each row plays its usual note in the app; tap the row's name to pick another with Lower, Higher, Choose on pads or Learn from a MIDI pad. On a device without the app the track plays as it last sounded.",
+    shown: [S('Tinpan kit', 'ui/song/DrumSound.tsx'), S('Choose on pads', 'ui/song/DrumRowPanel.tsx'), S('Learn from a MIDI pad', 'ui/song/DrumRowPanel.tsx'), S('Instruments from other apps', 'ui/song/VoicePicker.tsx')],
+  },
+  {
+    id: 'drumRow',
+    name: 'One drum: loudness, mute, solo, its own track',
+    where: "Tracks tab: tap a Drums track, then tap a row's name (Kick, Snare...) for its settings under the grid. Touch and hold a hit in the grid for that hit's Loudness and Roll.",
+    does: "Balances the drums against each other, which the track's Volume can't do: Loudness turns one drum up or down in every beat, and M and S mute it or play it alone. Move to its own track gives it its own volume, effects and sends, so a snare can have reverb while the kick stays dry. Add a sound brings in Tambourine, Shaker and Sleigh bells.",
+    shown: [S('Loudness', 'ui/song/DrumRowPanel.tsx'), S('Move to its own track', 'ui/song/DrumRowPanel.tsx'), S('Loudness', 'ui/song/HitStrip.tsx'), S('Roll', 'ui/song/HitStrip.tsx'), S('Add a sound', 'ui/song/DrumBeats.tsx')],
+  },
+  {
     id: 'copyEffects',
     name: 'Copy effects from',
     where: `${SECTION('Effects')}: Copy effects from..., then pick the track and which of its effects to copy.`,
@@ -454,6 +469,7 @@ const VALUES: Record<string, string> = {
   lowCut: `Cuts below ${LOW_CUT_AT} Hz. Starts off.`,
   compression: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.compression.amount)}. Starts turning down at ${dB(compressionThreshold({ amount: 0 }))} at 0%, ${dB(compressionThreshold({ amount: 0.5 }))} at 50% and ${dB(compressionThreshold({ amount: 1 }))} at 100%, or by hand from ${dB(COMPRESSION_LOWEST)} to ${dB(COMPRESSION_HIGHEST)}. Attack: Fast ${ms(FAST.compAttack)}, Medium ${ms(MEDIUM.compAttack)}, Slow ${ms(SLOW.compAttack)}. Release: Short ${ms(FAST.compRelease)}, Medium ${ms(MEDIUM.compRelease)}, Long ${ms(SLOW.compRelease)}. Attack and Release start at Medium. ${MAKE_UP}`,
   deEsser: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.deEsser.amount)}. Sounds at ${DE_ESS_AT.map(kHz).join(', ')}, starting at ${kHz(DEFAULT_EFFECTS.deEsser.at)}.`,
+  drumRow: `A row's Loudness goes from ${dB(LEAST_ROW_DB)} to +${MOST_ROW_DB} dB, starting at 0 dB. A hit's goes from ${SOFTEST} to ${HARDEST}: a plain hit is ${HIT_VELOCITY[1]} and a louder one ${HIT_VELOCITY[2]}. On another app's drums both are how hard the note is played.`,
   gate: `Quieter than this goes silent: from ${dB(GATE_LOWEST)} to ${dB(GATE_HIGHEST)}, starting at ${dB(DEFAULT_EFFECTS.gate.below)}. Set it just above the noise you want gone, and below the quietest part you want kept. It opens in ${ms(GATE_ATTACK)} and closes over ${ms(GATE_RELEASE)}, whatever Compression's Attack and Release are.`,
   saturation: `Amount from 0% to 100%, starting at ${pct(SATURATION_START)}.`,
   autoWah: `Moves between ${LOWEST} Hz and ${HIGHEST} Hz. Sensitivity, Resonance and Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.autoWah.sensitivity)}, ${pct(DEFAULT_EFFECTS.autoWah.resonance)} and ${pct(DEFAULT_EFFECTS.autoWah.amount)}, as ${WAH_DIRECTION_LABEL[DEFAULT_EFFECTS.autoWah.direction]}.`,

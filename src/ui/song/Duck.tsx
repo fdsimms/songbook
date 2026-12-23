@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { DRUM_SOUND_LABEL, DRUM_SOUNDS } from '../../core/drums';
+import { rowsShown } from '../../core/drumTracks';
 import { DEFAULT_DUCK_DB, DUCK_BACK_BEATS, DUCK_LEAST, DUCK_MOST, duckBack, duckChoices, duckDips, duckHint, duckSound, hasDrumHits, hitDips, withDips, type Levels } from '../../core/duck';
 import { echoTimeLabel } from '../../core/effects';
 import { scheduleOf } from '../../core/timeline';
@@ -61,7 +62,7 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
           {onHits && under && hasDrumHits(song.tracks, under.id) ? (
             <View style={{ gap: space.xsm }}>
               <Label>Hits</Label>
-              <Chips options={DRUM_SOUNDS.map((s) => ({ value: s, title: DRUM_SOUND_LABEL[s] }))} value={duckSound(d)} onPick={(sound) => set({ sound })} label={(name) => `Each ${name}`} />
+              <Chips options={(under.drums ? DRUM_SOUNDS.filter((s) => s === duckSound(d) || rowsShown(under.drums!).includes(s)) : DRUM_SOUNDS).map((s) => ({ value: s, title: DRUM_SOUND_LABEL[s] }))} value={duckSound(d)} onPick={(sound) => set({ sound })} label={(name) => `Each ${name}`} />
             </View>
           ) : null}
           <View style={{ gap: space.xs }}>

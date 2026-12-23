@@ -4,6 +4,7 @@ import { clearDrums, drumPlan, drumsPlaced, drumTakeId, placeDrums, renderDrums,
 import { errorDetail } from '../core/failure';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
+import { instrumentInstalled, renderInstrument, useWaitingInstrument } from './instrumentSound';
 import { writeAudio } from './samples';
 import type { Storage } from './storage';
 import { beginJob, type RunningJob } from './jobs';
@@ -26,7 +27,8 @@ import type { Change } from './useSong';
 /** How long after the last change to wait, so a run of taps on the grid makes the drums once. */
 const SETTLE_MS = 700;
 
-export type DrumsStatus = { making: true } | { making: false; failed: string };
+/** `done` is how far along it is, 0 to 1, while another app's drums play it. */
+export type DrumsStatus = { making: true; done?: number } | { making: false; failed: string };
 
 const status = statusStore<DrumsStatus>();
 const setStatus = status.set;
@@ -44,22 +46,15 @@ export function drumsUnavailable(): string | null {
 const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /**
- * Renders `plan`, letting the screen draw between pieces, and moves the file into the song's drums.
+ * Renders `plan` on Tinpan's kit or the app's drums it's played on, letting the screen draw between pieces, and moves the file into the song's drums.
  * Null when `stopped` says so first. Also how a beatboxed beat is heard before it's kept
  * (src/ui/song/BeatboxPanel.tsx): the file it makes is found again if the beat is then kept, and
  * cleaned up with other unused drums if it isn't.
  */
-export async function makeDrumsFile(storage: Storage, songId: string, plan: DrumPlan, stopped: () => boolean): Promise<string | null> {
-  const engine = SongAudio;
-  if (!engine) return null;
-  const render = renderDrums(plan.hits, plan.bass, plan.bassSound, plan.seconds, OUTPUT_RATE);
-  let step = render.next();
-  while (!step.done) {
-    if (stopped()) return null;
-    await breather();
-    step = render.next();
-  }
-  const temp = await writeAudio(step.value, OUTPUT_RATE);
+export async function makeDrumsFile(storage: Storage, songId: string, plan: DrumPlan, stopped: () => boolean, progress?: (done: number) => void): Promise<string | null> {
+  if (!SongAudio) return null;
+  const temp = plan.instrument ? await renderInstrument(songId, storage, { ...plan, instrument: plan.instrument }, stopped, progress ?? (() => undefined)) : await writeKit(plan, stopped);
+  if (!temp) return null;
   // Stopped while it was written (a recording started): the drums are made again once it ends.
   if (stopped()) {
     void storage.files.remove(temp).catch(() => undefined);
@@ -68,12 +63,25 @@ export async function makeDrumsFile(storage: Storage, songId: string, plan: Drum
   return storage.library.importMadeTake(songId, temp, plan.key);
 }
 
+/** `plan` on Tinpan's kit as a temporary file. Null when `stopped` says so first. */
+async function writeKit(plan: DrumPlan, stopped: () => boolean): Promise<string | null> {
+  const render = renderDrums(plan.hits, plan.bass, plan.bassSound, plan.seconds, OUTPUT_RATE);
+  let step = render.next();
+  while (!step.done) {
+    if (stopped()) return null;
+    await breather();
+    step = render.next();
+  }
+  return writeAudio(step.value, OUTPUT_RATE);
+}
+
 export function useDrums(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
   const latest = useRef(song);
   latest.current = song;
   // Drums files known to be there this session, so a placed track isn't checked again and again.
   const present = useRef(new Set<string>());
   const cleaned = useRef<string | null>(null);
+  const { looks, waitFor } = useWaitingInstrument();
 
   // What each Drums track should play, and whether it does: the work there is, as one string, so the
   // effect below runs again only when it changes.
@@ -105,6 +113,7 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         cleaned.current = songId;
         await storage.library.cleanMadeTakes(opened).catch(() => undefined);
       }
+      waitFor(false);
       for (const item of work ? work.split(',') : []) {
         const [trackId, key, what] = item.split(':');
         if (stopped) return;
@@ -122,10 +131,25 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         let job: RunningJob | null = null;
         try {
           let file = await storage.library.findMadeTake(now.id, plan.key);
+          if (!file && plan.instrument && !(await instrumentInstalled(plan.instrument))) {
+            // The track's Sound says so (src/core/instruments.ts `instrumentNotice`), and what it last sounded like is left on it.
+            waitFor(true);
+            setStatus(trackId, null);
+            continue;
+          }
+          if (stopped) return;
           if (!file) {
             setStatus(trackId, { making: true });
+            // Only each whole percent is passed on to the card.
+            let shown = -1;
             job = beginJob({ kind: 'drums', songId: now.id, songTitle: now.title, takeId: null, target: track?.name ?? '', tab: 'layers', stoppable: false });
-            file = await makeDrumsFile(storage, now.id, plan, () => stopped);
+            file = await makeDrumsFile(storage, now.id, plan, () => stopped, (done) => {
+              job?.progress(done);
+              const percent = Math.round(done * 100);
+              if (percent === shown) return;
+              shown = percent;
+              setStatus(trackId, { making: true, done });
+            });
           }
           if (!file) {
             job?.cancel();
@@ -157,7 +181,7 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
       stopped = true;
       clearTimeout(timer);
     };
-  }, [work, songId, storage, busy, change]);
+  }, [work, songId, storage, busy, change, looks, waitFor]);
 
   // Nothing is being made once the song is closed.
   useEffect(() => () => status.clear(), []);

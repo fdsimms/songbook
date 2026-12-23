@@ -138,7 +138,7 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   },
   drums: {
     name: 'Drums',
-    text: 'Tap a sound\'s name to hear it on its own. Tap steps to build a beat: once for a hit, twice for a louder hit, three times to clear. Each part of the song has its own beat, so pick a part first. The strip shows every bar, an outlined bar plays the fill, and tapping a bar opens it.',
+    text: 'Tap steps to build a beat: once for a hit, twice for a louder hit, three times to clear, or touch and hold a hit to set its loudness or roll it. Tap a sound\'s name to hear it and open its settings. Each part of the song has its own beat. In the strip, tap a bar to open it; an outlined bar plays the fill.',
   },
   bass808: {
     name: '808',
