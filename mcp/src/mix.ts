@@ -2,7 +2,7 @@ import { bitsLabel, rateLabel } from '../../src/core/bitcrusher';
 import { shapeLabel } from '../../src/core/transientShaper';
 import { WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
-import { DRUM_SOUND_LABEL } from '../../src/core/drums';
+import { BASS_SLIDE_LABEL, DRUM_SOUND_LABEL, bassSoundOf, hasBass } from '../../src/core/drums';
 import { duckBack, duckOf, duckSound, hasDrumHits } from '../../src/core/duck';
 import { effectOrderOf, heardOrder, STEP_LABEL, type EffectStep } from '../../src/core/effectOrder';
 import {
@@ -195,6 +195,7 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     ...(t.volume > 0 && trackGain(t, tracks) === 0 ? { heard: false } : {}),
     ...(t.reference ? {} : { reverbSend: sendLabel(t.songReverbSend ?? 0), echoSend: sendLabel(t.songEchoSend ?? 0) }),
     ...soundRowOf(t, effects, sounds),
+    ...(t.drums && hasBass(t.drums) ? { bass808: { drive: pct(bassSoundOf(t.drums).drive), slide: BASS_SLIDE_LABEL[bassSoundOf(t.drums).slide] } } : {}),
     // On, in the order they play, as the Order list shows them. A plugin's preset is the one last picked, until its controls were changed.
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),
     ...(off.length > 0 ? { effectsOff: off } : {}),

@@ -9,7 +9,7 @@
  * points: it describes how to get to a sound the person asked for, never what the song should be.
  */
 
-import { DRUM_SOUND_LABEL } from '../../src/core/drums';
+import { BASS_SLIDE_SECONDS, DRUM_SOUND_LABEL } from '../../src/core/drums';
 import { DEFAULT_DUCK_BACK, DEFAULT_DUCK_SOUND, DUCK_BACK_BEATS, DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
 import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
 import { DE_ESS_AT } from '../../src/core/deess';
@@ -129,6 +129,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Rounds off the loudest moments and adds warmth and thickness, like tape or a warm amp. A little goes a long way.',
     shown: [S('Saturation', 'ui/song/Effects.tsx')],
+  },
+  {
+    id: 'bass808',
+    name: '808 drive and slide',
+    where: "On the Tracks tab, tap the Drums track's name. Drive and Slide are under the 808 grid, and set the 808 for the whole track.",
+    does: 'The 808 is a very low, pure bass note that phone and laptop speakers barely play. Drive bends it so it gains higher tones those speakers can play, without making it louder overall. Slide is how long it takes to move to the next note where one slides into another.',
+    values: `Drive goes from None to 100%, starting at None. Slide is Quick (${BASS_SLIDE_SECONDS.quick} seconds), Medium (${BASS_SLIDE_SECONDS.medium}) or Long (${BASS_SLIDE_SECONDS.long}), starting at Medium.`,
+    shown: [S('Drive', 'ui/song/BassSoundRow.tsx'), S('Slide', 'ui/song/BassSoundRow.tsx')],
   },
   {
     id: 'autoWah',

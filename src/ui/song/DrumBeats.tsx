@@ -22,6 +22,8 @@ import {
   editBeat,
   playingStep,
   bassRow,
+  bassSoundOf,
+  editBassSound,
   rollsOf,
   rowOf,
   setBass,
@@ -48,6 +50,7 @@ import { TypedValue } from '../TypedValue';
 import { useTermHelp } from '../TermHelp';
 import { BeatboxPanel } from './BeatboxPanel';
 import { BassLane } from './BassLane';
+import { BassSoundRow } from './BassSoundRow';
 import { DrumBars } from './DrumBars';
 import { DrumPads } from './DrumPads';
 import { DrumStrip } from './DrumStrip';
@@ -397,11 +400,12 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
             // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
             if (transport.mode === 'recording') return;
             setHearFailed(null);
-            playBass(song.key, note).catch((e) => setHearFailed(failureText("Couldn't play the 808.", e)));
+            playBass(song.key, note, bassSoundOf(drums).drive).catch((e) => setHearFailed(failureText("Couldn't play the 808.", e)));
           }}
         />
       ) : null}
       </SwipePages>
+      <BassSoundRow sound={bassSoundOf(drums)} disabled={disabled} onChange={(patch) => change((s) => editBassSound(s, track.id, patch, new Date()), { now: true })} />
       {showing === 'beat' && bars.length > 1 ? (
         <View style={{ alignItems: 'flex-end' }}>
           <Button

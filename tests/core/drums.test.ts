@@ -7,6 +7,11 @@ import {
   bassOf,
   bassRow,
   bassVoice,
+  bassSoundOf,
+  editBassSound,
+  outOfView,
+  PLAIN_BASS,
+  type BassSound,
   bassValue,
   drumBass,
   hitValue,
@@ -505,7 +510,7 @@ describe('the sound', () => {
 
   it('puts each hit where it falls, the same every time', () => {
     const run = () => {
-      const work = renderDrums([{ at: 0.5, sound: 'kick', level: 2 }], [], 1, 8000);
+      const work = renderDrums([{ at: 0.5, sound: 'kick', level: 2 }], [], PLAIN_BASS, 1, 8000);
       let step = work.next();
       while (!step.done) step = work.next();
       return step.value;
@@ -519,7 +524,7 @@ describe('the sound', () => {
 
   it('fades out a hit still sounding where the file ends', () => {
     const rate = 8000;
-    const work = renderDrums([{ at: 0.8, sound: 'kick', level: 2 }], [], 1, rate);
+    const work = renderDrums([{ at: 0.8, sound: 'kick', level: 2 }], [], PLAIN_BASS, 1, rate);
     let step = work.next();
     while (!step.done) step = work.next();
     const out = step.value;
@@ -540,6 +545,7 @@ describe('the sound', () => {
         { at: 0.25, sound: 'hat', level: 1 },
       ],
       [],
+      PLAIN_BASS,
       1,
       8000,
     );
@@ -611,7 +617,8 @@ describe('the 808', () => {
     expect(bassOf(bassValue(0, false))).toEqual({ note: 0, slide: false });
     expect(bassOf(bassValue(-5, true))).toEqual({ note: -5, slide: true });
     expect(bassOf(bassValue(7, false))).toEqual({ note: 7, slide: false });
-    expect(bassOf(bassValue(40, false))?.note).toBe(7);
+    expect(bassOf(bassValue(19, true))).toEqual({ note: 19, slide: true });
+    expect(bassOf(bassValue(40, false))?.note).toBe(19);
     expect(bassOf(99)).toBeNull();
   });
   it('sets and takes off a note, and keeps the row in a bar', () => {
@@ -665,13 +672,14 @@ describe('the 808', () => {
       return sum;
     };
     const plain = new Float32Array(length);
-    renderBass(plain, [{ at: 0, hz: 43.65, slide: false }, { at: 0.5, hz: 65, slide: false }], rate);
+    renderBass(plain, [{ at: 0, hz: 43.65, slide: false }, { at: 0.5, hz: 65, slide: false }], PLAIN_BASS, rate);
     const slid = new Float32Array(length);
-    renderBass(slid, [{ at: 0, hz: 43.65, slide: true }, { at: 0.5, hz: 65, slide: false }], rate);
+    renderBass(slid, [{ at: 0, hz: 43.65, slide: true }, { at: 0.5, hz: 65, slide: false }], PLAIN_BASS, rate);
     expect(energy(plain, 0, 0.5)).toBeGreaterThan(0);
-    // The new note's attack comes back; the slid one has decayed on from the first.
-    expect(energy(plain, 0.55, 0.65)).toBeGreaterThan(energy(slid, 0.55, 0.65));
-    expect(energy(slid, 0.55, 0.65)).toBeGreaterThan(0);
+    // Once it's there, the note slid to is as loud as one hit fresh (within half a dB).
+    expect(Math.abs(10 * Math.log10(energy(slid, 0.65, 0.95) / energy(plain, 0.65, 0.95)))).toBeLessThan(0.5);
+    // A new note starts from silence; a slid one doesn't stop.
+    expect(energy(slid, 0.495, 0.505)).toBeGreaterThan(energy(plain, 0.495, 0.505));
   });
   it('plays one note on its own as the beat would, higher notes at a higher pitch', () => {
     const rate = 8000;
@@ -680,14 +688,77 @@ describe('the 808', () => {
       for (let i = rate * 0.2; i < rate * 0.6; i++) if (v[i - 1] < 0 && v[i] >= 0) n++;
       return n;
     };
-    const low = bassVoice('G', 0, rate);
-    const high = bassVoice('G', 7, rate);
+    const low = bassVoice('G', 0, 0, rate);
+    const high = bassVoice('G', 7, 0, rate);
     expect(low.some((x) => Math.abs(x) > 0.1)).toBe(true);
     expect(crossings(high)).toBeGreaterThan(crossings(low));
   });
+  it('reaches the next note sooner on a quick slide than a long one, and never jumps on slides closer together than that', () => {
+    const rate = 8000;
+    const crossings = (slide: BassSound['slide'], from: number, to: number) => {
+      const out = new Float32Array(rate * 2);
+      renderBass(out, [{ at: 0, hz: 50, slide: true }, { at: 0.5, hz: 200, slide: false }], { drive: 0, slide }, rate);
+      let n = 0;
+      for (let i = Math.round(from * rate); i < to * rate; i++) if (out[i - 1] < 0 && out[i] >= 0) n++;
+      return n;
+    };
+    expect(crossings('quick', 0.5, 0.8)).toBeGreaterThan(crossings('medium', 0.5, 0.8));
+    expect(crossings('medium', 0.5, 0.8)).toBeGreaterThan(crossings('long', 0.5, 0.8));
+    expect(crossings('long', 0.9, 1.4)).toBe(crossings('quick', 0.9, 1.4));
+    // Slid on after 0.05 s of a 0.3 s slide up: it turns back from where it had got to, so 200 Hz is never reached.
+    const out = new Float32Array(rate * 2);
+    renderBass(out, [{ at: 0, hz: 50, slide: true }, { at: 0.5, hz: 200, slide: true }, { at: 0.55, hz: 50, slide: false }], { drive: 0, slide: 'long' }, rate);
+    let n = 0;
+    for (let i = 0.55 * rate; i < 0.65 * rate; i++) if (out[i - 1] < 0 && out[i] >= 0) n++;
+    expect(n).toBeLessThanOrEqual(7);
+  });
+  it('gains higher tones when driven, at the same loudness and centered on zero', () => {
+    const rate = 8000;
+    const rms = (v: Float32Array) => 10 * Math.log10(v.reduce((a, x) => a + x * x, 0) / v.length);
+    const above = (v: Float32Array) => {
+      const a = Math.exp((-2 * Math.PI * 200) / rate);
+      let x = v;
+      for (let pass = 0; pass < 4; pass++) {
+        const y = new Float32Array(x.length);
+        for (let i = 1; i < x.length; i++) y[i] = a * (y[i - 1] + x[i] - x[i - 1]);
+        x = y;
+      }
+      return rms(x);
+    };
+    const [plain, half, full] = [0, 0.5, 1].map((drive) => bassVoice('F#m', 0, drive, rate));
+    expect(Math.abs(rms(half) - rms(plain))).toBeLessThan(0.3);
+    expect(Math.abs(rms(full) - rms(plain))).toBeLessThan(0.3);
+    expect(above(half)).toBeGreaterThan(above(plain) + 10);
+    expect(above(full)).toBeGreaterThan(above(half));
+    expect(Math.abs(half.reduce((a, x) => a + x, 0) / half.length)).toBeLessThan(0.01);
+  });
+  it('keeps its sound through a file and a beat edit, only where it differs from plain', () => {
+    let { s, track } = withDrums(withRecording(song(), BAR));
+    const drums = () => s.tracks.find((t) => t.id === track.id)!.drums!;
+    expect(bassSoundOf(drums())).toEqual(PLAIN_BASS);
+    s = editBassSound(s, track.id, { drive: 0.5, slide: 'long' }, NOW);
+    s = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, swing: 0.2 }), NOW);
+    expect(bassSoundOf(parseDrums(JSON.parse(JSON.stringify(drums())))!)).toEqual({ drive: 0.5, slide: 'long' });
+    s = editBassSound(s, track.id, { drive: 0, slide: 'medium' }, NOW);
+    expect(drums()).not.toHaveProperty('bassDrive');
+    expect(drums()).not.toHaveProperty('bassSlide');
+    expect(parseDrums({ beats: {}, bassDrive: 9, bassSlide: 'slow' })).toEqual({ beats: {}, bassDrive: 1 });
+    expect(parseDrums({ beats: {}, bassDrive: 'loud' })).toEqual({ beats: {} });
+  });
+  it('is made again when its sound changes, and not for a beat with no 808', () => {
+    let { s, track } = withDrums(withRecording(song(), BAR));
+    const key = (x: Song) => drumPlan(x, x.tracks.find((t) => t.id === track.id)!)!.key;
+    expect(key(editBassSound(s, track.id, { drive: 0.5, slide: 'long' }, NOW))).toBe(key(s));
+    s = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, steps: { bass: [bassValue(0, true), 0, bassValue(12, false)] } }), NOW);
+    expect(new Set([key(s), key(editBassSound(s, track.id, { drive: 0.5 }, NOW)), key(editBassSound(s, track.id, { slide: 'quick' }, NOW))]).size).toBe(3);
+  });
+  it('marks a note in the octave not shown', () => {
+    expect([7, 8, -5].map((n) => outOfView(n, 'low'))).toEqual([null, 'above', null]);
+    expect([7, 6, 19].map((n) => outOfView(n, 'high'))).toEqual([null, 'below', null]);
+  });
   it('is cut off at the end of the file without a click', () => {
     const out = new Float32Array(4000);
-    renderBass(out, [{ at: 0.2, hz: 50, slide: false }], 8000);
+    renderBass(out, [{ at: 0.2, hz: 50, slide: false }], PLAIN_BASS, 8000);
     expect(Math.abs(out[out.length - 1])).toBeLessThan(0.01);
   });
 });

@@ -148,7 +148,9 @@ synth.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
-  floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. The sounds are made on the
+  floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. An 808 bass has a grid of its own, two octaves
+  shown one at a time: tap a note, and tap it again to slide into the next. Drive adds higher tones so it's heard on
+  a small speaker, and Slide sets how long a slide takes. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
   length changes, so it mixes, shares and merges like any recording. While you record a track, the
   beat goes on for a minute past the end of the song, so you can play on. It needs a tempo.

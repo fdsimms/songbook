@@ -249,7 +249,7 @@ Pure TypeScript, tested.
   - PerformPad (the XY pad in a track panel that sets two effects at once and writes their lines; in a roomy window it opens in a floating panel)
   - TakeLanes (comping)
   - SuggestComp (Suggest a comp under a track's takes)
-  - DrumBeats (with DrumBars, DrumPads, RollStrip, BassLane, SwipePages and BeatboxPanel)
+  - DrumBeats (with DrumBars, DrumPads, RollStrip, BassLane, BassSoundRow, SwipePages and BeatboxPanel)
   - LoopSoloBar (Solo, Loop and Play side by side, in the Drums card and the notes editor)
   - CleanUp (Clean up on a track and a cleaned version of a take)
   - PitchCorrection

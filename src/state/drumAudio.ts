@@ -18,7 +18,7 @@ import { NO_ENGINE } from './useTransport';
  */
 
 let paths: string[] | null = null;
-/** Each 808 note's file, by key and note. */
+/** Each 808 note's file, by key, note and drive. */
 const bassFiles = new Map<string, string>();
 /** The Drums editors on screen now. */
 let users = 0;
@@ -77,13 +77,13 @@ export function playDrum(sound: DrumSound): Promise<void> {
   return play(async () => (await files())[DRUM_SOUNDS.indexOf(sound)]);
 }
 
-/** Plays the 808 at `note` half steps from `key`, as `playDrum` does. */
-export function playBass(key: string, note: number): Promise<void> {
+/** Plays the 808 at `note` half steps from `key`, driven as the track's is, as `playDrum` does. */
+export function playBass(key: string, note: number, drive: number): Promise<void> {
   return play(async () => {
-    const id = `${key} ${note}`;
+    const id = `${key} ${note} ${drive}`;
     let path = bassFiles.get(id);
     if (!path) {
-      path = await writeAudio(bassVoice(key, note, OUTPUT_RATE), OUTPUT_RATE);
+      path = await writeAudio(bassVoice(key, note, drive, OUTPUT_RATE), OUTPUT_RATE);
       bassFiles.set(id, path);
     }
     return path;

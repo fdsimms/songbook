@@ -363,7 +363,13 @@ export interface Drums {
    * `OTHER_BARS`. A section with no beat of its own plays the other bars' beat.
    */
   beats: Record<string, DrumBeat>;
+  /** How hard the 808 is driven, 0 to 1, for every beat on the track. Absent is 0 (`bassSoundOf`, src/core/drums.ts). */
+  bassDrive?: number;
+  /** How long an 808 slide takes to reach its next note, for every beat on the track. Absent is medium. */
+  bassSlide?: BassSlide;
 }
+
+export type BassSlide = 'quick' | 'medium' | 'long';
 
 /** A point on a track's volume line: `at` seconds on the timeline, `db` up or down from the track's volume. */
 export interface VolumePoint {
