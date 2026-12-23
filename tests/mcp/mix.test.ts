@@ -87,7 +87,10 @@ describe('describeMix', () => {
   it('names the track another is turned down under', () => {
     const vocal = track('Vocal');
     const mix = describeMix(song([vocal, track('Guitar', { duck: { on: true, under: vocal.id, db: 6 } })]), []);
-    expect(mix.tracks[1]).toMatchObject({ turnedDownUnder: { track: 'Vocal', by: '−6.0 dB' } });
+    expect(mix.tracks[1]).toMatchObject({ turnedDownUnder: { track: 'Vocal', by: '−6.0 dB', when: 'While it sounds' } });
+    const drums = track('Drums', { drums: { beats: {} } });
+    const pumped = describeMix(song([drums, track('Pad', { duck: { on: true, under: drums.id, db: 6, onHits: true } })]), []);
+    expect(pumped.tracks[1]).toMatchObject({ turnedDownUnder: { when: 'On each hit', hits: 'Kick', backUpInBeats: 0.75 } });
   });
 
   it('says when nothing is sent to the song reverb or echo, and leaves the whole mix empty when nothing is on', () => {

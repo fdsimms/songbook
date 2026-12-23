@@ -85,7 +85,10 @@ synth.
 - **Turn down under another track**: a track can go down a few dB while another one sounds and come
   back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
-  in playback, Share mix, stems "As in the mix" and Merge tracks.
+  in playback, Share mix, stems "As in the mix" and Merge tracks. Or it can go down **on each hit** and
+  come back up before the next: a pad or bass that pumps with the kick, as in house music. Pick which
+  drum it follows and how quickly it comes back up. A Drums or Keys track's hits are known exactly; in
+  a recording they're found from its loudness.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its strip is in the mixer on the Tracks tab, with its volume (up to 0 dB) and how much of each track goes to it.
 - **Song echo**: one echo every track can send some of itself to, timed to the song's tempo, so the

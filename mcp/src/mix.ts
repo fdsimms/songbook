@@ -2,7 +2,8 @@ import { bitsLabel, rateLabel } from '../../src/core/bitcrusher';
 import { shapeLabel } from '../../src/core/transientShaper';
 import { WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
-import { duckOf } from '../../src/core/duck';
+import { DRUM_SOUND_LABEL } from '../../src/core/drums';
+import { duckBack, duckOf, duckSound, hasDrumHits } from '../../src/core/duck';
 import { effectOrderOf, heardOrder, STEP_LABEL, type EffectStep } from '../../src/core/effectOrder';
 import {
   ATTACK_LABEL,
@@ -198,7 +199,7 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),
     ...(off.length > 0 ? { effectsOff: off } : {}),
     ...(lines.length > 0 ? { linesOverTheSong: lines } : {}),
-    ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db) } } : {}),
+    ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db), when: duck.onHits ? 'On each hit' : 'While it sounds', ...(duck.onHits ? { ...(hasDrumHits(tracks, duck.under) ? { hits: DRUM_SOUND_LABEL[duckSound(duck)] } : {}), backUpInBeats: duckBack(duck) } : {}) } } : {}),
     ...(cleanActive(t) && t.clean ? { cleanUp: { hiss: HISS_LABELS[t.clean.hiss] ?? 'Off', hum: t.clean.hum ? `${t.clean.hum} Hz` : 'Off' } } : {}),
     ...(t.tune?.on ? { pitchCorrection: { scale: scaleName(t.tune.tonic, t.tune.scale), ...(t.tune.detailed ? { speed: SPEED_LABELS[t.tune.speed], amount: AMOUNT_LABELS[t.tune.amount] } : { strength: STRENGTH_LABELS[t.tune.strength] }) } } : {}),
   };

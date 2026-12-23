@@ -9,7 +9,8 @@
  * points: it describes how to get to a sound the person asked for, never what the song should be.
  */
 
-import { DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
+import { DRUM_SOUND_LABEL } from '../../src/core/drums';
+import { DEFAULT_DUCK_BACK, DEFAULT_DUCK_SOUND, DUCK_BACK_BEATS, DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
 import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
 import { DE_ESS_AT } from '../../src/core/deess';
 import { COMPRESSION_HIGHEST, COMPRESSION_LOWEST, DEFAULT_EFFECTS, DISTORTION_GROUPS, DISTORTION_LABEL, FILTER_HIGHEST, MAKEUP_MOST, FILTER_LOWEST, GATE_ATTACK, GATE_HIGHEST, GATE_LOWEST, GATE_RELEASE, REVERB_LABEL, REVERB_LONGEST, REVERB_MOST_WAIT, REVERB_SHORTEST, REVERB_START, SWEEP_BARS, compressionMakeup, compressionThreshold, filterFrequency, frequencyLabel, nativeEffects, reverbSpaceOf, REVERB_KINDS } from '../../src/core/effects';
@@ -293,9 +294,9 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'duck',
     name: 'Turn down under another track',
-    where: `${ROUTING}. Pick the track it goes Under, and By how much.`,
-    does: 'Turns this track down only while another one sounds: a guitar that steps back each time the vocal comes in.',
-    shown: [S('Turn down under another track', 'ui/song/Duck.tsx')],
+    where: `${ROUTING}. Pick the track it goes Under, When, and By how much. On each hit also has Back up in, and under a Drums track, which of its Hits to follow.`,
+    does: "Turns this track down only for another one. While it sounds: a guitar that steps back each time the vocal comes in. On each hit: a pad or bass that dips on every kick and is back up before the next, the pumping sound of house and other dance music (sidechain compression elsewhere). It follows the drums, so it stops when the kick drops out. A Drums or Keys track's hits are known exactly; in a recording they are found from its loudness, so a smooth part may have none.",
+    shown: [S('Turn down under another track', 'ui/song/Duck.tsx'), S('While it sounds', 'ui/song/Duck.tsx'), S('On each hit', 'ui/song/Duck.tsx'), S('Back up in', 'ui/song/Duck.tsx')],
   },
   {
     id: 'order',
@@ -450,7 +451,7 @@ const VALUES: Record<string, string> = {
   songReverb: `Starts as a Hall. Each track's share goes from 0% to 100% and starts Off. Length ${REVERB_SHORTEST} s to ${REVERB_LONGEST} s, a Hall starting at ${REVERB_START.hall.length} s.`,
   songEcho: `Each track's share goes from 0% to 100% and starts Off. Repeats start at ${pct(DEFAULT_SONG_ECHO.repeats)}, at a dotted eighth.`,
   glue: `Amount from 0% to 100%, starting at ${pct(DEFAULT_WHOLE_MIX.glue.amount)}. At 50% it turns down from ${dB(GLUE_MIDDLE.glueThreshold)}, slowly (${ms(GLUE_MIDDLE.glueAttack)} attack, ${ms(GLUE_MIDDLE.glueRelease)} release), and lifts the mix back up by ${dB(GLUE_MIDDLE.glueGain)} so turning it on does not make the song quieter.`,
-  duck: `By from ${DUCK_LEAST} dB to ${DUCK_MOST} dB.`,
+  duck: `By from ${DUCK_LEAST} dB to ${DUCK_MOST} dB. On each hit, Back up in is ${DUCK_BACK_BEATS.join(', ')} beats, starting at ${DEFAULT_DUCK_BACK}, and Hits starts at ${DRUM_SOUND_LABEL[DEFAULT_DUCK_SOUND]}.`,
   clipVolume: `From ${dB(LEAST_VOLUME_DB)} to ${dB(MOST_VOLUME_DB)}, in tenths of a dB, starting at 0 dB, as recorded. It comes before the track's effects.`,
   soundRow: `Starting sounds: ${STARTING_SOUNDS.map((x) => SOUND_NAME[x]).join(', ')}.`,
   findPlugins: `${FIND_PLUGIN_KINDS.map((k) => `${k.title}: ${FIND_PLUGINS.filter((p) => p.kind === k.kind).map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}`).join('. ')}.`,

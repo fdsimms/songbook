@@ -172,10 +172,11 @@ export const GOALS: readonly GuideGoal[] = [
   {
     id: 'movement',
     goal: 'It sounds static and I want movement',
-    words: ['movement', 'moving', 'motion', 'static', 'boring', 'alive', 'wobble', 'wobbly', 'swirl', 'swirly', 'swirling', 'pulse', 'pulsing', 'shimmer', 'wavy', 'evolving'],
+    words: ['movement', 'moving', 'motion', 'static', 'boring', 'alive', 'wobble', 'wobbly', 'swirl', 'swirly', 'swirling', 'pulse', 'pulsing', 'shimmer', 'wavy', 'evolving', 'pump', 'pumping', 'sidechain', 'house', 'dance'],
     why: "A part that sounds exactly the same from start to end can feel static. Something that changes slowly over time, in level, tone or place, makes it feel played.",
     try: [
       { control: 'tremolo', how: 'In time with the song, Smooth for a gentle pulse or Choppy for a rhythmic one.' },
+      { control: 'duck', how: 'On a pad, keys or bass, under the drums On each hit, so it dips on every kick and swells back: the pump of house music.' },
       { control: 'phaser', how: 'A slow sweep over four or eight bars swirls a guitar or keys.' },
       { control: 'chorus', how: 'A little shimmer on a clean guitar or keys.' },
       { control: 'filter', how: "Set Sweep so Brightness opens and closes in time with the song." },

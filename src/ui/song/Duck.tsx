@@ -1,19 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
-import { DEFAULT_DUCK_DB, DUCK_LEAST, DUCK_MOST, duckChoices, duckDips, isHeard, withDips, type Levels } from '../../core/duck';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { DRUM_SOUND_LABEL, DRUM_SOUNDS } from '../../core/drums';
+import { DEFAULT_DUCK_DB, DUCK_BACK_BEATS, DUCK_LEAST, DUCK_MOST, duckBack, duckChoices, duckDips, duckHint, duckSound, hasDrumHits, hitDips, withDips, type Levels } from '../../core/duck';
+import { echoTimeLabel } from '../../core/effects';
 import { scheduleOf } from '../../core/timeline';
+import { beatUnitOf } from '../../core/timeSignature';
 import type { Song, Track, TrackDuck } from '../../core/types';
 import { drawnLinePoints, lineOn } from '../../core/volume';
 import { clampTyped } from '../../core/typedValue';
-import { Body, Chips, Label, Slider, Switch } from '../kit';
+import { Body, Chips, Label, Segmented, Slider, Switch } from '../kit';
 import { TypedValue } from '../TypedValue';
-import { size, space, useColors } from '../theme';
+import { radius, size, space, useColors } from '../theme';
 import { lineY } from './OverTheSong';
 
 /**
  * Turning a track down under another, in its panel on Layers under Sends and routing (src/core/duck.ts): the
- * switch, which track it goes under, and by how much. Not shown in a song with no other track.
+ * switch, which track it goes under, whether that's while it sounds or on each hit, and by how much. Not shown in a song with no other track.
  */
 export function DuckControls({ song, track, edit }: { song: Song; track: Track; edit: (changes: { duck: TrackDuck }) => void }) {
   const c = useColors();
@@ -25,12 +28,8 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
   const on = !!d?.on;
   const under = others.find((t) => t.id === d?.under) ?? null;
   const set = (changes: Partial<TrackDuck>) =>
-    edit({ duck: { on, under: under?.id ?? others[0].id, db: d?.db ?? DEFAULT_DUCK_DB, ...changes } });
-  const hint = !under
-    ? 'Pick a track for this one to go under.'
-    : !isHeard(song, under.id)
-      ? `You can't hear the ${under.name} right now, so this track stays where it is.`
-      : `While the ${under.name} sounds, this track goes down ${Math.round(db)} dB. It comes back up when the ${under.name} stops.`;
+    edit({ duck: { ...d, on, under: under?.id ?? others[0].id, db: d?.db ?? DEFAULT_DUCK_DB, ...changes } });
+  const onHits = !!d?.onHits;
   return (
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -48,6 +47,23 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
               label={(name) => `Under ${name}`}
             />
           </View>
+          <View style={{ gap: space.xsm }}>
+            <Label>When</Label>
+            <Segmented
+              options={[
+                { value: 'sounds', label: 'While it sounds' },
+                { value: 'hits', label: 'On each hit' },
+              ]}
+              value={onHits ? 'hits' : 'sounds'}
+              onChange={(v) => set({ onHits: v === 'hits' })}
+            />
+          </View>
+          {onHits && under && hasDrumHits(song.tracks, under.id) ? (
+            <View style={{ gap: space.xsm }}>
+              <Label>Hits</Label>
+              <Chips options={DRUM_SOUNDS.map((s) => ({ value: s, title: DRUM_SOUND_LABEL[s] }))} value={duckSound(d)} onPick={(sound) => set({ sound })} label={(name) => `Each ${name}`} />
+            </View>
+          ) : null}
           <View style={{ gap: space.xs }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Label>By</Label>
@@ -66,9 +82,43 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
             </View>
             <Slider label="By" value={db} min={DUCK_LEAST} max={DUCK_MOST} resetTo={DEFAULT_DUCK_DB} onChange={setDb} onDone={(v) => set({ db: Math.round(v) })} />
           </View>
-          <Body soft>{hint}</Body>
+          {onHits ? (
+            <View style={{ gap: space.xsm }}>
+              <Label>Back up in</Label>
+              <Segmented
+                options={DUCK_BACK_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, song.bpm, beatUnitOf(song)) }))}
+                value={String(duckBack(d))}
+                onChange={(v) => set({ back: Number(v) })}
+              />
+              <HitShape db={db} back={duckBack(d)} />
+            </View>
+          ) : null}
+          <Body soft>{duckHint(song, under, d, db)}</Body>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+const SHAPE = { beats: 4, width: 240, height: 44, hit: 8 };
+
+/** How far down each hit takes the track and how it comes back, drawn for a hit on every beat, the ticks under it. */
+function HitShape({ db, back }: { db: number; back: number }) {
+  const c = useColors();
+  const x = (beat: number) => (beat / SHAPE.beats) * SHAPE.width;
+  const beats = Array.from({ length: SHAPE.beats }, (_, i) => i);
+  // In beats rather than seconds, so the picture is the same at any tempo.
+  const points = hitDips(beats, db, back);
+  const y = (d: number) => 3 + (-d / DUCK_MOST) * (SHAPE.height - SHAPE.hit - 9);
+  const path = 'M' + [...points.map((p) => [x(p.at), y(p.db)]), [SHAPE.width, y(0)]].map(([a, b]) => `${a.toFixed(1)} ${b.toFixed(1)}`).join(' L');
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ backgroundColor: c.accentSoft, borderRadius: radius.sm, paddingHorizontal: space.sm }}>
+      <Svg width="100%" height={SHAPE.height} viewBox={`0 0 ${SHAPE.width} ${SHAPE.height}`} preserveAspectRatio="none">
+        <Path d={path} stroke={c.accent} strokeWidth={1.5} strokeLinejoin="round" fill="none" />
+        {beats.map((b) => (
+          <Rect key={b} x={x(b)} y={SHAPE.height - SHAPE.hit} width={2} height={SHAPE.hit} fill={c.accent} />
+        ))}
+      </Svg>
     </View>
   );
 }
@@ -78,7 +128,8 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
  * Nothing while it isn't turned down under another track, or the levels aren't read yet.
  */
 export function DuckLane({ song, track, levels, pps, width, height, color }: { song: Song; track: Track; levels: Levels; pps: number; width: number; height: number; color: string }) {
-  const dips = duckDips(song, track, scheduleOf(song), levels);
+  // A kick every beat is over a thousand points in a long song, and Tracks redraws while it plays.
+  const dips = useMemo(() => duckDips(song, track, scheduleOf(song), levels), [song, track, levels]);
   if (dips.length === 0) return null;
   const points = drawnLinePoints(withDips(lineOn(track) ? track.volumeLine!.points : [], dips));
   const path = 'M' + [[0, lineY(points[0].db, height)], ...points.map((p) => [p.at * pps, lineY(p.db, height)]), [width, lineY(points[points.length - 1].db, height)]].map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
