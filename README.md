@@ -329,6 +329,7 @@ synth.
   scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
   written to the bin. Start a song on a scrap makes a new song from it: its words as the lyrics, or
   its recording as the first take. A used scrap stays in the bin and says which songs it went into.
+  A deleted scrap waits in Recently Deleted in Settings, with the deleted songs, until you delete it for good.
 - **Learn** a song by heart: read it through with some words, all but their first letters, or all of
   them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
   before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.
@@ -372,6 +373,9 @@ synth.
   Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,
   in a `Scraps` folder beside the songs, and so are setlists and albums (with their cover art), in
   `Setlists` and `Albums`.
+  A song changed on both keeps both changes, lyrics a line at a time. If the same line was changed on
+  both, the one saved last stays in the song and the other device's lyrics are kept in History. What a newer
+  version of Tinpan added to a song stays in it when an older one changes it.
 
 ## Building
 

@@ -2702,10 +2702,11 @@ public class SongAudioModule: Module {
     stopTuner()
     try activateSession()
     // A start that throws part way (the engine won't start, a clip's file won't read) leaves nothing
-    // behind: the input tap off, the recording's file closed, the players stopped. A tap left on the
-    // input bus makes the next installTap there raise an exception.
+    // behind: the input tap off, the recording's file closed and deleted, the players stopped. A tap left on
+    // the input bus makes the next installTap there raise an exception, and an empty file left in the
+    // temporary folder comes back as a blank scrap at the next launch (src/core/recovery.ts).
     var started = false
-    defer { if !started { stopTransport() } }
+    defer { if !started, let empty = stopTransport() { Self.removeRecording(empty) } }
     prepareClicks()
 
     if let base = base {
@@ -2729,8 +2730,7 @@ public class SongAudioModule: Module {
       do {
         try engine.start()
       } catch {
-        // A recording reports its own failure; only Play is tried again on a new engine.
-        guard base == nil else { throw error }
+        // JS tries again on a new engine (src/core/engineRetry.ts), whether this was to play or to record.
         let output = Int(engine.outputNode.outputFormat(forBus: 0).sampleRate)
         let session = Int(AVAudioSession.sharedInstance().sampleRate)
         throw EngineStartException("error \((error as NSError).code), output \(output) Hz, session \(session) Hz")
@@ -3457,6 +3457,14 @@ public class SongAudioModule: Module {
     if let levels = perInput { sendEvent("onInputLevels", ["levels": levels]) }
   }
 
+  /// Deletes the files of a recording that never got going, `recording` being what `endRecording` says of it.
+  private static func removeRecording(_ recording: [String: Any]) {
+    let inputs = (recording["inputs"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
+    for path in Set(inputs + [recording["path"] as? String ?? ""]) where !path.isEmpty {
+      try? FileManager.default.removeItem(atPath: path)
+    }
+  }
+
   private func endRecording() -> [String: Any]? {
     recordLock.lock()
     let recording = !recordOutputs.isEmpty
@@ -3791,7 +3799,7 @@ internal final class JoinFailedException: GenericException<String> {
 
 /// JS knows it by the first sentence (src/core/engineRetry.ts).
 internal final class EngineStartException: GenericException<String> {
-  override var reason: String { "The audio didn't start. Close Tinpan and open it again, then press Play. Details: \(param)." }
+  override var reason: String { "The audio didn't start. Close Tinpan and open it again, then try again. Details: \(param)." }
 }
 
 internal final class HitsNotHeardException: Exception {

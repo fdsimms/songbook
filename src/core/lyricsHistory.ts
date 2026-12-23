@@ -108,6 +108,18 @@ export function keepBeforeRestore(versions: readonly LyricsVersion[], song: Pick
   return { id, keptAt: now.toISOString(), asOf: song.updatedAt, lyrics: song.lyrics };
 }
 
+/**
+ * The copies to keep for a save that merged another device's lyrics and left some of its lines out,
+ * because both changed the same ones (src/core/mergeText.ts): the day's copy of `before` when one is due,
+ * then the other device's lyrics, `theirs`, with the time added. The day's first, since `dueVersion`
+ * keeps none once today has any.
+ */
+export function keepAtClash(versions: readonly LyricsVersion[], before: Pick<Song, 'lyrics' | 'updatedAt'>, theirs: Pick<Song, 'lyrics' | 'updatedAt'>, after: Pick<Song, 'lyrics'>, now: Date): LyricsVersion[] {
+  const due = dueVersion(versions, before, after, now);
+  const other = keepBeforeRestore(due ? [...versions, due] : versions, theirs, now);
+  return [...(due ? [due] : []), ...(other ? [other] : [])];
+}
+
 /** The day a copy's id names, "2026-12-15". */
 export function versionDay(v: Pick<LyricsVersion, 'id'>): string {
   return v.id.slice(0, 10);

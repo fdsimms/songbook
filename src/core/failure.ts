@@ -27,15 +27,18 @@ export function failureText(what: string, e: unknown): string {
 
 /**
  * What a screen says when the engine stopped by itself (`onStopped`): why, and that a recording going
- * at the time was kept. The song screen and Scraps both say it this way.
+ * at the time was kept. The song screen and Scraps both say it this way. `taken` is another part of the app
+ * starting something on the engine (src/state/engineOwner.ts).
  */
-export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage', recording: boolean): string {
+export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage' | 'taken', recording: boolean): string {
   const why =
     reason === 'interrupted'
       ? 'a call or another app took over the audio'
       : reason === 'storage'
         ? "there's no space left on this device"
-        : 'the sound moved to a different speaker or headphones';
+        : reason === 'taken'
+          ? 'something else in Tinpan started playing or recording'
+          : 'the sound moved to a different speaker or headphones';
   const kept = recording ? ' What was recorded is saved.' : '';
   const next = reason === 'storage' ? ' Free up some space before recording again.' : '';
   return `${recording ? 'Recording' : 'Playback'} stopped because ${why}.${kept}${next}`;

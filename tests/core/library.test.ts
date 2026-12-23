@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, fileUrlOf, join, moveSongs, parseSettings } from '../../src/core/library';
+import { DEFAULT_SETTINGS, Library, MemoryFiles, NewerSongError, SongGoneError, fileUrlOf, join, moveSongs, parseSettings } from '../../src/core/library';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { editScrap, markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
@@ -789,5 +789,106 @@ describe('saving over what the other device saved', () => {
     const written = await lib.saveSong(editSong(base, { lyrics: 'mine' }, LATER), base);
     expect((await lib.loadSong(base.id))?.lyrics).toBe('mine');
     expect(written.lyrics).toBe('mine');
+  });
+});
+
+describe('lyrics changed on two devices', () => {
+  const pathOf = (id: string) => `${ROOT}/${id}/song.json`;
+
+  it('keeps a verse from the phone when the Mac saves a word it fixed', async () => {
+    const { files, lib } = setup();
+    const base = await lib.saveSong(editSong(newSong('X', NOW), { lyrics: 'line one' }, NOW), null);
+    await lib.saveSong(editSong(base, { lyrics: 'line one\nA whole verse' }, LATER), base);
+    const mac = await new Library(files, ROOT).saveSong(editSong(base, { lyrics: 'line one!' }, LATER), base);
+    expect(mac.lyrics).toBe('line one!\nA whole verse');
+    expect((await lib.loadSong(base.id))!.lyrics).toBe(mac.lyrics);
+  });
+
+  it("puts the other device's lyrics in History when both changed the same line", async () => {
+    const { files, lib } = setup();
+    const base = await lib.saveSong(editSong(newSong('X', NOW), { lyrics: 'line one\nline two' }, NOW), null);
+    await lib.saveSong(editSong(base, { lyrics: 'line one\nfrom the phone' }, LATER), base);
+    const mac = await new Library(files, ROOT).saveSong(editSong(base, { lyrics: 'line one\nfrom the Mac' }, LATER), base);
+    expect(mac.lyrics).toBe('line one\nfrom the Mac');
+    expect((await lib.lyricsVersions(base.id)).map((v) => v.lyrics)).toEqual(['line one\nfrom the phone', 'line one\nline two']);
+  });
+
+  it('saves the song when History can not be written', async () => {
+    const { files, lib } = setup();
+    const base = await lib.saveSong(editSong(newSong('X', NOW), { lyrics: 'one' }, NOW), null);
+    await lib.saveSong(editSong(base, { lyrics: 'phone' }, LATER), base);
+    const write = files.writeText.bind(files);
+    files.writeText = async (path, text) => {
+      if (path.includes('/lyrics/')) throw new Error('no room');
+      return write(path, text);
+    };
+    expect((await lib.saveSong(editSong(base, { lyrics: 'mac' }, LATER), base)).lyrics).toBe('mac');
+    expect(files.data.get(pathOf(base.id))).toContain('mac');
+  });
+});
+
+describe('files a newer Tinpan wrote', () => {
+  const edit = (files: MemoryFiles, path: string, fn: (raw: any) => void) => {
+    const raw = JSON.parse(files.data.get(path)!);
+    fn(raw);
+    files.data.set(path, JSON.stringify(raw, null, 2));
+  };
+
+  it('keep what this version does not know when a song is changed here', async () => {
+    const { files, lib } = setup();
+    const { id } = await lib.saveSong(newSong('X', NOW), null);
+    const path = `${ROOT}/${id}/song.json`;
+    edit(files, path, (raw) => Object.assign(raw, { mood: 'blue', status: 'released' }));
+    const loaded = (await lib.loadSong(id))!;
+    await lib.saveSong(editSong(loaded, { title: 'Y' }, LATER), loaded);
+    expect(JSON.parse(files.data.get(path)!)).toMatchObject({ title: 'Y', mood: 'blue', status: 'released' });
+  });
+
+  it('keep it through a conflict iCloud set aside, a folder copied in Finder and a restore', async () => {
+    const { files, lib } = setup();
+    const { id } = await lib.saveSong(newSong('X', NOW), null);
+    const path = `${ROOT}/${id}/song.json`;
+    edit(files, path, (raw) => (raw.mood = 'blue'));
+    files.conflictData.set(path, [JSON.stringify({ ...JSON.parse(files.data.get(path)!), mood: undefined, weather: 'rain', notes: 'Capo 2', updatedAt: LATER.toISOString() })]);
+    expect((await lib.loadSong(id))!.notes).toBe('Capo 2');
+    expect(JSON.parse(files.data.get(path)!)).toMatchObject({ mood: 'blue', weather: 'rain', notes: 'Capo 2' });
+
+    files.data.set(`${ROOT}/${id} copy/song.json`, files.data.get(path)!);
+    const copy = (await lib.listSongs()).songs.find((s) => s.id !== id)!;
+    expect(JSON.parse(files.data.get(`${ROOT}/${copy.id}/song.json`)!)).toMatchObject({ id: copy.id, mood: 'blue' });
+
+    await lib.deleteSong(id);
+    files.data.set(path, files.data.get(`${ROOT}/Recently Deleted/${id}/song.json`)!);
+    const back = await lib.restoreSong(id);
+    expect(back).not.toBe(id);
+    expect(JSON.parse(files.data.get(`${ROOT}/${back}/song.json`)!)).toMatchObject({ id: back, mood: 'blue' });
+  });
+
+  it('are not written over when their shape is newer', async () => {
+    const { files, lib } = setup();
+    const { id } = await lib.saveSong(newSong('X', NOW), null);
+    const path = `${ROOT}/${id}/song.json`;
+    edit(files, path, (raw) => (raw.version = 2));
+    const before = files.data.get(path);
+    files.conflictData.set(path, [before!]);
+    const loaded = (await lib.loadSong(id))!;
+    await expect(lib.saveSong(editSong(loaded, { title: 'Y' }, LATER), loaded)).rejects.toThrow(NewerSongError);
+    expect(files.data.get(path)).toBe(before);
+    expect(files.conflictData.get(path)).toHaveLength(1);
+  });
+
+  it('keep what this version does not know in scraps, setlists, albums and ear training', async () => {
+    const { files, lib } = setup();
+    const scrap = await lib.saveScrap(newScrap('hook', [], NOW), null);
+    const setlist = await lib.saveSetlist(newSetlist('Gig', NOW), null);
+    const album = await lib.saveAlbum(newAlbum(NOW), null);
+    await lib.saveEarProgress(NO_PROGRESS);
+    const paths = [`${ROOT}/Scraps/${scrap.id}.json`, `${ROOT}/Setlists/${setlist.id}.json`, `${ROOT}/Albums/${album.id}.json`, `${ROOT}/Ear training/progress.json`];
+    for (const p of paths) edit(files, p, (raw) => (raw.later = { a: 1 }));
+    await lib.saveScrap(editScrap(scrap, { text: 'hook two' }, LATER), scrap);
+    await lib.saveSetlist(renameSetlist(setlist, 'Gig two', LATER), setlist);
+    await lib.saveAlbum(editAlbum(album, { name: 'LP' }, LATER), album);
+    await lib.saveEarProgress(recordAnswer(NO_PROGRESS, 'notes', 0, true, LATER, 'a1').progress);
+    for (const p of paths) expect(JSON.parse(files.data.get(p)!).later, p).toEqual({ a: 1 });
   });
 });

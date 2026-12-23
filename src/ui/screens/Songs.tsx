@@ -5,6 +5,7 @@ import { Alert, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, TextI
 import { TABLE_COLUMN, tableColumns, type TableColumns } from '../../core/songTable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relativeDay } from '../../core/dates';
+import { whereDeletedGo } from '../../core/deleted';
 import { failureText } from '../../core/failure';
 import { quotedLyrics, UNTITLED } from '../../core/song';
 import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
@@ -235,7 +236,7 @@ export function Songs() {
     if (Platform.OS === 'web') return void removeAll(list);
     Alert.alert(
       list.length === 1 ? `Delete "${list[0].title.trim() || UNTITLED}"?` : `Delete ${list.length} songs?`,
-      `${list.length === 1 ? 'It moves' : 'They move'} to Recently Deleted in Settings, where you can bring ${list.length === 1 ? 'it' : 'them'} back.`,
+      whereDeletedGo(list.length),
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void removeAll(list) },

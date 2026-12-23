@@ -50,7 +50,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'trackFiles', title: 'Track files', group: 'Sharing', keywords: SHARE_KEYWORDS.concat(['stems', 'stem', 'multitrack', 'dry', 'tracks']) },
   { id: 'matchLoudness', title: 'Match loudness', group: 'Sharing', keywords: ['streaming', 'volume', 'loudness', 'lufs', 'playback', 'listen'] },
   { id: 'icloud', title: 'Keep songs in iCloud Drive', group: 'Songs', keywords: ['icloud', 'sync', 'mac', 'files', 'finder', 'storage', 'backup', 'device'] },
-  { id: 'deleted', title: 'Recently Deleted', group: 'Songs', keywords: ['trash', 'bin', 'restore', 'undelete', 'deleted'], route: '/deleted' },
+  { id: 'deleted', title: 'Recently Deleted', group: 'Songs', keywords: ['trash', 'bin', 'restore', 'undelete', 'deleted', 'scrap'], route: '/deleted' },
   { id: 'appleMusic', title: 'Find and play originals', group: 'Apple Music', keywords: ['cover', 'covers', 'original', 'search', 'apple music'], control: 'appleMusic' },
   { id: 'findPlugins', title: 'Show App Store pages', group: 'Find plugins', keywords: ['plugin', 'plugins', 'amp', 'amp sim', 'reverb', 'audio unit', 'app store', 'effects', 'find'], control: 'findPlugins' },
   { id: 'shakeToUndo', title: 'Shake to undo', group: 'Undo', keywords: ['undo', 'redo', 'shake', 'gesture', 'motion', 'take back'] },

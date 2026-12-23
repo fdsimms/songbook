@@ -28,6 +28,7 @@ import { LyricsHistory } from './LyricsHistory';
 import { LyricsDrafts } from './LyricsDrafts';
 import { LyricsViewButton, LyricsViewPanel, lyricsViewCount } from './LyricsView';
 import { useLyricsVersions } from './useLyricsVersions';
+import { useCaretKept, useTypedOver } from './useMergedWords';
 import { draftView, fromDraftView } from '../../core/drafts';
 import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
@@ -46,7 +47,7 @@ import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
 const EDIT_BAR_ID = 'lyrics-edit-bar';
-import type { Change } from '../../state/useSong';
+import type { Arrived, Change } from '../../state/useSong';
 import { Tips } from '../TermHelp';
 
 /**
@@ -61,6 +62,7 @@ export function LyricsPane({
   draftId,
   setDraftId,
   saves,
+  arrived,
   settings,
   updateSettings,
   transport,
@@ -75,6 +77,8 @@ export function LyricsPane({
   setDraftId: (id: string | null) => void;
   /** `useSong`'s count of successful saves, which History rechecks its copies on. */
   saves: number;
+  /** The last change that came from another device (`useSong`), which the caret stays put through. */
+  arrived: Arrived | null;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
   transport: Transport;
@@ -121,6 +125,22 @@ export function LyricsPane({
     }, { now: true });
     setCursor(placed);
     setForcedSelection({ start: placed, end: placed });
+  };
+  const moveCaret = (at: number) => {
+    setCursor(at);
+    if (mode === 'edit') setForcedSelection({ start: at, end: at });
+  };
+  useCaretKept(arrived, (s) => (drafted && draftId ? draftView(s, draftId) : s)?.lyrics ?? null, cursor, moveCaret);
+  const lyricsTyped = useTypedOver(song.lyrics);
+  const notesTyped = useTypedOver(song.notes);
+  const typeLyrics = (typed: string) => {
+    let caret: number | null = null;
+    change((s) => {
+      const r = lyricsTyped(typed, s.lyrics);
+      caret = r.caret;
+      return editSong(s, { lyrics: r.text }, new Date());
+    });
+    if (caret !== null) moveCaret(caret);
   };
   // The keyboard's bar only exists for the on-screen keyboard: a Mac has none, so the bar sits under the editor there.
   const barOnKeyboard = Platform.OS === 'ios' && !SongAudio?.onMac();
@@ -239,7 +259,7 @@ export function LyricsPane({
               <TokenLyricsInput
                 value={song.lyrics}
                 cursor={cursor}
-                onChangeText={(lyrics) => edit({ lyrics })}
+                onChangeText={typeLyrics}
                 onSelectionChange={(e) => {
                   const { start, end } = e.nativeEvent.selection;
                   setCursor(start);
@@ -277,7 +297,7 @@ export function LyricsPane({
               open={focusOpen}
               onClose={() => setFocusOpen(false)}
               lyrics={song.lyrics}
-              onChange={(lyrics) => edit({ lyrics })}
+              onChange={typeLyrics}
               place={place}
               songs={songs}
               songId={song.id}
@@ -422,7 +442,7 @@ export function LyricsPane({
         label="Notes"
         optional
         value={song.notes}
-        onChangeText={(notes) => edit({ notes })}
+        onChangeText={(typed) => change((s) => editSong(s, { notes: notesTyped(typed, s.notes).text }, new Date()))}
         multiline
         placeholder="e.g. Try the chorus a step higher"
       />

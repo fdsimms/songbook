@@ -33,6 +33,7 @@ import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
 import { TakesPane } from '../song/TakesPane';
+import { whereDeletedGo } from '../../core/deleted';
 import { errorDetail } from '../../core/failure';
 import { songColorOf } from '../../core/songColor';
 import { artworkAt } from '../../core/original';
@@ -65,7 +66,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const win = useWindowDimensions();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, saves, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
+  const { song, missing, saveError, saves, arrived, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
   // Coming back from the performance view shows what was added to To work on there.
   const wasFocused = useRef(focused);
@@ -213,7 +214,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       void remove();
       return;
     }
-    Alert.alert(`Delete "${song.title.trim() || UNTITLED}"?`, 'It moves to Recently Deleted in Settings, where you can bring it back.', [
+    Alert.alert(`Delete "${song.title.trim() || UNTITLED}"?`, whereDeletedGo(1), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);
@@ -311,7 +312,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
-        <LyricsPane song={song} change={change} draftId={draftId} setDraftId={setDraftId} saves={saves} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} fontAt={focus?.target.tab === 'lyrics' && focus.target.at === 'font' ? focus.n : undefined}
+        <LyricsPane song={song} change={change} draftId={draftId} setDraftId={setDraftId} saves={saves} arrived={arrived} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} fontAt={focus?.target.tab === 'lyrics' && focus.target.at === 'font' ? focus.n : undefined}
           showClip={(clip, at) => {
             transport.setPosition(at);
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });

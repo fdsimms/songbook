@@ -1,5 +1,5 @@
 /**
- * Play on an engine that won't start: tried once more on a new engine before anyone is told. An
+ * Play or Record on an engine that won't start: tried once more on a new engine before anyone is told. An
  * AVAudioEngine that has recorded can refuse to start after the audio hardware changes, for as long
  * as it lives.
  */
@@ -15,7 +15,7 @@ export function isEngineStartFailure(e: unknown): boolean {
 export async function retryOnNewEngine<T>(
   start: () => Promise<T>,
   opts: {
-    /** Whether whoever pressed Play still has the engine. */
+    /** Whether whoever pressed Play or Record still has the engine. */
     stillWanted: () => boolean;
     rebuild: () => Promise<void>;
     wait?: (ms: number) => Promise<void>;

@@ -101,7 +101,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the electric piano and piano sounds, whose notes fade (struck.ts, mirrored by Struck.swift)
 - the noise sweeps, which take as long as their note (sweep.ts, mirrored by Sweep.swift)
 - synth versions and pads (synth.ts, its audio carried a piece at a time as base64 float PCM by pcm.ts)
-- deleted takes (trash.ts)
+- deleted takes (trash.ts), deleted scraps (scrapTrash.ts), and what the app says about deleting songs and scraps (deleted.ts)
 - picking several rows at once and painting a run (selection.ts)
 - where a fader goes as its own finger moves, and when fingers crossing 0 dB give one tick (faderTouch.ts)
 - a two- or three-finger tap read from the touches (tapGesture.ts)
@@ -137,7 +137,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - "Record an idea" requests (requests.ts)
 - measuring the recording delay (delay.ts)
 - where the playhead is drawn while playing, behind the engine by the output latency (heard.ts)
-- merging two devices' saves (merge.ts)
+- merging two devices' saves (merge.ts), with lyrics and notes merged a line at a time (mergeText.ts), and what a newer Tinpan wrote kept in a file this one saves (keepUnknown.ts)
 - merging one song into another, and pointing setlists, albums and scraps at the song it went into (mergeSongs.ts)
 - the song folders (library.ts)
 - setlists (setlist.ts)
@@ -168,7 +168,7 @@ Pure TypeScript, tested.
 - the clips copied on the Tracks tab (clipboard.ts)
 - the transport bound to the engine (useTransport.ts)
 - starting a song or a take on it (playback.ts)
-- who started what the engine plays (engineOwner.ts, with a Play tried again on a new engine in src/core/engineRetry.ts)
+- who started what the engine plays (engineOwner.ts, with a Play or Record tried again on a new engine in src/core/engineRetry.ts)
 - the song playing on after its screen is closed (carried.ts)
 - playing going on after the output changed (output.ts)
 - the lock screen and the bar (nowPlaying.ts)
@@ -248,6 +248,7 @@ Pure TypeScript, tested.
   - LineVersions
   - LyricsView (the Lyrics tab's View button and its panel: syllables, rhyme scheme, stresses, Rhymes, Scraps, Focus writing, how chords are written and the key)
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
+  - useMergedWords (typing in the lyrics while another device's lines arrive: the caret stays in its line and no line is typed over)
   - Sureness (the dot for how sure the writer is of a line, shown in the edit bar)
   - Learn
   - Practice for speed and key

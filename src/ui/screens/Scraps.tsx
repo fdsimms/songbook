@@ -3,6 +3,7 @@ import { COLUMN } from '../../core/layout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { whereDeletedGo } from '../../core/deleted';
 import { failureText } from '../../core/failure';
 import { allTags, editScrap, findScraps, isOfKind, newScrap, parseTags, refilledFields, scrapFields, typedChanges, type Scrap, type ScrapKind } from '../../core/scraps';
 import { editScrapPlay, type ScrapPlayChanges } from '../../core/scrapPlay';
@@ -122,10 +123,9 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
     const list = picked;
     if (list.length === 0) return;
     if (Platform.OS === 'web') return void removeAll(list);
-    const recordings = list.filter((s) => s.audio).length;
     Alert.alert(
       list.length === 1 ? 'Delete this scrap?' : `Delete ${list.length} scraps?`,
-      `${recordings === 0 ? '' : recordings === 1 && list.length === 1 ? 'Its recording will be deleted too. ' : 'Their recordings will be deleted too. '}This can’t be undone.`,
+      whereDeletedGo(list.length),
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void removeAll(list) },
@@ -369,7 +369,7 @@ function ScrapRow({
       onDelete();
     };
     if (Platform.OS === 'web') return remove();
-    Alert.alert('Delete this scrap?', scrap.audio ? 'Its recording will be deleted too. This can’t be undone.' : 'This can’t be undone.', [
+    Alert.alert('Delete this scrap?', whereDeletedGo(1), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: remove },
     ]);

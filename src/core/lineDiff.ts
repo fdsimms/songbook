@@ -13,6 +13,17 @@ function linesOf(text: string): string[] {
   return text === '' ? [] : text.split('\n').map((l) => l.replace(/\s+$/, ''));
 }
 
+/** The longest common run of lines, by the usual table: `[i][j]` is its length for `a` from line i and `b` from line j. */
+export function longestRuns(a: readonly string[], b: readonly string[]): number[][] {
+  const longest: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      longest[i][j] = a[i] === b[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+    }
+  }
+  return longest;
+}
+
 /** The lines of `from` and `to` in order, each marked (the longest run of lines both share stays put). */
 export function lineDiff(from: string, to: string): DiffLine[] {
   const a = linesOf(from);
@@ -28,13 +39,7 @@ export function lineDiff(from: string, to: string): DiffLine[] {
   }
   const midA = a.slice(start, endA);
   const midB = b.slice(start, endB);
-  // The longest common run of lines, by the usual table: longest[i][j] for midA from i and midB from j.
-  const longest: number[][] = Array.from({ length: midA.length + 1 }, () => new Array<number>(midB.length + 1).fill(0));
-  for (let i = midA.length - 1; i >= 0; i--) {
-    for (let j = midB.length - 1; j >= 0; j--) {
-      longest[i][j] = midA[i] === midB[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
-    }
-  }
+  const longest = longestRuns(midA, midB);
   const out: DiffLine[] = a.slice(0, start).map((text) => ({ kind: 'same', text }));
   let i = 0;
   let j = 0;

@@ -1,5 +1,6 @@
 import { capoOf, keyTonic, transposeLyrics } from './chords';
 import { newId } from './id';
+import { mergeText } from './mergeText';
 import { liveSongs, mergeOrder, moveItem } from './order';
 import type { Setlist, SetlistGig, Song, SongSummary } from './types';
 
@@ -164,13 +165,13 @@ export function serializeSetlist(setlist: Setlist): string {
 }
 
 /**
- * Two devices' changes to a setlist since `base`: the name and the notes each from whichever changed
- * it (ours when both did), and the order from ours with the songs the other added since put at the end and the ones it
+ * Two devices' changes to a setlist since `base`: the name from whichever changed it (ours when both
+ * did), the notes a line at a time, and the order from ours with the songs the other added since put at the end and the ones it
  * removed taken out.
  */
 export function mergeSetlist(base: Setlist, ours: Setlist, theirs: Setlist): Setlist {
   const name = ours.name !== base.name ? ours.name : theirs.name;
-  const notes = ours.notes !== base.notes ? ours.notes : theirs.notes;
+  const notes = mergeText(base.notes, ours.notes, theirs.notes).text;
   const updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
   const songIds = mergeOrder(base.songIds, ours.songIds, theirs.songIds);
   // Each song's gig from ours where we changed it since `base`, from theirs otherwise.

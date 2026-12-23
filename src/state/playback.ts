@@ -29,8 +29,13 @@ import type { Storage } from './storage';
 
 type Engine = NonNullable<typeof SongAudio>;
 
-/** Runs `start`, which loads and plays, once more on a new engine if the engine wouldn't start. */
-function startingFresh<T>(engine: Engine, owner: object, start: () => Promise<T>): Promise<T> {
+/**
+ * Runs `start`, which loads and plays or records, once more on a new engine if the engine wouldn't start.
+ * Everything the engine is told goes in `start`: the new one has been told nothing. Every recording starts
+ * through here too (tests/engineOwner.test.ts), or Record would go on failing after headphones or an
+ * interface are plugged in, until the app is closed.
+ */
+export function startingFresh<T>(engine: Engine, owner: object, start: () => Promise<T>): Promise<T> {
   return retryOnNewEngine(start, {
     stillWanted: () => ownsEngine(owner),
     rebuild: async () => {

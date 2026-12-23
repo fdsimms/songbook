@@ -1,5 +1,6 @@
 import { DRUM_SOUNDS } from './drumRows';
 import { DEFAULT_EFFECTS } from './effects';
+import { mergeText } from './mergeText';
 import { sortNotes } from './noteTrack';
 import { sortTab } from './tab';
 import type { Drums, NoteTrack, Song, Track, TrackTab } from './types';
@@ -24,8 +25,9 @@ import type { Drums, NoteTrack, Song, Track, TrackTab } from './types';
  *   counts only the takes it can see); the later one is renumbered past the highest number used, and
  *   the same for "Track 4" (`renumberClashes`).
  *
- * Lyrics are one field, so lyrics typed on both devices at once keep this side's. That is rare enough
- * for a person working alone to accept, and nothing recorded can be lost this way.
+ * - Lyrics, a draft's words and the notes merge a line at a time (src/core/mergeText.ts), so a verse written
+ *   here and a word fixed there are both kept. A line changed on both keeps this side's; `Library.saveSong`
+ *   then keeps the other's lyrics in History.
  */
 
 interface WithId {
@@ -177,6 +179,8 @@ function mergeTab(base: TrackTab | undefined, ours: TrackTab | undefined, theirs
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'drafts', 'rhymeOverrides', 'sureness', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
+  merged.lyrics = mergeText(base.lyrics, ours.lyrics, theirs.lyrics).text;
+  merged.notes = mergeText(base.notes, ours.notes, theirs.notes).text;
   merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
   const wholeMix = mergeKeys(base.wholeMix, ours.wholeMix, theirs.wholeMix);
   if (wholeMix) merged.wholeMix = wholeMix;
@@ -186,8 +190,8 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   const alternates = mergeList(base.alternates ?? [], ours.alternates ?? [], theirs.alternates ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (alternates.length > 0) merged.alternates = alternates;
   else delete merged.alternates;
-  // Drafts started on both devices are both kept. A draft's words typed on both at once keep this side's, as the main lyrics do.
-  const drafts = mergeList(base.drafts ?? [], ours.drafts ?? [], theirs.drafts ?? [], (b, o, t) => mergeFields(b, o, t, []));
+  // Drafts started on both devices are both kept. A draft's words merge a line at a time, as the main lyrics do.
+  const drafts = mergeList(base.drafts ?? [], ours.drafts ?? [], theirs.drafts ?? [], (b, o, t) => ({ ...mergeFields(b, o, t, ['lyrics']), lyrics: mergeText(b.lyrics, o.lyrics, t.lyrics).text }));
   if (drafts.length > 0) merged.drafts = drafts;
   else delete merged.drafts;
   // A rhyme letter corrected on both devices for the same line (they share an id) takes this side's.
@@ -310,8 +314,9 @@ export function rebaseOnSave(sent: Song, written: Song, current: Song): Song {
  * sections, marks, notes, tab notes, a section's beat and tags from either version are all kept, and where
  * both have the same one, or the same field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
  *
- * Lyrics are one field, so the lyrics saved first would be lost; when they differ they're kept at the
- * end of the notes instead (`CONFLICT_LYRICS`), for the person to take what they want from.
+ * With no version known to both, lyrics can't be merged a line at a time, so the lyrics saved first would
+ * be lost; when they differ they're kept at the end of the notes instead (`CONFLICT_LYRICS`), for the
+ * person to take what they want from.
  */
 export function mergeConflict(a: Song, b: Song): Song {
   const [newer, older] = a.updatedAt >= b.updatedAt ? [a, b] : [b, a];

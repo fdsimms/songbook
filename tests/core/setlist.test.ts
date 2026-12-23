@@ -98,9 +98,9 @@ describe('mergeSetlist', () => {
     expect(mergeSetlist(base, { ...base, name: 'Ours' }, { ...base, name: 'Theirs' }).name).toBe('Ours');
   });
 
-  it('takes the notes from whichever side changed them', () => {
+  it('takes the notes from whichever side changed them, and both when both wrote some', () => {
     expect(mergeSetlist(base, { ...base, name: 'Ours' }, setSetlistNotes(base, 'Ran long', LATER))).toMatchObject({ name: 'Ours', notes: 'Ran long' });
-    expect(mergeSetlist(base, setSetlistNotes(base, 'Ours', LATER), setSetlistNotes(base, 'Theirs', LATER)).notes).toBe('Ours');
+    expect(mergeSetlist(base, setSetlistNotes(base, 'Ours', LATER), setSetlistNotes(base, 'Theirs', LATER)).notes).toBe('Theirs\nOurs');
   });
 
   it('keeps a song twice when it was there twice', () => {

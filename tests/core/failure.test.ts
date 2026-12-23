@@ -42,6 +42,7 @@ describe('stoppedMessage', () => {
   it('says why the engine stopped and that a recording was kept', () => {
     expect(stoppedMessage('interrupted', true)).toBe('Recording stopped because a call or another app took over the audio. What was recorded is saved.');
     expect(stoppedMessage('route', false)).toBe('Playback stopped because the sound moved to a different speaker or headphones.');
+    expect(stoppedMessage('taken', true)).toBe('Recording stopped because something else in Tinpan started playing or recording. What was recorded is saved.');
     expect(stoppedMessage('storage', true)).toBe("Recording stopped because there's no space left on this device. What was recorded is saved. Free up some space before recording again.");
   });
 });

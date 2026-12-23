@@ -1,6 +1,7 @@
 import { newId } from './id';
 import { storedTakeDb } from './boost';
 import { mergeFields, mergeTags } from './merge';
+import { mergeText } from './mergeText';
 import { scrapPlayOf, withScrapPlay, type ScrapChord } from './scrapPlay';
 import { editSong, newSong } from './song';
 import type { Song } from './types';
@@ -103,14 +104,18 @@ export function refilledFields(filled: Scrap, scrap: Scrap, typed: ScrapFields):
 
 /**
  * Two devices' changes to a scrap since `base`, as `mergeSong` does for a song: a field changed here wins,
- * otherwise the other's is kept; tags merge one at a time, and every song either put it in stays in "Used in".
+ * otherwise the other's is kept; its words and how to play it merge a line at a time, tags one at a time,
+ * and every song either put it in stays in "Used in".
  */
 export function mergeScrap(base: Scrap, ours: Scrap, theirs: Scrap): Scrap {
   const gone = new Set(base.usedIn.map((u) => u.songId).filter((id) => ![ours, theirs].every((s) => s.usedIn.some((u) => u.songId === id))));
   const uses = new Map<string, ScrapUse>();
   for (const u of [...ours.usedIn, ...theirs.usedIn]) if (!gone.has(u.songId) && !(uses.has(u.songId) && uses.get(u.songId)!.at >= u.at)) uses.set(u.songId, u);
+  const howTo = mergeText(base.howTo ?? '', ours.howTo ?? '', theirs.howTo ?? '').text;
   return {
-    ...mergeFields(base, ours, theirs, ['tags', 'usedIn', 'updatedAt']),
+    ...mergeFields(base, ours, theirs, ['text', 'howTo', 'tags', 'usedIn', 'updatedAt']),
+    text: mergeText(base.text, ours.text, theirs.text).text,
+    ...(howTo ? { howTo } : {}),
     tags: mergeTags(base.tags, ours.tags, theirs.tags),
     usedIn: [...uses.values()].sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0)),
     updatedAt: ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt,
