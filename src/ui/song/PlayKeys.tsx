@@ -4,7 +4,6 @@ import { followLetters, letterLabels, NOTE_LETTERS } from '../../core/keysInput'
 import { setNoteVoice, voiceOf } from '../../core/noteTrack';
 import { LANDSCAPE_BELOW } from '../../core/layout';
 import { BLACK_DEPTH, DEFAULT_LOW, canShift, touchVelocity, keyAt, keyboardLayout, moveFingers, shiftOctave, whiteKeysFor } from '../../core/playKeys';
-import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import type { Song, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import type { Storage } from '../../state/storage';
@@ -15,6 +14,7 @@ import { useRecordKeys, type KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
 import { Body, Button, IconButton, Label } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
+import { VoiceButton } from './VoicePicker';
 
 /**
  * A keyboard a Keys track is played on live (src/core/playKeys.ts lays it out, src/state/keysSound.ts makes
@@ -144,11 +144,10 @@ export function PlayKeys({
     // The letters go with the keys, so they stay on the same ones.
     input.shift(by);
   };
-  const nextVoice = () => change((s) => setNoteVoice(s, track.id, SYNTH_VOICES[(SYNTH_VOICES.indexOf(voice) + 1) % SYNTH_VOICES.length], new Date()));
 
   const lower = <Button title="Lower" small disabled={!canShift(layout.low, -1, whites)} onPress={() => move(-1)} accessibilityLabel="Show the octave below" />;
   const higher = <Button title="Higher" small disabled={!canShift(layout.low, 1, whites)} onPress={() => move(1)} accessibilityLabel="Show the octave above" />;
-  const sound = <Button title={SYNTH_VOICE_LABEL[voice]} icon="pianokeys" small accessibilityLabel={`Sound: ${SYNTH_VOICE_LABEL[voice]}. Change it.`} onPress={nextVoice} />;
+  const sound = <VoiceButton song={song} storage={storage} trackId={track.id} voice={voice} onPick={(next) => change((s) => setNoteVoice(s, track.id, next, new Date()))} disabled={rec.recording} />;
   const hide = onClose && !rec.recording ? <Button title="Hide" icon="xmark" kind="ghost" small accessibilityLabel="Hide the keyboard" onPress={onClose} /> : null;
   const recordLabel = rec.recording ? 'Stop recording' : 'Record what you play as notes';
   const onRecord = rec.recording ? rec.stop : rec.start;

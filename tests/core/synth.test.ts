@@ -1,3 +1,4 @@
+import { playHeard } from '../../src/core/noteSound';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -297,7 +298,7 @@ describe('playNotes', () => {
 
   for (const voice of SYNTH_VOICES) {
     it(`plays the note heard on the ${voice} voice, as long as the take`, () => {
-      const out = finish(playNotes(frames, voice, take.length / rate))!;
+      const out = finish(playHeard(frames, voice, take.length / rate))!;
       expect(out).not.toBeNull();
       expect(out.length).toBe(Math.round(1.5 * OUTPUT_RATE));
       expect(peak(out)).toBeCloseTo(0.8, 3);
@@ -308,7 +309,7 @@ describe('playNotes', () => {
 
   for (const voice of SYNTH_VOICES) {
     it(`fades a note still held at the end of the take to nothing on the ${voice} voice, so it doesn't end in a click`, () => {
-      const out = finish(playNotes(frames, voice, take.length / rate))!;
+      const out = finish(playHeard(frames, voice, take.length / rate))!;
       expect(Math.abs(out[out.length - 1])).toBe(0);
       // The last millisecond, where the note used to stop mid-wave at a good part of full level.
       expect(peak(out.subarray(out.length - Math.round(0.001 * OUTPUT_RATE)))).toBeLessThan(0.05);

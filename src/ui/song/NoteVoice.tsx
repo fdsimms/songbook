@@ -2,15 +2,15 @@ import React from 'react';
 import { View } from 'react-native';
 import { notesRefusal } from '../../core/noteSound';
 import { setNoteVoice, voiceOf } from '../../core/noteTrack';
-import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import type { Song, Track } from '../../core/types';
+import type { Storage } from '../../state/storage';
 import { notesUnavailable, useNotesStatus } from '../../state/useNoteSound';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Label, Segmented } from '../kit';
+import { Body, Button, Card, Label } from '../kit';
 import { HelpLabel } from './EffectParts';
 import { MakingRow } from './MakingRow';
 import { MidiFileButtons } from './MidiFileButtons';
-import { VOICE_HINT } from './SynthVersion';
+import { VOICE_HINT, VoiceRow } from './VoicePicker';
 import { size, space } from '../theme';
 
 /**
@@ -22,6 +22,7 @@ import { size, space } from '../theme';
  */
 export function NoteVoice({
   song,
+  storage,
   track,
   change,
   disabled,
@@ -29,6 +30,7 @@ export function NoteVoice({
   onPlay,
 }: {
   song: Song;
+  storage: Storage | null;
   track: Track;
   change: Change;
   disabled: boolean;
@@ -51,7 +53,7 @@ export function NoteVoice({
       <HelpLabel name="Sound" text={VOICE_HINT[voice]}>
         <Label>Sound</Label>
       </HelpLabel>
-      <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={voice} onChange={(next) => !disabled && change((s) => setNoteVoice(s, track.id, next, new Date()))} />
+      <VoiceRow song={song} storage={storage} trackId={track.id} voice={voice} onPick={(next) => change((s) => setNoteVoice(s, track.id, next, new Date()))} disabled={disabled} />
       {refusal ? (
         <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
       ) : status?.making ? (

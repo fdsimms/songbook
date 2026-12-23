@@ -440,7 +440,7 @@ describe('the sample song', () => {
     const song = demoSong(T0);
     const track = song.tracks.find((t) => t.notes);
     expect(track).toBeDefined();
-    expect(track!.notes!.voice).toBe('warm');
+    expect(track!.notes!.voice).toBe('electricPiano');
     const plan = notePlan(track!)!;
     expect(notesPlaced(song, track!, plan)).toBe(true);
     expect(song.tracks.map((t) => t.id)).toEqual([...new Set(song.tracks.map((t) => t.id))]);

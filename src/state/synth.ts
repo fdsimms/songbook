@@ -1,6 +1,6 @@
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
-import { heardNotesRefusal, notesFromFrames } from '../core/noteSound';
+import { heardNotesRefusal, notesFromFrames, playHeard } from '../core/noteSound';
 import { splitChannels } from '../core/pcm';
 import {
   ANALYSIS_RATE,
@@ -11,7 +11,6 @@ import {
   hearTake,
   padTakeName,
   padTakeNote,
-  playNotes,
   synthTakeName,
   synthTakeNote,
   type SynthMode,
@@ -80,7 +79,7 @@ export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice
   if (!engine || refusal) return { ok: false, reason: refusal ?? 'Synth versions work in the iPhone and Mac app.' };
   try {
     const heard = await hearNotesIn(song, take, mode, storage, progress, 0.55);
-    const out = await drive(playNotes(heard.frames, voice, heard.seconds), progress, 0.55, 0.95);
+    const out = await drive(playHeard(heard.frames, voice, heard.seconds), progress, 0.55, 0.95);
     if (!out) return { ok: false, reason: `No notes were heard in ${take.name}.` };
     return { ok: true, take: await saveAsTake(song, out, OUTPUT_RATE, synthTakeName(take), synthTakeNote(take, voice, mode), storage, null) };
   } catch (e) {

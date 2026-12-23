@@ -2,7 +2,8 @@ import { hash, withoutUnusedMade } from './drums';
 import { madePlaced, madeTake, rebindMade } from './madeClips';
 import { MOST_NOTES, newNoteTrack, notesEnd, setNoteVoice, sortNotes, tidyNote, voiceOf, MIN_NOTE_LENGTH } from './noteTrack';
 import { addTrack } from './song';
-import { LOWEST_NOTE, OUTPUT_RATE, frameTime, lowPass, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
+import { isStruck, Struck } from './struck';
+import { LOWEST_NOTE, OUTPUT_RATE, finishVersion, frameTime, lowPass, noteFrequency, playNotes, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
 import type { Clip, Note, Song, Take, Track } from './types';
 import { newId } from './id';
 
@@ -135,7 +136,8 @@ export function clearNotes(song: Song, trackId: string, now: Date): Song {
 /**
  * `notes` played on `voice` as `seconds` of mono audio at `rate`. Each note comes up over the voice's
  * attack (never more than half the note, so a short note still reaches its level), holds, and falls away
- * over the voice's release after it ends, so no note starts or stops with a click. Its loudness is its
+ * over the voice's release after it ends, so no note starts or stops with a click. A struck voice fades
+ * while it's held too (src/core/struck.ts). Its loudness is its
  * velocity (`velocityGain`), the same wherever it is in the track: a dense chord elsewhere is rounded off
  * where it plays (`softClip`), never by turning the whole track down. Yields how far along it is, 0 to 1, every so often.
  */
@@ -143,6 +145,8 @@ export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds:
   const out = new Float32Array(Math.max(0, Math.round(seconds * rate)));
   const shape = voiceShape(voice);
   const release = Math.max(1, Math.round(shape.release * rate));
+  // A struck note's next samples, worked out a block at a time.
+  const block = new Float64Array(isStruck(voice) ? 1024 : 0);
   let worked = 0;
   for (let i = 0; i < notes.length; i++) {
     const n = notes[i];
@@ -155,9 +159,16 @@ export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds:
     const warm = warmSteps(dt);
     let [p0, p1, p2] = WARM_PHASES;
     const gain = PER_NOTE * velocityGain(n.velocity);
-    for (let s = start; s < end; s++) {
-      const k = s - start;
-      const env = k < attack ? k / attack : k < body ? 1 : 1 - (k - body) / release;
+    const envelope = (k: number) => (k < attack ? k / attack : k < body ? 1 : 1 - (k - body) / release);
+    if (isStruck(voice)) {
+      const struck = new Struck(voice, noteFrequency(n.pitch), n.velocity, rate);
+      for (let from = start; from < end; from += block.length) {
+        const count = Math.min(block.length, end - from);
+        struck.fill(block, count);
+        for (let b = 0; b < count; b++) out[from + b] += block[b] * envelope(from + b - start) * gain;
+      }
+    } else for (let s = start; s < end; s++) {
+      const env = envelope(s - start);
       out[s] += voiceWave(voice, p0, p1, p2, dt, warm.low, warm.high) * env * gain;
       p0 += dt;
       if (p0 >= 1) p0 -= 1;
@@ -178,6 +189,17 @@ export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds:
   for (let i = 0; i < out.length; i++) out[i] = softClip(out[i]);
   yield 1;
   return out;
+}
+
+/**
+ * A synth version: the notes `hearTake` heard played on `voice`, as `playNotes` plays them, and for a struck
+ * voice as the notes a Keys track made from the same take would have, each hit once and left to fade. Null
+ * when there are no notes.
+ */
+export function* playHeard(frames: Float32Array[], voice: SynthVoice, duration: number, rate = OUTPUT_RATE): Generator<number, Float32Array | null> {
+  if (!isStruck(voice)) return yield* playNotes(frames, voice, duration, rate);
+  const out = yield* renderNotes(notesFromFrames(frames, new Date(0)), voice, duration, rate);
+  return finishVersion(out, rate) ? out : null;
 }
 
 // ==== Notes from a take ====

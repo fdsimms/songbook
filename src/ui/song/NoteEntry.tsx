@@ -27,7 +27,7 @@ import {
 } from '../../core/noteEntry';
 import { DEFAULT_VELOCITY, deleteNotes, duplicateNotes, editNotes, notesOf, quantizeNotes, setNoteVoice, setVelocity, transposeNotes, voiceOf } from '../../core/noteTrack';
 import { newId } from '../../core/id';
-import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
+import { VoiceButton } from './VoicePicker';
 import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
 import { beatUnitOf } from '../../core/timeSignature';
@@ -399,7 +399,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
               <Button title="Lower" small disabled={bottom <= LOWEST_BOTTOM} onPress={() => setBottom(shiftOctave(bottom, -1))} accessibilityLabel="Show the octave below" />
               <Button title="Higher" small disabled={bottom >= HIGHEST_BOTTOM} onPress={() => setBottom(shiftOctave(bottom, 1))} accessibilityLabel="Show the octave above" />
               {view === 'grid' ? <Button title="Longer notes" small onPress={() => setLengthSteps(nextLength(lengthSteps))} accessibilityLabel={`New notes are ${lengthLabel(lengthSteps)} long. Make them longer.`} /> : null}
-              <Button title={SYNTH_VOICE_LABEL[voice]} icon="pianokeys" small accessibilityLabel={`Sound: ${SYNTH_VOICE_LABEL[voice]}. Change it.`} onPress={() => change((s) => setNoteVoice(s, trackId, SYNTH_VOICES[(SYNTH_VOICES.indexOf(voice) + 1) % SYNTH_VOICES.length], new Date()))} />
+              <VoiceButton song={song} storage={storage} trackId={trackId} voice={voice} onPick={(next) => change((s) => setNoteVoice(s, trackId, next, new Date()))} quiet={transport.mode === 'recording'} />
             </View>
 
             {view === 'grid' ? (

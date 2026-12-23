@@ -6,8 +6,8 @@ import AVFoundation
 /// `SynthKernel.render` runs `LiveSynth.render` step for step, which is where it's tested (and checked
 /// there against the note track's own sound, `renderNotes`). Change one, change the other.
 ///
-/// The voice is chosen by MIDI program change, 0 to 4 in the order of src/core/synth.ts `SYNTH_VOICES`
-/// (bright, hollow, soft, warm, organ), so everything the unit is told is a MIDI message.
+/// The voice is chosen by MIDI program change, 0 to 6 in the order of src/core/synth.ts `SYNTH_VOICES`
+/// (bright, hollow, soft, warm, organ, electricPiano, piano), so everything the unit is told is a MIDI message.
 final class SynthUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_MusicDevice,
@@ -92,11 +92,17 @@ final class SynthKernel {
     (0.015, 0.15, 0), // soft
     (0.25, 0.6, 2500), // warm
     (0.005, 0.04, 0), // organ
+    (0.0015, 0.18, 0), // electricPiano
+    (0.0015, 0.18, 0), // piano
   ]
+  /// The first of the struck voices (Struck.swift), src/core/struck.ts `STRUCK_VOICES`: they come last.
+  static let firstStruck = 5
 
   struct Voice {
     var active = false
     var pitch = 0
+    /// The synth voice it began on, which it keeps when another is picked while it sounds.
+    var voice = 0
     var gain = 0.0
     var dt = 0.0
     var dtLow = 0.0
@@ -117,6 +123,10 @@ final class SynthKernel {
 
   /// Room for `maxVoices` notes playing and as many falling away after another took their place.
   private var voices = [Voice](repeating: Voice(), count: SynthKernel.maxVoices * 2)
+  /// A struck note's state, for each of `voices`.
+  private let struck = (0..<SynthKernel.maxVoices * 2).map { _ in Struck() }
+  /// A struck note's next samples.
+  private var block: UnsafeMutablePointer<Double>?
   private var voice = 3
   private var rate = 48000.0
   private var attack = 1
@@ -136,6 +146,7 @@ final class SynthKernel {
     self.rate = rate
     self.frames = frames
     mono = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    block = UnsafeMutablePointer<Double>.allocate(capacity: frames)
     spare = (0..<max(1, channels)).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: frames) }
     for i in voices.indices { voices[i].active = false }
     y = 0
@@ -145,12 +156,14 @@ final class SynthKernel {
   func freeBuffers() {
     mono?.deallocate()
     mono = nil
+    block?.deallocate()
+    block = nil
     for p in spare { p.deallocate() }
     spare = []
   }
 
   private func setVoice(_ v: Int) {
-    voice = min(4, max(0, v))
+    voice = min(6, max(0, v))
     let shape = Self.shapes[voice]
     attack = max(1, Int((shape.attack * rate).rounded()))
     release = max(1, Int((shape.release * rate).rounded()))
@@ -223,10 +236,14 @@ final class SynthKernel {
     // With every slot taken (as many falling away as playing), the oldest falling away stops.
     guard let i = voices.firstIndex(where: { !$0.active }) ?? oldest({ $0.stolen }) else { return }
     // src/core/synth.ts `noteFrequency`, `warmSteps`; src/core/noteSound.ts `velocityGain`.
-    let dt = 440 * pow(2, (Double(pitch) - 69) / 12) / rate
+    let frequency = 440 * pow(2, (Double(pitch) - 69) / 12)
+    let dt = frequency / rate
     let v = Double(min(127, max(1, velocity)))
+    if voice >= Self.firstStruck {
+      struck[i].start(piano: voice > Self.firstStruck, f: frequency, velocity: v, rate: rate)
+    }
     voices[i] = Voice(
-      active: true, pitch: pitch, gain: Self.perNote * pow(v / 127, 0.75),
+      active: true, pitch: pitch, voice: voice, gain: Self.perNote * pow(v / 127, 0.75),
       dt: dt, dtLow: dt * pow(2, -Self.warmDetune / 1200), dtHigh: dt * pow(2, Self.warmDetune / 1200),
       p0: Self.warmPhases[0], p1: Self.warmPhases[1], p2: Self.warmPhases[2],
       k: 0, from: -1, sustained: false, r: 0, order: started, stolen: false
@@ -297,6 +314,8 @@ final class SynthKernel {
     for i in voices.indices where voices[i].active {
       var v = voices[i]
       let fall = v.stolen ? steal : release
+      let hit = v.voice >= Self.firstStruck ? block : nil
+      if let hit = hit { struck[i].fill(hit, count) }
       var done = false
       for s in offset..<(offset + count) {
         let env: Double
@@ -310,10 +329,11 @@ final class SynthKernel {
           env = v.from * (1 - Double(v.r) / Double(fall))
           v.r += 1
         }
-        out[s] += Float(Self.wave(voice, v.p0, v.p1, v.p2, v.dt, v.dtLow, v.dtHigh) * env * v.gain)
+        let x = hit.map { $0[s - offset] } ?? Self.wave(v.voice, v.p0, v.p1, v.p2, v.dt, v.dtLow, v.dtHigh)
+        out[s] += Float(x * env * v.gain)
         v.p0 += v.dt
         if v.p0 >= 1 { v.p0 -= 1 }
-        if voice == 3 {
+        if v.voice == 3 {
           v.p1 += v.dtLow
           if v.p1 >= 1 { v.p1 -= 1 }
           v.p2 += v.dtHigh

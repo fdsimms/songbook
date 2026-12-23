@@ -1,4 +1,5 @@
 import { PER_NOTE, softClip, velocityGain } from './noteSound';
+import { isStruck, Struck } from './struck';
 import { OUTPUT_RATE, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
 
 /**
@@ -29,6 +30,10 @@ export const STEAL_RELEASE = 0.005;
 /** One note sounding. Its envelope is a count of samples since it started (`k`) and, once let go, since then (`r`). */
 interface Voice {
   pitch: number;
+  /** The synth voice it began on, which it keeps when another is picked while it sounds. */
+  voice: SynthVoice;
+  /** Its state on a struck voice (src/core/struck.ts); null on one that holds its wave. */
+  struck: Struck | null;
   gain: number;
   dt: number;
   dtLow: number;
@@ -60,6 +65,8 @@ export class LiveSynth {
   private started = 0;
   private y = 0;
   private pedalDown = false;
+  /** A struck note's next samples. */
+  private block = new Float64Array(0);
   private attack: number;
   private release: number;
   private steal: number;
@@ -117,10 +124,13 @@ export class LiveSynth {
       const fading = this.voices.filter((v) => v.stolen);
       if (fading.length > MAX_VOICES) this.voices.splice(this.voices.indexOf(oldest(fading)!), 1);
     }
-    const dt = noteFrequency(pitch) / this.rate;
+    const frequency = noteFrequency(pitch);
+    const dt = frequency / this.rate;
     const warm = warmSteps(dt);
     this.voices.push({
       pitch,
+      voice: this.voice,
+      struck: isStruck(this.voice) ? new Struck(this.voice, frequency, velocity, this.rate) : null,
       gain: PER_NOTE * velocityGain(velocity),
       dt,
       dtLow: warm.low,
@@ -179,11 +189,14 @@ export class LiveSynth {
   /** Writes the next `frames` samples into `out` from `offset`, replacing what was there. */
   render(out: Float32Array, offset = 0, frames = out.length - offset): void {
     out.fill(0, offset, offset + frames);
-    const voice = this.voice;
+    if (this.block.length < frames) this.block = new Float64Array(frames);
+    const block = this.block;
     const attack = this.attack;
     const release = this.release;
     for (let i = this.voices.length - 1; i >= 0; i--) {
       const v = this.voices[i];
+      const voice = v.voice;
+      v.struck?.fill(block, frames);
       const fall = v.stolen ? this.steal : release;
       let { p0, p1, p2, k, r } = v;
       let done = false;
@@ -198,7 +211,7 @@ export class LiveSynth {
           env = v.from * (1 - r / fall);
           r++;
         }
-        out[s] += voiceWave(voice, p0, p1, p2, v.dt, v.dtLow, v.dtHigh) * env * v.gain;
+        out[s] += (isStruck(voice) ? block[s - offset] : voiceWave(voice, p0, p1, p2, v.dt, v.dtLow, v.dtHigh)) * env * v.gain;
         p0 += v.dt;
         if (p0 >= 1) p0 -= 1;
         if (voice === 'warm') {

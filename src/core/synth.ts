@@ -1,3 +1,4 @@
+import type { StruckVoice } from './struck';
 import { formatTime } from './timeline';
 import type { Take } from './types';
 
@@ -17,11 +18,13 @@ import type { Take } from './types';
  * let the screen draw between pieces of a long take instead of freezing it.
  */
 
-export type SynthVoice = 'bright' | 'hollow' | 'soft' | 'warm' | 'organ';
+/** The voices that hold one wave for as long as a note lasts (`voiceWave`); the others are struck and fade (src/core/struck.ts). */
+export type HeldVoice = 'bright' | 'hollow' | 'soft' | 'warm' | 'organ';
+export type SynthVoice = HeldVoice | StruckVoice;
 
-export const SYNTH_VOICES: readonly SynthVoice[] = ['bright', 'hollow', 'soft', 'warm', 'organ'];
+export const SYNTH_VOICES: readonly SynthVoice[] = ['bright', 'hollow', 'soft', 'warm', 'organ', 'electricPiano', 'piano'];
 
-export const SYNTH_VOICE_LABEL: Record<SynthVoice, string> = { bright: 'Bright', hollow: 'Hollow', soft: 'Soft', warm: 'Warm', organ: 'Organ' };
+export const SYNTH_VOICE_LABEL: Record<SynthVoice, string> = { bright: 'Bright', hollow: 'Hollow', soft: 'Soft', warm: 'Warm', organ: 'Organ', electricPiano: 'Electric piano', piano: 'Piano' };
 
 /**
  * What a synth version listens for: `chords` hears every note sounding at once (a guitar, a piano),
@@ -406,6 +409,8 @@ const VOICE: Record<SynthVoice, VoiceShape> = {
   soft: { attack: 0.015, release: 0.15, lowPass: 0 },
   warm: { attack: 0.25, release: 0.6, lowPass: 2500 },
   organ: { attack: 0.005, release: 0.04, lowPass: 0 },
+  electricPiano: { attack: 0.0015, release: 0.18, lowPass: 0 },
+  piano: { attack: 0.0015, release: 0.18, lowPass: 0 },
 };
 
 /** Warm's three saws, detuned by this many cents either side of the note, so they beat slowly. */
@@ -441,7 +446,7 @@ export function warmSteps(dt: number): { low: number; high: number } {
  * `dt` being how far the first advances per sample. The caller advances the phases. Shared by the synth
  * version (`playNotes`) and the note tracks (src/core/noteSound.ts) so the two sound the same.
  */
-export function voiceWave(voice: SynthVoice, p0: number, p1: number, p2: number, dt: number, dtLow: number, dtHigh: number): number {
+export function voiceWave(voice: HeldVoice, p0: number, p1: number, p2: number, dt: number, dtLow: number, dtHigh: number): number {
   if (voice === 'bright') return 2 * p0 - 1 - blep(p0, dt);
   if (voice === 'hollow') {
     const half = p0 < 0.5 ? p0 + 0.5 : p0 - 0.5;
@@ -478,9 +483,10 @@ const END_FADE = 0.03;
 /**
  * The notes from `hearTake` played on a synth `voice`, as `duration` seconds of mono audio at `rate`,
  * at its loudest at 0.8. Each note's level moves in a straight line from one frame's center to the
- * next, then follows the voice's attack and release. Null when there are no notes at all.
+ * next, then follows the voice's attack and release. Null when there are no notes at all. A struck voice
+ * plays them as notes instead (`playHeard`, src/core/noteSound.ts), since it fades from where each one began.
  */
-export function* playNotes(notes: Float32Array[], voice: SynthVoice, duration: number, rate = OUTPUT_RATE): Generator<number, Float32Array | null> {
+export function* playNotes(notes: Float32Array[], voice: HeldVoice, duration: number, rate = OUTPUT_RATE): Generator<number, Float32Array | null> {
   const out = new Float32Array(Math.max(0, Math.round(duration * rate)));
   const v = VOICE[voice];
   const up = 1 - Math.exp(-1 / (v.attack * rate));
@@ -536,13 +542,18 @@ export function* playNotes(notes: Float32Array[], voice: SynthVoice, duration: n
     if (j % 8 === 7) yield (j / frames) * 0.95;
   }
   if (v.lowPass > 0) lowPass(out, v.lowPass, rate);
+  const ok = finishVersion(out, rate);
+  yield 1;
+  return ok ? out : null;
+}
+
+/** Fades a synth version out at its very end and brings its loudest to 0.8. False when it's silent. */
+export function finishVersion(out: Float32Array, rate: number): boolean {
   // A note still held when the take ends hasn't died away by then (a voice's release is longer than
   // the last frame), and stopping mid-wave is a click.
   const fade = Math.min(out.length, Math.round(END_FADE * rate));
   for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
-  const ok = normalize(out, 0.8);
-  yield 1;
-  return ok ? out : null;
+  return normalize(out, 0.8);
 }
 
 /** A one-pole low-pass over `samples`, in place. */
