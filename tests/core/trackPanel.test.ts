@@ -109,6 +109,7 @@ describe("a track's panel", () => {
     expect(routingSummary({ tracks: [group, inGroup, lead] }, inGroup)).toBe('Plays through Drums bus');
     const ducked = track({ id: 'b', name: 'Bass', group: 'g', duck: { on: true, under: 'l', db: 6 } });
     expect(routingSummary({ tracks: [group, ducked, lead] }, ducked)).toBe('Plays through Drums bus\nTurns down under Lead');
+    expect(routingSummary({ tracks: [lead, track({ id: 'p', duck: { on: true, under: 'l', db: 6, onHits: true } })] }, track({ id: 'p', duck: { on: true, under: 'l', db: 6, onHits: true } }))).toBe('Plays straight into the mix\nTurns down on each hit of Lead');
     // A duck that names a track that's gone isn't heard, so it isn't listed.
     const orphan = track({ id: 'o', name: 'Pad', duck: { on: true, under: 'gone', db: 6 } });
     expect(routingSummary({ tracks: [orphan] }, orphan)).toBe('Plays straight into the mix');

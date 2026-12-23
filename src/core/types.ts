@@ -181,6 +181,12 @@ export interface TrackDuck {
   on: boolean;
   under: string;
   db: number;
+  /** Down on each hit of the other track and back up before the next, so this one pumps. Absent is for as long as the other sounds. */
+  onHits?: boolean;
+  /** Which sound of a Drums track counts as a hit. Absent is `DEFAULT_DUCK_SOUND`. */
+  sound?: DrumSound;
+  /** Beats it takes to come back up after a hit (`DUCK_BACK_BEATS`). Absent is `DEFAULT_DUCK_BACK`. */
+  back?: number;
 }
 
 /** An effect plugin on a track: an Audio Unit another app installed, such as an amp sim (src/core/plugins.ts). */

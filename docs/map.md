@@ -73,7 +73,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - which microphone records and how, and which inputs of an audio interface record at once, each onto its own track (recordingInput.ts)
 - a track's volume in dB and its volume line (volume.ts)
 - its pan, send and effect amount lines and the one way all of them are edited (lines.ts)
-- turning a track down under another (duck.ts)
+- turning a track down under another, while it sounds or on each hit (duck.ts)
 - tightening a clip or a track to the beat, swung or not (tighten.ts)
 - cutting an open clip by a line drawn down through it (drawCut.ts)
 - a clip played backward (reverse.ts) or fitted to the song's tempo and key (fit.ts)

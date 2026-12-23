@@ -212,7 +212,7 @@ export function routingSummary(song: Pick<Song, 'tracks'>, track: Track): string
   const duck = duckOf(track, song.tracks);
   const under = duck ? song.tracks.find((t) => t.id === duck.under) : undefined;
   const lines = [group ? `Plays through ${group.name}` : 'Plays straight into the mix'];
-  if (under) lines.push(`Turns down under ${under.name}`);
+  if (under) lines.push(duck!.onHits ? `Turns down on each hit of ${under.name}` : `Turns down under ${under.name}`);
   return lines.join('\n');
 }
 

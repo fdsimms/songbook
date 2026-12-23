@@ -350,7 +350,8 @@ function withDemoNotes(song: Song, now: Date): Song {
     chord.map((pitch, i) => ({ id: `demo-n${bar}${i}`, pitch, start: bar * BAR, length: BAR * 0.9, velocity: i === 2 ? 70 : 96 })),
   );
   notes.push({ id: 'demo-low', pitch: 43, start: 0, length: BAR * 4 - 0.2, velocity: 80 });
-  const track: Track = { ...newNoteTrack('Keys', now), id: 't6', notes: { notes: sortNotes(notes), voice: 'electricPiano' } };
+  // Pumps under the Drums' kick (src/core/duck.ts `hitDips`).
+  const track: Track = { ...newNoteTrack('Keys', now), id: 't6', duck: { on: true, under: 't5', db: 6, onHits: true }, notes: { notes: sortNotes(notes), voice: 'electricPiano' } };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = notePlan(track)!;
   return placeNotes(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));

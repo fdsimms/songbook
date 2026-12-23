@@ -1,5 +1,9 @@
 import type { ScheduledClip } from './timeline';
-import type { Song, Track, TrackDuck, VolumePoint } from './types';
+import type { DrumSound, Song, Track, TrackDuck, VolumePoint } from './types';
+import { DRUM_SOUND_LABEL, DRUM_SOUNDS, drumPlan } from './drums';
+import { echoTime, echoTimeLabel } from './effects';
+import { MIN_NOTE_GAP, noteOnsets, ONSET_BUCKET } from './tighten';
+import { beatUnitOf } from './timeSignature';
 import { heardLinePoints, lineDbAt, lineOn, trackGain } from './volume';
 import { groupOf, membersOf } from './groups';
 import { lateFadePoints } from './fades';
@@ -10,6 +14,10 @@ import { lateFadePoints } from './fades';
  * track's recordings are, and added to the track's own volume line, which the engine already follows
  * as the song plays and in a mixdown. So nothing listens live: the dips follow the other track's
  * recordings as they were recorded, before its own volume and effects.
+ *
+ * Or it goes down on each hit of the other track (`TrackDuck.onHits`) and is back up a note later, the
+ * pump of dance music. A kick every beat never stops sounding by the rule above, so this follows where
+ * hits start (`hitTimes`) rather than how long they last.
  */
 
 /** Seconds of a recording per level read (`Levels`), the same as a waveform's. */
@@ -34,6 +42,20 @@ export const DUCK_HOLD = 0.3;
 /** Seconds to come back up after the other track stops. */
 export const DUCK_RELEASE = 0.5;
 
+/** How long a track can take to come back up after a hit, in beats: an eighth note, a dotted eighth and a quarter (in 4/4). */
+export const DUCK_BACK_BEATS: readonly number[] = [0.5, 0.75, 1];
+export const DEFAULT_DUCK_BACK = 0.75;
+export const DEFAULT_DUCK_SOUND: DrumSound = 'kick';
+/** Seconds to go down before a hit, all the way by the hit itself. The engine moves a line about every 10 ms, so this is two of its steps. */
+export const HIT_ATTACK = 0.02;
+/** The way back up after a hit, as [share of the time, share still down]: slow to leave the bottom, so the hit has room, then quickly up. */
+const HIT_BACK: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [1 / 3, 0.7],
+  [7 / 9, 0.12],
+  [1, 0],
+];
+
 /**
  * The tracks and groups `track` can go under: every other one, except the group it's in and, for a
  * group, the tracks in it, since it would be going under itself (src/core/groups.ts).
@@ -56,9 +78,9 @@ export function soundingTracks(tracks: readonly Track[], trackId: string): strin
   return t?.isGroup ? membersOf(tracks, t.id).map((m) => m.id) : [trackId];
 }
 
-/** The recordings whose levels the dips need: what plays on each track or group some track is under, and is heard. */
+/** The recordings whose levels the dips need: what plays on each track or group some track is under while it sounds, and is heard. */
 export function duckFiles(song: Song, schedule: readonly ScheduledClip[]): string[] {
-  const under = song.tracks.map((t) => duckOf(t, song.tracks)?.under).filter((id): id is string => !!id && isHeard(song, id));
+  const under = song.tracks.map((t) => duckOf(t, song.tracks)).flatMap((d) => (d && !d.onHits && isHeard(song, d.under) ? [d.under] : []));
   const keys = new Set(under.flatMap((id) => soundingTracks(song.tracks, id)));
   return [...new Set(schedule.filter((c) => keys.has(c.trackId)).map((c) => c.file))];
 }
@@ -104,15 +126,111 @@ export function soundingSpans(trackIds: readonly string[], schedule: readonly Sc
 
 const round = (t: number) => Math.round(t * 1000) / 1000;
 
+/** What the panel says a track's ducking does: under `under` by `db`, as `d` has it. */
+export function duckHint(song: Song, under: Track | null, d: TrackDuck | undefined, db: number): string {
+  if (!under) return 'Pick a track for this one to go under.';
+  const name = under.name;
+  if (!isHeard(song, under.id)) return `You can't hear the ${name} right now, so this track stays where it is.`;
+  const by = `${Math.round(db)} dB`;
+  if (!d?.onHits) return `While the ${name} sounds, this track goes down ${by}. It comes back up when the ${name} stops.`;
+  const time = echoTimeLabel(duckBack(d), song.bpm, beatUnitOf(song));
+  const back = `It comes back up over ${song.bpm ? `a ${time.replace(/^D/, 'd')} note` : time}.`;
+  const parts = soundingTracks(song.tracks, under.id).flatMap((id) => song.tracks.find((t) => t.id === id) ?? []);
+  if (hasDrumHits(song.tracks, under.id)) {
+    const drum = DRUM_SOUND_LABEL[duckSound(d)].toLowerCase();
+    // Only when every track in it is Drums: a group's recordings and Keys hit too.
+    const silent = parts.every((t) => t.drums && !drumPlan(song, t)?.hits.some((h) => h.sound === duckSound(d)));
+    if (silent) return `There are no ${drum} hits on the ${name}, so this track stays where it is.`;
+    return `Each time the ${drum} hits on the ${name}, this track goes down ${by}. ${back}`;
+  }
+  const recorded = parts.some((t) => !t.notes);
+  return `Each time a note starts on the ${name}, this track goes down ${by}. ${back}${recorded ? ' It works best under drums or anything plucked: a smooth part may have no clear hits.' : ''}`;
+}
+
+/** Which drum a track going down on each hit follows, on a Drums track. */
+export function duckSound(d: Pick<TrackDuck, 'sound'> | undefined): DrumSound {
+  return d?.sound ?? DEFAULT_DUCK_SOUND;
+}
+
+/** How many beats a track going down on each hit takes to come back up. */
+export function duckBack(d: Pick<TrackDuck, 'back'> | undefined): number {
+  return d?.back ?? DEFAULT_DUCK_BACK;
+}
+
+/** Whether `trackId` is a Drums track or a group with one in it, so which of its drums counts as a hit is a choice. */
+export function hasDrumHits(tracks: readonly Track[], trackId: string): boolean {
+  const ids = soundingTracks(tracks, trackId);
+  return tracks.some((t) => ids.includes(t.id) && !!t.drums);
+}
+
+/** The name in `Levels` of a recording's levels read finely enough to find hits (`ONSET_BUCKET`), beside the ones by `LEVEL_BUCKET` under the file itself. */
+export function hitLevelsKey(file: string): string {
+  return `${file}#hits`;
+}
+
+/** The recordings whose hits the dips need, to be read by `ONSET_BUCKET`. None for a Drums or Keys track, whose hits are known from its beats or notes. */
+export function hitFiles(song: Song, schedule: readonly ScheduledClip[]): string[] {
+  const under = song.tracks.map((t) => duckOf(t, song.tracks)).filter((d): d is TrackDuck => !!d?.onHits && isHeard(song, d.under));
+  const ids = new Set(under.flatMap((d) => soundingTracks(song.tracks, d.under)));
+  const recorded = new Set(song.tracks.filter((t) => ids.has(t.id) && !t.drums && !t.notes).map((t) => t.id));
+  return [...new Set(schedule.filter((c) => recorded.has(c.trackId)).map((c) => c.file))];
+}
+
+/**
+ * When `trackId` (a group's tracks together) hits, in song time: each `sound` of a Drums track, each note
+ * of a Keys track, and where notes start in a recording (`noteOnsets`). Only what its clips play. Hits
+ * closer than `MIN_NOTE_GAP` are one: a chord's notes, a roll, two tracks played together.
+ */
+export function hitTimes(song: Song, trackId: string, sound: DrumSound, schedule: readonly ScheduledClip[], levels: Levels): number[] {
+  const all: number[] = [];
+  for (const id of soundingTracks(song.tracks, trackId)) {
+    const t = song.tracks.find((x) => x.id === id);
+    if (!t) continue;
+    // A made track's file starts where the song does, so its beats and notes are in file time as they are.
+    const known = t.drums ? (drumPlan(song, t)?.hits.filter((h) => h.sound === sound).map((h) => h.at) ?? []) : t.notes ? t.notes.notes.map((n) => n.start) : null;
+    for (const c of schedule) {
+      if (c.trackId !== id) continue;
+      const end = c.offset + c.length;
+      const hits = known ? known.filter((h) => h >= c.offset - 1e-6 && h < end) : noteOnsets(levels[hitLevelsKey(c.file)] ?? [], ONSET_BUCKET, c.offset, end);
+      for (const h of hits) all.push(c.start + h - c.offset);
+    }
+  }
+  const out: number[] = [];
+  for (const h of all.sort((a, b) => a - b)) if (out.length === 0 || h - out[out.length - 1] >= MIN_NOTE_GAP) out.push(h);
+  return out;
+}
+
+/** Dips of `depth` dB at each of `hits` (in order), back up over `back` seconds, or as far as they get before the next hit. */
+export function hitDips(hits: readonly number[], depth: number, back: number): VolumePoint[] {
+  const out: VolumePoint[] = [];
+  const push = (at: number, down: number) => out.push({ at: round(at), db: Math.round(-depth * down * 10) / 10 + 0 });
+  const downAt = (share: number) => {
+    for (let i = 1; i < HIT_BACK.length; i++) {
+      const [a, x] = HIT_BACK[i - 1];
+      const [b, y] = HIT_BACK[i];
+      if (share < b) return x + ((y - x) * (share - a)) / (b - a);
+    }
+    return 0;
+  };
+  hits.forEach((hit, i) => {
+    const down = hit - HIT_ATTACK;
+    if (down >= 0) push(down, i > 0 ? downAt((down - hits[i - 1]) / back) : 0);
+    const next = i + 1 < hits.length ? hits[i + 1] - HIT_ATTACK : Infinity;
+    for (const [share, still] of HIT_BACK) if (hit + share * back < next) push(hit + share * back, still);
+  });
+  return out;
+}
+
 /**
  * The track's dips, as volume points (dB, 0 or below): down over `DUCK_ATTACK` before each span the
  * track it's under sounds, and back up over `DUCK_RELEASE` after. Where one span's way back up meets
- * the next one's way down, the lower of the two holds. Empty when it isn't ducking.
+ * the next one's way down, the lower of the two holds. On each hit instead, `hitDips`. Empty when it isn't ducking.
  */
 export function duckDips(song: Song, track: Track, schedule: readonly ScheduledClip[], levels: Levels): VolumePoint[] {
   const d = duckOf(track, song.tracks);
   if (!d || !isHeard(song, d.under)) return [];
   const depth = Math.min(DUCK_MOST, Math.max(DUCK_LEAST, d.db));
+  if (d.onHits) return hitDips(hitTimes(song, d.under, duckSound(d), schedule, levels), depth, echoTime(duckBack(d), song.bpm));
   const spans = soundingSpans(soundingTracks(song.tracks, d.under), schedule, levels);
   if (spans.length === 0) return [];
   // How far down at t: the deepest of every span's shape there.
@@ -164,5 +282,12 @@ export function parseDuck(raw: unknown): TrackDuck | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.under !== 'string' || !r.under) return null;
   const db = typeof r.db === 'number' && Number.isFinite(r.db) ? Math.min(DUCK_MOST, Math.max(DUCK_LEAST, Math.round(r.db))) : DEFAULT_DUCK_DB;
-  return { on: r.on === true, under: r.under, db };
+  return {
+    on: r.on === true,
+    under: r.under,
+    db,
+    ...(r.onHits === true ? { onHits: true } : {}),
+    ...(DRUM_SOUNDS.includes(r.sound as DrumSound) ? { sound: r.sound as DrumSound } : {}),
+    ...(DUCK_BACK_BEATS.includes(r.back as number) ? { back: r.back as number } : {}),
+  };
 }
