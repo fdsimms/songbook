@@ -73,6 +73,14 @@ function follow(): Promise<void> {
   return queue;
 }
 
+/** Whether the synth is open on what the keyboard on top last asked for, once it has finished opening: false when it couldn't be. */
+export function keysReady(): Promise<boolean> {
+  return queue.then(
+    () => true,
+    () => false,
+  );
+}
+
 /** Opens the synth while this keyboard is on screen, and says whether it's the one played from other keys (on top, and in view). */
 export function usePlayKeys(song: Song, storage: Storage | null, trackId: string, voice: SynthVoice): boolean {
   const shown = useIsFocused();

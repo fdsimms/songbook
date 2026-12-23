@@ -745,7 +745,7 @@ export function LayersPane({
                 onLoop={setLoop}
               />
             ) : null}
-            {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} onPlay={() => setKeysOpen(showTrack.id)} /> : null}
+            {showTrack.notes ? <NoteVoice song={song} storage={storage} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} onPlay={() => setKeysOpen(showTrack.id)} /> : null}
             <TrackPanel
               key={showTrack.id}
               song={song}

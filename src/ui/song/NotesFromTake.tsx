@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { addNotesFromTake, KEYS_TRACK_NAME } from '../../core/noteSound';
 import { DEFAULT_NOTE_VOICE } from '../../core/noteTrack';
-import { SYNTH_MODES, SYNTH_MODE_LABEL, SYNTH_VOICES, SYNTH_VOICE_LABEL, type SynthMode, type SynthVoice } from '../../core/synth';
+import { SYNTH_MODES, SYNTH_MODE_LABEL, type SynthMode, type SynthVoice } from '../../core/synth';
 import { runningOnTake } from '../../core/jobs';
 import type { Song, Take } from '../../core/types';
 import type { Storage } from '../../state/storage';
@@ -12,6 +12,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Button, Notice, Segmented } from '../kit';
 import { HelpLabel } from './EffectParts';
 import { SubLabel } from './SynthVersion';
+import { VoiceRow } from './VoicePicker';
 import { jobTitle } from '../../core/jobs';
 import { space } from '../theme';
 
@@ -67,7 +68,7 @@ export function NotesFromTake({ song, take, storage, change, disabled, tab }: { 
         </HelpLabel>
         <Segmented options={SYNTH_MODES.map((m) => ({ value: m, label: SYNTH_MODE_LABEL[m] }))} value={state.mode} onChange={(mode) => setState({ ...state, mode })} />
         <SubLabel>Sound</SubLabel>
-        <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ ...state, voice })} />
+        <VoiceRow song={song} storage={storage} trackId={null} voice={state.voice} onPick={(voice) => setState((s) => (s.kind === 'form' ? { ...s, voice } : s))} quiet={disabled} />
         {refusal ? <Notice text={refusal} /> : null}
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button title={`Make the ${KEYS_TRACK_NAME} track`} icon="pianokeys" kind="primary" disabled={!!refusal || !storage || disabled} onPress={() => void run(state.voice, state.mode)} />

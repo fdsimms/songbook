@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { cleanedVersionStart } from '../../core/clean';
 import { addTake, clipsUsingTake, layerAlongside, layerInPlaceOf } from '../../core/song';
-import { PAD_SOURCE_SECONDS, SYNTH_MODES, SYNTH_MODE_LABEL, SYNTH_VOICES, SYNTH_VOICE_LABEL, loudestMoment, padLengths, type SynthMode, type SynthVoice } from '../../core/synth';
+import { PAD_SOURCE_SECONDS, SYNTH_MODES, SYNTH_MODE_LABEL, loudestMoment, padLengths, type SynthMode, type SynthVoice } from '../../core/synth';
 import { formatTime } from '../../core/timeline';
 import type { CleanSettings, Song, Take, TuneSettings } from '../../core/types';
 import { PEAK_BUCKET } from '../../state/peaks';
@@ -23,18 +23,11 @@ import { HarmonyForm } from './HarmonyForm';
 import { CleanedVersionForm } from './CleanUp';
 import { HelpLabel } from './EffectParts';
 import { TuneControls } from './PitchCorrection';
+import { VOICE_HINT, VoiceRow } from './VoicePicker';
 import { Body, Button, Label, Notice, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 import type { Change } from '../../state/useSong';
-
-export const VOICE_HINT: Record<SynthVoice, string> = {
-  bright: 'A buzzy sawtooth, like a classic analog synth.',
-  hollow: 'A square wave, hollow like a clarinet or an old video game.',
-  soft: 'Rounded and gentle, like a flute.',
-  warm: 'Three slightly detuned sawtooths that swell in and fade out slowly, like strings.',
-  organ: 'Clean sine tones stacked at the note and above it, held at full level while a key is down, like a drawbar organ.',
-};
 
 type What = 'synth' | 'pad' | 'tune' | 'harmony' | 'clean' | 'louder';
 
@@ -133,7 +126,7 @@ export function SynthVersion({
         <HelpLabel name="Sound" text={VOICE_HINT[state.voice]}>
           <SubLabel>Sound</SubLabel>
         </HelpLabel>
-        <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ ...state, voice })} />
+        <VoiceRow song={song} storage={storage} trackId={null} voice={state.voice} onPick={(voice) => setState((s) => (s.kind === 'synth' ? { ...s, voice } : s))} quiet={disabled} />
         {refusal ? <Notice text={refusal} /> : null}
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button

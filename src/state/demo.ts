@@ -336,7 +336,7 @@ function withDemoDrums(song: Song, now: Date): Song {
 
 /**
  * A note track (src/core/noteSound.ts): the verse's G, Em, C and D as three-note chords, a bar each, on
- * the Warm sound, with a low note under each and the top note a little softer. Placed as if made, with no
+ * the Electric piano sound, with a low note under each and the top note a little softer. Placed as if made, with no
  * audio behind it.
  */
 function withDemoNotes(song: Song, now: Date): Song {
@@ -350,7 +350,7 @@ function withDemoNotes(song: Song, now: Date): Song {
     chord.map((pitch, i) => ({ id: `demo-n${bar}${i}`, pitch, start: bar * BAR, length: BAR * 0.9, velocity: i === 2 ? 70 : 96 })),
   );
   notes.push({ id: 'demo-low', pitch: 43, start: 0, length: BAR * 4 - 0.2, velocity: 80 });
-  const track: Track = { ...newNoteTrack('Keys', now), id: 't6', notes: { notes: sortNotes(notes), voice: 'warm' } };
+  const track: Track = { ...newNoteTrack('Keys', now), id: 't6', notes: { notes: sortNotes(notes), voice: 'electricPiano' } };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = notePlan(track)!;
   return placeNotes(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));

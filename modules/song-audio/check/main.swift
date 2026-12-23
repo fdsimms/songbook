@@ -389,7 +389,7 @@ func renderFor(_ engine: AVAudioEngine, _ seconds: Double, rate: Double) throws 
 }
 
 for rate in [48000.0, 44100.0] {
-  for (program, name) in ["bright", "hollow", "soft", "warm", "organ"].enumerated() {
+  for (program, name) in ["bright", "hollow", "soft", "warm", "organ", "electricPiano", "piano"].enumerated() {
     let label = "\(Int(rate)) synth \(name)"
     let engine = AVAudioEngine()
     let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
@@ -424,6 +424,50 @@ for rate in [48000.0, 44100.0] {
       failed = true
     }
   }
+}
+
+// Struck.swift against src/core/struck.ts: samples that made there (tests/core/struck.test.ts checks this table),
+// asked for in blocks as the engine does.
+let struckSamples: [(piano: Bool, pitch: Int, velocity: Double, rate: Double, sample: Int, value: Double)] = [
+  (false, 60, 100, 48000, 700, -1.06240525),
+  (false, 60, 100, 48000, 9001, 0.56569941),
+  (false, 60, 100, 48000, 60000, 0.11948868),
+  (false, 36, 45, 44100, 700, 0.36280698),
+  (false, 36, 45, 44100, 9001, 0.62767166),
+  (false, 36, 45, 44100, 60000, -0.06029670),
+  (false, 91, 127, 44100, 700, -0.84577839),
+  (false, 91, 127, 44100, 9001, 0.26991659),
+  (false, 91, 127, 44100, 60000, 0.16950744),
+  (true, 60, 100, 48000, 700, -1.22067419),
+  (true, 60, 100, 48000, 9001, 0.88153914),
+  (true, 60, 100, 48000, 60000, 0.13457579),
+  (true, 36, 45, 44100, 700, 1.04835848),
+  (true, 36, 45, 44100, 9001, 0.51148506),
+  (true, 36, 45, 44100, 60000, 0.25009037),
+  (true, 91, 127, 44100, 700, -2.01909320),
+  (true, 91, 127, 44100, 9001, 0.20640523),
+  (true, 91, 127, 44100, 60000, -0.10481486),
+]
+do {
+  let out = UnsafeMutablePointer<Double>.allocate(capacity: 512)
+  defer { out.deallocate() }
+  // One, started again for each note, as the synth does.
+  let struck = Struck()
+  var worst = 0.0
+  for s in struckSamples {
+    struck.start(piano: s.piano, f: 440 * pow(2, (Double(s.pitch) - 69) / 12), velocity: s.velocity, rate: s.rate)
+    var at = 0
+    while at + 512 <= s.sample {
+      struck.fill(out, 512)
+      at += 512
+    }
+    struck.fill(out, s.sample - at + 1)
+    let off = abs(out[s.sample - at] - s.value)
+    worst = off.isFinite ? max(worst, off) : .infinity
+  }
+  let same = worst < 0.000001
+  print("\(same ? "ok  " : "FAIL") struck voices: the same samples as src/core/struck.ts, within \(worst)")
+  if !same { failed = true }
 }
 
 // The sustain pedal: a note let go while it's down keeps sounding until it comes up, lifted by the pedal
