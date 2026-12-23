@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { followLetters, letterLabels, NOTE_LETTERS } from '../../core/keysInput';
-import { setNoteVoice, voiceOf } from '../../core/noteTrack';
+import { instrumentOf, keysSoundOf, liveInstrumentNotice } from '../../core/instruments';
+import { voiceOf } from '../../core/noteTrack';
+import { pluginStatus } from '../../core/plugins';
+import { SYNTH_VOICE_LABEL } from '../../core/synth';
 import { LANDSCAPE_BELOW } from '../../core/layout';
 import { BLACK_DEPTH, DEFAULT_LOW, canShift, touchVelocity, keyAt, keyboardLayout, moveFingers, shiftOctave, whiteKeysFor } from '../../core/playKeys';
 import type { Song, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
+import { deviceName, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import { useKeysInput } from '../../state/useKeysInput';
 import { usePlayKeys } from '../../state/usePlayKeys';
@@ -14,7 +18,7 @@ import { useRecordKeys, type KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
 import { Body, Button, IconButton, Label } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
-import { VoiceButton } from './VoicePicker';
+import { TrackSoundButton } from './TrackSound';
 
 /**
  * A keyboard a Keys track is played on live (src/core/playKeys.ts lays it out, src/state/keysSound.ts makes
@@ -63,8 +67,8 @@ export function PlayKeys({
   const win = useWindowDimensions();
   // A phone turned sideways: the buttons go beside the keys, so the keys keep the height.
   const short = shortWindow(win);
-  const voice = voiceOf(track);
-  const active = usePlayKeys(song, storage, track.id, voice);
+  const active = usePlayKeys(song, storage, track.id, keysSoundOf(track));
+  const instead = useInstead(track);
   const rec = useRecordKeys(playback, track.id, change);
   const input = useKeysInput(active, rec);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -147,7 +151,7 @@ export function PlayKeys({
 
   const lower = <Button title="Lower" small disabled={!canShift(layout.low, -1, whites)} onPress={() => move(-1)} accessibilityLabel="Show the octave below" />;
   const higher = <Button title="Higher" small disabled={!canShift(layout.low, 1, whites)} onPress={() => move(1)} accessibilityLabel="Show the octave above" />;
-  const sound = <VoiceButton song={song} storage={storage} trackId={track.id} voice={voice} onPick={(next) => change((s) => setNoteVoice(s, track.id, next, new Date()))} disabled={rec.recording} />;
+  const sound = <TrackSoundButton song={song} storage={storage} track={track} change={change} disabled={rec.recording} />;
   const hide = onClose && !rec.recording ? <Button title="Hide" icon="xmark" kind="ghost" small accessibilityLabel="Hide the keyboard" onPress={onClose} /> : null;
   const recordLabel = rec.recording ? 'Stop recording' : 'Record what you play as notes';
   const onRecord = rec.recording ? rec.stop : rec.start;
@@ -198,6 +202,7 @@ export function PlayKeys({
   const notes = (
     <>
       {keysHeard() ? null : <Body soft style={{ fontSize: size.small }}>Keys can't be heard on this device.</Body>}
+      {instead ? <Body soft style={{ fontSize: size.small }}>{instead}</Body> : null}
       {rec.recording ? <Body style={{ fontSize: size.small, color: c.record }}>Recording. What you play is added to the track's notes when you stop.</Body> : null}
       {rec.recording || rec.keepable > 0 || !rec.told ? null : <Body soft style={{ fontSize: size.small }}>{rec.told}</Body>}
     </>
@@ -279,6 +284,14 @@ export function PlayKeys({
     </View>
   );
   return frame ? frame(keys, barred ? record : null) : keys;
+}
+
+/** Says which of Tinpan's sounds the keys play while the track's instrument can't be opened here; null when they play what it's on. */
+function useInstead(track: Track): string | null {
+  const instrument = instrumentOf(track);
+  const installed = useInstalledPlugins(!!instrument);
+  const failure = usePluginFailure(track.id, instrument?.id ?? '');
+  return instrument ? liveInstrumentNotice(instrument, pluginStatus(instrument, installed, failure, false), SYNTH_VOICE_LABEL[voiceOf(track)], deviceName()) : null;
 }
 
 /** A phone turned sideways (src/core/layout.ts `LANDSCAPE_BELOW`), where height is what's short. */

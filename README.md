@@ -113,7 +113,11 @@ synth.
   Recording again over part of a track plays the new recording there and keeps the old one as a lane,
   so nothing is lost. The joins fade over a moment so they don't click.
 - **Note tracks**: notes you can edit, played on one of the synth sounds (Bright, Hollow, Soft, Warm, Organ, Electric piano, Piano),
-  picked from a list that plays each one as it's tapped. Open a
+  picked from a list that plays each one as it's tapped. The list also has the instruments from other apps on this
+  device (Audio Units, the synths and pianos that work in GarageBand), and Find instruments, a short list of ones to
+  get from the App Store. A track on one has the instrument's presets and its own controls, where Play plays the
+  track's notes over and over as you change them. Tinpan plays the notes through it into the track's sound, so the song
+  still plays on a device that doesn't have the instrument; only a change to the notes waits for one that does. Open a
   take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
@@ -438,7 +442,7 @@ It can't hear the audio, but `get_levels` measures how loud each track and the m
 section from the recordings (before effects, so it compares sections rather than giving Share mix's
 loudness; it uses the Mac's `afconvert` to read them), and `get_mix_check` reads the last Check the
 mix you ran on the phone (the phone keeps it in `mixcheck.json` in the song's folder). `get_installed_plugins` lists
-the effect plugins installed on each device, which the phone and the Mac each keep in a file of their own in
+the effect plugins and instruments installed on each device, which the phone and the Mac each keep in a file of their own in
 the `Installed plugins` folder, so it can say which plugin you already have suits a sound (it can't see a
 plugin's own controls).
 

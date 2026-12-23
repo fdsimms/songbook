@@ -1,7 +1,8 @@
 import React from 'react';
 import { View } from 'react-native';
 import { notesRefusal } from '../../core/noteSound';
-import { setNoteVoice, voiceOf } from '../../core/noteTrack';
+import { instrumentOf } from '../../core/instruments';
+import { voiceOf } from '../../core/noteTrack';
 import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { notesUnavailable, useNotesStatus } from '../../state/useNoteSound';
@@ -10,11 +11,14 @@ import { Body, Button, Card, Label } from '../kit';
 import { HelpLabel } from './EffectParts';
 import { MakingRow } from './MakingRow';
 import { MidiFileButtons } from './MidiFileButtons';
-import { VOICE_HINT, VoiceRow } from './VoicePicker';
+import { InstrumentControls } from './InstrumentControls';
+import { TrackSoundRow } from './TrackSound';
+import { VOICE_HINT } from './VoicePicker';
 import { size, space } from '../theme';
 
 /**
- * A note track's sound (src/core/noteSound.ts): the synth voice its notes play on, and whether the sound is
+ * A note track's sound (src/core/noteSound.ts): the synth voice or the instrument from another app its notes play on
+ * (TrackSound.tsx, InstrumentControls.tsx), and whether the sound is
  * up to date with them, and the button that opens where the notes are entered (NoteEntry.tsx). Shown above the
  * track's own panel, as a Drums track's beats are (DrumBeats.tsx), and the button that opens the keyboard to
  * play it on (PlayKeys.tsx), and its notes brought in from a MIDI file or shared as one (MidiFileButtons.tsx).
@@ -40,7 +44,7 @@ export function NoteVoice({
   onPlay: () => void;
 }) {
   const status = useNotesStatus(track.id);
-  const voice = voiceOf(track);
+  const instrument = instrumentOf(track);
   const refusal = notesRefusal(track) ?? notesUnavailable();
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
@@ -50,10 +54,11 @@ export function NoteVoice({
         <Button title="Play the keys" icon="pianokeys" onPress={onPlay} />
       </View>
       <MidiFileButtons song={song} track={track} change={change} disabled={disabled} />
-      <HelpLabel name="Sound" text={VOICE_HINT[voice]}>
+      <HelpLabel name="Sound" text={instrument ? 'An instrument from another app. Tinpan plays the notes on it and keeps the sound with the song, so the song still plays on a device that doesn\'t have it.' : VOICE_HINT[voiceOf(track)]}>
         <Label>Sound</Label>
       </HelpLabel>
-      <VoiceRow song={song} storage={storage} trackId={track.id} voice={voice} onPick={(next) => change((s) => setNoteVoice(s, track.id, next, new Date()))} disabled={disabled} />
+      <TrackSoundRow song={song} storage={storage} track={track} change={change} disabled={disabled} />
+      {instrument ? <InstrumentControls key={instrument.id} song={song} storage={storage} track={track} instrument={instrument} change={change} disabled={disabled} /> : null}
       {refusal ? (
         <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
       ) : status?.making ? (

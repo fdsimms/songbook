@@ -277,7 +277,7 @@ export interface SongAudioNative {
   ): Promise<MixMeasure>;
   /** Whether this is the app running on a Mac (as an iPad app), for "on this Mac". */
   onMac(): boolean;
-  /** The effect plugins installed on this device, as iOS lists them (src/core/plugins.ts `pluginChoices` picks which are offered). */
+  /** The audio units installed on this device, as iOS lists them (src/core/plugins.ts `pluginChoices` picks which are offered as effects, src/core/instruments.ts `instrumentChoices` as instruments). */
   installedPlugins(): Promise<PluginInfo[]>;
   /**
    * How long each track's plugins that are on take to give back what they're given, in seconds, by
@@ -299,7 +299,8 @@ export interface SongAudioNative {
    * Shows the plugin's own controls in a sheet titled `title`. Resolves when it's closed, with a new
    * temporary file of its settings as they are then. The sheet's Play/Stop button only asks for playback
    * to start or stop, and its power button for the plugin to be switched on or off (`onPluginSheet`): the
-   * transport and the plugin's `on` are JS's.
+   * transport and the plugin's `on` are JS's. An instrument has no power button, and its Play asks for the
+   * track's notes to be played on it (src/state/audition.ts).
    */
   showPlugin(trackId: string, plugin: NativePlugin, title: string): Promise<string>;
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
@@ -353,9 +354,20 @@ export interface SongAudioNative {
   /**
    * Opens the live synth a Keys track is played on (Synth.swift), on `trackId`'s chain when the loaded
    * arrangement has it, with `voice` 0 to 6 in src/core/synth.ts `SYNTH_VOICES` order, and keeps the engine
-   * running while nothing plays. Again on the same track changes the voice.
+   * running while nothing plays. Again on the same track changes the voice. With `instrument` (its `state` an
+   * absolute path) the keys play that instead (src/core/instruments.ts); rejects with the reason when it can't
+   * be opened, and the keys are left as they were.
    */
-  armKeys(trackId: string, voice: number): Promise<void>;
+  armKeys(trackId: string, voice: number, instrument: NativePlugin | null): Promise<void>;
+  /**
+   * Plays `events` (src/core/instruments.ts `instrumentEvents`) through a copy of `plugin` into a new temporary
+   * file, stereo, faster than real time (Instrument.swift); returns its path, or null when `cancelInstrument`
+   * stopped it. `id` is the caller's own, for that and for `onInstrument`. Rejects when it can't be opened or
+   * makes no sound. Levels past `knee` are rounded off to `top`.
+   */
+  renderInstrument(id: string, plugin: NativePlugin, events: number[], options: { seconds: number; rate: number; knee: number; top: number }): Promise<string | null>;
+  /** Stops a `renderInstrument`, going or waiting its turn. */
+  cancelInstrument(id: string): void;
   /** Closes the live synth, letting every note go. */
   disarmKeys(): Promise<void>;
   /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
@@ -400,6 +412,8 @@ export interface SongAudioNative {
    * at while the song plays, and null while it doesn't.
    */
   addListener(event: 'onMidi', listener: (e: MidiEvent) => void): { remove(): void };
+  /** How far along a `renderInstrument` is, 0 to 1. */
+  addListener(event: 'onInstrument', listener: (e: { id: string; done: number }) => void): { remove(): void };
   /** The MIDI keyboards plugged in changed while the synth is armed. */
   addListener(event: 'onMidiSources', listener: (e: { names: string[] }) => void): { remove(): void };
 }

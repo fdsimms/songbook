@@ -25,13 +25,14 @@ import {
   toggleCell,
   type RollGeometry,
 } from '../../core/noteEntry';
-import { DEFAULT_VELOCITY, deleteNotes, duplicateNotes, editNotes, notesOf, quantizeNotes, setNoteVoice, setVelocity, transposeNotes, voiceOf } from '../../core/noteTrack';
+import { DEFAULT_VELOCITY, deleteNotes, duplicateNotes, editNotes, notesOf, quantizeNotes, setVelocity, transposeNotes } from '../../core/noteTrack';
 import { newId } from '../../core/id';
-import { VoiceButton } from './VoicePicker';
+import { TrackSoundButton } from './TrackSound';
 import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
 import { beatUnitOf } from '../../core/timeSignature';
 import { editTrack } from '../../core/song';
+import { keysSoundOf } from '../../core/instruments';
 import type { Note, Section, Song } from '../../core/types';
 import { TAPPED_NOTE_MS } from '../../core/playKeys';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
@@ -130,7 +131,6 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const pageHeld = useHoldFlag();
   const pageHolds = useMemo<ScrollHolds>(() => ({ down: pageHeld.set, across: () => undefined }), [pageHeld]);
   const gridSong = entrySong(song);
-  const voice = voiceOf(track);
   const roomy = isRoomy(win.width, win.height);
   const [view, setView] = useState<'grid' | 'roll' | 'play'>(roomy ? 'roll' : 'grid');
   const [bottom, setBottom] = useState(() => startBottom(notes));
@@ -157,7 +157,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
 
   const edit = (fn: (notes: Note[]) => Note[]) => change((s) => editNotes(s, trackId, fn, new Date()));
   // The synth stays open while the editor is, so a tapped note sounds as the finger lands.
-  usePlayKeys(song, storage, trackId, voice);
+  usePlayKeys(song, storage, trackId, keysSoundOf(track));
   // Each note sounding now, with the timer that lets it go.
   const held = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   useEffect(
@@ -399,7 +399,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
               <Button title="Lower" small disabled={bottom <= LOWEST_BOTTOM} onPress={() => setBottom(shiftOctave(bottom, -1))} accessibilityLabel="Show the octave below" />
               <Button title="Higher" small disabled={bottom >= HIGHEST_BOTTOM} onPress={() => setBottom(shiftOctave(bottom, 1))} accessibilityLabel="Show the octave above" />
               {view === 'grid' ? <Button title="Longer notes" small onPress={() => setLengthSteps(nextLength(lengthSteps))} accessibilityLabel={`New notes are ${lengthLabel(lengthSteps)} long. Make them longer.`} /> : null}
-              <VoiceButton song={song} storage={storage} trackId={trackId} voice={voice} onPick={(next) => change((s) => setNoteVoice(s, trackId, next, new Date()))} quiet={transport.mode === 'recording'} />
+              <TrackSoundButton song={song} storage={storage} track={track} change={change} quiet={transport.mode === 'recording'} />
             </View>
 
             {view === 'grid' ? (

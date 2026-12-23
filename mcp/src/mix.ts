@@ -43,6 +43,7 @@ import { voiceOf } from '../../src/core/noteTrack';
 import { compareSummary } from '../../src/core/reference';
 import { savedSoundOf, type SavedSound } from '../../src/core/savedSounds';
 import { SOUND_NAME, soundOf } from '../../src/core/sounds';
+import { instrumentOf } from '../../src/core/instruments';
 import { SYNTH_VOICE_LABEL } from '../../src/core/synth';
 import { hasSoundRow } from '../../src/core/trackPanel';
 
@@ -160,9 +161,11 @@ function linesOf(t: Track) {
 /**
  * What the track's Sound row has picked: a saved sound of the owner's, a starting sound, As recorded
  * (its effects off), or settings of the owner's own that match none of them. A Keys track has no Sound
- * row; it names the synth sound it plays on instead. Groups, drums and references have neither.
+ * row; it names the synth sound, or the instrument from another app, it plays on instead. Groups, drums and references have neither.
  */
 function soundRowOf(t: Track, effects: TrackEffects, sounds: readonly SavedSound[]) {
+  const instrument = instrumentOf(t);
+  if (instrument) return { instrument: { name: instrument.name, maker: instrument.maker, ...(instrument.preset ? { preset: instrument.preset } : {}) } };
   if (t.notes) return { synthSound: SYNTH_VOICE_LABEL[voiceOf(t)] };
   if (!hasSoundRow(t)) return {};
   const saved = savedSoundOf(t, sounds);

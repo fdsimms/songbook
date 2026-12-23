@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Linking, Text, View } from 'react-native';
-import { FIND_PLUGIN_KINDS, appStoreUrl, findPluginsOf, isInstalled, type FindPlugin, type FindPluginKind } from '../../core/findPlugins';
+import { FIND_EFFECT_KINDS, appStoreUrl, findPluginsOf, isInstalled, type FindPlugin, type FindPluginKind } from '../../core/findPlugins';
 import { failureText } from '../../core/failure';
 import type { PluginInfo } from '../../core/plugins';
 import { useApp } from '../../state/AppState';
@@ -9,11 +9,11 @@ import { radius, size, space, useColors } from '../theme';
 import { SubLabel } from './EffectParts';
 
 /**
- * Find plugins, in a track's panel under Add an effect: a short list of effect apps that work as
- * plugins (src/core/findPlugins.ts), each opening its App Store page. Opening one connects to Apple, so
+ * Find plugins, in a track's panel under Add an effect, and Find instruments, in the list a Keys track's sound is
+ * picked from: a short list of apps that work as plugins (src/core/findPlugins.ts), each opening its App Store page. Opening one connects to Apple, so
  * the first View asks, and the switch in Settings turns it off again. The list itself reaches nothing.
  */
-export function FindPlugins({ installed, onDone }: { installed: PluginInfo[] | null; onDone: () => void }) {
+export function FindPlugins({ installed, instruments, onDone }: { installed: PluginInfo[] | null; /** The instruments instead of the effects. */ instruments?: boolean; onDone: () => void }) {
   const c = useColors();
   const { settings, updateSettings } = useApp();
   const [kind, setKind] = useState<FindPluginKind | null>(null);
@@ -38,18 +38,20 @@ export function FindPlugins({ installed, onDone }: { installed: PluginInfo[] | n
     ]);
   }
 
-  const entries = findPluginsOf(kind);
+  const entries = findPluginsOf(instruments ? 'instrument' : kind);
   return (
     <View style={{ gap: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <SubLabel>Find plugins</SubLabel>
-      <Body soft>Effects from the App Store that also work in other apps, like GarageBand. Install one, then add it to a track here.</Body>
-      <Chips
-        options={[{ value: 'all' as const, title: 'All' }, ...FIND_PLUGIN_KINDS.map((k) => ({ value: k.kind, title: k.title }))]}
-        value={kind ?? 'all'}
-        onPick={(k) => setKind(k === 'all' ? null : k)}
-        label={(title) => `Show ${title}`}
-        wrap
-      />
+      <SubLabel>{instruments ? 'Find instruments' : 'Find plugins'}</SubLabel>
+      <Body soft>{`${instruments ? 'Instruments' : 'Effects'} from the App Store that also work in other apps, like GarageBand. ${instruments ? 'Install one, open it once, then pick it in this list.' : 'Install one, then add it to a track here.'}`}</Body>
+      {instruments ? null : (
+        <Chips
+          options={[{ value: 'all' as const, title: 'All' }, ...FIND_EFFECT_KINDS.map((k) => ({ value: k.kind, title: k.title }))]}
+          value={kind ?? 'all'}
+          onPick={(k) => setKind(k === 'all' ? null : k)}
+          label={(title) => `Show ${title}`}
+          wrap
+        />
+      )}
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.md, overflow: 'hidden', backgroundColor: c.bg }}>
         {entries.map((p, i) => (
           <View

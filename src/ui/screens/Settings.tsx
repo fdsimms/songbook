@@ -203,7 +203,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           </Row>
         </Group>
 
-        <Group title="Find plugins" {...anchor('Find plugins')} footer="Find plugins lists a few effect apps. Tapping View opens the app's page in the App Store, which connects to Apple. Nothing is opened while this is off.">
+        <Group title="Find plugins" {...anchor('Find plugins')} footer="Find plugins lists a few effect apps, and Find instruments a few instruments. Tapping View opens the app's page in the App Store, which connects to Apple. Nothing is opened while this is off.">
           <Row title="Show App Store pages">
             <Switch value={settings.findPlugins} onValueChange={(findPlugins) => void updateSettings({ findPlugins })} accessibilityLabel="Show App Store pages" />
           </Row>

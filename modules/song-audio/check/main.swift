@@ -6,6 +6,7 @@ import CoreMIDI
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
 // silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
+// then plays notes through an instrument as another app's is (Instrument.swift), into a file and live;
 // then plays drum hits (Hits.swift) and fails when one is late, cut off by the next or doesn't end;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
@@ -521,6 +522,91 @@ do {
     let quiet = after.last.isFinite && after.last < 0.0005
     print("\(heard && quiet ? "ok  " : "FAIL") \(label): held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
     if !(heard && quiet) { failed = true }
+    engine.stop()
+    keys.disarm(engine: engine)
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
+
+// An instrument from another app (Instrument.swift), with Apple's own DLS synth in its place, since nothing
+// else is installed here, and Tinpan's synth through the same path: notes sent as the app sends them and
+// written to a file. Fails when the file isn't as long as asked, a note doesn't start where it should or
+// is missing, the sound doesn't end, or goes over the top. Then the keys (`LiveKeys`) played on one.
+func dlsSynth() -> AVAudioUnit {
+  AVAudioUnitMIDIInstrument(audioComponentDescription: AudioComponentDescription(
+    componentType: kAudioUnitType_MusicDevice, componentSubType: kAudioUnitSubType_DLSSynth, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+}
+
+let instruments: [(String, () -> AVAudioUnit)] = [("Apple's synth", dlsSynth), ("Tinpan's synth", { SynthUnit.make() })]
+for (name, make) in instruments {
+  let label = "instrument render, \(name)"
+  do {
+    let rate = 44100.0
+    let seconds = 4.0
+    // Two notes with a silence between, the second a chord hard enough to need rounding off.
+    var flat: [Double] = [0.5, 0x90, 72, 100, 0.8, 0x80, 72, 0]
+    for p in [60.0, 64, 67, 72, 76, 79] { flat += [2.0, 0x90, p, 127] }
+    for p in [60.0, 64, 67, 72, 76, 79] { flat += [2.4, 0x80, p, 0] }
+    var last = 0.0
+    guard let path = try InstrumentRender.write(unit: make(), events: InstrumentRender.events(flat), seconds: seconds, rate: rate, knee: 0.9, top: 0.98, cancelled: { false }, progress: { last = $0 }) else {
+      print("FAIL \(label): stopped by itself")
+      failed = true
+      continue
+    }
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+    try file.read(into: buffer)
+    let data = buffer.floatChannelData![0]
+    let count = Int(buffer.frameLength)
+    func peak(_ from: Double, _ to: Double) -> Float {
+      var top: Float = 0
+      for n in max(0, Int(from * rate))..<min(count, Int(to * rate)) { top = max(top, abs(data[n])) }
+      return top
+    }
+    let onset = (0..<count).first { abs(data[$0]) > 0.002 }.map { Double($0) / rate } ?? -1
+    let lengthOk = abs(count - Int(seconds * rate)) <= 1 && file.processingFormat.channelCount == 2
+    let onsetOk = abs(onset - 0.5) < 0.03
+    let gapOk = peak(1.8, 1.98) < 0.1 * peak(0.5, 0.8)
+    let secondOk = peak(2.0, 2.05) > 0.05
+    let endOk = peak(3.9, 4.0) < 0.02
+    let topOk = peak(0, seconds) <= 0.981
+    let ok = lengthOk && onsetOk && gapOk && secondOk && endOk && topOk && last == 1
+    print("\(ok ? "ok  " : "FAIL") \(label): \(count) frames, first note at \(String(format: "%.4f", onset)) s (want 0.5), between the notes \(peak(1.8, 1.98)), second \(peak(2.0, 2.05)), end \(peak(3.9, 4.0)), loudest \(peak(0, seconds)), progress \(last)")
+    if !ok { failed = true }
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
+
+do {
+  let label = "keys on an instrument"
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let keys = LiveKeys()
+    let other = dlsSynth()
+    keys.arm(trackId: "t", voice: 0, engine: engine, destination: engine.mainMixerNode)
+    try engine.start()
+    _ = try renderFor(engine, 0.05, rate: 48000)
+    // Each change of sound is made with the engine running, as picking one from the list makes it.
+    let turns: [(String, AVAudioUnit?)] = [("the instrument", other), ("back to Tinpan's", nil), ("the instrument again", other)]
+    for (what, unit) in turns {
+      let armed = keys.arm(trackId: "t", voice: 0, instrument: unit, engine: engine, destination: engine.mainMixerNode)
+      let own = keys.unit?.auAudioUnit is SynthUnit
+      _ = try renderFor(engine, 0.05, rate: 48000)
+      keys.note(0x90, 60, 110)
+      let held = try renderFor(engine, 0.3, rate: 48000)
+      keys.note(0x80, 60, 0)
+      let after = try renderFor(engine, 2.0, rate: 48000)
+      let ok = armed && own == (unit == nil) && held.mean.isFinite && held.mean > 0.005 && after.last < 0.1 * held.mean
+      print("\(ok ? "ok  " : "FAIL") \(label), \(what): held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
+      if !ok { failed = true }
+    }
     engine.stop()
     keys.disarm(engine: engine)
   } catch {

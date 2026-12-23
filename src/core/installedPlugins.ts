@@ -1,18 +1,19 @@
-import { FIND_PLUGINS, isInstalled, type FindPluginKind } from './findPlugins';
+import { FIND_PLUGINS, FIND_PLUGIN_KINDS, isInstalled, type FindPluginKind } from './findPlugins';
+import { instrumentChoices } from './instruments';
 import { pluginChoices, type PluginInfo } from './plugins';
 
 /**
- * The effect plugins installed on a device, kept in the songs folder for the MCP (mcp/src/tools.ts
+ * The effect plugins and instruments installed on a device, kept in the songs folder for the MCP (mcp/src/tools.ts
  * `get_installed_plugins`): iOS lists them only to the app on that device, so an agent on the Mac
  * can't ask. One file for each device, since the iPhone and the Mac don't have the same ones, and
- * each only ever writes its own, so iCloud has nothing to merge. Only what the picker offers is kept
- * (`pluginChoices`), with what Find plugins says each does where it knows the plugin.
+ * each only ever writes its own, so iCloud has nothing to merge. Only what the pickers offer is kept
+ * (`pluginChoices`, `instrumentChoices`), with what Find plugins says each does where it knows the plugin.
  */
 
 /** The folder beside the songs the files are in (library.ts lists it with the folders that aren't songs). */
 export const INSTALLED_PLUGINS_FOLDER = 'Installed plugins';
 
-/** One plugin as kept: its name and its maker's as iOS lists them, and what it does when Find plugins knows it. */
+/** One plugin as kept: its name and its maker's as iOS lists them, and what it does when Find plugins knows it. An instrument always says it is one, since a Keys track plays on it and no track takes it as an effect. */
 export interface SavedPlugin {
   name: string;
   maker: string;
@@ -34,15 +35,21 @@ export function installedPluginsFile(device: string): string {
   return `${device.replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'Device'}.json`;
 }
 
-/** What the device has, as kept: the plugins the picker would offer, each with what Find plugins says it is when it matches one. */
+/** What the device has, as kept: the effects and then the instruments the pickers would offer, each with what Find plugins says it is when it matches one. */
 export function savedInstalledPlugins(installed: readonly PluginInfo[], device: string, at: Date): SavedInstalledPlugins {
   return {
     device,
     at: at.toISOString(),
-    plugins: pluginChoices(installed).map((p) => {
-      const known = FIND_PLUGINS.find((f) => isInstalled(f, [p]));
-      return { name: p.name, maker: p.maker, ...(known ? { kind: known.kind, does: known.does } : {}) };
-    }),
+    plugins: [
+      ...pluginChoices(installed).map((p): SavedPlugin => {
+        const known = FIND_PLUGINS.find((f) => f.kind !== 'instrument' && isInstalled(f, [p]));
+        return { name: p.name, maker: p.maker, ...(known ? { kind: known.kind, does: known.does } : {}) };
+      }),
+      ...instrumentChoices(installed).map((p): SavedPlugin => {
+        const known = FIND_PLUGINS.find((f) => f.kind === 'instrument' && isInstalled(f, [p]));
+        return { name: p.name, maker: p.maker, kind: 'instrument', ...(known ? { does: known.does } : {}) };
+      }),
+    ],
   };
 }
 
@@ -60,7 +67,7 @@ export function parseSavedInstalledPlugins(text: string | null): SavedInstalledP
     const plugins: SavedPlugin[] = [];
     for (const p of raw.plugins as Partial<SavedPlugin>[]) {
       if (typeof p?.name !== 'string' || typeof p.maker !== 'string') continue;
-      const kind = FIND_PLUGINS.some((f) => f.kind === p.kind) ? p.kind : undefined;
+      const kind = FIND_PLUGIN_KINDS.some((k) => k.kind === p.kind) ? p.kind : undefined;
       plugins.push({ name: p.name, maker: p.maker, ...(kind ? { kind } : {}), ...(typeof p.does === 'string' ? { does: p.does } : {}) });
     }
     return { device: raw.device, at: raw.at, plugins };

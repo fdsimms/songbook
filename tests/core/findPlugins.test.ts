@@ -15,7 +15,8 @@ describe('the plugins Find plugins lists', () => {
   });
 
   it('keeps the order above, all together or one kind at a time', () => {
-    expect(findPluginsOf(null)).toEqual(FIND_PLUGINS);
+    expect(findPluginsOf(null)).toEqual(FIND_PLUGINS.filter((p) => p.kind !== 'instrument'));
+    expect(findPluginsOf('instrument').length).toBeGreaterThan(0);
     expect(findPluginsOf('reverb').map((p) => p.name)).toEqual(['Blackhole Reverb', 'ShimmerVerb']);
   });
 

@@ -1,11 +1,13 @@
 import { LiveSynth } from '../core/liveSynth';
-import { OUTPUT_RATE, type SynthVoice } from '../core/synth';
+import type { KeysSound } from '../core/instruments';
+import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
 import type { Storage } from './storage';
 
 /**
  * The web preview's live keys (src/state/keysSound.ts is the app's): the same synth, src/core/liveSynth.ts,
- * rendered a block at a time through Web Audio. No effects, since the preview has no engine.
+ * rendered a block at a time through Web Audio. No effects, since the preview has no engine, and no instruments from other apps: a
+ * track on one plays its Tinpan sound.
  */
 
 let context: AudioContext | null = null;
@@ -16,8 +18,8 @@ export function keysHeard(): boolean {
   return typeof AudioContext !== 'undefined';
 }
 
-export async function openKeys(_song: Song, _storage: Storage | null, _trackId: string, voice: SynthVoice): Promise<void> {
-  if (!keysHeard()) return;
+export async function openKeys(_song: Song, _storage: Storage | null, _trackId: string, { voice, instrument }: KeysSound): Promise<boolean> {
+  if (!keysHeard()) return false;
   context ??= new AudioContext({ sampleRate: OUTPUT_RATE });
   if (synth) {
     synth.setVoice(voice);
@@ -30,6 +32,7 @@ export async function openKeys(_song: Song, _storage: Storage | null, _trackId: 
     node.connect(context.destination);
   }
   await context.resume();
+  return !instrument;
 }
 
 export function keyDown(pitch: number, velocity: number): void {

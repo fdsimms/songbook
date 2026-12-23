@@ -395,8 +395,14 @@ final class SynthKernel {
 
 /// The synth while a keyboard is open: attached to the engine and wired into the played track's chain
 /// (or the main mixer while the track has none), and the way notes reach it from JavaScript's thread.
+///
+/// An instrument from another app (src/core/instruments.ts) can take the synth's place: the same keys, wired
+/// in at the same spot. It's opened by the caller, who keeps it, so it's only taken off the engine here.
 final class LiveKeys {
-  private(set) var unit: AVAudioUnitMIDIInstrument?
+  private(set) var unit: AVAudioUnit?
+  /// Whether `unit` is another app's instrument, and the format settled for what it gives out.
+  private var foreign = false
+  private var format: AVAudioFormat?
   private(set) var trackId: String?
   private var program: UInt8 = 3
   private let lock = NSLock()
@@ -404,20 +410,50 @@ final class LiveKeys {
 
   var armed: Bool { unit != nil }
 
-  /// Attaches the synth if it isn't already, sets its voice, and wires it into `destination`.
-  func arm(trackId: String, voice: Int, engine: AVAudioEngine, destination: AVAudioNode) {
-    let unit = self.unit ?? SynthUnit.make()
-    if self.unit == nil {
-      engine.attach(unit)
+  /// Attaches the synth, or `instrument` when there is one, if it isn't already, sets the synth's voice, and
+  /// wires it into `destination`. False, leaving what was open as it was, when the instrument can't be wired in.
+  @discardableResult
+  func arm(trackId: String, voice: Int, instrument: AVAudioUnit? = nil, engine: AVAudioEngine, destination: AVAudioNode) -> Bool {
+    let kept = instrument.map { $0 === self.unit } ?? (self.unit != nil && !foreign)
+    if !kept {
+      var settled: AVAudioFormat?
+      if let instrument = instrument {
+        settled = InstrumentRender.outputFormat(instrument, rate: Self.rate(of: engine))
+        if settled == nil { return false }
+      }
+      if self.unit != nil { disarm(engine: engine) }
+      let unit = instrument ?? SynthUnit.make()
+      if unit.engine == nil { engine.attach(unit) }
       self.unit = unit
+      foreign = instrument != nil
+      format = settled
     }
+    guard let unit = self.unit else { return false }
     self.trackId = trackId
     program = UInt8(min(SynthKernel.shapes.count - 1, max(0, voice)))
     connect(engine: engine, to: destination)
     lock.lock()
     send = unit.auAudioUnit.scheduleMIDIEventBlock
     lock.unlock()
-    note(0xC0, program, 0)
+    // Its own presets are the instrument's: a program change would move it off the one picked.
+    if foreign {
+      if !kept { release() }
+    } else {
+      note(0xC0, program, 0)
+    }
+    return true
+  }
+
+  private static func rate(of engine: AVAudioEngine) -> Double {
+    let rate = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
+    return rate > 0 ? rate : 48000
+  }
+
+  /// The pedal up and every key let go. An instrument is kept from one keyboard to the next, so a key held as
+  /// the last one closed would otherwise still be sounding on the next.
+  private func release() {
+    note(0xB0, 64, 0)
+    note(0xB0, 123, 0)
   }
 
   /// Wires the synth into `destination` again (after `load` made new chains), leaving what's playing alone.
@@ -425,7 +461,12 @@ final class LiveKeys {
     guard let unit = unit else { return }
     engine.disconnectNodeOutput(unit)
     // A mixer input takes its next free bus, leaving the clips' connections alone (as monitoring does).
-    engine.connect(unit, to: destination, format: nil)
+    // The hardware's rate can have changed since the instrument's format was settled; one that won't take the
+    // new rate keeps the old, which the mixer converts.
+    if foreign, let was = format, was.sampleRate != Self.rate(of: engine), let settled = InstrumentRender.outputFormat(unit, rate: Self.rate(of: engine)) {
+      format = settled
+    }
+    engine.connect(unit, to: destination, format: format)
   }
 
   /// Attaches the synth, if one is open and was taken off its engine, to the engine that replaced it.
@@ -440,7 +481,7 @@ final class LiveKeys {
   }
 
   func disarm(engine: AVAudioEngine) {
-    note(0xB0, 123, 0)
+    release()
     lock.lock()
     send = nil
     lock.unlock()
@@ -449,6 +490,8 @@ final class LiveKeys {
       engine.detach(unit)
     }
     unit = nil
+    foreign = false
+    format = nil
     trackId = nil
   }
 

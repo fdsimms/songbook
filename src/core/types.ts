@@ -189,7 +189,7 @@ export interface TrackDuck {
   back?: number;
 }
 
-/** An effect plugin on a track: an Audio Unit another app installed, such as an amp sim (src/core/plugins.ts). */
+/** An effect plugin on a track, or the instrument a Keys track plays on: an Audio Unit another app installed, such as an amp sim (src/core/plugins.ts, src/core/instruments.ts). */
 export interface TrackPlugin {
   /** This plugin on this track: the same plugin can be on a track twice. */
   id: string;
@@ -328,6 +328,11 @@ export interface NoteTrack {
   notes: Note[];
   /** The synth sound the notes play on (src/core/synth.ts). Absent is `DEFAULT_NOTE_VOICE`, so a file from before there was a choice reads the same. */
   voice?: SynthVoice;
+  /**
+   * An instrument from another app the notes play on in place of `voice` while it's `on` (src/core/instruments.ts).
+   * Kept, switched off, when one of Tinpan's sounds is picked, so going back to it finds its settings.
+   */
+  instrument?: TrackPlugin;
 }
 
 /** The sounds a Drums track plays, in the order the step editor lists them (src/core/drums.ts). */

@@ -416,7 +416,7 @@ describe('a new Keys track from a take', () => {
     const song = { ...newSong('S', T0), takes: [take] };
     const a = addNotesFromTake(song, take, heard, 'soft', T1).tracks[0];
     const b = addNotesFromTake(song, take, heard.map((n, i) => ({ ...n, id: `x${i}` })), 'soft', T1).tracks[0];
-    expect(notesKey(a.notes!.notes, 'soft', 20)).toBe(notesKey(b.notes!.notes, 'soft', 20));
+    expect(notesKey(a.notes!.notes, 'soft', null, 20)).toBe(notesKey(b.notes!.notes, 'soft', null, 20));
   });
 });
 

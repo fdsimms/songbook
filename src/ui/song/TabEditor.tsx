@@ -29,6 +29,7 @@ import {
 } from '../../core/tab';
 import { capoOf } from '../../core/chords';
 import { TAPPED_NOTE_MS } from '../../core/playKeys';
+import type { KeysSound } from '../../core/instruments';
 import type { Song, TabTechnique, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import type { Storage } from '../../state/storage';
@@ -52,7 +53,7 @@ const CELL_H = 28;
 const LABEL_W = 22;
 const VELOCITY = 90;
 /** The synth sound a tab plays on. */
-const VOICE = 'warm';
+const SOUND: KeysSound = { voice: 'warm', instrument: null };
 
 export function TabEditor({ open, onClose, song, track, storage, change, startBar }: { open: boolean; onClose: () => void; song: Song; track: Track; storage: Storage | null; change: Change; startBar: number }) {
   const undo = useSongUndo();
@@ -89,7 +90,7 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
   const [high, setHigh] = useState(false);
   const [width, setWidth] = useState(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  usePlayKeys(song, storage, track.id, VOICE);
+  usePlayKeys(song, storage, track.id, SOUND);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   /** Changes this track's tab as an undo step, on the song as it is when it's applied. */
