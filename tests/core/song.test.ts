@@ -11,6 +11,7 @@ import {
   layerAlongside,
   layerInPlaceOf,
   nameTyped,
+  needsName,
   newSong,
   nextTakeName,
   nextTrackName,
@@ -619,5 +620,23 @@ describe('quotedLyrics', () => {
   it('quotes the line a search found instead of the start', () => {
     expect(quotedLyrics(['a', 'b'], null)).toBe('"a / b"');
     expect(quotedLyrics(['a', 'b'], 'b')).toBe('"b"');
+  });
+});
+
+describe('needsName', () => {
+  const made = newSong(randomSongName(), new Date(2026, 11, 1, 12));
+  const later = new Date(2026, 11, 1, 12, 5);
+
+  it('asks for a name while a new song is still under the one it was given', () => {
+    expect(needsName(made)).toBe(true);
+  });
+
+  it('stops once the song has a name or anything in it', () => {
+    expect(needsName(editSong(made, { title: 'Harbor' }, later))).toBe(false);
+    expect(needsName(editSong(made, { lyrics: 'I saw the lights' }, later))).toBe(false);
+  });
+
+  it('leaves a song made with its own title alone', () => {
+    expect(needsName(newSong('Harbor', new Date(2026, 11, 1, 12)))).toBe(false);
   });
 });

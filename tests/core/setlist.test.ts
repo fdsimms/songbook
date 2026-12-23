@@ -1,20 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addBreak,
   addToSetlist,
   gigLines,
   gigOf,
   gigSong,
   mergeSetlist,
-  moveInSetlist,
+  moveSetlistRow,
   newSetlist,
   nextSetlistName,
+  nudgeBreak,
   parseSetlist,
+  removeBreak,
   removeFromSetlist,
+  roughTime,
   serializeSetlist,
   setGig,
+  setGigLength,
+  setGigNote,
   setSetlistNotes,
+  setlistRows,
   setlistSongs,
   setlistStep,
+  setlistTime,
+  typedLength,
 } from '../../src/core/setlist';
 import type { Setlist, SongSummary } from '../../src/core/types';
 
@@ -34,9 +43,9 @@ describe('editing a setlist', () => {
     s = addToSetlist(s, 'd', LATER);
     expect(s.songIds).toEqual(['a', 'b', 'c', 'd']);
     expect(s.updatedAt).toBe(LATER.toISOString());
-    expect(moveInSetlist(s, 3, 0, LATER).songIds).toEqual(['d', 'a', 'b', 'c']);
-    expect(moveInSetlist(s, 0, 2, LATER).songIds).toEqual(['b', 'c', 'a', 'd']);
-    expect(moveInSetlist(s, 0, 9, LATER)).toBe(s);
+    expect(moveSetlistRow(s, 3, 0, LATER).songIds).toEqual(['d', 'a', 'b', 'c']);
+    expect(moveSetlistRow(s, 0, 2, LATER).songIds).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveSetlistRow(s, 0, 9, LATER)).toBe(s);
     expect(removeFromSetlist(s, 1, LATER).songIds).toEqual(['a', 'c', 'd']);
   });
 
@@ -59,9 +68,9 @@ describe('setlistSongs and setlistStep', () => {
   });
 
   it('steps over it', () => {
-    expect(setlistStep(s, 0, songs)).toEqual({ previous: null, next: 2, place: 1, count: 3 });
-    expect(setlistStep(s, 2, songs)).toEqual({ previous: 0, next: 3, place: 2, count: 3 });
-    expect(setlistStep(s, 3, songs)).toEqual({ previous: 2, next: null, place: 3, count: 3 });
+    expect(setlistStep(s, 0, songs)).toEqual({ previous: null, next: 2, breakBefore: 0, place: 1, count: 3 });
+    expect(setlistStep(s, 2, songs)).toEqual({ previous: 0, next: 3, breakBefore: 0, place: 2, count: 3 });
+    expect(setlistStep(s, 3, songs)).toEqual({ previous: 2, next: null, breakBefore: 0, place: 3, count: 3 });
   });
 });
 
@@ -82,7 +91,7 @@ describe('mergeSetlist', () => {
   const base = list(['a', 'b', 'c']);
 
   it('keeps our order, adds what they added and drops what they removed', () => {
-    const ours = { ...moveInSetlist(base, 2, 0, NOW), updatedAt: LATER.toISOString() };
+    const ours = { ...moveSetlistRow(base, 2, 0, NOW), updatedAt: LATER.toISOString() };
     const theirs = { ...base, songIds: ['a', 'c', 'x'], updatedAt: NOW.toISOString() };
     expect(mergeSetlist(base, ours, theirs).songIds).toEqual(['c', 'a', 'x']);
   });
@@ -176,5 +185,110 @@ describe("a setlist's key and capo for a song", () => {
     const mine = setGig(start, { key: 'G', capo: 2 }, 'b', { capo: 1 }, LATER);
     expect(mergeSetlist(start, mine, start).gigs).toEqual({ a: { capo: 3 }, b: { capo: 1 } });
     expect(mergeSetlist(start, start, setGig(start, song, 'a', { capo: null }, LATER))).not.toHaveProperty('gigs');
+  });
+});
+
+describe("a setlist's breaks", () => {
+  const songs = ['a', 'b', 'c'].map(summary);
+  const kinds = (s: Setlist) => setlistRows(s, songs).map((r) => (r.kind === 'song' ? `${r.place}${r.song.id}` : `break ${r.rest.minutes}`));
+  // a, b, a 15 minute break, c.
+  const withOne = () => addToSetlist(addBreak(list(['a', 'b']), NOW), 'c', NOW);
+
+  it('goes after the last song, with songs added later after it', () => {
+    expect(kinds(withOne())).toEqual(['1a', '2b', 'break 15', '3c']);
+  });
+
+  it('is dragged among the songs, and songs past it', () => {
+    const s = withOne();
+    expect(kinds(moveSetlistRow(s, 2, 0, LATER))).toEqual(['break 15', '1a', '2b', '3c']);
+    expect(kinds(moveSetlistRow(s, 2, 3, LATER))).toEqual(['1a', '2b', '3c', 'break 15']);
+    expect(kinds(moveSetlistRow(s, 0, 2, LATER))).toEqual(['1b', 'break 15', '2a', '3c']);
+    expect(moveSetlistRow(s, 2, 0, LATER).songIds).toEqual(['a', 'b', 'c']);
+  });
+
+  it('moves rows past a song deleted since', () => {
+    const s = addBreak(list(['a', 'gone', 'b', 'c']), NOW);
+    const rows = setlistRows(s, songs);
+    expect(rows.map((r) => r.at)).toEqual([0, 2, 3, 4]);
+    expect(moveSetlistRow(s, rows[3].at, rows[1].at, LATER)).toMatchObject({ songIds: ['a', 'gone', 'b', 'c'], breaks: [{ after: 2 }] });
+  });
+
+  it('stays between the same songs when one before it is taken out', () => {
+    expect(kinds(removeFromSetlist(withOne(), 0, LATER))).toEqual(['1b', 'break 15', '2c']);
+    expect(kinds(removeFromSetlist(withOne(), 2, LATER))).toEqual(['1a', '2b', 'break 15']);
+  });
+
+  it('is at the end when an older Tinpan left fewer songs than come before it', () => {
+    expect(kinds({ ...withOne(), songIds: ['a'] })).toEqual(['1a', 'break 15']);
+  });
+
+  it('gets longer and shorter in steps, and is taken out', () => {
+    const s = withOne();
+    const id = s.breaks![0].id;
+    expect(nudgeBreak(s, id, 1, LATER).breaks![0].minutes).toBe(20);
+    let short = s;
+    for (let i = 0; i < 9; i++) short = nudgeBreak(short, id, -1, LATER);
+    expect(short.breaks![0].minutes).toBe(5);
+    expect(removeBreak(s, id, LATER)).not.toHaveProperty('breaks');
+  });
+
+  it('is said before the song that follows it', () => {
+    const s = withOne();
+    expect(setlistStep(s, 0, songs).breakBefore).toBe(0);
+    expect(setlistStep(s, 1, songs).breakBefore).toBe(15);
+    expect(setlistStep(s, 2, songs).breakBefore).toBe(0);
+  });
+
+  it('is saved and read back, and a hand-edited one is cleaned up', () => {
+    const s = withOne();
+    expect(parseSetlist(serializeSetlist(s))).toEqual(s);
+    expect(parseSetlist(JSON.stringify({ id: 'x', breaks: [{ id: 'k', after: -2, minutes: 900 }, { id: 'n' }, 'no', null] })).breaks).toEqual([{ id: 'k', after: 0, minutes: 120 }]);
+  });
+
+  it('is kept as whoever changed it left it', () => {
+    const base = withOne();
+    const id = base.breaks![0].id;
+    expect(mergeSetlist(base, nudgeBreak(base, id, 1, NOW), addToSetlist(base, 'a', LATER)).breaks).toEqual([{ id, after: 2, minutes: 20 }]);
+    expect(mergeSetlist(base, addToSetlist(base, 'a', NOW), removeBreak(base, id, LATER))).not.toHaveProperty('breaks');
+    expect(mergeSetlist(base, base, addBreak(base, LATER)).breaks).toHaveLength(2);
+  });
+});
+
+describe("a song's note and length in a setlist", () => {
+  const set = list(['a', 'b']);
+
+  it('are kept beside its key and capo, and go when emptied', () => {
+    let s = setGigNote(set, 'a', 'Wait for the drums', LATER);
+    s = setGigLength(s, 'a', 210.4, LATER);
+    s = setGig(s, { key: 'C', capo: 0 }, 'a', { key: 'D' }, LATER);
+    expect(gigOf(s, 'a')).toEqual({ note: 'Wait for the drums', length: 210, key: 'D' });
+    expect(parseSetlist(serializeSetlist(s))).toEqual(s);
+    s = setGig(s, { key: 'C', capo: 0 }, 'a', { key: null }, LATER);
+    s = setGigLength(setGigNote(s, 'a', '  ', LATER), 'a', null, LATER);
+    expect(s).not.toHaveProperty('gigs');
+  });
+
+  it('reads a length as it is typed', () => {
+    expect(typedLength('3:30')).toBe(210);
+    expect(typedLength(' 4 ')).toBe(240);
+    expect(typedLength('0:45')).toBe(45);
+    expect(typedLength('')).toBeNull();
+    for (const bad of ['3:75', '0', 'long', '3:3', '99:00']) expect(typedLength(bad), bad).toBeUndefined();
+  });
+
+  it('counts how long the set takes, and says which songs it could not count', () => {
+    const songs = [
+      { ...summary('a'), mix: { length: 180 }, latestTake: { file: 'x', duration: 20 } },
+      { ...summary('b'), mix: null, latestTake: { file: 'x', duration: 240 } },
+      { ...summary('c'), mix: null, latestTake: null },
+    ];
+    const s = list(['a', 'b', 'c']);
+    expect(setlistTime(s, songs)).toEqual({ songs: '7 minutes', withBreaks: null, uncounted: 1 });
+    expect(setlistTime(setGigLength(addBreak(s, NOW), 'c', 300, NOW), songs)).toEqual({ songs: '12 minutes', withBreaks: '27 minutes', uncounted: 0 });
+    expect(setlistTime(list(['c']), songs)).toEqual({ songs: null, withBreaks: null, uncounted: 1 });
+  });
+
+  it('says a time in words', () => {
+    expect([20, 60, 2520, 3600, 3900, 7260].map(roughTime)).toEqual(['Under a minute', '1 minute', '42 minutes', '1 hour', '1 hour 5 minutes', '2 hours 1 minute']);
   });
 });

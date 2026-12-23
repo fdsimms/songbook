@@ -3,6 +3,7 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { EffectStep } from '../../core/effectOrder';
 import { lineIsOn, panLabel } from '../../core/lines';
 import { mixVersionsSummary } from '../../core/mixVersions';
+import { CHIP_GAP, mixerButtonsInPairs, mixerParts, stripWidth, type MixerParts } from '../../core/mixerLayout';
 import { mixerStrips, type ReturnStrip, type TrackStrip, type WholeMixStrip } from '../../core/mixer';
 import { compareSummary, type Comparing } from '../../core/reference';
 import { rawSummary } from '../../core/hearRaw';
@@ -16,7 +17,9 @@ import { returnFaderOf, returnOfFader, volumeLabel } from '../../core/volume';
 import { useMixCheck } from '../../state/mixCheck';
 import type { Change } from '../../state/useSong';
 import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
-import { Icon, pressDim } from '../kit';
+import { useTextScale } from '../AppFont';
+import { pressDim } from '../kit';
+import { MixerButtons } from './MixerButtons';
 import { TypedReadout } from '../TypedValue';
 import { typedReturnDb } from './ReturnVolume';
 import { dim, radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
@@ -52,23 +55,6 @@ export interface MixerSelected {
   effect?: EffectStep;
 }
 
-/** The fader's height on a phone: the same on every strip, so their 0 dB lines up. A roomy window grows it (`faderHeightFor`). */
-const FADER_H = 170;
-/** What the rest of the mixer and the screen above it take, so the faders can use the height left. */
-const CHROME_H = 600;
-const FADER_MAX = 420;
-/** The fader's height for a window this tall: the phone's, or what a roomy window has left. */
-function faderHeightFor(windowHeight: number, roomy: boolean): number {
-  return roomy ? Math.max(FADER_H, Math.min(FADER_MAX, Math.round(windowHeight - CHROME_H))) : FADER_H;
-}
-/** The widest a strip grows when the row has room, so a two-track song isn't two slabs. */
-const STRIP_MAX = 150;
-/** The sends and pan, between the effects and the fader. */
-const MIDDLE_H = 92;
-const NAME_H = 50;
-const CHIP_H = 23;
-const BUTTONS_H = 28;
-
 export function Mixer({
   song,
   change,
@@ -100,75 +86,41 @@ export function Mixer({
   const outer = useContext(ScrollHoldContext);
   const held = useHoldFlag();
   const holds = useMemo(() => ({ down: outer.down, across: held.set }), [outer, held]);
-  const windowHeight = useWindowDimensions().height;
-  const faderH = faderHeightFor(windowHeight, roomy);
-  // A roomy window spreads the strips across the row instead of leaving it empty on the right.
+  const win = useWindowDimensions();
+  const scale = useTextScale();
   const [rowW, setRowW] = useState(0);
-  const minWidth = roomy ? 96 : 82;
-  const width = roomy && rowW > 0 ? Math.max(minWidth, Math.min(STRIP_MAX, Math.floor(rowW / strips.length))) : minWidth;
+  const width = stripWidth(scale, roomy, rowW, strips.length);
   // As many effect chips as fit, the last of them "N more" when there are more.
   const chips = roomy ? 4 : 3;
-  const fxH = chips * CHIP_H + (chips - 1) * 4;
+  const parts = mixerParts(scale, roomy, win.height, chips);
   const isOpen = (kind: string) => selected?.kind === kind;
-  const lit = (kind: string) => (kind === 'raw' ? raw : isOpen(kind));
   const busesOn = { reverb: songReverbOf(song).on, echo: songEchoOf(song).on };
   // A track's name lifts and drags onto the song reverb or song echo (SendDrag.tsx).
   const hint = useSendDragHint(strips.some((s) => s.kind === 'track' && !s.track.reference));
   const sendDrag = useSendDrag({ song, change, kinds: strips.map((s) => s.kind), width, onSent: hint.dismiss });
-  const wholeButtons = (
-    [
-      { kind: 'compare', title: 'Compare', icon: 'arrow.left.arrow.right', fallback: '⇄', detail: compareSummary(song, comparing) },
-      { kind: 'raw', title: 'Hear raw', icon: 'waveform', fallback: '≈', detail: rawSummary(raw) },
-      { kind: 'mixVersions', title: 'Mix versions', icon: 'square.on.square', fallback: '◧', detail: mixVersionsSummary(song) },
-      { kind: 'mixCheck', title: 'Check the mix', icon: 'checklist', fallback: '✓', detail: mixCheckSummary(check, song) },
-    ] as const
-  ).map((b) => (
-    <Pressable
-      key={b.kind}
-      accessibilityRole="button"
-      accessibilityLabel={`${b.title}, ${b.detail}`}
-      accessibilityState={b.kind === 'raw' ? { checked: raw } : { selected: isOpen(b.kind) }}
-      // Hear raw is a switch, not a panel: it changes how the song is heard and opens nothing.
-      onPress={() => (b.kind === 'raw' ? onRaw(!raw) : onOpen({ kind: b.kind }))}
-      style={({ pressed }) => ({
-        flex: 1,
-        maxWidth: roomy ? 240 : undefined,
-        paddingVertical: space.xsm,
-        paddingHorizontal: space.sm,
-        borderRadius: radius.sm,
-        backgroundColor: lit(b.kind) ? c.accentSoft : c.fill,
-        borderWidth: 1,
-        borderColor: lit(b.kind) ? c.accent : 'transparent',
-        opacity: pressed ? dim.pressed : 1,
-        gap: space.xxs,
-      })}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        {/* A phone has room for the words only. */}
-        {roomy ? <Icon name={b.icon} size={12} color={c.accent} fallback={b.fallback} /> : null}
-        <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-          {b.title}
-        </Text>
-      </View>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny }}>
-        {b.detail}
-      </Text>
-    </Pressable>
-  ));
   return (
     <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', gap: space.xsm, paddingHorizontal: space.lg }}>{wholeButtons}</View>
+      <MixerButtons
+        pairs={mixerButtonsInPairs(rowW || win.width, scale)}
+        buttons={[
+          { kind: 'compare', title: 'Compare', icon: 'arrow.left.arrow.right', fallback: '⇄', detail: compareSummary(song, comparing), on: isOpen('compare'), onPress: () => onOpen({ kind: 'compare' }) },
+          // A switch, not a panel: it changes how the song is heard and opens nothing.
+          { kind: 'raw', title: 'Hear raw', icon: 'waveform', fallback: '≈', detail: rawSummary(raw), on: raw, isSwitch: true, onPress: () => onRaw(!raw) },
+          { kind: 'mixVersions', title: 'Mix versions', icon: 'square.on.square', fallback: '◧', detail: mixVersionsSummary(song), on: isOpen('mixVersions'), onPress: () => onOpen({ kind: 'mixVersions' }) },
+          { kind: 'mixCheck', title: 'Check the mix', icon: 'checklist', fallback: '✓', detail: mixCheckSummary(check, song), on: isOpen('mixCheck'), onPress: () => onOpen({ kind: 'mixCheck' }) },
+        ]}
+      />
       {hint.show ? <SendDragHint onDismiss={hint.dismiss} /> : null}
       <ScrollHoldContext.Provider value={holds}>
         <View ref={sendDrag.frameRef} collapsable={false}>
         <HeldScrollView ref={sendDrag.scrollRef} onScroll={sendDrag.onScroll} scrollEventThrottle={16} flag={held} horizontal showsHorizontalScrollIndicator onLayout={(e) => setRowW(e.nativeEvent.layout.width)} style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {strips.map((strip) =>
             strip.kind === 'track' ? (
-              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} faderH={faderH} chips={chips} busesOn={busesOn} sendDrag={sendDrag} />
+              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} parts={parts} chips={chips} busesOn={busesOn} sendDrag={sendDrag} />
             ) : strip.kind === 'wholeMix' ? (
-              <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} fxH={fxH} faderH={faderH} mono={mono} onMono={onMono} />
+              <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} parts={parts} mono={mono} onMono={onMono} />
             ) : (
-              <ReturnColumn key={strip.kind} strip={strip} song={song} change={change} selected={isOpen(strip.kind)} onOpen={() => onOpen({ kind: strip.kind })} width={width} fxH={fxH} faderH={faderH} sendDrag={sendDrag} />
+              <ReturnColumn key={strip.kind} strip={strip} song={song} change={change} selected={isOpen(strip.kind)} onOpen={() => onOpen({ kind: strip.kind })} width={width} parts={parts} sendDrag={sendDrag} />
             ),
           )}
         </HeldScrollView>
@@ -181,6 +133,7 @@ export function Mixer({
 
 /** A strip's frame: its color along the top, then its name, which opens its panel. */
 function Column({
+  nameH,
   color,
   name,
   detail,
@@ -194,6 +147,7 @@ function Column({
   lift,
   children,
 }: {
+  nameH: number;
   color: string;
   name: string;
   detail: string;
@@ -236,7 +190,7 @@ function Column({
     >
       <View style={{ height: 4, borderRadius: radius.pill, backgroundColor: color }} />
       {lift ? (
-        <LiftName drag={lift.drag} id={lift.id} label={label} selected={selected} dimmed={dimmed} lifted={lift.lifted} height={NAME_H} actions={lift.actions} onTap={onName}>
+        <LiftName drag={lift.drag} id={lift.id} label={label} selected={selected} dimmed={dimmed} lifted={lift.lifted} height={nameH} actions={lift.actions} onTap={onName}>
           {nameText}
         </LiftName>
       ) : (
@@ -245,7 +199,7 @@ function Column({
           accessibilityLabel={label}
           accessibilityState={{ selected }}
           onPress={onName}
-          style={({ pressed }) => ({ height: NAME_H, opacity: pressed ? dim.pressed : dimmed ? 0.55 : 1 })}
+          style={({ pressed }) => ({ height: nameH, opacity: pressed ? dim.pressed : dimmed ? 0.55 : 1 })}
         >
           {nameText}
         </Pressable>
@@ -256,7 +210,7 @@ function Column({
 }
 
 /** An effect that's on, as a chip: a tap opens it. `open`: its panel is the one showing. */
-function EffectChip({ name, open, label, onPress }: { name: string; open: boolean; label: string; onPress: () => void }) {
+function EffectChip({ height, name, open, label, onPress }: { height: number; name: string; open: boolean; label: string; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable
@@ -269,7 +223,7 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
         borderColor: open ? c.accent : c.border,
         backgroundColor: open ? c.accentSoft : c.bg,
         borderRadius: radius.xs,
-        height: CHIP_H,
+        height,
         justifyContent: 'center',
         paddingHorizontal: space.xs,
         opacity: pressed ? dim.pressed : 1,
@@ -288,8 +242,7 @@ function TrackColumn({
   selected,
   onOpen,
   width,
-  fxH,
-  faderH,
+  parts,
   chips,
   busesOn,
   sendDrag,
@@ -299,8 +252,7 @@ function TrackColumn({
   selected: MixerSelected | null;
   onOpen: (open: MixerOpen) => void;
   width: number;
-  fxH: number;
-  faderH: number;
+  parts: MixerParts;
   chips: number;
   /** Whether the song reverb and song echo are on, so a send to one that's off reads as not heard. */
   busesOn: { reverb: boolean; echo: boolean };
@@ -326,6 +278,7 @@ function TrackColumn({
         .map((a) => ({ name: a.name, label: a.label, run: () => sendDrag.api.sendTo(track.id, a.bus satisfies SendBus) }));
   return (
     <Column
+      nameH={parts.name}
       color={color}
       name={track.name}
       detail={detail}
@@ -337,9 +290,9 @@ function TrackColumn({
       onName={() => onOpen({ kind: 'track', id: track.id })}
       lift={track.reference ? undefined : { drag: sendDrag.api, id: track.id, lifted: sendDrag.lifted === track.id, actions: sendActions }}
     >
-      <View style={{ height: fxH, gap: space.xs, overflow: 'hidden' }}>
+      <View style={{ height: parts.effects, gap: CHIP_GAP, overflow: 'hidden' }}>
         {shown.map((e) => (
-          <EffectChip
+          <EffectChip height={parts.chip}
             key={e.name}
             name={e.name}
             open={!!e.effect && selected?.kind === 'effect' && selected.track === track.id && selected.effect === e.effect}
@@ -348,7 +301,7 @@ function TrackColumn({
           />
         ))}
         {effects.length > shown.length ? (
-          <EffectChip name={`${effects.length - shown.length} more`} open={false} label={`${effects.length - shown.length} more effects on ${track.name}, show them`} onPress={() => onOpen({ kind: 'trackEffects', id: track.id })} />
+          <EffectChip height={parts.chip} name={`${effects.length - shown.length} more`} open={false} label={`${effects.length - shown.length} more effects on ${track.name}, show them`} onPress={() => onOpen({ kind: 'trackEffects', id: track.id })} />
         ) : null}
         {effects.length === 0 ? (
           <Pressable
@@ -361,7 +314,7 @@ function TrackColumn({
           </Pressable>
         ) : null}
       </View>
-      <View style={{ height: MIDDLE_H, gap: space.xsm, justifyContent: 'flex-end' }}>
+      <View style={{ height: parts.middle, gap: space.xsm, justifyContent: 'flex-end' }}>
         {track.reference ? (
           <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
         ) : (
@@ -383,7 +336,7 @@ function TrackColumn({
         />
       </View>
       <View style={{ alignItems: 'center' }}>
-        <TrackFader track={track} color={color} height={faderH} selected={open} edit={edit} readout="above" />
+        <TrackFader track={track} color={color} height={parts.fader} selected={open} edit={edit} readout="above" />
       </View>
       <TypedReadout
         label={`${track.name} volume`}
@@ -395,7 +348,7 @@ function TrackColumn({
         onCommit={(db) => edit({ volume: volumeFromTypedDb(db) })}
         textStyle={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13, textAlign: 'center', ...tabular }}
       />
-      <View style={{ height: BUTTONS_H, flexDirection: 'row', justifyContent: 'center', gap: space.xs }}>
+      <View style={{ height: parts.buttons, flexDirection: 'row', justifyContent: 'center', gap: space.xs }}>
         <LaneToggle
           letter="M"
           label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
@@ -403,6 +356,7 @@ function TrackColumn({
           kind="mute"
           onPress={() => edit({ muted: !track.muted })}
           width={Math.floor((width - 16) / 2)}
+          height={parts.buttons}
         />
         <LaneToggle
           letter="S"
@@ -411,6 +365,7 @@ function TrackColumn({
           kind="solo"
           onPress={() => edit({ solo: !track.solo })}
           width={Math.floor((width - 16) / 2)}
+          height={parts.buttons}
         />
       </View>
     </Column>
@@ -418,7 +373,7 @@ function TrackColumn({
 }
 
 /** The song reverb or song echo: what it's set to, its volume, and the tracks sending to it. */
-function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, faderH, sendDrag }: { strip: ReturnStrip; song: Song; change: Change; selected: boolean; onOpen: () => void; width: number; fxH: number; faderH: number; sendDrag: SendDrag }) {
+function ReturnColumn({ strip, song, change, selected, onOpen, width, parts, sendDrag }: { strip: ReturnStrip; song: Song; change: Change; selected: boolean; onOpen: () => void; width: number; parts: MixerParts; sendDrag: SendDrag }) {
   const c = useColors();
   const reverb = strip.kind === 'songReverb';
   const name = reverb ? 'Song reverb' : 'Song echo';
@@ -429,15 +384,15 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
   const veil = dragged ? dropLabel(sendDropOf(dragged, strip.kind)) : null;
   const setLevel = (p: number) => change((s) => editSong(s, reverb ? { songReverb: songReverbWithLevel(s, returnOfFader(p)) } : { songEcho: songEchoWithLevel(s, returnOfFader(p)) }, new Date()));
   return (
-    <Column color={c.accent} name={name} detail="" label={name} selected={selected} dimmed={!strip.on} width={width} onName={onOpen}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={pressDim({ height: fxH, gap: space.xs })}>
+    <Column nameH={parts.name} color={c.accent} name={name} detail="" label={name} selected={selected} dimmed={!strip.on} width={width} onName={onOpen}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={pressDim({ height: parts.effects, gap: CHIP_GAP })}>
         {settings.map((s, i) => (
           <Text key={i} numberOfLines={2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>
             {s}
           </Text>
         ))}
       </Pressable>
-      <SentFrom strip={strip} song={song} change={change} height={MIDDLE_H} veil={sendDrag.over === strip.kind ? veil : null} />
+      <SentFrom strip={strip} song={song} change={change} height={parts.middle} veil={sendDrag.over === strip.kind ? veil : null} />
       <View style={{ alignItems: 'center' }}>
         <LevelFader
           label={`${name} volume`}
@@ -448,7 +403,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
           follows={false}
           meter={0}
           color={c.accent}
-          height={faderH}
+          height={parts.fader}
           selected={selected}
           readout="above"
         />
@@ -462,31 +417,31 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
         onCommit={(db) => setLevel(typedReturnDb.toValue(db))}
         textStyle={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13, textAlign: 'center', ...tabular }}
       />
-      <View style={{ height: BUTTONS_H }} />
+      <View style={{ height: parts.buttons }} />
       <DropOutline dragging={sendDrag.lifted !== null} over={sendDrag.over === strip.kind} />
     </Column>
   );
 }
 
 /** The whole mix: what's on, how loud the mix plays, and Hear in mono. */
-function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onMono }: { strip: WholeMixStrip; selected: boolean; onOpen: () => void; width: number; fxH: number; faderH: number; mono: boolean; onMono: (on: boolean) => void }) {
+function WholeMixColumn({ strip, selected, onOpen, width, parts, mono, onMono }: { strip: WholeMixStrip; selected: boolean; onOpen: () => void; width: number; parts: MixerParts; mono: boolean; onMono: (on: boolean) => void }) {
   const c = useColors();
   return (
-    <Column color={c.ink} name="Whole mix" detail="" label="Whole mix" bold selected={selected} last width={width} onName={onOpen}>
-      <View style={{ height: fxH, gap: space.xs, overflow: 'hidden' }}>
+    <Column nameH={parts.name} color={c.ink} name="Whole mix" detail="" label="Whole mix" bold selected={selected} last width={width} onName={onOpen}>
+      <View style={{ height: parts.effects, gap: CHIP_GAP, overflow: 'hidden' }}>
         {strip.effects.map((e) => (
-          <EffectChip key={e} name={e} open={false} label={`${e} on the whole mix`} onPress={onOpen} />
+          <EffectChip height={parts.chip} key={e} name={e} open={false} label={`${e} on the whole mix`} onPress={onOpen} />
         ))}
         {strip.effects.length === 0 ? <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 13 }}>Nothing on</Text> : null}
       </View>
-      <View style={{ height: MIDDLE_H }} />
-      <MixMeter height={faderH} />
+      <View style={{ height: parts.middle }} />
+      <MixMeter height={parts.fader} />
       <Pressable
         accessibilityRole="switch"
         accessibilityLabel="Hear in mono"
         accessibilityState={{ checked: mono }}
         onPress={() => onMono(!mono)}
-        style={({ pressed }) => ({ height: BUTTONS_H, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: mono ? c.accentSoft : c.fill, opacity: pressed ? dim.pressed : 1 })}
+        style={({ pressed }) => ({ height: parts.buttons, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: mono ? c.accentSoft : c.fill, opacity: pressed ? dim.pressed : 1 })}
       >
         <Text numberOfLines={1} style={{ color: mono ? c.accent : c.ink, fontSize: size.micro, fontWeight: mono ? weight.semibold : weight.regular }}>
           Hear in mono

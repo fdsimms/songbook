@@ -243,6 +243,14 @@ export function isUntouched(song: Song): boolean {
   return song.updatedAt === song.createdAt && !song.lyrics.trim() && !song.notes.trim() && song.takes.length === 0 && song.tracks.length === 0 && !song.deletedTakes?.length;
 }
 
+/** What the band says in place of a made-up name until a new song has one of its own; tapping it names the song. */
+export const NAME_THIS_SONG = 'Name this song';
+
+/** Whether a song is as New song made it, under the made-up name it was given (`randomSongName`). */
+export function needsName(song: Song): boolean {
+  return isUntouched(song) && isRandomSongName(song.title.trim());
+}
+
 /** The take's file path inside the song folder: lossless audio (ALAC) in an .m4a by default. */
 export function takeFile(takeId: string, extension = 'm4a'): string {
   return `audio/${takeId}.${extension}`;
@@ -739,6 +747,7 @@ export function parseSong(text: string): Song {
     ...surenessOf(raw.sureness),
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
     ...(isFontId(raw.lyricsFont) ? { lyricsFont: raw.lyricsFont } : {}),
+    ...(typeof raw.scrollSpeed === 'number' && Number.isFinite(raw.scrollSpeed) && raw.scrollSpeed >= 0 ? { scrollSpeed: raw.scrollSpeed } : {}),
     ...(typeof raw.noteLoop === 'number' && (NOTE_LOOP_SIDES as readonly number[]).includes(raw.noteLoop) && raw.noteLoop > 0 ? { noteLoop: raw.noteLoop } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     ...workOnOf(raw.workOn, created),

@@ -13,7 +13,8 @@ import { saveMidiFile } from './midiFiles';
 import { sectionClipLength, sectionClipName, sectionClipSegments } from '../core/sectionClip';
 import { nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
-import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
+import { mixLength, mixOf, scheduleOf } from '../core/timeline';
+import { mixRefusal } from '../core/shareOffer';
 import { stillCleaning } from '../core/clean';
 import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
@@ -108,11 +109,8 @@ export interface SongRender {
 export async function songRender(full: Song, storage: Storage): Promise<{ ok: true; song: Song; render: SongRender } | { ok: false; reason: string }> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
-  const tuning = stillCleaning(song) ?? stillTuning(song);
-  if (tuning) return { ok: false, reason: tuning };
-  if (songLength(song) <= 0) return { ok: false, reason: 'There are no tracks to mix yet. Record one, or put a take on a track.' };
-  const silent = nothingHeardReason(song);
-  if (silent) return { ok: false, reason: silent };
+  const refused = mixRefusal(song);
+  if (refused) return { ok: false, reason: refused };
   const schedule = scheduleOf(song);
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
@@ -203,20 +201,24 @@ async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly 
 export async function shareTake(song: Song, take: Take, storage: Storage): Promise<void> {
   // No screen offers it; this is for the next one that would.
   if (take.reference) throw new Error("A reference is someone else's recording, so it isn't shared.");
-  const path = storage.library.path(song.id, take.file);
+  await shareRecording(storage.library.path(song.id, take.file), take.name, storage);
+}
+
+/** Opens the share sheet with a recording as it is on disk, under a name of its own. */
+export async function shareRecording(path: string, name: string, storage: Storage): Promise<void> {
   await storage.ensureDownloaded(path);
   // The share sheet and the receiving app show the file's own name, which on disk is a random id.
-  // A copy named after the take goes in the same temporary folder the mixes are written to.
+  // A copy with the name goes in the same temporary folder the mixes are written to.
   const temp = (await SongFiles?.folders())?.temp;
   if (!temp) {
-    await Share.share({ url: fileUrl(path), title: take.name });
+    await Share.share({ url: fileUrl(path), title: name });
     return;
   }
-  const ext = /\.(\w+)$/.exec(take.file)?.[1] ?? 'm4a';
+  const ext = /\.(\w+)$/.exec(path)?.[1] ?? 'm4a';
   const folder = `${temp.replace(/\/+$/, '')}/Exports`;
-  const named = `${folder}/${exportFileName(take.name)}.${ext}`;
+  const named = `${folder}/${exportFileName(name)}.${ext}`;
   await storage.files.makeDir(folder);
   await storage.files.remove(named).catch(() => undefined);
   await storage.files.copy(path, named);
-  await Share.share({ url: fileUrl(named), title: take.name });
+  await Share.share({ url: fileUrl(named), title: name });
 }

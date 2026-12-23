@@ -19,6 +19,7 @@ import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
 import { ScrapKindFilter } from '../ScrapKindFilter';
 import { ScrapPlay } from '../ScrapPlay';
+import { ShareScrap } from '../ShareScrap';
 import { StartSongFromScrap } from '../StartSongFromScrap';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { announce } from '../announce';
@@ -384,16 +385,20 @@ function ScrapRow({
     <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
         {scrap.audio ? (
-          <IconButton
-            icon={playing ? 'pause.fill' : 'play.fill'}
-            label={playing ? 'Pause the recording' : 'Play the recording'}
-            onPress={onPlay}
-            disabled={!canPlay}
-            color={c.onAccent}
-            background={c.accent}
-            diameter={36}
-            fallback={playing ? '❚❚' : '▶'}
-          />
+          <View style={{ gap: space.sm }}>
+            <IconButton
+              icon={playing ? 'pause.fill' : 'play.fill'}
+              label={playing ? 'Pause the recording' : 'Play the recording'}
+              onPress={onPlay}
+              disabled={!canPlay}
+              color={c.onAccent}
+              background={c.accent}
+              diameter={36}
+              fallback={playing ? '❚❚' : '▶'}
+            />
+            {/* Under Play, not beside it, so the words keep their width on the narrowest phone. */}
+            {selecting ? null : <ShareScrap scrap={scrap} onError={setStartError} />}
+          </View>
         ) : null}
         {selecting ? (
           <Pressable

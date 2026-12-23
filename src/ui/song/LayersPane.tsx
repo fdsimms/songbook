@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
+import { SongHint } from '../HintNote';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1008,6 +1009,7 @@ export function LayersPane({
             <SharePanel song={song} storage={storage} settings={settings} updateSettings={updateSettings} disabled={running} onClose={() => setSharing(false)} />
           </View>
         ) : null}
+        <SongHint tab="tracks" song={song} mixer={mixing} style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }} />
         {mixing ? (
           <Mixer song={song} change={change} selected={selection} onOpen={openFromMixer} comparing={transport.comparing} mono={transport.mono} onMono={transport.setMono} raw={transport.raw} onRaw={transport.setRaw} />
         ) : (

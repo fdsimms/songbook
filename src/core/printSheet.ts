@@ -1,9 +1,8 @@
-import { capoOf, letteredSections, parseLine } from './chords';
+import { sheetFacts } from './chordSheetText';
+import { letteredSections, parseLine } from './chords';
 import { chordUnder, lineKeys, sectionKey } from './keyChanges';
 import { sheetLines } from './repeats';
-import { isStandardTuning, tuningLabel } from './tuning';
 import type { Song } from './types';
-import { tempoLabel } from './timeline';
 
 /**
  * A song's chord sheet as a printable page (HTML for the system's print dialog, which also saves a
@@ -34,13 +33,7 @@ function lineHtml(raw: string, lettered: boolean, chordText: (chord: string, key
 }
 
 export function chordSheetHtml(song: Pick<Song, 'title' | 'key' | 'bpm' | 'beatsPerBar' | 'beatUnit' | 'capo' | 'tuning' | 'lyrics' | 'kind' | 'artist'>, chordText: (chord: string, key: string) => string = (c) => c): string {
-  const facts = [
-    song.kind === 'cover' && song.artist?.trim() ? song.artist.trim() : null,
-    song.key.trim() ? `Key of ${song.key.trim()}` : null,
-    capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
-    isStandardTuning(song.tuning) ? null : tuningLabel(song.tuning),
-    song.bpm ? tempoLabel(song) : null,
-  ].filter((f): f is string => !!f);
+  const facts = sheetFacts(song);
 
   const blocks: string[][] = [[]];
   const lettered = letteredSections(song.lyrics);

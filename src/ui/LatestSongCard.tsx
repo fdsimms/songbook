@@ -10,6 +10,8 @@ import { Icon } from './kit';
 import { MatchText } from './MatchText';
 import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
+import { isSampleSong, SAMPLE_BADGE, sampleLine } from '../core/sampleSong';
+import { useApp } from '../state/AppState';
 import { CoverBadge, STATUS_LABEL } from './StatusBadge';
 import { dim, radius, size, space, tabular, tracking, useColors, useRoomy, weight } from './theme';
 import { WaveformScrub } from './WaveformScrub';
@@ -75,7 +77,9 @@ export function LatestSongCard({
   // Where the play row sits in the card, for the play button laid over its gap.
   const [playTop, setPlayTop] = useState<number | null>(null);
   const edited = editedLabel(song.updatedAt, new Date());
-  const first = line !== null ? `"${line}"` : lyricPreview(song.lyricLines);
+  const { settings } = useApp();
+  const first = line !== null ? `"${line}"` : sampleLine(song, settings.hintsSeen) ?? lyricPreview(song.lyricLines);
+  const label = isSampleSong(song) ? SAMPLE_BADGE : STATUS_LABEL[song.status];
   const c = useColors();
   const white = c.onColor;
   return (
@@ -88,14 +92,14 @@ export function LatestSongCard({
         onLongPress={selecting ? undefined : onLongPress}
         accessibilityRole={selecting ? 'checkbox' : 'button'}
         accessibilityState={selecting ? { checked: !!picked } : undefined}
-        accessibilityLabel={`${song.title}, ${STATUS_LABEL[song.status]}`}
+        accessibilityLabel={`${song.title}, ${label}`}
         accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
         onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
         style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: CARD_SIDE_PADDING, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? dim.squeeze : 1 }], cursor: 'pointer' })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ backgroundColor: c.onSongSoft, borderRadius: radius.pill, paddingHorizontal: space.smd, paddingVertical: space.xxs }}>
-            <Text style={{ color: white, fontSize: size.caption, fontWeight: weight.bold }}>{STATUS_LABEL[song.status]}</Text>
+            <Text style={{ color: white, fontSize: size.caption, fontWeight: weight.bold }}>{label}</Text>
           </View>
           {song.kind === 'cover' ? <CoverBadge onColor /> : null}
           <View style={{ flex: 1 }} />

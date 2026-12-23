@@ -6,6 +6,7 @@ import { STRINGS, cellOf, noteLabel, noteText, showsTab, slotSeconds, stringAtRo
 import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
+import { NoTextScale } from '../AppFont';
 import { pressPosition } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { TabEditor } from './TabEditor';
@@ -34,11 +35,14 @@ export function TabLaneHeader({ song, color }: { song: Song; color: string }) {
     <View style={{ height: TAB_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
       <View style={{ width: 4, backgroundColor: color }} />
       <View style={{ paddingLeft: space.sm, paddingTop: TOP - 6 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {Array.from({ length: STRINGS }, (_, row) => (
-          <Text key={row} style={{ height: GAP, lineHeight: GAP, width: 14, color: c.inkSoft, fontSize: size.micro, fontWeight: weight.semibold }}>
-            {letters[stringAtRow(row)]}
-          </Text>
-        ))}
+        {/* A string's row is 12 points at any text size, so its letter and numbers keep theirs: larger, they cover each other. */}
+        <NoTextScale>
+          {Array.from({ length: STRINGS }, (_, row) => (
+            <Text key={row} style={{ height: GAP, lineHeight: GAP, width: 14, color: c.inkSoft, fontSize: size.micro, fontWeight: weight.semibold }}>
+              {letters[stringAtRow(row)]}
+            </Text>
+          ))}
+        </NoTextScale>
       </View>
       <Text style={{ position: 'absolute', left: 48, top: TAB_H / 2 - 8, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.bold }}>Tab</Text>
     </View>
@@ -86,9 +90,11 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
             accessibilityLabel={noteLabel(tuning, n)}
             style={{ position: 'absolute', left: left - noteW / 2, top: y - GAP / 2, width: noteW, height: GAP, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }}
           >
-            <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.micro, lineHeight: GAP, fontWeight: weight.bold }}>
-              {noteText(n)}
-            </Text>
+            <NoTextScale>
+              <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.micro, lineHeight: GAP, fontWeight: weight.bold }}>
+                {noteText(n)}
+              </Text>
+            </NoTextScale>
           </View>
         );
       })}

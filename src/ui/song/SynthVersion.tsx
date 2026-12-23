@@ -57,8 +57,7 @@ const COULDNT: Record<What, string> = {
 };
 
 /**
- * "Make a synth version", "Make a pad", "Make a tuned version", "Make a harmony", "Make a cleaned version" and "Make a louder version" on an open
- * take (src/core/synth.ts, src/core/tune.ts, src/core/harmony.ts, src/core/clean.ts): each makes a new take, newest at the
+ * Synth, Pad, Tuned, Harmony, Cleaned and Louder under "Make a new version" on an open take (TakeVersions.tsx, which adds Notes; src/core/synth.ts, src/core/tune.ts, src/core/harmony.ts, src/core/clean.ts): each makes a new take, newest at the
  * top of the list. A synth or tuned version or a harmony lines up with the take, so when the take is in Layers it can
  * go on a track beside it in one tap; a cleaned or louder version can take its place there.
  */
@@ -70,6 +69,8 @@ export function SynthVersion({
   change,
   disabled,
   tab,
+  extra,
+  quiet,
 }: {
   song: Song;
   take: Take;
@@ -79,6 +80,10 @@ export function SynthVersion({
   disabled: boolean;
   /** The tab the take is open on, which the activity bar goes back to for this work. */
   tab: 'takes' | 'layers';
+  /** One more button at the end of the row. */
+  extra?: React.ReactNode;
+  /** Leaves the row of buttons out, while another form is open in its place. */
+  quiet?: boolean;
 }) {
   const c = useColors();
   const [state, setState] = useState<State>({ kind: 'idle' });
@@ -239,33 +244,36 @@ export function SynthVersion({
   const inLayers = state.kind === 'made' && state.what !== 'pad' && clipsUsingTake(song, take.id) > 0;
   return (
     <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-        <Button title="Make a synth version" icon="pianokeys" disabled={!storage || disabled} onPress={() => setState({ kind: 'synth', voice: 'bright', mode: 'chords' })} />
-        <Button
-          title="Make a pad"
-          icon="waveform"
-          disabled={!storage || disabled}
-          onPress={() => setState({ kind: 'pad', at: Math.min(lastStart, loudestMoment(peaks, PEAK_BUCKET)), length: Math.min(1, lengths.length - 1) })}
-        />
-        <Button title="Make a tuned version" icon="tuningfork" disabled={!storage || disabled} onPress={() => setState({ kind: 'tune', settings: tunedVersionStart(song, take) })} />
-        <Button title="Make a harmony" icon="music.quarternote.3" disabled={!storage || disabled} onPress={() => setState({ kind: 'harmony', settings: harmonyStart(song, take) })} />
-        <Button
-          title="Make a louder version"
-          icon="speaker.wave.2.fill"
-          disabled={!storage || disabled || !!boostUnavailable() || !!boostRefusal(take)}
-          onPress={() => storage && void run('louder', (p) => makeLouderVersion(song, take, storage, p))}
-        />
-        <Button
-          title="Make a cleaned version"
-          icon="wand.and.stars"
-          disabled={!storage || disabled}
-          // A hum already set on a track that plays the take stands; otherwise the hum found is picked once it's heard.
-          onPress={() => {
-            const settings = cleanedVersionStart(song, take, null);
-            setState({ kind: 'clean', settings, humSet: settings.hum !== null });
-          }}
-        />
-      </View>
+      {quiet ? null : (
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+          <MakeButton title="Synth" what="a synth version" disabled={!storage || disabled} onPress={() => setState({ kind: 'synth', voice: 'bright', mode: 'chords' })} />
+          <MakeButton
+            title="Pad"
+            what="a pad"
+            disabled={!storage || disabled}
+            onPress={() => setState({ kind: 'pad', at: Math.min(lastStart, loudestMoment(peaks, PEAK_BUCKET)), length: Math.min(1, lengths.length - 1) })}
+          />
+          <MakeButton title="Tuned" what="a tuned version" disabled={!storage || disabled} onPress={() => setState({ kind: 'tune', settings: tunedVersionStart(song, take) })} />
+          <MakeButton title="Harmony" what="a harmony" disabled={!storage || disabled} onPress={() => setState({ kind: 'harmony', settings: harmonyStart(song, take) })} />
+          <MakeButton
+            title="Louder"
+            what="a louder version"
+            disabled={!storage || disabled || !!boostUnavailable() || !!boostRefusal(take)}
+            onPress={() => storage && void run('louder', (p) => makeLouderVersion(song, take, storage, p))}
+          />
+          <MakeButton
+            title="Cleaned"
+            what="a cleaned version"
+            disabled={!storage || disabled}
+            // A hum already set on a track that plays the take stands; otherwise the hum found is picked once it's heard.
+            onPress={() => {
+              const settings = cleanedVersionStart(song, take, null);
+              setState({ kind: 'clean', settings, humSet: settings.hum !== null });
+            }}
+          />
+          {extra}
+        </View>
+      )}
       {state.kind === 'failed' ? (
         <Body soft>
           {COULDNT[state.what]} {state.reason}
@@ -298,6 +306,11 @@ export function SynthVersion({
       ) : null}
     </View>
   );
+}
+
+/** One thing to make from a take: its short name on the row, and the whole of it to VoiceOver ("Make a synth version"). */
+export function MakeButton({ title, what, disabled, onPress }: { title: string; what: string; disabled: boolean; onPress: () => void }) {
+  return <Button title={title} accessibilityLabel={`Make ${what}`} small disabled={disabled} onPress={onPress} style={{ minHeight: 40 }} />;
 }
 
 export function SubLabel({ children }: { children: string }) {

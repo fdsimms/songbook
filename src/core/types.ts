@@ -12,6 +12,7 @@
  * Every time is in seconds. Dates are ISO strings.
  */
 
+import type { HintId } from './hints';
 import type { AppearanceSettings, FontId } from './appearance';
 import type { SongColorKey } from './songColor';
 import type { RecentControl } from './effectSearch';
@@ -745,6 +746,8 @@ export interface Song {
   sureness?: LineSureness[];
   /** The font this song's lyrics are in, picked in Song details (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
   lyricsFont?: FontId;
+  /** How fast the performance view scrolls this song (src/core/perform.ts `setScrollSpeed`); 0 is off. Not here until it's set. */
+  scrollSpeed?: number;
   /** Seconds of the song a note's loop in the Notes editor plays on each side of the note (src/core/notes.ts `NOTE_LOOP_SIDES`). Absent is just the note. */
   noteLoop?: number;
   /** The color picked in Song details (src/core/songColor.ts). Absent is the one the song's id gives. */
@@ -845,6 +848,8 @@ export interface Setlist {
   notes: string;
   /** The key and capo a song is played in for this setlist, by song id (src/core/setlist.ts `setGig`); a song not here is played as it is. */
   gigs?: Record<string, SetlistGig>;
+  /** The breaks between its songs, in playing order; not here when there are none. */
+  breaks?: SetlistBreak[];
   createdAt: string;
   updatedAt: string;
 }
@@ -853,6 +858,17 @@ export interface Setlist {
 export interface SetlistGig {
   key?: string;
   capo?: number;
+  /** Shown above the words in the performance view ("Start on the riff, wait for the drums"). */
+  note?: string;
+  /** How long it takes to play, in seconds, in place of what its recordings say. */
+  length?: number;
+}
+
+/** A break in a setlist: `after` is how many of `songIds` come before it, so a Tinpan that doesn't know breaks can still reorder the songs. */
+export interface SetlistBreak {
+  id: string;
+  after: number;
+  minutes: number;
 }
 
 export type AlbumKind = 'album' | 'ep';
@@ -961,10 +977,14 @@ export interface Settings {
   scrubToHear: boolean;
   /** While recording, a moment is marked this many seconds before the tap, since it's tapped after it's heard (src/core/marks.ts `markTime`). */
   markBackUp: number;
-  /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
+  /** This device was used with a version that opened the walkthrough by itself, so it isn't new (src/core/sampleSong.ts `addsSample`). Read, no longer set. */
   walkthroughSeen: boolean;
+  /** The sample song has been offered to this device: put in the list, or passed over for songs already there (src/core/sampleSong.ts). */
+  sampleAdded: boolean;
   /** The hint above the mixer's strips, about dragging a track's name onto the song reverb or song echo, has been dismissed or followed (src/ui/song/SendDrag.tsx). */
   sendDragHintSeen: boolean;
+  /** Notes shown once that the person has put away (src/core/hints.ts). */
+  hintsSeen: HintId[];
   /** Spotlight's latest searches, newest first, offered while its field is empty (src/core/spotlight.ts `rememberSearch`). */
   recentSearches: string[];
   /** Effects opened from Spotlight, newest first, the picked track's offered while its field is empty (src/core/effectSearch.ts `rememberControl`). */

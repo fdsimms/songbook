@@ -1,3 +1,4 @@
+import { parseHintsSeen } from './hints';
 import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
 import { SAVED_LYRICS_FOLDER, newestSavedFirst, parseSaved, savedLyricsFile, serializeSaved, type SavedLyrics } from './savedLyrics';
@@ -187,7 +188,9 @@ export const DEFAULT_SETTINGS: Settings = {
   scrubToHear: false,
   markBackUp: DEFAULT_MARK_BACK,
   walkthroughSeen: false,
+  sampleAdded: false,
   sendDragHintSeen: false,
+  hintsSeen: [],
   recentSearches: [],
   recentControls: [],
   takeGroups: {},
@@ -256,7 +259,9 @@ export function parseSettings(text: string | null): Settings {
       tapToUndo: typeof raw.tapToUndo === 'boolean' ? raw.tapToUndo : DEFAULT_SETTINGS.tapToUndo,
       markBackUp: (MARK_BACK_CHOICES as readonly unknown[]).includes(raw.markBackUp) ? (raw.markBackUp as number) : DEFAULT_SETTINGS.markBackUp,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
+      sampleAdded: typeof raw.sampleAdded === 'boolean' ? raw.sampleAdded : DEFAULT_SETTINGS.sampleAdded,
       sendDragHintSeen: typeof raw.sendDragHintSeen === 'boolean' ? raw.sendDragHintSeen : DEFAULT_SETTINGS.sendDragHintSeen,
+      hintsSeen: parseHintsSeen(raw.hintsSeen),
       takeGroups: parseTakeGroups(raw.takeGroups),
       panels: parsePanels(raw.panels),
       recentSearches: Array.isArray(raw.recentSearches) ? raw.recentSearches.filter((r): r is string => typeof r === 'string' && r.trim() !== '').slice(0, RECENT_LIMIT) : DEFAULT_SETTINGS.recentSearches,
@@ -1076,20 +1081,10 @@ export class Library {
   /** Saves the plugin settings file `stateFile` of song `songId` as `preset`: the settings are copied first, so a preset is never written without them. */
   async savePluginPreset(preset: PluginPreset, songId: string, stateFile: string): Promise<void> {
     await this.files.makeDir(join(this.root, PLUGIN_PRESETS));
-    await this.replacePluginPresetFile(preset.id, this.path(songId, stateFile));
-    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
-  }
-
-  /** Replaces a preset's settings with the song's file (Update to the current settings), and when it was saved. */
-  async updatePluginPreset(preset: PluginPreset, songId: string, stateFile: string): Promise<void> {
-    await this.replacePluginPresetFile(preset.id, this.path(songId, stateFile));
-    await this.renamePluginPreset(preset);
-  }
-
-  private async replacePluginPresetFile(id: string, from: string): Promise<void> {
-    const to = this.pluginPresetPath(pluginPresetFile(id));
+    const to = this.pluginPresetPath(pluginPresetFile(preset.id));
     if (await this.files.exists(to)) await this.files.remove(to);
-    await this.files.copy(from, to);
+    await this.files.copy(this.path(songId, stateFile), to);
+    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
   }
 
   /** Writes the preset as it is now (a new name). Its settings stay where they are. */

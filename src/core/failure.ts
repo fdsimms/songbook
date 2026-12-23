@@ -57,3 +57,12 @@ export function unreadSongText(e: unknown): string {
   if (e instanceof SyntaxError) return "The song's file is damaged, so its words and tracks can't be shown. Its recordings are still in its folder.";
   return failureText('It may still be downloading from iCloud Drive.', e);
 }
+
+/**
+ * What "Copy the details" on a screen that broke copies: where it was, the version and system, and the error
+ * with where it came from. Nothing of the person's songs: only the first lines of the trace, which name code.
+ */
+export function errorReport(error: unknown, at: { screen: string; version: string; system: string }): string {
+  const stack = error instanceof Error && error.stack ? error.stack.split('\n').filter((l) => /^\s*at |@/.test(l)).slice(0, 12).map((l) => l.trim()) : [];
+  return ['Tinpan stopped working on a screen', `Screen: ${at.screen}`, `Version: ${at.version}`, `System: ${at.system}`, `Error: ${errorDetail(error)}`, ...stack].join('\n');
+}

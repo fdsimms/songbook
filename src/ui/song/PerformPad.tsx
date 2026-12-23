@@ -36,7 +36,7 @@ interface Touch {
 }
 
 /**
- * The Perform section of a track's panel: a pad where one finger sets two effects at once (the pair is picked
+ * The Effect pad section of a track's panel: a pad where one finger sets two effects at once (the pair is picked
  * above it). With Record on and the song playing, a drag is written into both effects' lines
  * (src/core/padLines.ts `writeSpan`); with Record off it only sets the effects while the finger is down and,
  * when it lifts, leaves them there or puts them back. What the pad writes is the effects' lines, so it is
@@ -52,14 +52,14 @@ export function PerformFold({ track, playing, position, edit, disabled }: { trac
   // A roomy window plays the pad in a panel beside the timeline, so the lanes can be watched while it is played.
   if (roomy) {
     return (
-      <Fold title="Perform" summary={pair.name} open={open} onOpen={setOpen}>
+      <Fold title="Effect pad" summary={pair.name} open={open} onOpen={setOpen}>
         <Button title={floating ? 'Close pad' : 'Open pad'} kind="secondary" onPress={() => setFloating(!floating)} />
         <PanelSheet
           id="performPad"
           open={floating}
           onClose={() => setFloating(false)}
           size={{ width: 360, height: 560 }}
-          header={<SheetHeader title="Perform" subtitle={track.name} onDone={() => setFloating(false)} />}
+          header={<SheetHeader title="Effect pad" subtitle={track.name} onDone={() => setFloating(false)} />}
         >
           {pad}
         </PanelSheet>
@@ -67,7 +67,7 @@ export function PerformFold({ track, playing, position, edit, disabled }: { trac
     );
   }
   return (
-    <Fold title="Perform" summary={pair.name} open={open} onOpen={setOpen}>
+    <Fold title="Effect pad" summary={pair.name} open={open} onOpen={setOpen}>
       {pad}
     </Fold>
   );

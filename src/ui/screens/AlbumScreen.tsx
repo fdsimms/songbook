@@ -1,7 +1,7 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { useState } from 'react';
-import { Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addToAlbum, albumProgress, albumSongs, editAlbum, KIND_LABEL, moveInAlbum, removeFromAlbum, UNTITLED_ALBUM } from '../../core/album';
 import { errorDetail } from '../../core/failure';
@@ -12,6 +12,7 @@ import { useAlbum } from '../../state/useAlbums';
 import { CoverEditor } from '../album/CoverEditor';
 import { MasteringRow } from '../album/MasteringRow';
 import { ReleaseDate } from '../album/ReleaseDate';
+import { DragGrip, DragRow, DragScrollView, useDragRows } from '../DragRows';
 import { Body, Button, Card, Divider, Field, Gone, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
@@ -22,7 +23,7 @@ import { size, space, useColors, useContentMax, weight } from '../theme';
 
 const KINDS: AlbumKind[] = ['album', 'ep'];
 
-/** One album or EP: its cover art and details, its songs in track order (moved up and down, or taken off), and adding more. */
+/** One album or EP: its cover art and details, its songs in track order (dragged, or taken off), and adding more. */
 export function AlbumScreen({ id }: { id: string }) {
   const contentWidth = useContentMax(COLUMN.list);
   const c = useColors();
@@ -33,6 +34,11 @@ export function AlbumScreen({ id }: { id: string }) {
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
   const previews = useSongPreviews(songs, useIsFocused() && adding);
+  const live = album ? albumSongs(album, songs) : [];
+  const move = (from: number, to: number) => {
+    if (live[from] && live[to]) change((a) => moveInAlbum(a, live[from].index, live[to].index, new Date()));
+  };
+  const drag = useDragRows(live.map(({ song }) => song.id), move);
 
   if (missing) {
     return (
@@ -43,7 +49,6 @@ export function AlbumScreen({ id }: { id: string }) {
     );
   }
   if (!album) return <ScreenHeader />;
-  const live = albumSongs(album, songs);
   const now = () => new Date();
 
   function confirmDelete() {
@@ -78,7 +83,7 @@ export function AlbumScreen({ id }: { id: string }) {
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={album.name.trim() || UNTITLED_ALBUM} />
-      <ScrollView
+      <DragScrollView
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
@@ -112,14 +117,15 @@ export function AlbumScreen({ id }: { id: string }) {
           {live.length > 0 ? (
             <Card>
               {live.map(({ index, song }, n) => (
-                <View key={song.id}>
+                <DragRow key={song.id} rows={drag} id={song.id}>
                   {n > 0 ? <Divider inset={space.lg} /> : null}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.md, paddingRight: space.xs, minHeight: 56 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingRight: space.xs, minHeight: 56 }}>
+                    <DragGrip rows={drag} id={song.id} name={song.title} hint="Drag up or down to change its track number." onStep={(by) => move(n, n + by)} />
                     {/* Its track number, in the song's color. */}
                     <View style={{ marginRight: space.sm }}>
                       <SongTile color={song.color} text={String(n + 1)} side={36} />
                     </View>
-                    {/* The badges sit under the title, so the three buttons still fit on the narrowest phone. */}
+                    {/* The badges sit under the title, so the title keeps its width on the narrowest phone. */}
                     <View style={{ flex: 1, minWidth: 0, gap: space.xs, paddingVertical: space.sm }}>
                       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }} numberOfLines={2} onPress={() => void open(song.id)}>
                         {song.title}
@@ -129,11 +135,9 @@ export function AlbumScreen({ id }: { id: string }) {
                         {song.kind === 'cover' ? <CoverBadge /> : null}
                       </View>
                     </View>
-                    <IconButton icon="arrow.up" label={`Move ${song.title} up`} disabled={n === 0} onPress={() => change((a) => moveInAlbum(a, index, live[n - 1].index, now()))} fallback="↑" />
-                    <IconButton icon="arrow.down" label={`Move ${song.title} down`} disabled={n === live.length - 1} onPress={() => change((a) => moveInAlbum(a, index, live[n + 1].index, now()))} fallback="↓" />
-                    <IconButton icon="minus.circle" label={`Take ${song.title} off the album`} color={c.danger} onPress={() => change((a) => removeFromAlbum(a, song.id, now()))} fallback="−" />
+                    <IconButton icon="minus.circle" label={`Take ${song.title} off the album`} color={c.danger} onPress={() => change((a) => removeFromAlbum(a, song.id, now()))} fallback="⊖" />
                   </View>
-                </View>
+                </DragRow>
               ))}
             </Card>
           ) : null}
@@ -174,7 +178,7 @@ export function AlbumScreen({ id }: { id: string }) {
         <View style={{ flexDirection: 'row' }}>
           <Button title="Delete album" icon="trash" kind="danger" onPress={confirmDelete} />
         </View>
-      </ScrollView>
+      </DragScrollView>
     </View>
   );
 }

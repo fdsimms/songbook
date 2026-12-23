@@ -14,6 +14,7 @@ const FILES = [
   'src/ui/screens/Settings.tsx',
   'src/ui/RecordingGroup.tsx',
   'src/ui/SharingGroup.tsx',
+  'src/ui/AboutGroup.tsx',
   'src/ui/screens/MicrophoneSettings.tsx',
   'src/ui/InterfaceInputs.tsx',
   'src/ui/screens/DelaySettings.tsx',

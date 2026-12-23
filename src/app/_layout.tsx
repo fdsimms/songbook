@@ -1,7 +1,7 @@
 // First, so every Text and TextInput draws in the chosen font before anything renders (src/ui/AppFont.tsx).
 import { AppearanceScope } from '../ui/AppFont';
 import '../state/dateStyle';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { SpotlightHost } from '../ui/Spotlight';
 import { AppKeys } from '../ui/AppKeys';
 import { CloseButton } from '../ui/CloseButton';
 import { NavigationColors } from '../ui/NavigationColors';
+import { ScreenError, ScreenErrorBoundary } from '../ui/ScreenError';
 import { View } from 'react-native';
 import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
@@ -65,6 +66,8 @@ function Screens() {
       <View style={{ flex: 1, minWidth: 0 }}>
       <NowPlayingDock>
         <Stack
+          // A screen that breaks says so in its own place, with the ones under it still there.
+          screenLayout={({ route, children }) => <ScreenErrorBoundary screen={route.name}>{children}</ScreenErrorBoundary>}
           screenOptions={({ route }) => ({
             headerShown: false,
             // iOS 26 makes the swipe back work from anywhere on the screen by default, which takes every
@@ -96,6 +99,7 @@ function Screens() {
           <Stack.Screen name="setlist/[id]" />
           <Stack.Screen name="perform/[id]" />
           <Stack.Screen name="activity" />
+          <Stack.Screen name="licenses" />
           <Stack.Screen name="walkthrough" options={{ presentation: 'modal', animation: 'default' }} />
         </Stack>
       </NowPlayingDock>
@@ -104,6 +108,11 @@ function Screens() {
       </View>
     </>
   );
+}
+
+/** What's left when something outside any one screen breaks. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return <ScreenError screen="The whole app" error={error} onRetry={() => void retry()} />;
 }
 
 export default function RootLayout() {

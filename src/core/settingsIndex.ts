@@ -62,4 +62,6 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'randomFont', title: 'Random font', group: 'Appearance', keywords: ['typeface', 'font', 'shuffle', 'different'], route: '/font' },
   { id: 'lyricsFont', title: 'Lyrics font', group: 'Appearance', keywords: ['typeface', 'chord sheet', 'font'], route: '/lyrics-font' },
   { id: 'walkthrough', title: 'How Tinpan works', group: null, keywords: ['help', 'tour', 'walkthrough', 'guide', 'start'], route: '/walkthrough' },
+  { id: 'licenses', title: 'Licenses', group: 'About', keywords: ['about', 'credits', 'copyright', 'legal', 'fonts', 'open source'], route: '/licenses' },
+  { id: 'version', title: 'Version', group: 'About', keywords: ['about', 'app', 'number', 'update'] },
 ];

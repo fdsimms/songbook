@@ -49,10 +49,6 @@ describe('Library plugin presets', () => {
     const file = await lib.copyPluginPreset(p.id, to.id, pluginStateFile('p2', NOW));
     expect(await files.readText(lib.path(to.id, file))).toBe('settings');
 
-    await files.writeText(lib.path(from.id, 'plugins/p1-def.aupreset'), 'newer');
-    await lib.updatePluginPreset(p, from.id, 'plugins/p1-def.aupreset');
-    expect(await files.readText('/songs/Plugin presets/a.aupreset')).toBe('newer');
-
     await lib.renamePluginPreset({ ...p, name: 'Wide' });
     expect((await lib.listPluginPresets())[0].name).toBe('Wide');
 

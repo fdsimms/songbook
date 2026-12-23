@@ -8,7 +8,10 @@ synth.
 ## What it does
 
 - **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
-  finds a song by its title, tags or any line of its lyrics.
+  finds a song by its title, tags or any line of its lyrics. New song opens on an empty page with the
+  cursor in it; tap Name this song when it has a name, and Add key, tempo and more when it has those.
+- **A sample song** is there the first time Tinpan opens, with a note on each tab about what to try. It
+  can be changed or deleted like any other, and isn't added again.
 - **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference** (any song can have one, see Compare with a reference), from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. On the Tracks tab it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks. A cover can also **link to the original on Apple Music** (Song details, Original recording): Tinpan searches Apple Music for the title and artist, you pick the song, and Play streams it with your subscription, with a bar under every screen to pause or move to a part. That is only a link: the audio stays with Apple, so it can't be looped, sped up or recorded along with, which is what a reference take is for. It's off until Settings, Apple Music is turned on, since searching sends the title and artist to Apple.
 - **Takes** are every recording made for a song, like a voice memo list, grouped under the track each one
   is on, with the recordings on no track at the top. Record a take counts in and clicks along like a new track
@@ -119,7 +122,7 @@ synth.
   get from the App Store. A track on one has the instrument's presets and its own controls, where Play plays the
   track's notes over and over as you change them. Tinpan plays the notes through it into the track's sound, so the song
   still plays on a device that doesn't have the instrument; only a change to the notes waits for one that does. Open a
-  take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
+  take and tap Notes, under Make a new version: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
   Nothing is recorded onto it. Add synth track (under + on a phone, with Add audio track and Add drums) makes an empty Keys track and opens where notes
@@ -173,7 +176,7 @@ synth.
   a new take, from the Takes tab, and put it on its track in place of the original. A stereo recording
   stays stereo.
 - **Louder version**: a recording that came in quiet can be turned up for good. Open the take on the Takes tab and
-  tap Make a louder version: it makes a new take with its loudest moment just under full volume, and
+  tap Louder, under Make a new version: it makes a new take with its loudest moment just under full volume, and
   you can put it on its track in place of the original. A silent take, or one already that loud, is
   refused with the reason.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
@@ -279,7 +282,10 @@ synth.
 - **Record an idea from anywhere**: Record an idea on the song list (⌘R), a Control Center and Lock
   Screen control, the Action button, Shortcuts and Siri ("Record an idea in Tinpan") open Scraps
   recording, so a quick idea doesn't need a song yet.
-- **Share** a whole song mixed down to one .m4a (mute and solo included, and Share says which tracks
+- **Share** (first in a song's More menu) sends the lyrics and chords as text with the chords above the words,
+  as a ChordPro file for other chord sheet apps, or printed or saved as a PDF, and the recordings as one
+  mix or a single take. A recorded scrap has a Share button of its own.
+- **Sharing the mix**: a whole song mixed down to one .m4a (mute and solo included, and Share says which tracks
   they leave out), or a single take as recorded. The mix can be left as mixed (turned down only as far
   as keeps its true peak at -1 dBTP) or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
   with a limiter holding the true peak (between samples too) at -1 dBTP, and says how loud it came out.
@@ -302,7 +308,11 @@ synth.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
   to a recent song right there (done when you next open Tinpan), and open Tinpan.
-- **Import audio**: the song list's Import audio button picks one or more audio files from Files (a
+- **Import lyrics and chords** (the + on the song list, or Import in a wide window) starts a song from words
+  written somewhere else: a ChordPro file, or text with the chords typed on the line above the words,
+  pasted or opened from Files. The title, key, capo and tempo are read when they're there, the song is
+  shown as it will look before it's made, and anything that can't be brought in is listed.
+- **Import audio**: Import audio, beside it, picks one or more audio files from Files (a
   GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them
   under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
   a take. GarageBand projects themselves can't be opened.
@@ -334,12 +344,15 @@ synth.
   them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
   before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.
 - **Perform**: the chord sheet large, with the screen kept on, scrolling by itself at a set speed or
-  over the song's length. Arrow keys and page-turner pedals move it.
-- **Setlists** put songs in playing order and step through them in the performance view.
+  over the song's length (tap Scrolling), and each song keeps its own speed. The key, capo, tuning and tempo are over the
+  words, and what's left to work on is behind the pencil. Turned sideways, everything over the words
+  is on one line. Arrow keys and page-turner pedals move it, and in a setlist a press at the end of a
+  song goes to the next one.
+- **Setlists** put songs and breaks in playing order, dragged by their handles, say how long the set takes, and step through
+  them in the performance view. Each song can have its own key, capo, length and note for that set.
 - **Albums and EPs** put songs in track order, with a release date, notes and cover art picked from
   Photos, and say how many of their songs are done. A song on one shows its track number at the top
   of its Lyrics tab. Albums and setlists share a screen (the list button on the song list).
-- **Print or save as PDF** a song's chord sheet.
 - **Merge into another song** (a song's More menu), for lyrics started in a new song when the music
   was already in another one. Its lyrics go after the other song's lyrics, its takes and tracks are
   added there, along with its sections, notes, tags and things to work on, and the other song keeps
@@ -360,7 +373,7 @@ synth.
   result. Every other screen has a search button (⌘K on the Mac) that opens the same search as a
   sheet, with your recent searches and songs while it's empty. It also finds commands: New song and
   Record an idea anywhere, and in a song Play, Record a take, Speed and key, the tuner, Perform and
-  Print. In a song you can type a change with its value, "tempo 92", "key Am" or "capo 3": it only
+  Share. In a song you can type a change with its value, "tempo 92", "key Am" or "capo 3": it only
   happens when you tap it, and the row then says what it was, with Undo. In a song it also finds the
   song's own sections, takes, tracks, things to work on and panels (Song details, the lyrics font,
   Song reverb, Whole mix), and opens each where it is, with Loop and Play from for every section. With a track picked
@@ -425,6 +438,8 @@ record or play, and nothing it does is saved.
 - `src/core/wordsData.ts`: the pronouncing dictionary behind syllables and rhymes, generated by
   `scripts/build-words.mjs` from the CMU Pronouncing Dictionary (BSD-style license) and, for word
   order only, FrequencyWords (CC BY-SA 4.0). The script's header says where to download both.
+- `src/core/licensesData.ts`: the licenses shown in Settings, Licenses, generated by `scripts/build-licenses.mjs` from what
+  the app installs and `assets/licenses/`. Run it after adding, removing or updating a dependency.
 - `assets/`: the app icon (light and dark), the launch screen's picture and the favicon, all drawn
   by `scripts/build-icons.mjs`. Change the drawing there and run `node scripts/build-icons.mjs`;
   don't edit the PNGs.

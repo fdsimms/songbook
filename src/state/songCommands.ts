@@ -21,6 +21,7 @@ export function useSongCommands({
   openPractice,
   openTuner,
   perform,
+  share,
   print,
   merge,
   playFrom,
@@ -37,6 +38,8 @@ export function useSongCommands({
   openPractice: () => void;
   openTuner: () => void;
   perform: () => void;
+  /** Opens the Share sheet. */
+  share: () => void;
   print: () => void;
   /** Opens Merge into a song, which asks before merging. */
   merge: () => void;
@@ -60,6 +63,7 @@ export function useSongCommands({
       { id: 'song-practice', title: 'Speed and key', subtitle: 'Practice it slower or in another key', keywords: ['slow', 'slower', 'faster', 'transpose', 'pitch', 'practice'], run: openPractice },
       { id: 'song-tuner', title: 'Tuner', keywords: ['tune', 'guitar', 'pitch'], run: openTuner },
       { id: 'song-perform', title: 'Perform', keywords: ['stage', 'live', 'gig', 'teleprompter', 'full screen'], run: perform },
+      { id: 'song-share', title: 'Share this song', keywords: ['share', 'send', 'export', 'chordpro', 'text', 'mix', 'message'], run: share },
       // The web preview's print would print the page itself.
       ...(Platform.OS === 'web' ? [] : [{ id: 'song-print', title: 'Print or save as PDF', keywords: ['pdf', 'chord sheet', 'paper'], run: print }]),
       { id: 'song-merge', title: 'Merge into another song', subtitle: 'Adds its lyrics, takes and tracks to another song', keywords: ['merge', 'combine', 'join', 'move'], run: merge },

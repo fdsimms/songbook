@@ -974,7 +974,7 @@ export function Mark({ kind, on, size: s = 22 }: { kind: 'radio' | 'check' | 'ti
 }
 
 /** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */
-export function Row({ title, subtitle, children, onPress, icon, fallback }: { title: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void; icon?: SFSymbol; fallback?: string }) {
+export function Row({ title, subtitle, children, onPress, icon, fallback, expanded }: { title: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void; /** For a row that opens more rows under it: whether they show. */ expanded?: boolean; icon?: SFSymbol; fallback?: string }) {
   const c = useColors();
   const hover = useHover();
   const body = (pressed: boolean) => (
@@ -987,7 +987,7 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
         {subtitle ? <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{subtitle}</Text> : null}
       </View>
       {children}
-      {onPress ? <Icon name="chevron.right" color={c.inkFaint} size={13} fallback="›" /> : null}
+      {onPress ? <Icon name={expanded === undefined ? 'chevron.right' : expanded ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={expanded === undefined ? '›' : expanded ? '⌃' : '⌄'} /> : null}
     </View>
   );
   if (!onPress) return body(false);
@@ -995,6 +995,7 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
     <Pressable
       {...hover.props}
       accessibilityRole="button"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       onPress={onPress}
       style={{ cursor: 'pointer' }}
     >

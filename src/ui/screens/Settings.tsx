@@ -17,6 +17,7 @@ import { HelpGroup } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { RecordingGroup } from '../RecordingGroup';
 import { SharingGroup } from '../SharingGroup';
+import { AboutGroup } from '../AboutGroup';
 import { useRoute } from './DelaySettings';
 import { outputLabel } from '../../core/output';
 import { ScreenHeader } from '../ScreenHeader';
@@ -242,6 +243,10 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
         <Group>
           <Row title="How Tinpan works" subtitle="From an idea to a shared mix" icon="questionmark.circle" fallback="?" onPress={() => router.push('/walkthrough')} />
         </Group>
+
+        <View {...anchor('About')}>
+          <AboutGroup />
+        </View>
       </ScrollView>
     </View>
   );

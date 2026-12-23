@@ -220,7 +220,7 @@ function Differences({ name, differences, note }: { name: string; differences: R
 }
 
 /** The A/B button in the bar at the bottom of Layers, once the song has a reference: switches between the mix and it. */
-export function ABButton({ song, transport }: { song: Song; transport: Transport }) {
+export function ABButton({ song, transport, diameter }: { song: Song; transport: Transport; diameter?: number }) {
   const c = useColors();
   const { settings } = useApp();
   const { comparing, setComparing, stream } = transport;
@@ -232,6 +232,7 @@ export function ABButton({ song, transport }: { song: Song; transport: Transport
   return (
     <IconButton
       label={onRef ? 'Hear your mix' : `Hear ${name}, the reference`}
+      diameter={diameter}
       background={onRef ? c.reference : c.fill}
       onPress={() => (streamed ? void stream.flip() : setComparing((cur) => (cur ? { ...cur, hearing: cur.hearing === 'reference' ? 'mix' : 'reference' } : startComparing('reference'))))}
     >

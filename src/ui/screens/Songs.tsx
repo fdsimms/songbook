@@ -12,7 +12,7 @@ import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../cor
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
-import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
+import { useSampleSong } from '../../state/useSampleSong';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
 import { recordIdeaHref } from '../../state/appCommands';
@@ -21,6 +21,7 @@ import { playFileOf, playKeyOf } from '../../state/songPlay';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Empty, Icon, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
 import { SongsAway } from '../SongsAway';
+import { ImportSong } from '../ImportSong';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
@@ -40,7 +41,8 @@ import { useJobs } from '../../state/jobs';
 import { useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongWaveTile } from '../SongTile';
-import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
+import { CoverBadge, SampleBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
+import { isSampleSong, sampleLine } from '../../core/sampleSong';
 import { dim, radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
 import { useHover } from '../useHover';
 import { openRoute } from '../../state/openRoute';
@@ -95,10 +97,11 @@ export function Songs() {
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<KindFilter>('all');
   const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [inboxKey, setInboxKey] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const focused = useIsFocused();
-  useFirstRunWalkthrough(focused);
+  useSampleSong();
   // A song still playing from its closed screen has its bar above the two buttons.
   const now = useNowPlaying();
   const carried = !!now?.carried;
@@ -257,6 +260,12 @@ export function Songs() {
     else a.run();
   };
 
+  // What comes in from outside: words and chords, or recordings.
+  const imports = [
+    { title: 'Import lyrics and chords', icon: 'text.document' as const, disabled: !storage || busy, onPress: () => setImporting(true) },
+    ...(canPickAudioFiles && storage?.inboxRoot ? [{ title: 'Import audio', icon: 'square.and.arrow.down' as const, disabled: busy, onPress: () => void importAudio() }] : []),
+  ];
+
   function latestCard(item: (typeof shown)[number]) {
     return (
       <LatestSongCard
@@ -298,7 +307,7 @@ export function Songs() {
             fallback="⇅"
             items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
           />
-          {canPickAudioFiles && storage?.inboxRoot ? <BarButton compact title="Import audio" onPress={() => void importAudio()} disabled={busy} /> : null}
+          <HeaderMenu label="Import" text="Import" icon="square.and.arrow.down" fallback="⇩" items={imports} />
           <BarButton compact title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} />
           <BarButton compact title="Record an idea" record onPress={recordIdea} disabled={!storage} />
         </View>
@@ -309,19 +318,12 @@ export function Songs() {
           <BigTitle fit>Songs</BigTitle>
         </View>
         {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
-        {canPickAudioFiles && storage?.inboxRoot ? (
-          <HeaderMenu
-            icon="plus"
-            fallback="+"
-            label="New song or import audio"
-            items={[
-              { title: 'New song', icon: 'square.and.pencil' as const, disabled: !storage || busy, onPress: () => void start() },
-              { title: 'Import audio', icon: 'square.and.arrow.down' as const, disabled: busy, onPress: () => void importAudio() },
-            ]}
-          />
-        ) : (
-          <HeaderButton icon="plus" label="New song" onPress={() => void start()} disabled={!storage || busy} fallback="+" />
-        )}
+        <HeaderMenu
+          icon="plus"
+          fallback="+"
+          label="New song or import"
+          items={[{ title: 'New song', icon: 'square.and.pencil' as const, disabled: !storage || busy, onPress: () => void start() }, ...imports]}
+        />
         <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
       </View>
       )}
@@ -429,6 +431,7 @@ export function Songs() {
           </RowLayout.Provider>
         )}
       </PaintList>
+      <ImportSong open={importing} onClose={() => setImporting(false)} />
       {selecting ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <SelectBar
@@ -501,7 +504,7 @@ function SongCell({ item, onLayout, style, children }: ViewProps & { item: { son
 
 /**
  * A way to start: Record an idea filled in ink with a red dot, the screen's one filled button (at the
- * bottom of a phone's list), and New song and Import audio tinted beside it in a roomy window's toolbar
+ * bottom of a phone's list), and New song tinted beside it in a roomy window's toolbar
  * (`compact`), beside the title. A phone's New song is the + at the top.
  */
 function BarButton({ title, icon, fallback, record, compact, onPress, disabled, style }: { title: string; icon?: 'square.and.pencil'; fallback?: string; record?: boolean; compact?: boolean; onPress: () => void; disabled?: boolean; style?: { flex: number } }) {
@@ -528,7 +531,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
           alignItems: 'center',
           justifyContent: 'center',
           gap: space.xsm,
-          // Record an idea is the screen's one filled button; New song and Import audio are tinted, like the kit's secondary Button.
+          // Record an idea is the screen's one filled button; New song is tinted, like the kit's secondary Button.
           backgroundColor: record ? c.ink : hover.hovered && !disabled ? c.hover : c.fill,
           cursor: 'pointer',
           opacity: disabled ? dim.disabled : pressed ? dim.pressed : hover.hovered && record ? 0.88 : 1,
@@ -587,7 +590,8 @@ function SongRow({
   onStartSelecting: () => void;
 }) {
   const c = useColors();
-  const shown = quotedLyrics(song.lyricLines, line);
+  const { settings } = useApp();
+  const shown = (line === null ? sampleLine(song, settings.hintsSeen) : null) ?? quotedLyrics(song.lyricLines, line);
   const hover = useHover();
   const plays = !selecting && playable && !!playKeyOf(song);
   // Where the gap for the play button sits in the row, for the button laid over it.
@@ -641,7 +645,7 @@ function SongRow({
         <>
           {table.stage ? (
             <View style={{ width: TABLE_COLUMN.stage, alignItems: 'flex-start', gap: space.xs }}>
-              <StatusBadge status={song.status} />
+              {isSampleSong(song) ? <SampleBadge /> : <StatusBadge status={song.status} />}
               {song.kind === 'cover' ? <CoverBadge /> : null}
             </View>
           ) : null}
@@ -662,7 +666,7 @@ function SongRow({
         </View>
       ) : (
         <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-          <StatusBadge status={song.status} />
+          {isSampleSong(song) ? <SampleBadge /> : <StatusBadge status={song.status} />}
           {song.kind === 'cover' ? <CoverBadge /> : null}
         </View>
       )}

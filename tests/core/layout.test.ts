@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize } from '../../src/core/layout';
+import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -282,5 +282,19 @@ describe('parseDeskWidths', () => {
 describe('tightTransport', () => {
   it('is only for a window narrower than any iPhone at its usual zoom', () => {
     expect([320, 375, 390, 1024].map(tightTransport)).toEqual([true, false, false, false]);
+  });
+});
+
+describe('fitDigits', () => {
+  it('keeps the size asked for when the time fits, and before the room is known', () => {
+    expect(fitDigits(100, '0:12.3'.length, 22)).toBe(22);
+    expect(fitDigits(0, 6, 33)).toBe(33);
+  });
+
+  it('shrinks a time that would be cut short, and never to nothing', () => {
+    const fitted = fitDigits(98, 6, 33);
+    expect(fitted).toBeLessThan(33);
+    expect(fitted * 6 * 0.62).toBeLessThanOrEqual(98);
+    expect(fitDigits(12, 6, 33)).toBe(10);
   });
 });

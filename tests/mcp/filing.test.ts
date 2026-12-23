@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TOOLS, type Context } from '../../mcp/src/tools';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
+import { newSetlist } from '../../src/core/setlist';
 
 const NOW = new Date(2026, 11, 15, 12);
 const run = (ctx: Context, name: string, args: Record<string, unknown>) => TOOLS.find((t) => t.name === name)!.run(ctx, args);
@@ -74,8 +75,17 @@ describe('setlists and albums', () => {
     const { ctx, library, songId } = await setup();
     const other = await library.saveSong(newSong('Late Train', NOW), null);
     const made = (await run(ctx, 'save_setlist', { name: 'Friday', songIds: [songId, other.id] })) as { id: string };
-    expect(await run(ctx, 'save_setlist', { id: made.id, songIds: [other.id, songId, other.id] })).toEqual({ id: made.id, name: 'Friday', songIds: [other.id, songId, other.id] });
+    expect(await run(ctx, 'save_setlist', { id: made.id, songIds: [other.id, songId, other.id] })).toEqual({ id: made.id, name: 'Friday', songIds: [other.id, songId, other.id], breaks: [] });
     expect(await run(ctx, 'list_setlists_and_albums', {})).toMatchObject({ setlists: [{ id: made.id }], albums: [] });
+  });
+
+  it("says where a setlist's breaks are, and keeps them when its songs change", async () => {
+    const { ctx, library, songId } = await setup();
+    const other = await library.saveSong(newSong('Late Train', NOW), null);
+    const saved = await library.saveSetlist({ ...newSetlist('Friday', NOW), songIds: [songId, other.id], breaks: [{ id: 'b1', after: 1, minutes: 20 }] }, null);
+    const breaks = [{ afterSongs: 1, minutes: 20 }];
+    expect(await run(ctx, 'list_setlists_and_albums', {})).toMatchObject({ setlists: [{ id: saved.id, breaks }] });
+    expect(await run(ctx, 'save_setlist', { id: saved.id, songIds: [other.id, songId] })).toMatchObject({ songIds: [other.id, songId], breaks });
   });
 
   it('makes an EP with each song once', async () => {

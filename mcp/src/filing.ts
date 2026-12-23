@@ -85,7 +85,7 @@ const EDGES = {
   end: { kind: 'number', description: 'Where the section ends, in seconds, instead of bars.', optional: true },
 } as const;
 
-const setlistOut = (s: Setlist) => ({ id: s.id, name: s.name, songIds: s.songIds });
+const setlistOut = (s: Setlist) => ({ id: s.id, name: s.name, songIds: s.songIds, breaks: (s.breaks ?? []).map((b) => ({ afterSongs: b.after, minutes: b.minutes })) });
 const albumOut = (a: Album) => ({ id: a.id, name: a.name, kind: a.kind, songIds: a.songIds, mastering: masteringOf(a) });
 
 function albumKind(value: unknown): AlbumKind {
@@ -188,7 +188,7 @@ export const FILING_TOOLS: Tool[] = [
   },
   {
     name: 'list_setlists_and_albums',
-    description: 'Every setlist, and every album and EP, each with its id and its songs\' ids in order. list_songs has the titles. An album also has its mastering (set on the phone, mixing_guide explains it): its loudness, each song\'s trim in dB by song id, and what goes between songs.',
+    description: 'Every setlist, and every album and EP, each with its id and its songs\' ids in order. list_songs has the titles. A setlist also has its breaks (set on the phone): how many of its songs come before each, and how long it is. An album also has its mastering (set on the phone, mixing_guide explains it): its loudness, each song\'s trim in dB by song id, and what goes between songs.',
     write: false,
     input: {},
     async run({ library }) {
@@ -197,7 +197,7 @@ export const FILING_TOOLS: Tool[] = [
   },
   {
     name: 'save_setlist',
-    description: 'Makes a setlist, or renames one or changes which songs are on it and in what order. To change one, pass its id; songIds replaces the whole list, so read it first. A song can be on a setlist twice.',
+    description: 'Makes a setlist, or renames one or changes which songs are on it and in what order. To change one, pass its id; songIds replaces the whole list, so read it first. A song can be on a setlist twice. Its breaks stay after the same number of songs.',
     write: true,
     destructive: true,
     input: {

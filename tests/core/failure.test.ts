@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorDetail, failureText, stoppedMessage, fixedInSettingsApp, IN_SETTINGS_APP, unreadSongText } from '../../src/core/failure';
+import { errorDetail, errorReport, failureText, stoppedMessage, fixedInSettingsApp, IN_SETTINGS_APP, unreadSongText } from '../../src/core/failure';
 
 describe('errorDetail', () => {
   it("cuts an Expo native error down to its last cause", () => {
@@ -65,5 +65,24 @@ describe('unreadSongText', () => {
     }
     expect(unreadSongText(damaged)).toBe("The song's file is damaged, so its words and tracks can't be shown. Its recordings are still in its folder.");
     expect(unreadSongText(new Error('The file is not here'))).toBe('It may still be downloading from iCloud Drive. The file is not here.');
+  });
+});
+
+describe('errorReport', () => {
+  it('says where it broke and why, with code lines only from the trace', () => {
+    const e = new Error("Cannot read property 'x' of null");
+    e.stack = "TypeError: Cannot read property 'x' of null\n    at Mixer (index.bundle:12:3)\nmy secret lyric\n    at Row (index.bundle:20:1)";
+    expect(errorReport(e, { screen: 'song/[id]', version: '1.0.0', system: 'ios 26.1' }).split('\n')).toEqual([
+      'Tinpan stopped working on a screen',
+      'Screen: song/[id]',
+      'Version: 1.0.0',
+      'System: ios 26.1',
+      "Error: Cannot read property 'x' of null.",
+      'at Mixer (index.bundle:12:3)',
+      'at Row (index.bundle:20:1)',
+    ]);
+  });
+  it('copes with something thrown that is not an error', () => {
+    expect(errorReport('nope', { screen: 'settings', version: '1.0.0', system: 'web' })).toContain('Error: nope.');
   });
 });

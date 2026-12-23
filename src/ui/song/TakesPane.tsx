@@ -34,8 +34,8 @@ import { NameField } from '../NameField';
 import { TakeMarks } from './TakeMarks';
 import { AddedToTrack, useAddToTrack } from './AddedToTrack';
 import { DayLine, GroupHeader, LatestBadge, ShowMore, withDays } from './TakeGroups';
-import { NotesFromTake } from './NotesFromTake';
-import { SynthVersion } from './SynthVersion';
+import { TakeVersions } from './TakeVersions';
+import { SongHint } from '../HintNote';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { jobTitle, runningOnTake } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
@@ -332,6 +332,8 @@ export function TakesPane({
   // Each group is a header and, when open, its card of takes: both direct children of the ScrollView, so the header can stick.
   // `lead` counts what the ScrollView shows before the groups, in the order it shows them below: change one, change the other.
   const lead =
+    // The note at the top (SongHint) is a child whether or not it shows.
+    1 +
     (strays.length > 0 ? 1 : 0) +
     (pair.length === 2 ? 1 : 0) +
     (canPickAudioFiles ? 1 : 0) +
@@ -388,6 +390,7 @@ export function TakesPane({
     <View style={{ flex: 1, flexDirection: inspector ? 'row' : 'column' }} onLayout={(e) => setPane({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <View style={{ flex: 1 }}>
       <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} stickyHeaderIndices={STICKY_GROUPS ? stickyAt : undefined} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
+        <SongHint tab="takes" song={song} />
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>{strayOffer(strays).text}</Body>
@@ -653,8 +656,8 @@ function TakeRow({
 }
 
 /**
- * What can be done with a take once it's open: its name and note, writing it down, comparing it, a synth
- * version or its notes, putting it on a track, sharing and deleting it. Under its row on a phone; in the
+ * What can be done with a take once it's open: putting it on a track, sharing and deleting it first, then the
+ * versions to make from it, its name and note, writing it down and comparing it. Under its row on a phone; in the
  * inspector in a roomy window, with its marks (which the row shows inline on a phone) and a header to close it.
  */
 function TakeDetails({
@@ -708,17 +711,6 @@ function TakeDetails({
       {onClose ? <PanelHeader kind="Take" title={take.name} onClose={onClose} /> : null}
       {marks ? <TakeMarks take={take} editing change={change} onPlayFrom={marks.onPlayFrom} disabled={disabled} /> : null}
       <View style={{ gap: space.md, marginTop: onClose ? space.md : space.xs }}>
-        <NameField key={take.id} value={take.name} onName={(name) => edit({ name })} placeholder="e.g. Chorus idea" />
-        <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
-        <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
-        {compareChoices(song.takes, take).length > 0 ? (
-          <View style={{ gap: space.xs }}>
-            <Label>Compare with</Label>
-            <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
-          </View>
-        ) : null}
-        <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
-        <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="takes" />
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button title="Add to a track" icon="square.stack.3d.up" onPress={() => onAddToTrack(take)} />
           {/* Someone else's recording never leaves the app (src/core/cover.ts). */}
@@ -735,6 +727,19 @@ function TakeDetails({
           )}
           <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} disabled={disabled} />
         </View>
+        <View style={{ gap: space.xsm }}>
+          <Label>Make a new version</Label>
+          <TakeVersions song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
+        </View>
+        <NameField key={take.id} value={take.name} onName={(name) => edit({ name })} placeholder="e.g. Chorus idea" />
+        <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
+        <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
+        {compareChoices(song.takes, take).length > 0 ? (
+          <View style={{ gap: space.xs }}>
+            <Label>Compare with</Label>
+            <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
+          </View>
+        ) : null}
       </View>
     </>
   );

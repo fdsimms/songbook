@@ -8,9 +8,9 @@ import { Button, Icon } from '../kit';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
- * The first-run walkthrough, from an idea to a shared mix: one screen per step (src/core/walkthrough.ts),
- * each naming the button it means. Opened by itself on a first launch (src/state/useWalkthrough.ts) and
- * from Settings. Skip, and Done on the last step, close it; nothing here changes a song.
+ * How Tinpan works, from an idea to a shared mix: one screen per step (src/core/walkthrough.ts),
+ * each naming the button it means. Opened from
+ * Settings. Skip, and Done on the last step, close it; nothing here changes a song.
  */
 export function Walkthrough() {
   const c = useColors();
