@@ -12,6 +12,7 @@ import {
   ORGAN_HARMONICS,
   OUTPUT_RATE,
   PAD_SOURCE_SECONDS,
+  PITCHED_VOICES,
   SYNTH_VOICES,
   fft,
   frameTime,
@@ -296,7 +297,7 @@ describe('playNotes', () => {
   const take = mix(note(57, 1.5, rate));
   const frames = finish(hearTake(take, rate, 'chords'));
 
-  for (const voice of SYNTH_VOICES) {
+  for (const voice of PITCHED_VOICES) {
     it(`plays the note heard on the ${voice} voice, as long as the take`, () => {
       const out = finish(playHeard(frames, voice, take.length / rate))!;
       expect(out).not.toBeNull();
@@ -307,7 +308,7 @@ describe('playNotes', () => {
     });
   }
 
-  for (const voice of SYNTH_VOICES) {
+  for (const voice of PITCHED_VOICES) {
     it(`fades a note still held at the end of the take to nothing on the ${voice} voice, so it doesn't end in a click`, () => {
       const out = finish(playHeard(frames, voice, take.length / rate))!;
       expect(Math.abs(out[out.length - 1])).toBe(0);

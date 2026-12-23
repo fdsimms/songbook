@@ -74,7 +74,7 @@ export function demoSong(now: Date): Song {
     starred,
     note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
-  return withDemoMixVersions(withDemoGroup(withDemoNotes(withDemoDrums({
+  return withDemoMixVersions(withDemoGroup(withDemoSweep(withDemoNotes(withDemoDrums({
     ...song,
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
@@ -284,7 +284,7 @@ export function demoSong(now: Date): Song {
         updatedAt: daysAgo(now, 1),
       },
     ],
-  }, now), now)), now);
+  }, now), now), now)), now);
 }
 
 /** A group (src/core/groups.ts): the Vocal and the Harmony play through "Vocals", which compresses them together. */
@@ -318,7 +318,7 @@ function withDemoMixVersions(song: Song, now: Date): Song {
 
 /**
  * A Drums track (src/core/drums.ts): a rock beat with a fill into the chorus, and a two-bar pop beat
- * for the chorus, its second bar ending on a snare pickup and a triplet hat roll, with an 808, driven a little, that slides up an octave in its first and a tambourine whose hits each have their own loudness. Its hat is turned down a little. Placed as if made, with no audio behind it.
+ * for the chorus, its second bar ending on a snare pickup and a triplet hat roll, with an 808, driven a little, that slides up an octave in its first, a crash on its downbeat and a tambourine whose hits each have their own loudness. Its hat is turned down a little. Placed as if made, with no audio behind it.
  */
 function withDemoDrums(song: Song, now: Date): Song {
   // The chorus's first bar has an 808 under it that slides from its third note to its fourth; its second bar's last hat is a triplet roll.
@@ -330,7 +330,7 @@ function withDemoDrums(song: Song, now: Date): Song {
   const track: Track = {
     ...newDrumTrack(song, now),
     id: 't5', // taken: a track added to the sample song above needs another id, or it collides with this one
-    drums: { bassDrive: 0.5, rows: { hat: { db: -3 } }, beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: { ...chorusBass(pop.steps), tambourine }, moreBars: [setRoll({ ...pop.steps, snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1] }, 'hat', 14, 3, 16)], swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
+    drums: { bassDrive: 0.5, rows: { hat: { db: -3 } }, beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: { ...chorusBass(pop.steps), tambourine, crash: [1] }, moreBars: [setRoll({ ...pop.steps, snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1] }, 'hat', 14, 3, 16)], swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
   };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = drumPlan(withTrack, track)!;
@@ -358,6 +358,13 @@ function withDemoNotes(song: Song, now: Date): Song {
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = notePlan(track, nativeBeat(song))!;
   return placeNotes(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
+}
+
+/** A noise sweep (src/core/sweep.ts) as one note over the verse's last two bars, building into the chorus and its crash. */
+function withDemoSweep(song: Song, now: Date): Song {
+  const track: Track = { ...newNoteTrack('Sweep', now), id: 't7', volume: 0.5, notes: { notes: [{ id: 'demo-sweep', pitch: 60, start: 6 * BAR, length: 2 * BAR, velocity: 100 }], voice: 'noiseUp' } };
+  const plan = notePlan(track, nativeBeat(song))!;
+  return placeNotes({ ...song, tracks: [...song.tracks, track] }, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 
 /** An older idea, so the song list has an Idea in it. */

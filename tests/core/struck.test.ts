@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LiveSynth } from '../../src/core/liveSynth';
 import { PIANO_PARTIALS, PIANO_STRETCH, STRUCK_QUIET, STRUCK_VOICES, Struck, isStruck, type StruckVoice } from '../../src/core/struck';
+import { SWEEP_VOICES } from '../../src/core/sweep';
 import { OUTPUT_RATE, SYNTH_VOICES, noteFrequency, voiceShape } from '../../src/core/synth';
 
 const RATE = OUTPUT_RATE;
@@ -32,8 +33,8 @@ function at(x: Float64Array, hz: number): number {
 }
 
 describe('the struck voices', () => {
-  it('are the last of the synth voices, in the order Synth.swift counts them', () => {
-    expect(SYNTH_VOICES.slice(-STRUCK_VOICES.length)).toEqual(STRUCK_VOICES);
+  it('come just before the noise sweeps, in the order Synth.swift counts them', () => {
+    expect(SYNTH_VOICES.slice(-SWEEP_VOICES.length - STRUCK_VOICES.length, -SWEEP_VOICES.length)).toEqual(STRUCK_VOICES);
     expect(SYNTH_VOICES.filter(isStruck)).toEqual(STRUCK_VOICES);
     const swift = read('ios/Synth.swift');
     expect(swift).toContain(`static let firstStruck = ${SYNTH_VOICES.indexOf(STRUCK_VOICES[0])}`);
@@ -125,7 +126,8 @@ describe('Struck.swift', () => {
 
   it('is checked on a Mac against the samples made here', () => {
     // check/main.swift's `struckSamples`: piano?, pitch, velocity, rate, which sample, and its value here.
-    const rows = [...read('check/main.swift').matchAll(/^ {2}\((true|false), (\d+), (\d+), (\d+), (\d+), (-?[\d.]+)\),$/gm)];
+    const table = read('check/main.swift').match(/let struckSamples[^\n]*\n([\s\S]*?)\n\]/)![1] + '\n';
+    const rows = [...table.matchAll(/^ {2}\((true|false), (\d+), (\d+), (\d+), (\d+), (-?[\d.]+)\),$/gm)];
     expect(rows.length).toBeGreaterThanOrEqual(12);
     for (const [, piano, pitch, velocity, rate, sample, value] of rows) {
       const x = note(piano === 'true' ? 'piano' : 'electricPiano', Number(pitch), Number(velocity), (Number(sample) + 1) / Number(rate), Number(rate));

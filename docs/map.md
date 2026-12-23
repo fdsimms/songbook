@@ -99,6 +99,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the tempo and key worked out from a take (detect.ts)
 - marks on a take (marks.ts)
 - the electric piano and piano sounds, whose notes fade (struck.ts, mirrored by Struck.swift)
+- the noise sweeps, which take as long as their note (sweep.ts, mirrored by Sweep.swift)
 - synth versions and pads (synth.ts, its audio carried a piece at a time as base64 float PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)

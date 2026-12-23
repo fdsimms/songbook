@@ -62,6 +62,7 @@ import {
   setVelocity,
   hitLoudness,
   DRUM_TAIL,
+  CRASH_SECONDS,
   withoutUnusedMade,
 } from '../../src/core/drums';
 import { addTake, addTrack, editSong, newSong, newTrack, parseSong, removeTrack, serializeSong } from '../../src/core/song';
@@ -505,7 +506,7 @@ describe('the sound', () => {
   it('lets each sound die away to nothing, so a hit never ends in a tick', () => {
     for (const rate of [8000, 44100]) {
       for (const [sound, v] of Object.entries(drumVoices(rate))) {
-        const peak = Math.max(...v.map(Math.abs));
+        const peak = v.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
         expect(Math.abs(v[v.length - 1]), sound).toBe(0);
         // The last millisecond is far below the hit, and no step in the tail is a jump.
         const last = v.slice(v.length - Math.round(rate * 0.001));
@@ -806,6 +807,18 @@ describe('drums made before rows had settings', () => {
     const steps = setRoll({ hat: [1, 2, 1, 2], kick: [1, 0, 0, 0, 2], openHat: [0, 0, 2], tom: [1], clap: [0, 1], snare: [0, 0, 2], bass: [6, 0, 0, 26] }, 'hat', 1, 3, 16);
     const track: Track = { ...newDrumTrack(s, NOW), drums: { bassDrive: 0.4, beats: { other: { swing: 0.2, steps, fill: STARTER_FILL } } } };
     expect(drumPlan(s, track)!.key).toBe('ea2d22a2ba898dbc');
+  });
+});
+
+describe('a crash', () => {
+  it('leaves longer to ring out only when one near the end needs it', () => {
+    const { s, track } = withDrums(withRecording(song(), 4 * BAR));
+    const plan = (steps: Drums['beats'][string]['steps'], beat: string) => drumPlan({ ...s, sections: [{ id: 'v', name: 'Verse', start: 0, end: BAR }] }, { ...track, drums: { beats: { [OTHER_BARS]: { swing: 0, steps: beat === 'v' ? {} : steps }, v: { swing: 0, steps } } } })!;
+    expect(plan({ crash: [1] }, 'v').tail).toBe(DRUM_TAIL);
+    expect(plan({ crash: [1] }, OTHER_BARS).tail).toBe(DRUM_TAIL);
+    expect(plan({ crash: [0, 0, 0, 0, 0, 0, 0, 0, 1] }, OTHER_BARS).tail).toBe(CRASH_SECONDS);
+    expect(plan({ tom: [0, 0, 0, 0, 0, 0, 0, 0, 1] }, OTHER_BARS).tail).toBe(DRUM_TAIL);
+    expect(drumVoices(8000).crash).toHaveLength(CRASH_SECONDS * 8000);
   });
 });
 

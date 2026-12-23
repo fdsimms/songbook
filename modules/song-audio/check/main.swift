@@ -390,7 +390,7 @@ func renderFor(_ engine: AVAudioEngine, _ seconds: Double, rate: Double) throws 
 }
 
 for rate in [48000.0, 44100.0] {
-  for (program, name) in ["bright", "hollow", "soft", "warm", "organ", "electricPiano", "piano"].enumerated() {
+  for (program, name) in ["bright", "hollow", "soft", "warm", "organ", "electricPiano", "piano", "noiseUp", "noiseDown"].enumerated() {
     let label = "\(Int(rate)) synth \(name)"
     let engine = AVAudioEngine()
     let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
@@ -410,12 +410,13 @@ for rate in [48000.0, 44100.0] {
       let held = try renderFor(engine, 0.5, rate: rate)
       keys.note(0x80, 60, 0)
       let after = try renderFor(engine, 1.0, rate: rate)
-      let heard = held.mean.isFinite && held.mean > 0.01
+      // A sweep up starts dark and quiet, and swells.
+      let heard = held.mean.isFinite && held.mean > (name == "noiseUp" ? 0.004 : 0.01)
       let quiet = after.last.isFinite && after.last < 0.0005
       // Only Warm swells in: any other voice that does is being played as Warm (Organ was, while `LiveKeys` held
       // the voice to the first four).
       let swells = early.mean < 0.5 * held.mean
-      let own = swells == (name == "warm")
+      let own = name == "noiseUp" || swells == (name == "warm")
       print("\(heard && quiet && own ? "ok  " : "FAIL") \(label): \(swells ? "swells" : "starts at once"), held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
       if !(heard && quiet && own) { failed = true }
       engine.stop()
@@ -468,6 +469,48 @@ do {
   }
   let same = worst < 0.000001
   print("\(same ? "ok  " : "FAIL") struck voices: the same samples as src/core/struck.ts, within \(worst)")
+  if !same { failed = true }
+}
+
+// Sweep.swift against src/core/sweep.ts, likewise (tests/core/sweep.test.ts checks this table). `length` is in samples.
+let sweepSamples: [(up: Bool, pitch: Int, length: Int, rate: Double, sample: Int, value: Double)] = [
+  (true, 60, 96000, 48000, 700, -0.01788895),
+  (true, 60, 96000, 48000, 9001, 0.01904472),
+  (true, 60, 96000, 48000, 60000, 0.08976822),
+  (true, 36, 88200, 44100, 700, 0.00844107),
+  (true, 36, 88200, 44100, 9001, -0.03095337),
+  (true, 36, 88200, 44100, 60000, -0.11000723),
+  (true, 96, 20000, 44100, 700, 0.04055565),
+  (true, 96, 20000, 44100, 9001, 0.02711625),
+  (true, 96, 20000, 44100, 60000, 0.67566715),
+  (false, 60, 96000, 48000, 700, -0.46815016),
+  (false, 60, 96000, 48000, 9001, 0.00273591),
+  (false, 60, 96000, 48000, 60000, 0.01780999),
+  (false, 36, 88200, 44100, 700, 0.14040321),
+  (false, 36, 88200, 44100, 9001, 0.18875805),
+  (false, 36, 88200, 44100, 60000, 0.06620040),
+  (false, 96, 20000, 44100, 700, -0.73921460),
+  (false, 96, 20000, 44100, 9001, 0.16865261),
+  (false, 96, 20000, 44100, 60000, -0.06699218),
+]
+do {
+  let out = UnsafeMutablePointer<Double>.allocate(capacity: 512)
+  defer { out.deallocate() }
+  let sweep = Sweep()
+  var worst = 0.0
+  for s in sweepSamples {
+    sweep.start(up: s.up, pitch: s.pitch, length: s.length, rate: s.rate)
+    var at = 0
+    while at + 512 <= s.sample {
+      sweep.fill(out, 512)
+      at += 512
+    }
+    sweep.fill(out, s.sample - at + 1)
+    let off = abs(out[s.sample - at] - s.value)
+    worst = off.isFinite ? max(worst, off) : .infinity
+  }
+  let same = worst < 0.000001
+  print("\(same ? "ok  " : "FAIL") noise sweeps: the same samples as src/core/sweep.ts, within \(worst)")
   if !same { failed = true }
 }
 

@@ -1,5 +1,6 @@
 import { PER_NOTE, softClip, velocityGain } from './noteSound';
 import { isStruck, Struck } from './struck';
+import { isSweep, LIVE_SWEEP, Sweep } from './sweep';
 import { OUTPUT_RATE, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
 
 /**
@@ -13,7 +14,8 @@ import { OUTPUT_RATE, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHAS
  * written down: the same wave (`voiceWave`), the same linear attack and release (`voiceShape`), the same
  * loudness for a velocity (`PER_NOTE`, `velocityGain`), the same one-pole low-pass, its state carried
  * from one block to the next, and the same rounding off of a dense chord (`softClip`), sample by sample.
- * One thing differs, only at the edge: a note let go before its attack has finished falls away from the
+ * Two things differ. A noise sweep takes `LIVE_SWEEP` seconds, where a track's takes the note's length
+ * (src/core/sweep.ts). And, only at the edge, a note let go before its attack has finished falls away from the
  * level it reached; `renderNotes` shortens the attack to half the note instead, since it knows the note's
  * length up front.
  */
@@ -32,8 +34,8 @@ interface Voice {
   pitch: number;
   /** The synth voice it began on, which it keeps when another is picked while it sounds. */
   voice: SynthVoice;
-  /** Its state on a struck voice (src/core/struck.ts); null on one that holds its wave. */
-  struck: Struck | null;
+  /** Its state on a struck voice (src/core/struck.ts) or a noise sweep (src/core/sweep.ts); null on one that holds its wave. */
+  made: Struck | Sweep | null;
   gain: number;
   dt: number;
   dtLow: number;
@@ -65,7 +67,7 @@ export class LiveSynth {
   private started = 0;
   private y = 0;
   private pedalDown = false;
-  /** A struck note's next samples. */
+  /** The next samples of a struck note or a sweep. */
   private block = new Float64Array(0);
   private attack: number;
   private release: number;
@@ -130,7 +132,7 @@ export class LiveSynth {
     this.voices.push({
       pitch,
       voice: this.voice,
-      struck: isStruck(this.voice) ? new Struck(this.voice, frequency, velocity, this.rate) : null,
+      made: isStruck(this.voice) ? new Struck(this.voice, frequency, velocity, this.rate) : isSweep(this.voice) ? new Sweep(this.voice, pitch, Math.round(LIVE_SWEEP * this.rate), this.rate) : null,
       gain: PER_NOTE * velocityGain(velocity),
       dt,
       dtLow: warm.low,
@@ -196,7 +198,7 @@ export class LiveSynth {
     for (let i = this.voices.length - 1; i >= 0; i--) {
       const v = this.voices[i];
       const voice = v.voice;
-      v.struck?.fill(block, frames);
+      v.made?.fill(block, frames);
       const fall = v.stolen ? this.steal : release;
       let { p0, p1, p2, k, r } = v;
       let done = false;
@@ -211,7 +213,7 @@ export class LiveSynth {
           env = v.from * (1 - r / fall);
           r++;
         }
-        out[s] += (isStruck(voice) ? block[s - offset] : voiceWave(voice, p0, p1, p2, v.dt, v.dtLow, v.dtHigh)) * env * v.gain;
+        out[s] += (isStruck(voice) || isSweep(voice) ? block[s - offset] : voiceWave(voice, p0, p1, p2, v.dt, v.dtLow, v.dtHigh)) * env * v.gain;
         p0 += v.dt;
         if (p0 >= 1) p0 -= 1;
         if (voice === 'warm') {

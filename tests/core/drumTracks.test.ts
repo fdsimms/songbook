@@ -13,7 +13,7 @@ const drumsOf = (s: Song, id = 'd') => s.tracks.find((t) => t.id === id)!.drums!
 describe('rows', () => {
   it('starts with six, always shows one with hits, and offers the rest', () => {
     expect(rowsShown({ beats: {} })).toEqual(['kick', 'snare', 'clap', 'hat', 'openHat', 'tom']);
-    expect(rowsToAdd({ beats: {} })).toEqual(['tambourine', 'shaker', 'sleighBells']);
+    expect(rowsToAdd({ beats: {} })).toEqual(['crash', 'tambourine', 'shaker', 'sleighBells']);
     expect(rowsShown({ beats: BEATS, rows: { tom: { shown: false }, clap: { shown: false } } })).toEqual(['kick', 'snare', 'hat', 'openHat', 'tom']);
     expect(rowsShown({ beats: { x: { swing: 0, steps: { shaker: [1] } } } })).toContain('shaker');
   });

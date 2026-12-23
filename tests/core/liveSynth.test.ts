@@ -3,6 +3,7 @@ import { LiveSynth, MAX_VOICES, STEAL_RELEASE } from '../../src/core/liveSynth';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PER_NOTE, SOFT_KNEE, SOFT_TOP, renderNotes } from '../../src/core/noteSound';
+import { isSweep, LIVE_SWEEP } from '../../src/core/sweep';
 import { OUTPUT_RATE, SYNTH_VOICES, voiceShape } from '../../src/core/synth';
 import type { Note } from '../../src/core/types';
 
@@ -38,7 +39,8 @@ function played(voice: (typeof SYNTH_VOICES)[number], pitch: number, velocity: n
 describe('LiveSynth', () => {
   it('plays a held note the way a note track plays the same note, sample for sample', () => {
     for (const voice of SYNTH_VOICES) {
-      const length = 0.8;
+      // A live sweep always takes LIVE_SWEEP, so it's the same as the track's only when held that long.
+      const length = isSweep(voice) ? LIVE_SWEEP : 0.8;
       const held = Math.round(length * RATE);
       const total = held + Math.round(voiceShape(voice).release * RATE) + 500;
       const note: Note = { id: 'n', pitch: 64, velocity: 100, start: 0, length };
@@ -53,9 +55,10 @@ describe('LiveSynth', () => {
   it('plays a dense chord as loud as a note track plays it, sample for sample', () => {
     for (const voice of SYNTH_VOICES) {
       const pitches = [48, 55, 60, 64, 67, 72];
-      const held = Math.round(0.5 * RATE);
+      const length = isSweep(voice) ? LIVE_SWEEP : 0.5;
+      const held = Math.round(length * RATE);
       const total = held + Math.round(voiceShape(voice).release * RATE) + 200;
-      const want = rendered(pitches.map((p, i) => ({ id: `n${i}`, pitch: p, velocity: 127, start: 0, length: 0.5 })), voice, total / RATE);
+      const want = rendered(pitches.map((p, i) => ({ id: `n${i}`, pitch: p, velocity: 127, start: 0, length })), voice, total / RATE);
       const synth = new LiveSynth(voice, RATE);
       for (const p of pitches) synth.noteOn(p, 127);
       const got = new Float32Array(total);
