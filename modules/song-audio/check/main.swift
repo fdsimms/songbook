@@ -850,7 +850,7 @@ do {
 
 // The drum sounds a tap plays (Hits.swift): held by `LiveHits` and wired in as the app does, played offline.
 // A hit must sound at once, a second hit must ring on under the first rather than cut it off, both must
-// end, and a hit before the engine runs must do nothing rather than raise an exception.
+// end, a hit at half must be half as loud, and a hit before the engine runs must do nothing rather than raise an exception.
 do {
   let label = "drum hits"
   let engine = AVAudioEngine()
@@ -886,12 +886,17 @@ do {
     try hits.hit(high, engine: engine)
     let both = try renderFor(engine, 0.05, rate: 48000)
     let after = try renderFor(engine, 0.5, rate: 48000)
+    // Hit softer, as a soft MIDI pad or a row turned down is: half as loud, over the same first 10 ms.
+    try hits.hit(low, gain: 0.5, engine: engine)
+    let soft = try renderFor(engine, 0.01, rate: 48000)
+    _ = try renderFor(engine, 0.4, rate: 48000)
+    let half = soft.mean.isFinite && abs(soft.mean / first.mean - 0.5) < 0.1
     let quietBefore = before.last.isFinite && before.last < 0.0005
     let heard = first.mean.isFinite && first.mean > 0.05
     let ringsOn = both.mean.isFinite && both.mean > first.mean
     let quiet = after.last.isFinite && after.last < 0.0005
-    let ok = quietBefore && heard && ringsOn && quiet
-    print("\(ok ? "ok  " : "FAIL") \(label): before \(String(format: "%.5f", before.last)), first 10 ms \(String(format: "%.4f", first.mean)), with a second over it \(String(format: "%.4f", both.mean)), after \(String(format: "%.5f", after.last))")
+    let ok = quietBefore && heard && ringsOn && quiet && half
+    print("\(ok ? "ok  " : "FAIL") \(label): before \(String(format: "%.5f", before.last)), first 10 ms \(String(format: "%.4f", first.mean)), with a second over it \(String(format: "%.4f", both.mean)), after \(String(format: "%.5f", after.last)), at half \(String(format: "%.4f", soft.mean))")
     if !ok { failed = true }
     engine.stop()
     hits.disarm(engine: engine)

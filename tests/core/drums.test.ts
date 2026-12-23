@@ -57,11 +57,17 @@ import {
   untilNextStep,
   stepsPerBar,
   withFill,
+  velocityOf,
+  withVelocity,
+  setVelocity,
+  hitLoudness,
+  DRUM_TAIL,
   withoutUnusedMade,
 } from '../../src/core/drums';
 import { addTake, addTrack, editSong, newSong, newTrack, parseSong, removeTrack, serializeSong } from '../../src/core/song';
 import { ownTakes } from '../../src/core/cover';
-import type { DrumBeat, Song, Take, Track } from '../../src/core/types';
+import type { DrumBeat, Drums, Song, Take, Track, TrackPlugin } from '../../src/core/types';
+import { INSTRUMENT_TAIL } from '../../src/core/instruments';
 
 const NOW = new Date(2026, 11, 12, 12);
 // 120 bpm in 4/4: a bar is two seconds, a 16th an eighth of a second.
@@ -760,5 +766,70 @@ describe('the 808', () => {
     const out = new Float32Array(4000);
     renderBass(out, [{ at: 0.2, hz: 50, slide: false }], PLAIN_BASS, 8000);
     expect(Math.abs(out[out.length - 1])).toBeLessThan(0.01);
+  });
+});
+
+describe("a hit's own loudness", () => {
+  it('is kept with its roll, and one as hard as a plain or louder hit reads as one', () => {
+    expect(velocityOf(1)).toBe(88);
+    expect(velocityOf(2)).toBe(120);
+    expect(velocityOf(0)).toBe(0);
+    const soft = withVelocity(hitValue(1, 3), 40);
+    expect([velocityOf(soft), rollOf(soft), levelOf(soft)]).toEqual([40, 3, 1]);
+    expect(withVelocity(soft, 88)).toBe(hitValue(1, 3));
+    expect(withVelocity(1, 120)).toBe(2);
+    expect(velocityOf(setRoll({ hat: [soft] }, 'hat', 0, 2, 4).hat![0])).toBe(40);
+    // Only a hit has one.
+    expect(setVelocity({}, 'kick', 0, 50, 4).kick?.[0] ?? 0).toBe(0);
+  });
+
+  it('is cleared by the taps that clear any hit, and read back from a file', () => {
+    let steps = setVelocity({ kick: [1, 0, 0, 0] }, 'kick', 0, 50, 4);
+    expect(parseDrums({ beats: { other: { steps, swing: 0 } } })!.beats.other.steps.kick![0]).toBe(steps.kick![0]);
+    for (let i = 0; i < 2; i++) steps = cycleStep(steps, 'kick', 0, 4);
+    expect(steps.kick?.[0] ?? 0).toBe(0);
+  });
+
+  it('is how loud it plays, against its row', () => {
+    const { s, track } = withDrums(song());
+    const played = (drums: Partial<Drums>) => drumPlan(s, { ...track, drums: { beats: { other: { swing: 0, steps: { kick: [withVelocity(1, 30)] } } }, ...drums } })!.hits.filter((h) => h.sound === 'kick');
+    expect(hitLoudness(played({})[0])).toBeLessThan(0.3);
+    expect(hitLoudness(played({ rows: { kick: { db: -6 } } })[0]) / hitLoudness(played({})[0])).toBeCloseTo(0.501, 2);
+    expect(played({ rows: { kick: { muted: true } } })).toEqual([]);
+    expect(played({ rows: { hat: { solo: true } } })).toEqual([]);
+  });
+});
+
+describe('drums made before rows had settings', () => {
+  it('keep the name of the file they were made in, so none is made again', () => {
+    const s = editSong(newSong('Beat', NOW), { bpm: 121 }, NOW);
+    const steps = setRoll({ hat: [1, 2, 1, 2], kick: [1, 0, 0, 0, 2], openHat: [0, 0, 2], tom: [1], clap: [0, 1], snare: [0, 0, 2], bass: [6, 0, 0, 26] }, 'hat', 1, 3, 16);
+    const track: Track = { ...newDrumTrack(s, NOW), drums: { bassDrive: 0.4, beats: { other: { swing: 0.2, steps, fill: STARTER_FILL } } } };
+    expect(drumPlan(s, track)!.key).toBe('ea2d22a2ba898dbc');
+  });
+});
+
+describe("a Drums track on another app's drums", () => {
+  const APP: TrackPlugin = { id: 'app1', type: 'aumu', subtype: 'drum', manufacturer: 'Test', name: 'Test Drums', maker: 'Test', on: true };
+  const on = (drums: Partial<Drums> = {}) => {
+    const { s, track } = withDrums(song());
+    const beats = { other: { swing: 0, steps: { kick: [1, 0, 0, 0, 2], snare: [0, 0, 0, 0, 1], bass: [6] } } };
+    return drumPlan(s, { ...track, drums: { beats, instrument: APP, ...drums } })!;
+  };
+
+  it("sends each hit as its row's note, as hard as it was, with no 808", () => {
+    const plan = on();
+    expect(plan.instrument).toEqual(APP);
+    expect(plan.bass).toEqual([]);
+    expect(plan.notes.slice(0, 3).map((n) => [n.pitch, n.start, n.velocity])).toEqual([[36, 0, 88], [36, 0.5, 120], [38, 0.5, 88]]);
+    expect(on({ rows: { kick: { note: 24 } } }).notes[0].pitch).toBe(24);
+    expect(on({ rows: { kick: { db: 6 } } }).notes[1].velocity).toBe(127);
+    expect(plan.played - on({ instrument: { ...APP, on: false } }).played).toBeCloseTo(INSTRUMENT_TAIL - DRUM_TAIL);
+  });
+
+  it('is made again when a note, the app or its settings change, never sharing a name with the kit', () => {
+    const keys = [on(), on({ rows: { kick: { note: 24 } } }), on({ instrument: { ...APP, subtype: 'othr' } }), on({ instrument: { ...APP, state: 'plugins/x.aupreset' } }), on({ instrument: { ...APP, on: false } })].map((p) => p.key);
+    expect(new Set(keys).size).toBe(5);
+    expect(on().key).toBe(keys[0]);
   });
 });

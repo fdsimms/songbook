@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { editInstrument, instrumentNotice, keysSoundOf } from '../../core/instruments';
 import { pluginStatus } from '../../core/plugins';
-import type { Song, Track, TrackPlugin } from '../../core/types';
+import { drumPlan } from '../../core/drums';
+import { noteOf } from '../../core/drumRows';
+import type { Note, Song, Track, TrackPlugin } from '../../core/types';
 import { startAudition } from '../../state/audition';
 import { deviceName, pluginsUnavailable, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
@@ -12,7 +14,7 @@ import { PluginControls, PluginNotice } from './PluginControls';
 import { size } from '../theme';
 
 /**
- * Under a Keys track's Sound while it plays on an instrument from another app (src/core/instruments.ts): why it
+ * Under a Keys or Drums track's Sound while it plays on an instrument from another app (src/core/instruments.ts): why it
  * can't be used here, or its presets and its own controls. While the controls are open the live keys are open
  * on the same instrument, so its Play (the track's notes, over and over) and a MIDI keyboard sound as it's
  * changed.
@@ -33,7 +35,7 @@ export function InstrumentControls({ song, storage, track, instrument, change, d
 
   const unavailable = pluginsUnavailable();
   if (unavailable) return <Body soft style={{ fontSize: size.small }}>{unavailable}</Body>;
-  const notice = instrumentNotice(instrument, status, deviceName());
+  const notice = instrumentNotice(instrument, status, deviceName(), track.drums ? 'beats' : 'notes');
   return (
     <>
       {notice ? <PluginNotice text={notice} /> : null}
@@ -46,7 +48,7 @@ export function InstrumentControls({ song, storage, track, instrument, change, d
         edit={(fn) => change((s) => editInstrument(s, track.id, (now) => (now?.id === instrument.id ? fn([now])[0] : now), new Date()))}
         onSheet={(action) => {
           quiet();
-          if (action === 'play') stop.current = startAudition(track.notes?.notes ?? []);
+          if (action === 'play') stop.current = startAudition(playedNotes(song, track));
         }}
         beforeControls={() =>
           new Promise((resolve) => {
@@ -63,6 +65,13 @@ export function InstrumentControls({ song, storage, track, instrument, change, d
       {held ? <HeldKeys song={song} storage={storage} track={track} onOpen={() => onKeys.current?.()} /> : null}
     </>
   );
+}
+
+/** What Play plays while the controls are open: a Keys track's notes, or a Drums track's hits (a kick, while it has none). */
+function playedNotes(song: Song, track: Track): readonly Note[] {
+  if (!track.drums) return track.notes?.notes ?? [];
+  const notes = drumPlan(song, track)?.notes ?? [];
+  return notes.length > 0 ? notes : [{ id: '', pitch: noteOf(track.drums, 'kick'), start: 0, length: 0.2, velocity: 110 }];
 }
 
 /** Keeps the live keys open on the track while it's rendered, and says when they are. */

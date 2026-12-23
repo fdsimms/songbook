@@ -192,6 +192,7 @@ export const GOALS: readonly GuideGoal[] = [
     why: "Punch is the start of each hit standing out. Too much compression flattens it; letting the hit through and cutting the ring after it brings it back.",
     try: [
       { control: 'transientShaper', how: 'Attack up makes the start of each hit stand out; Sustain down shortens a ringing snare or a boomy kick.' },
+      { control: 'drumRow', how: 'If one drum is lost, turn that row up before adding an effect. Move the kick or snare to its own track to treat it by itself.' },
       { control: 'compression', how: 'Slow attack and Short release, so each hit gets through before it acts.' },
       { control: 'gate', how: 'Cut the ring and bleed between hits.' },
       { control: 'eq', how: 'Cut a little of the low middle on the drums, rather than boosting the highs.' },

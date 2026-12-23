@@ -736,6 +736,7 @@ export function LayersPane({
             {showTrack.drums ? (
               <DrumBeats
                 song={song}
+                storage={storage}
                 track={showTrack}
                 color={trackColors[song.tracks.indexOf(showTrack) % trackColors.length]}
                 change={change}

@@ -143,9 +143,10 @@ describe('what plays while its controls are open', () => {
 
 describe('what the screens say', () => {
   it('when it is missing or would not open, and nothing when it plays', () => {
-    expect(instrumentNotice(FIELD, { kind: 'missing' }, 'iPhone')).toBe("Field Electric isn't installed on this iPhone. The track plays as it last sounded. To hear changes to its notes, install Field Electric or pick another sound.");
-    expect(instrumentNotice(FIELD, { kind: 'failed', reason: 'It said: no.' }, 'Mac')).toBe("Couldn't open Field Electric. The track plays as it last sounded. It said: no.");
-    expect(instrumentNotice(FIELD, { kind: 'ready' }, 'Mac')).toBeNull();
+    expect(instrumentNotice(FIELD, { kind: 'missing' }, 'iPhone', 'notes')).toBe("Field Electric isn't installed on this iPhone. The track plays as it last sounded. To hear changes to its notes, install Field Electric or pick another sound.");
+    expect(instrumentNotice(FIELD, { kind: 'failed', reason: 'It said: no.' }, 'Mac', 'notes')).toBe("Couldn't open Field Electric. The track plays as it last sounded. It said: no.");
+    expect(instrumentNotice(FIELD, { kind: 'missing' }, 'Mac', 'beats')).toContain('To hear changes to its beats, install');
+    expect(instrumentNotice(FIELD, { kind: 'ready' }, 'Mac', 'beats')).toBeNull();
     expect(liveInstrumentNotice(FIELD, { kind: 'missing' }, 'Piano', 'iPad')).toBe("Field Electric isn't installed on this iPad, so the keys play Piano.");
     expect(liveInstrumentNotice(FIELD, { kind: 'ready' }, 'Piano', 'iPad')).toBeNull();
   });

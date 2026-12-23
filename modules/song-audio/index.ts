@@ -374,14 +374,14 @@ export interface SongAudioNative {
   /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
   keysMidi(status: number, data1: number, data2: number): void;
   /**
-   * Holds the drum sounds in `paths` (Hits.swift), each a file of one sound, ready for `hit`, and keeps
-   * the engine running while nothing plays. Again restarts an engine an interruption stopped.
+   * Holds the drum sounds in `paths` (Hits.swift), each a file of one sound, ready for `hit`, keeps
+   * the engine running while nothing plays, and listens to MIDI pads (`onMidi`). Again restarts an engine an interruption stopped.
    */
   armHits(paths: string[]): Promise<void>;
   /** Lets the drum sounds go. */
   disarmHits(): Promise<void>;
-  /** Plays the sound in `path` (one sound, in the drum sounds' format) at once and over whatever plays, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed. */
-  hit(path: string): Promise<void>;
+  /** Plays the sound in `path` (one sound, in the drum sounds' format) at once and over whatever plays, `gain` times as loud as it's written, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed. */
+  hit(path: string, gain: number): Promise<void>;
   /** The names of the MIDI keyboards plugged in now (MidiInput.swift). */
   midiSources(): string[];
   duration(path: string): Promise<number>;
@@ -408,7 +408,7 @@ export interface SongAudioNative {
   /** A button on the lock screen, in Control Center or on headphones was pressed (`setNowPlaying`). */
   addListener(event: 'onRemote', listener: (e: RemoteCommand) => void): { remove(): void };
   /**
-   * A MIDI keyboard played the synth while it's armed: a note on or off, the sustain pedal, or all notes
+   * A MIDI keyboard or pad played while the synth or the drum sounds are armed: a note on or off, the sustain pedal, or all notes
    * off (src/core/keysInput.ts `midiMessage`), already sent to the synth. `at` is the song time it arrived
    * at while the song plays, and null while it doesn't.
    */

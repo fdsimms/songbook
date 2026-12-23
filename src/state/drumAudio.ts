@@ -72,9 +72,9 @@ export function useDrumHits(): void {
   }, [shown]);
 }
 
-/** Plays `sound` at full strength. Resolves once it has started. */
-export function playDrum(sound: DrumSound): Promise<void> {
-  return play(async () => (await files())[DRUM_SOUNDS.indexOf(sound)]);
+/** Plays `sound` at `gain`, where 1 is a louder hit. Resolves once it has started. */
+export function playDrum(sound: DrumSound, gain = 1): Promise<void> {
+  return play(async () => (await files())[DRUM_SOUNDS.indexOf(sound)], gain);
 }
 
 /** Plays the 808 at `note` half steps from `key`, driven as the track's is, as `playDrum` does. */
@@ -91,7 +91,7 @@ export function playBass(key: string, note: number, drive: number): Promise<void
 }
 
 /** Plays the file `path` gives, through the held drum sounds. */
-async function play(path: () => Promise<string>): Promise<void> {
+async function play(path: () => Promise<string>, gain = 1): Promise<void> {
   const engine = SongAudio;
   if (!engine) throw new Error(NO_ENGINE);
   if (users === 0) return;
@@ -99,5 +99,5 @@ async function play(path: () => Promise<string>): Promise<void> {
   // that couldn't be written) tries again, and says why if it fails again.
   await queue.catch(() => undefined);
   if (!held) await follow();
-  await engine.hit(await path());
+  await engine.hit(await path(), gain);
 }

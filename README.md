@@ -151,7 +151,13 @@ synth.
   Notes that would start before the song does are left out, and the card says how many.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
-  a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
+  a hit and another for a louder one. Add a sound adds a tambourine, a shaker or sleigh bells. Touch and hold a hit
+  to set its loudness (1 to 127) or roll it. Tap a sound's name to hear it and open its settings: mute, solo, its
+  loudness in every beat, moving it to a track of its own, or taking it out. Sound at the top picks what the beats
+  play on: Tinpan's kit, or a drum app on this device that works as a plugin, with its presets and controls. In an
+  app each sound plays its usual note, and you can change it a note at a time, on pads, or by hitting a MIDI pad.
+  Picking an app moves 808 notes to a track of their own, and the song still plays on a device without the app. The
+  tap pads and a MIDI pad or keyboard play whichever sound is picked, and add hits to the beat while the song plays. Replace a beat with a ready-made one (Rock, Pop, Four on the
   floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. An 808 bass has a grid of its own, two octaves
   shown one at a time: tap a note, and tap it again to slide into the next. Drive adds higher tones so it's heard on
   a small speaker, and Slide sets how long a slide takes. The sounds are made on the

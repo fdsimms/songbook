@@ -25,27 +25,35 @@ import {
   bassSoundOf,
   editBassSound,
   rollsOf,
+  levelOf,
   rowOf,
+  rowValues,
   setBass,
   setRoll,
+  setVelocity,
   starterOf,
   stepGroups,
   stepsPerBar,
   tidySteps,
+  velocityOf,
   withFill,
 } from '../../core/drums';
 import { barsLabel, beatLoop } from '../../core/barLoop';
 import { editTrack } from '../../core/song';
 import { rangeIsOn, rangeLoop, rangeOver, type LoopRange } from '../../core/loopRange';
-import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
-import { playBass, playDrum, useDrumHits } from '../../state/drumAudio';
+import type { DrumBeat, DrumRow, DrumSound, Song, Track } from '../../core/types';
+import { HIT_VELOCITY, hitShade, rowHeard } from '../../core/drumRows';
+import { editRow, rowsShown, rowsToAdd } from '../../core/drumTracks';
+import { playBass } from '../../state/drumAudio';
+import type { Storage } from '../../state/storage';
+import { useDrumPlaying } from '../../state/useDrumPlaying';
 import { failureText } from '../../core/failure';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
 import { swipeTarget } from '../../core/drumPaging';
-import { Body, Button, Card, Chips, Icon, Label, Notice, pressDim, Segmented, Slider, tap } from '../kit';
+import { Body, Button, Card, Chips, Label, Notice, pressDim, Segmented, Slider, tap } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { useTermHelp } from '../TermHelp';
 import { BeatboxPanel } from './BeatboxPanel';
@@ -53,10 +61,12 @@ import { BassLane } from './BassLane';
 import { BassSoundRow } from './BassSoundRow';
 import { DrumBars } from './DrumBars';
 import { DrumPads } from './DrumPads';
+import { DrumRowPanel, RowToggles } from './DrumRowPanel';
+import { DrumSoundCard } from './DrumSound';
 import { DrumStrip } from './DrumStrip';
-import { RollStrip } from './RollStrip';
+import { HitStrip } from './HitStrip';
 import { SwipePages } from './SwipePages';
-import { radius, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 import { songIsPlaying } from './LayerTransport';
 import { LoopSoloBar } from './LoopSoloBar';
 import { SetTempo } from './SetTempo';
@@ -68,15 +78,20 @@ import { SetTempo } from './SetTempo';
  * (`BeatboxPanel`). Shown above the track's own panel. While the song plays the card follows the playhead
  * (the part, the fill, the bar and the page) until the person picks one themselves, and `DrumStrip` shows
  * every bar of the song with the playhead across it, so the playhead is never on a part that isn't shown. On a phone the grid shows half a bar (two beats) at a time, so each step is big enough to
- * tap; where there's room, the whole bar (the song screen's inspector opens wide enough for it while a Drums track is in it, `DRUMS_INSPECTOR_USUAL`).
+ * tap; tapping a row's name plays it and opens its settings under the grid (`DrumRowPanel`), and touching and holding a hit
+ * sets how hard it is and its roll (`HitStrip`). What the beats play on is picked at the top (`DrumSoundCard`). Where there's room, the grid shows the whole bar (the song screen's inspector opens wide enough for it while a Drums track is in it, `DRUMS_INSPECTOR_USUAL`).
  */
 
 /** The sound names' column at the default text size; it grows with the text (`useTextScale`). */
 const LABEL_W = 80;
+/** Added to it for a mute and a solo beside each name, where the whole bar still fits with them. */
+const TOGGLES_W = 58;
 const GAP = 3;
 const BEAT_GAP = 8;
 /** The narrowest a step is drawn before the grid goes to half a bar at a time: a phone pages, a Mac window shows the bar. */
 const MIN_STEP = 20;
+/** The same with a mute and a solo in the row too, so they fit beside a Mac's grid at its usual width. */
+const MIN_STEP_TOGGLES = 17;
 /** The narrowest a step is ever drawn: half a bar still fits the inspector at its least. */
 const MIN_PAGED_STEP = 10;
 /** Beats on one page of the grid when the whole bar doesn't fit. */
@@ -84,9 +99,9 @@ const PAGE_BEATS = 2;
 /** The height of the status line under the beat, whichever of its messages shows. */
 const STATUS_H = 24;
 
-export function DrumBeats({ song, track, color, change, transport, disabled, loopRange, onLoop }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean; loopRange: LoopRange | null; onLoop: (range: LoopRange | null) => void }) {
+export function DrumBeats({ song, storage, track, color, change, transport, disabled, loopRange, onLoop }: { song: Song; storage: Storage | null; track: Track; color: string; change: Change; transport: Transport; disabled: boolean; loopRange: LoopRange | null; onLoop: (range: LoopRange | null) => void }) {
   const c = useColors();
-  const labelW = Math.round(LABEL_W * useTextScale());
+  const nameW = Math.round(LABEL_W * useTextScale());
   const status = useDrumsStatus(track.id);
   const [section, setSection] = useState<string>(song.sections[0]?.id ?? OTHER_BARS);
   const [part, setPart] = useState<'beat' | 'fill'>('beat');
@@ -96,9 +111,12 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
   const [hearFailed, setHearFailed] = useState<string | null>(null);
-  // The pads and a row's name play a hit at once while this is open (src/state/drumAudio.ts).
-  useDrumHits();
-  // The hit whose roll is being chosen (touch and hold a hit), under the grid.
+  // The pads, a row's name and a MIDI pad play a hit at once while this is open.
+  const hands = useDrumPlaying({ song, storage, track, change, transport, onLearn: (sound, note) => change((s) => editRow(s, track.id, sound, { note }, new Date()), { now: true }) });
+  // The row whose settings are open under the grid, and the hit whose loudness and roll are: one or the other.
+  const [row, setRow] = useState<DrumSound | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [told, setTold] = useState<string | null>(null);
   const [rolling, setRolling] = useState<{ sound: DrumSound; step: number } | null>(null);
   const drums = track.drums;
   const key = section === OTHER_BARS || song.sections.some((s) => s.id === section) ? section : OTHER_BARS;
@@ -112,8 +130,12 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
   const beats = groups.length;
 
   // The whole bar where every step can be at least MIN_STEP wide; otherwise two beats at a time.
+  const holdsBar = (label: number, least: number) => width > 0 && (width - label - (beats - 1) * BEAT_GAP - (n - beats) * GAP) / n >= least;
+  const wholeBar = holdsBar(nameW, MIN_STEP);
+  const toggles = holdsBar(nameW + TOGGLES_W, MIN_STEP_TOGGLES);
+  const fitsWhole = wholeBar || toggles;
+  const labelW = toggles ? nameW + TOGGLES_W : nameW;
   const room = width - labelW;
-  const fitsWhole = width > 0 && (room - (beats - 1) * BEAT_GAP - (n - beats) * GAP) / n >= MIN_STEP;
   const pageGroups = fitsWhole ? beats : PAGE_BEATS;
   const pages = Math.ceil(beats / pageGroups);
   const shownPage = Math.min(page, pages - 1);
@@ -155,7 +177,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
   useEffect(() => {
     if (playingBar !== null && following.current) setShownBar(playingBar);
   }, [playingBar]);
-  // A roll is chosen for one hit: another bar, part or fill is another grid.
+  // A hit's loudness and roll are for one hit: another bar, part or fill is another grid.
   useEffect(() => setRolling(null), [shownBar, part, section]);
   const showPart = useCallback((k: string) => {
     setSection(k);
@@ -187,7 +209,15 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
     // Only a change of the bars or of the range matters, not the callback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [win?.start, win?.end, loopRange]);
+  // Closing a row's settings stops waiting for its pad.
+  const { learn } = hands;
+  useEffect(() => learn(null), [row, learn]);
   if (!drums) return null;
+  const rows = rowsShown(drums);
+  const toAdd = rowsToAdd(drums);
+  const app = drums.instrument?.on ? drums.instrument.name : null;
+  // A row gone since (removed, undone, moved by the other device) closes its settings.
+  const openRow = row && rows.includes(row) ? row : null;
 
   const beat = beatFor(drums, key);
   const bars = barsOf(beat);
@@ -252,6 +282,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
       </View>
 
       {help.panel}
+
+      <DrumSoundCard song={song} storage={storage} track={track} change={change} disabled={disabled} />
 
       <LoopSoloBar
         solo={track.solo}
@@ -347,18 +379,26 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
       ) : null}
 
       <SwipePages canSwipe={(d) => swipeTarget(spot, pages, barCount, d) !== null} onSwipe={swipe}>
+      <View style={{ gap: space.md }}>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: pages > 1 ? 6 : 4 }}>
         {width > 0 ? <BeatNumbers labelW={labelW} sizes={groups.slice(firstGroup, lastGroup)} first={firstGroup + 1} cellW={cellW} /> : null}
         {width > 0
-          ? DRUM_SOUNDS.map((sound) => (
+          ? rows.map((sound) => (
               <StepRow
                 labelW={labelW}
                 key={sound}
                 sound={sound}
-                row={rowOf(steps, sound, n)}
+                row={rowValues(steps, sound, n)}
                 rolls={rollsOf(steps, sound, n)}
                 rolling={rolling && rolling.sound === sound ? rolling.step : null}
-                onRoll={(s) => setRolling({ sound, step: s })}
+                onHold={(s) => {
+                  setRow(null);
+                  setRolling({ sound, step: s });
+                }}
+                heard={rowHeard(drums, sound)}
+                open={openRow === sound}
+                settings={drums.rows?.[sound]}
+                onSet={toggles ? (patch) => change((s) => editRow(s, track.id, sound, patch, new Date()), { now: true }) : null}
                 from={from}
                 shown={shown}
                 starts={starts}
@@ -368,26 +408,67 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
                 disabled={disabled}
                 marker={marker}
                 onTap={(s) => editSteps((st) => cycleStep(st, sound, s, n))}
-                onHear={() => {
-                  setHearFailed(null);
-                  playDrum(sound).catch((e) => setHearFailed(failureText(`Couldn't play ${DRUM_SOUND_LABEL[sound]}.`, e)));
+                onName={() => {
+                  setTold(null);
+                  setAdding(false);
+                  setRolling(null);
+                  setRow(sound);
+                  hands.hear(sound, HIT_VELOCITY[2]);
                 }}
               />
             ))
           : null}
       </View>
-      {hearFailed ? <Notice text={hearFailed} /> : null}
+      {(hearFailed ?? hands.failed) ? <Notice text={hearFailed ?? hands.failed!} /> : null}
       {rolling && rowOf(steps, rolling.sound, n)[rolling.step] > 0 ? (
-        <RollStrip
+        <HitStrip
           sound={rolling.sound}
           step={rolling.step}
           beatName={beatName(rolling.step, starts)}
+          velocity={velocityOf(rowValues(steps, rolling.sound, n)[rolling.step])}
           roll={rollsOf(steps, rolling.sound, n)[rolling.step]}
           disabled={disabled}
-          onPick={(roll) => editSteps((st) => setRoll(st, rolling.sound, rolling.step, roll, n))}
+          onVelocity={(velocity) => {
+            editSteps((st) => setVelocity(st, rolling.sound, rolling.step, velocity, n));
+            hands.hear(rolling.sound, velocity);
+          }}
+          onRoll={(roll) => editSteps((st) => setRoll(st, rolling.sound, rolling.step, roll, n))}
         />
       ) : null}
-      {width > 0 ? (
+      {openRow ? <DrumRowPanel key={openRow} song={song} track={track} sound={openRow} change={change} playing={hands} disabled={disabled} onClose={() => setRow(null)} onTold={setTold} /> : null}
+      {told ? <Body style={{ fontSize: size.small }}>{told}</Body> : null}
+      {toAdd.length > 0 ? (
+        <View style={{ gap: space.sm, alignItems: 'flex-start' }}>
+          <Button
+            title="Add a sound"
+            icon="plus"
+            small
+            on={adding}
+            disabled={disabled}
+            onPress={() => {
+              setTold(null);
+              setAdding((a) => !a);
+            }}
+          />
+          {adding ? (
+            <Chips
+              options={toAdd.map((s) => ({ value: s, title: DRUM_SOUND_LABEL[s] }))}
+              value={null}
+              disabled={disabled}
+              onPick={(sound) => {
+                setAdding(false);
+                setRolling(null);
+                setRow(sound);
+                change((s) => editRow(s, track.id, sound, { shown: true }, new Date()), { now: true });
+                hands.hear(sound, HIT_VELOCITY[2]);
+              }}
+              label={(t) => `Add ${t}`}
+              wrap
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {width > 0 && !app ? (
         <BassLane
           row={bassRow(steps, n)}
           songKey={song.key}
@@ -404,8 +485,9 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
           }}
         />
       ) : null}
+      </View>
       </SwipePages>
-      <BassSoundRow sound={bassSoundOf(drums)} disabled={disabled} onChange={(patch) => change((s) => editBassSound(s, track.id, patch, new Date()), { now: true })} />
+      {app ? null : <BassSoundRow sound={bassSoundOf(drums)} disabled={disabled} onChange={(patch) => change((s) => editBassSound(s, track.id, patch, new Date()), { now: true })} />}
       {showing === 'beat' && bars.length > 1 ? (
         <View style={{ alignItems: 'flex-end' }}>
           <Button
@@ -426,7 +508,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
 
       <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
         {/* Not `disabled`, which is set while the song plays: the pads are for tapping a beat in while it does. */}
-        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={transport.mode === 'recording' || !!refusal} />
+        <DrumPads rows={rows} color={color} playing={hands} songPlaying={transport.mode === 'playing' && transport.playingTakeId === null} app={app} disabled={transport.mode === 'recording' || !!refusal} />
       </View>
 
       {showing === 'beat' && drums ? (
@@ -512,7 +594,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled, loo
         ) : status?.making ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <ActivityIndicator size="small" color={c.inkSoft} style={{ height: STATUS_H }} />
-            <Body soft style={{ fontSize: size.small }}>Updating the Drums track</Body>
+            <Body soft style={{ flex: 1, fontSize: size.small }}>Updating the Drums track</Body>
+            {status.done === undefined ? null : <Body soft style={{ fontSize: size.small }}>{`${Math.round(status.done * 100)}%`}</Body>}
           </View>
         ) : status && !status.making ? (
           <Body soft style={{ fontSize: size.small }}>Couldn't make the drums. {status.failed}</Body>
@@ -572,7 +655,11 @@ function StepRow({
   row,
   rolls,
   rolling,
-  onRoll,
+  onHold,
+  heard,
+  open,
+  settings,
+  onSet,
   from,
   shown,
   starts,
@@ -582,17 +669,25 @@ function StepRow({
   disabled,
   marker,
   onTap,
-  onHear,
+  onName,
 }: {
   labelW: number;
   sound: DrumSound;
+  /** Each step as stored (`hitValue`). */
   row: number[];
   /** How many hits each step makes (1 unless it rolls). */
   rolls: number[];
-  /** The step whose roll is being chosen, or null. */
+  /** The step whose loudness and roll are being chosen, or null. */
   rolling: number | null;
   /** Touch and hold on a hit. */
-  onRoll: (step: number) => void;
+  onHold: (step: number) => void;
+  /** Whether the row plays: false when it's muted, or another is soloed. */
+  heard: boolean;
+  /** Whether its settings are open. */
+  open: boolean;
+  settings: DrumRow | undefined;
+  /** Mute and solo beside the name, where there's room for them; null where there isn't. */
+  onSet: ((patch: DrumRow) => void) | null;
   from: number;
   shown: number;
   /** Where each group of steps starts, then the bar's length (`stepGroups`). */
@@ -604,8 +699,8 @@ function StepRow({
   /** The step the playhead is on, or null. Drawn as an outline down every row. */
   marker: number | null;
   onTap: (step: number) => void;
-  /** Plays one hit of the sound, from tapping its name. */
-  onHear: () => void;
+  /** Its name tapped: plays it and opens its settings. */
+  onName: () => void;
 }) {
   const c = useColors();
   const label = DRUM_SOUND_LABEL[sound];
@@ -613,29 +708,36 @@ function StepRow({
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Hear ${label}`}
+        accessibilityLabel={`Hear ${label} and open its settings`}
+        accessibilityState={{ expanded: open }}
         hitSlop={{ top: 4, bottom: 4 }}
         onPress={() => {
           tap();
-          onHear();
+          onName();
         }}
-        style={pressDim({ width: labelW, flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: cellH })}
+        style={pressDim({ width: onSet ? labelW - TOGGLES_W : labelW, justifyContent: 'center', minHeight: cellH, paddingRight: space.xs })}
       >
-        <Icon name="speaker.wave.2.fill" color={c.inkSoft} size={12} fallback="♪" />
-        <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>
+        <Text numberOfLines={1} style={{ color: open ? c.ink : c.inkSoft, fontSize: size.small, textDecorationLine: open ? 'underline' : 'none', opacity: heard ? 1 : dim.disabled }}>
           {label}
         </Text>
       </Pressable>
+      {onSet ? (
+        <View style={{ width: TOGGLES_W }}>
+          <RowToggles name={label} row={settings} disabled={disabled} onSet={onSet} small />
+        </View>
+      ) : null}
       {Array.from({ length: shown }, (_, i) => {
         const s = from + i;
-        const v = row[s];
+        const v = levelOf(row[s]);
+        const velocity = velocityOf(row[s]);
+        const own = v > 0 && velocity !== HIT_VELOCITY[v as 1 | 2];
         return (
           <Pressable
             key={s}
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${beatName(s, starts)}`}
-            accessibilityValue={{ text: `${v === 2 ? 'Louder hit' : v === 1 ? 'Hit' : 'Off'}${v > 0 && rolls[s] > 1 ? `, rolled ${rolls[s]} times` : ''}` }}
-            accessibilityHint={v > 0 ? 'Touch and hold to roll it' : undefined}
+            accessibilityValue={{ text: `${own ? `Hit, loudness ${velocity}` : v === 2 ? 'Louder hit' : v === 1 ? 'Hit' : 'Off'}${v > 0 && rolls[s] > 1 ? `, rolled ${rolls[s]} times` : ''}` }}
+            accessibilityHint={v > 0 ? 'Touch and hold to set its loudness or roll it' : undefined}
             disabled={disabled}
             onPress={() => {
               tap();
@@ -643,14 +745,15 @@ function StepRow({
             }}
             onLongPress={v > 0 ? () => {
               tap();
-              onRoll(s);
+              onHold(s);
             } : undefined}
             style={{
               width: cellW,
               height: cellH,
               marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
               borderRadius: cellW > 20 ? radius.xs : 4,
-              backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
+              backgroundColor: v === 0 ? c.fill : withAlpha(color, hitShade(velocity)),
+              opacity: heard ? 1 : dim.disabled,
               borderWidth: s === marker || s === rolling ? stroke.ring : v === 0 && starts.includes(s) ? 1 : 0,
               borderColor: s === marker || s === rolling ? c.ink : c.border,
               alignItems: 'center',
@@ -663,6 +766,11 @@ function StepRow({
       })}
     </View>
   );
+}
+
+/** A `#rrggbb` color let through by `alpha`, 0 to 1. */
+function withAlpha(color: string, alpha: number): string {
+  return `${color}${Math.round(alpha * 255).toString(16).padStart(2, '0')}`;
 }
 
 /** Switches the grid to one page (two beats): its beats, and a dot for each step with a hit, so the other half's beat shows too. */

@@ -523,6 +523,7 @@ function parseTake(v: unknown, created: string): Take {
     // `drums` is what files said before note tracks made takes too (a `drums: true` take is a made one).
     ...(t.made === true || t.drums === true ? { made: true as const } : {}),
     ...(typeof t.played === 'number' && t.played > 0 ? { played: t.played } : {}),
+    ...(typeof t.tail === 'number' && t.tail > 0 ? { tail: t.tail } : {}),
     ...takeDbField(t.db),
   };
 }

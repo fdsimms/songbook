@@ -7,7 +7,7 @@ import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addSection } from '../../src/core/loop';
 import { saveMixVersion, updateMixVersion } from '../../src/core/mixVersions';
-import type { DrumBeat, Song, Take } from '../../src/core/types';
+import type { DrumBeat, Drums, Song, Take } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 11, 12);
 const T1 = new Date(2026, 11, 11, 12, 5);
@@ -165,6 +165,15 @@ describe('what holds several things merges one at a time', () => {
     const mac = withBeats(b, { other: beat([1, 1, 1, 1]), verse: beat([1, 0, 1, 0]) }, T1);
     const phone = withBeats(b, { other: beat([1, 0, 0, 0]), verse: beat([2, 0, 0, 0]), chorus: beat([1, 0, 0, 1]) }, T2);
     expect(mergeSong(b, mac, phone).tracks[0].drums?.beats).toEqual({ other: beat([1, 1, 1, 1]), verse: beat([2, 0, 0, 0]), chorus: beat([1, 0, 0, 1]) });
+  });
+
+  it("keeps both devices' changes to a Drums track's rows, a setting at a time", () => {
+    const b = base();
+    const rows = (s: Song, r: Drums['rows'], at: Date): Song => ({ ...s, tracks: s.tracks.map((t) => ({ ...t, drums: { beats: {}, rows: r } })), updatedAt: at.toISOString() });
+    const from = rows(b, { hat: { db: -3 } }, T0);
+    const mac = rows(from, { hat: { db: -6 }, kick: { note: 24 } }, T1);
+    const phone = rows(from, { hat: { db: -3, muted: true }, kick: { db: 2 } }, T2);
+    expect(mergeSong(from, mac, phone).tracks[0].drums?.rows).toEqual({ hat: { db: -6, muted: true }, kick: { note: 24, db: 2 } });
   });
 
   it('keeps a tag added on each device, and takes off one either removed', () => {
