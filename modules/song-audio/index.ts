@@ -5,6 +5,7 @@ import type { NativeEffectLines, NativeEffects } from '../../src/core/effects';
 import type { InputGroup, InputInfo, NativeInputOptions, RecordedInput } from '../../src/core/recordingInput';
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
+import type { NativeBeat } from '../../src/core/songBeat';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 import type { NativeWholeMix } from '../../src/core/wholeMix';
 import type { NowPlayingInfo } from '../../src/core/nowPlaying';
@@ -365,7 +366,7 @@ export interface SongAudioNative {
    * stopped it. `id` is the caller's own, for that and for `onInstrument`. Rejects when it can't be opened or
    * makes no sound. Levels past `knee` are rounded off to `top`.
    */
-  renderInstrument(id: string, plugin: NativePlugin, events: number[], options: { seconds: number; rate: number; knee: number; top: number }): Promise<string | null>;
+  renderInstrument(id: string, plugin: NativePlugin, events: number[], options: { seconds: number; rate: number; knee: number; top: number; beat: NativeBeat | null }): Promise<string | null>;
   /** Stops a `renderInstrument`, going or waiting its turn. */
   cancelInstrument(id: string): void;
   /** Closes the live synth, letting every note go. */

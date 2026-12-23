@@ -3,6 +3,7 @@ import { newId } from '../core/id';
 import { INSTRUMENT_KNEE, instrumentEvents } from '../core/instruments';
 import { SOFT_TOP } from '../core/noteSound';
 import { samePlugin } from '../core/plugins';
+import type { NativeBeat } from '../core/songBeat';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Note, TrackPlugin } from '../core/types';
 import { enginePlugin } from './plugins';
@@ -25,7 +26,7 @@ const LOOK_MS = 200;
 export async function renderInstrument(
   songId: string,
   storage: Storage,
-  sound: { instrument: TrackPlugin; notes: readonly Note[]; seconds: number },
+  sound: { instrument: TrackPlugin; notes: readonly Note[]; seconds: number; beat: NativeBeat | null },
   stopped: () => boolean,
   progress: (done: number) => void,
 ): Promise<string | null> {
@@ -43,7 +44,7 @@ export async function renderInstrument(
     engine.cancelInstrument(id);
   }, LOOK_MS);
   try {
-    return await engine.renderInstrument(id, native, instrumentEvents(sound.notes), { seconds: sound.seconds, rate: OUTPUT_RATE, knee: INSTRUMENT_KNEE, top: SOFT_TOP });
+    return await engine.renderInstrument(id, native, instrumentEvents(sound.notes), { seconds: sound.seconds, rate: OUTPUT_RATE, knee: INSTRUMENT_KNEE, top: SOFT_TOP, beat: sound.beat });
   } finally {
     clearInterval(look);
     heard.remove();

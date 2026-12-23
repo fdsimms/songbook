@@ -220,7 +220,8 @@ synth.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
   lists), such as an amp sim for a guitar recorded clean from an interface. A new one plays after the
   plugins already there and before the track's own EQ and the rest, and the Order list moves it.
-  Each has its own switch, its presets and its own controls (saved with the song). They're heard on playback,
+  They're told the song's tempo, time signature and where bar 1 is, so an arpeggiator or a synced echo inside one
+  keeps to the song. Each has its own switch, its presets and its own controls (saved with the song). They're heard on playback,
   in Share mix and Merge tracks, and in wired headphones while recording onto the track; stems "As
   recorded" leave them out. A plugin that isn't installed on a device is skipped there, with a note
   saying so, and its settings are kept. Add an effect also has Find plugins: a short list of effect apps

@@ -328,6 +328,20 @@ struct WholeMixRecord: Record {
   @Field var widthSides: Double = 1
   /// Its effect plugins (src/core/plugins.ts `nativePlugins`), after the width, in the order they play.
   @Field var plugins: [PluginRecord] = []
+  /// The song's tempo and beat, told to every plugin in the mix (PluginClock.swift); nil without a tempo.
+  @Field var beat: BeatRecord?
+}
+
+/// src/core/songBeat.ts `NativeBeat`.
+struct BeatRecord: Record {
+  @Field var tempo: Double = 120
+  @Field var beats: Double = 4
+  @Field var unit: Int = 4
+  @Field var barOne: Double = 0
+
+  var songBeat: SongBeat? {
+    tempo > 0 && beats > 0 && unit > 0 ? SongBeat(tempo: tempo, beats: beats, unit: unit, barOne: barOne) : nil
+  }
 }
 
 /// The whole mix: every track and the song reverb and echo go into `input`, then through the EQ, saturation, Glue and width,
@@ -355,6 +369,8 @@ final class WholeMixBus {
   /// The units of its own wired in now (`apply`), and its plugins in the order they play (`setPlugins`).
   private var builtIn: [(String, AVAudioNode)] = []
   private(set) var plugins: [PluginSlot] = []
+  /// What tells them the song's tempo (PluginClock.swift).
+  private var clock: PluginClock?
   /// Told when a plugin couldn't be opened (its id and why), or opened (nil): set for playback only.
   var reported: ((String, String?) -> Void)?
 
@@ -468,7 +484,8 @@ final class WholeMixBus {
   /// kept (with a newer settings file applied), ones the last `load` left open (`kept`) are wired in again, new ones
   /// are opened, and the rest are taken out. Asynchronous for playback (`opening` is left when each is done) and
   /// waited for in a mixdown (`now`).
-  func setPlugins(_ records: [PluginRecord], opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
+  func setPlugins(_ records: [PluginRecord], clock: PluginClock, opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
+    self.clock = clock
     var next: [PluginSlot] = []
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
@@ -521,6 +538,7 @@ final class WholeMixBus {
       guard let settled = PluginHost.formats(for: unit, rate: format.sampleRate) else { return false }
       slot.formats = settled
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(slot.after)
     engine.attach(unit)
     return true
@@ -532,6 +550,7 @@ final class WholeMixBus {
       slot.failure = "It doesn't take stereo or mono sound."
       return
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(unit)
     slot.unit = unit
     slot.formats = formats
@@ -693,6 +712,8 @@ final class TrackChain {
 
   /// Its plugins in the order they play (`setPlugins`), and the engine and format they're wired in with.
   private(set) var plugins: [PluginSlot] = []
+  /// What tells them the song's tempo (PluginClock.swift).
+  private var clock: PluginClock?
   private weak var engine: AVAudioEngine?
   private let format: AVAudioFormat
   /// Told when a plugin couldn't be opened (its id and why), or opened (nil): set for playback only.
@@ -783,8 +804,9 @@ final class TrackChain {
   /// file applied), ones the last `load` left open (`kept`) are wired in again, new ones are opened, and
   /// the rest are taken out. Opening is asynchronous for playback (`opening` is left when each is done)
   /// and waited for in a mixdown (`now`), which also renders offline.
-  func setPlugins(_ records: [PluginRecord], opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
+  func setPlugins(_ records: [PluginRecord], clock: PluginClock, opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
     guard let engine = engine else { return }
+    self.clock = clock
     var next: [PluginSlot] = []
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
@@ -840,6 +862,7 @@ final class TrackChain {
       guard let settled = PluginHost.formats(for: unit, rate: format.sampleRate) else { return false }
       slot.formats = settled
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(slot.after)
     engine.attach(unit)
     return true
@@ -852,6 +875,7 @@ final class TrackChain {
       slot.failure = "It doesn't take stereo or mono sound."
       return
     }
+    clock?.follow(unit, rate: format.sampleRate)
     engine.attach(unit)
     slot.unit = unit
     slot.formats = formats
@@ -1358,7 +1382,7 @@ public class SongAudioModule: Module {
   /// Made on first use.
   private lazy var monoCheck = WidthUnit.make()
   /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
-  private var rate: Double = 1
+  private var rate: Double = 1 { didSet { tellClock() } }
   private let transcriber = Transcriber()
   /// The synth a Keys track is played on live while a keyboard is open (Synth.swift, `armKeys`). While it's
   /// armed the engine runs with nothing playing, so a key sounds at once.
@@ -1388,9 +1412,11 @@ public class SongAudioModule: Module {
   private var beatClick: AVAudioPCMBuffer?
 
   /// The transport: when playback started (host time) and the timeline time it started at.
-  private var startHost: UInt64 = 0
-  private var startAt: Double = 0
-  private var running = false
+  private var startHost: UInt64 = 0 { didSet { tellClock() } }
+  private var startAt: Double = 0 { didSet { tellClock() } }
+  private var running = false { didSet { tellClock() } }
+  /// Tells the plugins the song's tempo and where playback is (PluginClock.swift).
+  private let clock = PluginClock()
 
   /// The open `openRead` and `openWrite` sessions, by id. Functions can run on more than one thread.
   private let sampleLock = NSLock()
@@ -1448,8 +1474,8 @@ public class SongAudioModule: Module {
   private var sweepTimer: Timer?
   /// The section looping now (`setSweepLoop`), so a filter sweep follows song time round it the way the
   /// music does (src/core/loop.ts `loopTime`), not the run time of the unrolled passes. 0 long is none.
-  private var sweepLoopStart: Double = 0
-  private var sweepLoopLength: Double = 0
+  private var sweepLoopStart: Double = 0 { didSet { tellClock() } }
+  private var sweepLoopLength: Double = 0 { didSet { tellClock() } }
   /// What iOS reported for the output and input when the recording began, for placing it: a recording
   /// ended by headphones disconnecting must be moved back by the delay it was made with.
   private var recordRoute: [String: Any]?
@@ -1600,9 +1626,10 @@ public class SongAudioModule: Module {
 
     /// Changes levels, effects and plugins while playing (mute, solo, a volume drag, reverb turned on).
     AsyncFunction("setMix") { (mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) in
+      self.clock.set(beat: wholeMix.beat?.songBeat)
       for m in mix {
         self.chains[m.trackId]?.apply(m)
-        self.chains[m.trackId]?.setPlugins(m.plugins, opening: nil)
+        self.chains[m.trackId]?.setPlugins(m.plugins, clock: self.clock, opening: nil)
         // Put in a group or taken out of one while playing: a group added since the last load has no
         // chain yet, so its tracks go to the whole mix until the next one (the app loads again then).
         if let whole = self.wholeMix?.input {
@@ -1611,7 +1638,7 @@ public class SongAudioModule: Module {
       }
       self.songReverb?.apply(songReverb)
       self.wholeMix?.apply(wholeMix)
-      self.wholeMix?.setPlugins(wholeMix.plugins, opening: nil)
+      self.wholeMix?.setPlugins(wholeMix.plugins, clock: self.clock, opening: nil)
       self.moveSweeps()
     }.runOnQueue(.main)
 
@@ -2105,7 +2132,7 @@ public class SongAudioModule: Module {
     /// the keys as they were.
     AsyncFunction("armKeys") { (trackId: String, voice: Int, instrument: PluginRecord?, promise: Promise) in
       let arm = { (unit: AVAudioUnit?) -> Bool in
-        let armed = self.keys.arm(trackId: trackId, voice: voice, instrument: unit, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
+        let armed = self.keys.arm(trackId: trackId, voice: voice, instrument: unit, clock: self.clock, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
         if armed {
           self.resumeLive()
           self.listenToMidi()
@@ -2156,7 +2183,7 @@ public class SongAudioModule: Module {
         do {
           var told = -1
           let path = try InstrumentRender.write(
-            unit: unit, events: InstrumentRender.events(events), seconds: options.seconds, rate: options.rate, knee: options.knee, top: options.top,
+            unit: unit, events: InstrumentRender.events(events), seconds: options.seconds, rate: options.rate, knee: options.knee, top: options.top, beat: options.beat?.songBeat,
             cancelled: stopped,
             progress: { done in
               let percent = Int(done * 100)
@@ -2284,6 +2311,10 @@ public class SongAudioModule: Module {
 
   // MARK: - The transport
 
+  private func tellClock() {
+    clock.set(transport: PluginClock.Transport(running: running, startAt: startAt, startHost: startHost, rate: rate, loopStart: sweepLoopStart, loopLength: sweepLoopLength))
+  }
+
   private func position() -> Double {
     position(at: mach_absolute_time())
   }
@@ -2324,6 +2355,7 @@ public class SongAudioModule: Module {
     masterOn = false
     loadStale = false
     engine.mainMixerNode.outputVolume = 1
+    clock.set(beat: wholeMix.beat?.songBeat)
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
     let whole = WholeMixBus(engine: engine, format: mainFormat, destination: musicMixer)
@@ -2336,7 +2368,7 @@ public class SongAudioModule: Module {
     whole.reported = { [weak self] pluginId, reason in
       self?.sendEvent("onPlugin", ["trackId": WholeMixBus.id, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
     }
-    whole.setPlugins(wholeMix.plugins, opening: opening, kept: { r in kept.removeValue(forKey: "\(WholeMixBus.id)|\(r.id)|\(PluginHost.key(r))") })
+    whole.setPlugins(wholeMix.plugins, clock: clock, opening: opening, kept: { r in kept.removeValue(forKey: "\(WholeMixBus.id)|\(r.id)|\(PluginHost.key(r))") })
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix.
       let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
@@ -2345,7 +2377,7 @@ public class SongAudioModule: Module {
       chain.reported = { [weak self] pluginId, reason in
         self?.sendEvent("onPlugin", ["trackId": trackId, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
       }
-      chain.setPlugins(m.plugins, opening: opening, kept: { r in kept.removeValue(forKey: "\(trackId)|\(r.id)|\(PluginHost.key(r))") })
+      chain.setPlugins(m.plugins, clock: clock, opening: opening, kept: { r in kept.removeValue(forKey: "\(trackId)|\(r.id)|\(PluginHost.key(r))") })
       chains[m.trackId] = chain
     }
     moveSweeps()
@@ -3606,16 +3638,20 @@ public class SongAudioModule: Module {
     var moving: [TrackChain] = []
     // The whole mix's EQ and Glue, ahead of the limiter, as in playback.
     let whole = WholeMixBus(engine: engine, format: format, destination: bus)
+    // Plugins are told the song's time as it's rendered, a piece at a time.
+    let clock = PluginClock()
+    clock.set(beat: wholeMix.beat?.songBeat)
+    clock.move(to: from)
     whole.apply(wholeMix)
     // Its plugins are opened afresh and waited for, as the tracks' are, and told they're rendering offline.
-    whole.setPlugins(wholeMix.plugins, opening: nil, now: true)
+    whole.setPlugins(wholeMix.plugins, clock: clock, opening: nil, now: true)
     let room = SongReverbBus(engine: engine, format: format, destination: whole.input)
     room.apply(songReverb)
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix, as in playback.
       let chain = TrackChain(engine: engine, format: format, destination: mixers[m.into] ?? whole.input, songReverb: room)
       chain.apply(m)
-      chain.setPlugins(m.plugins, opening: nil, now: true)
+      chain.setPlugins(m.plugins, clock: clock, opening: nil, now: true)
       chain.follow(at: from)
       mixers[m.trackId] = chain.input
       if chain.moving { moving.append(chain) }
@@ -3666,6 +3702,7 @@ public class SongAudioModule: Module {
       let frames = AVAudioFrameCount(min(piece, left))
       let t = from + Double(done) / rate
       for chain in moving { chain.follow(at: t) }
+      clock.move(to: t)
       switch try engine.renderOffline(frames, to: buffer) {
       case .success:
         if leadIn { continue }
@@ -3861,6 +3898,7 @@ struct InstrumentRecord: Record {
   @Field var rate: Double = 44100
   @Field var knee: Double = 0.9
   @Field var top: Double = 0.98
+  @Field var beat: BeatRecord?
 }
 
 /// One `openWrite` session: a new file written the way a recording is, a piece at a time.

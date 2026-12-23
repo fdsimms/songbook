@@ -6,7 +6,7 @@ import CoreMIDI
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
 // silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
-// then plays notes through an instrument as another app's is (Instrument.swift), into a file and live;
+// then plays notes through an instrument as another app's is (Instrument.swift), into a file and live, and checks what a plugin is told of the song's tempo (PluginClock.swift);
 // then plays drum hits (Hits.swift) and fails when one is late, cut off by the next or doesn't end;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
@@ -550,7 +550,7 @@ for (name, make) in instruments {
     for p in [60.0, 64, 67, 72, 76, 79] { flat += [2.0, 0x90, p, 127] }
     for p in [60.0, 64, 67, 72, 76, 79] { flat += [2.4, 0x80, p, 0] }
     var last = 0.0
-    guard let path = try InstrumentRender.write(unit: make(), events: InstrumentRender.events(flat), seconds: seconds, rate: rate, knee: 0.9, top: 0.98, cancelled: { false }, progress: { last = $0 }) else {
+    guard let path = try InstrumentRender.write(unit: make(), events: InstrumentRender.events(flat), seconds: seconds, rate: rate, knee: 0.9, top: 0.98, beat: nil, cancelled: { false }, progress: { last = $0 }) else {
       print("FAIL \(label): stopped by itself")
       failed = true
       continue
@@ -589,14 +589,15 @@ do {
   do {
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
     let keys = LiveKeys()
+    let clock = PluginClock()
     let other = dlsSynth()
-    keys.arm(trackId: "t", voice: 0, engine: engine, destination: engine.mainMixerNode)
+    keys.arm(trackId: "t", voice: 0, instrument: nil, clock: clock, engine: engine, destination: engine.mainMixerNode)
     try engine.start()
     _ = try renderFor(engine, 0.05, rate: 48000)
     // Each change of sound is made with the engine running, as picking one from the list makes it.
     let turns: [(String, AVAudioUnit?)] = [("the instrument", other), ("back to Tinpan's", nil), ("the instrument again", other)]
     for (what, unit) in turns {
-      let armed = keys.arm(trackId: "t", voice: 0, instrument: unit, engine: engine, destination: engine.mainMixerNode)
+      let armed = keys.arm(trackId: "t", voice: 0, instrument: unit, clock: clock, engine: engine, destination: engine.mainMixerNode)
       let own = keys.unit?.auAudioUnit is SynthUnit
       _ = try renderFor(engine, 0.05, rate: 48000)
       keys.note(0x90, 60, 110)
@@ -611,6 +612,128 @@ do {
     keys.disarm(engine: engine)
   } catch {
     print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
+
+// The song's tempo told to a plugin (PluginClock.swift): an instrument made here that writes down what it's
+// told at each render, as another app's would ask. Rendered offline as Share mix and a Keys track's sound are,
+// then following a transport as playback does.
+final class ListeningUnit: AUAudioUnit {
+  static let componentDescription = AudioComponentDescription(
+    componentType: kAudioUnitType_MusicDevice, componentSubType: PluginHost.code("lstn"), componentManufacturer: PluginHost.code("Tinp"), componentFlags: 0, componentFlagsMask: 0)
+  static let registered: Void = { AUAudioUnit.registerSubclass(ListeningUnit.self, as: componentDescription, name: "Tinpan: Listening", version: 1) }()
+
+  struct Told { var tempo = 0.0; var beats = 0.0; var unit = 0; var at = 0.0; var next = 0; var bar = 0.0; var answered = false; var moving = false; var frames = 0 }
+  final class Log {
+    var told: [Told] = []
+    var context: AUHostMusicalContextBlock?
+    var transport: AUHostTransportStateBlock?
+  }
+  let log = Log()
+  private var outputs: AUAudioUnitBusArray!
+  private var inputs: AUAudioUnitBusArray!
+
+  override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions = []) throws {
+    let bus = try AUAudioUnitBus(format: AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!)
+    try super.init(componentDescription: componentDescription, options: options)
+    inputs = AUAudioUnitBusArray(audioUnit: self, busType: .input, busses: [])
+    outputs = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [bus])
+    maximumFramesToRender = 4096
+  }
+
+  override var inputBusses: AUAudioUnitBusArray { inputs }
+  override var outputBusses: AUAudioUnitBusArray { outputs }
+
+  // Taken here and not at each render, as Apple tells plugins to.
+  override func allocateRenderResources() throws {
+    try super.allocateRenderResources()
+    log.context = musicalContextBlock
+    log.transport = transportStateBlock
+  }
+
+  override var internalRenderBlock: AUInternalRenderBlock {
+    let log = self.log
+    return { _, _, frames, _, output, _, _ in
+      var t = Told()
+      t.frames = Int(frames)
+      t.answered = log.context?(&t.tempo, &t.beats, &t.unit, &t.at, &t.next, &t.bar) ?? false
+      var flags: AUHostTransportStateFlags = []
+      _ = log.transport?(&flags, nil, nil, nil)
+      t.moving = flags.contains(.moving)
+      log.told.append(t)
+      for buffer in UnsafeMutableAudioBufferListPointer(output) {
+        if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
+      }
+      return noErr
+    }
+  }
+}
+
+do {
+  _ = ListeningUnit.registered
+  // 6/8 at 180 eighth notes a minute, bar 1 at 0.5 s (src/core/songBeat.ts, tests/core/songBeat.test.ts).
+  let beat = SongBeat(tempo: 90, beats: 6, unit: 8, barOne: 0.5)
+  let p = beat.position(at: 4.5)
+  let early = beat.position(at: 0)
+  let sums = abs(p.at - 6) < 1e-9 && abs(p.bar - 6) < 1e-9 && abs(early.at + 0.75) < 1e-9 && abs(early.bar + 3) < 1e-9
+  print("\(sums ? "ok  " : "FAIL") plugin clock, the sums: \(p), \(early)")
+  if !sums { failed = true }
+
+  let rate = 48000.0
+  func listen(_ label: String, clock: PluginClock, each: (Double) -> Void, want: (Double) -> Double, moving: Bool, slack: Double) throws {
+    let engine = AVAudioEngine()
+    let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let node = AVAudioUnitMIDIInstrument(audioComponentDescription: ListeningUnit.componentDescription)
+    guard let listener = node.auAudioUnit as? ListeningUnit else {
+      print("FAIL plugin clock, \(label): the listening unit isn't the one made here")
+      failed = true
+      return
+    }
+    clock.follow(node, rate: rate)
+    engine.attach(node)
+    engine.connect(node, to: engine.mainMixerNode, format: format)
+    try engine.start()
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096)!
+    listener.log.told.removeAll()
+    for _ in 0..<40 {
+      each(Double(engine.manualRenderingSampleTime) / rate)
+      guard try engine.renderOffline(1024, to: buffer) == .success else { throw NSError(domain: "listen", code: 1) }
+    }
+    engine.stop()
+    var done = 0
+    var worst = 0.0
+    var ok = !listener.log.told.isEmpty
+    for t in listener.log.told {
+      let expected = beat.position(at: want(Double(done) / rate))
+      worst = max(worst, abs(t.at - expected.at))
+      if !t.answered || t.tempo != 90 || t.beats != 6 || t.unit != 8 || t.moving != moving { ok = false }
+      done += t.frames
+    }
+    ok = ok && worst < slack && done == 40 * 1024
+    let last = listener.log.told.last
+    print("\(ok ? "ok  " : "FAIL") plugin clock, \(label): asked \(listener.log.told.count) times over \(done) frames, furthest out \(String(format: "%.5f", worst)) beats, last \(last.map { "\($0)" } ?? "none")")
+    if !ok { failed = true }
+  }
+  do {
+    let offline = PluginClock()
+    offline.set(beat: beat)
+    try listen("a mix from 2 s", clock: offline, each: { offline.move(to: 2 + $0) }, want: { 2 + $0 }, moving: true, slack: 0.001)
+
+    let still = PluginClock()
+    still.set(beat: beat)
+    still.set(transport: PluginClock.Transport(running: false, startAt: 3))
+    try listen("stopped at 3 s", clock: still, each: { _ in }, want: { _ in 3 }, moving: false, slack: 0.001)
+
+    // Following the transport's own clock, which here is real time while the render goes faster: held to it, and
+    // round a loop never past its end.
+    let playing = PluginClock()
+    playing.set(beat: beat)
+    playing.set(transport: PluginClock.Transport(running: true, startAt: 10, startHost: mach_absolute_time(), rate: 1, loopStart: 2, loopLength: 1))
+    try listen("playing round a loop", clock: playing, each: { _ in }, want: { _ in 2.5 }, moving: true, slack: 0.76)
+  } catch {
+    print("FAIL plugin clock: \(error)")
     failed = true
   }
 }

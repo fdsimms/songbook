@@ -89,12 +89,12 @@ describe("a Keys track's instrument", () => {
 describe("the track's sound on an instrument", () => {
   it('is made again when the instrument or its settings change, and rings on longer', () => {
     const song = on(keys());
-    const plan = notePlan(song.tracks[0])!;
+    const plan = notePlan(song.tracks[0], null)!;
     expect(plan.instrument?.name).toBe('Field Electric');
     expect(plan.seconds).toBeCloseTo(1.5 + INSTRUMENT_TAIL, 3);
     const placed = placeNotes(song, 'k', plan, 'drums/x.m4a', NOW);
     expect(notesPlaced(placed, placed.tracks[0], plan)).toBe(true);
-    const keyOf = (s: Song) => notePlan(s.tracks[0])!.key;
+    const keyOf = (s: Song) => notePlan(s.tracks[0], null)!.key;
     const tweaked = editInstrument(song, 'k', (now) => now && { ...now, state: 'plugins/i1-y.aupreset' }, NOW);
     expect(new Set([keyOf(song), keyOf(tweaked), keyOf(on(song, GLASS, 'i9')), keyOf(keys())]).size).toBe(4);
     // Named differently, or picked afresh, it sounds the same.

@@ -403,6 +403,8 @@ final class LiveKeys {
   /// Whether `unit` is another app's instrument, and the format settled for what it gives out.
   private var foreign = false
   private var format: AVAudioFormat?
+  /// What tells the instrument the song's tempo (PluginClock.swift).
+  private var clock: PluginClock?
   private(set) var trackId: String?
   private var program: UInt8 = 3
   private let lock = NSLock()
@@ -413,13 +415,14 @@ final class LiveKeys {
   /// Attaches the synth, or `instrument` when there is one, if it isn't already, sets the synth's voice, and
   /// wires it into `destination`. False, leaving what was open as it was, when the instrument can't be wired in.
   @discardableResult
-  func arm(trackId: String, voice: Int, instrument: AVAudioUnit? = nil, engine: AVAudioEngine, destination: AVAudioNode) -> Bool {
+  func arm(trackId: String, voice: Int, instrument: AVAudioUnit?, clock: PluginClock, engine: AVAudioEngine, destination: AVAudioNode) -> Bool {
     let kept = instrument.map { $0 === self.unit } ?? (self.unit != nil && !foreign)
     if !kept {
       var settled: AVAudioFormat?
       if let instrument = instrument {
         settled = InstrumentRender.outputFormat(instrument, rate: Self.rate(of: engine))
         if settled == nil { return false }
+        clock.follow(instrument, rate: Self.rate(of: engine))
       }
       if self.unit != nil { disarm(engine: engine) }
       let unit = instrument ?? SynthUnit.make()
@@ -429,6 +432,7 @@ final class LiveKeys {
       format = settled
     }
     guard let unit = self.unit else { return false }
+    self.clock = clock
     self.trackId = trackId
     program = UInt8(min(SynthKernel.shapes.count - 1, max(0, voice)))
     connect(engine: engine, to: destination)
@@ -465,6 +469,7 @@ final class LiveKeys {
     // new rate keeps the old, which the mixer converts.
     if foreign, let was = format, was.sampleRate != Self.rate(of: engine), let settled = InstrumentRender.outputFormat(unit, rate: Self.rate(of: engine)) {
       format = settled
+      clock?.follow(unit, rate: settled.sampleRate)
     }
     engine.connect(unit, to: destination, format: format)
   }

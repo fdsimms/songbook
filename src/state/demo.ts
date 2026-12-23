@@ -19,6 +19,7 @@ import { newSong } from '../core/song';
 import { writeFret } from '../core/tab';
 import { tuneStart, withStrength } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
+import { nativeBeat } from '../core/songBeat';
 import { newNoteTrack, sortNotes } from '../core/noteTrack';
 import { notePlan, placeNotes } from '../core/noteSound';
 import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums, setBass, setRoll } from '../core/drums';
@@ -353,7 +354,7 @@ function withDemoNotes(song: Song, now: Date): Song {
   // Pumps under the Drums' kick (src/core/duck.ts `hitDips`).
   const track: Track = { ...newNoteTrack('Keys', now), id: 't6', duck: { on: true, under: 't5', db: 6, onHits: true }, notes: { notes: sortNotes(notes), voice: 'electricPiano' } };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
-  const plan = notePlan(track)!;
+  const plan = notePlan(track, nativeBeat(song))!;
   return placeNotes(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 

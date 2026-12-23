@@ -32,6 +32,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - notes changed by hand on top of it (notes.ts)
 - effect plugins on a track (plugins.ts) and the apps Find plugins lists (findPlugins.ts)
 - the plugins installed on a device, kept in the songs folder for the MCP (installedPlugins.ts)
+- the song's tempo and beat as plugins are told them (songBeat.ts; PluginClock.swift in song-audio answers a plugin)
 - instruments from other apps a Keys track plays on: which are offered, the MIDI sent to one, its notices (instruments.ts)
 - the synth a Keys track is played on live (liveSynth.ts, mirrored by Synth.swift)
 - the keyboard it's played on (playKeys.ts)

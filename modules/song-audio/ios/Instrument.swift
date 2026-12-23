@@ -69,7 +69,7 @@ enum InstrumentRender {
   /// a moment first, and when a second of the first note comes back as nothing at all it's given longer and
   /// played again. Unconfirmed without a device: that a second or two is enough for a large one, and that one
   /// that streams from disk as it plays keeps up with being played faster than real time.
-  static func write(unit: AVAudioUnit, events: [Event], seconds: Double, rate: Double, knee: Double, top: Double, cancelled: () -> Bool, progress: (Double) -> Void) throws -> String? {
+  static func write(unit: AVAudioUnit, events: [Event], seconds: Double, rate: Double, knee: Double, top: Double, beat: SongBeat?, cancelled: () -> Bool, progress: (Double) -> Void) throws -> String? {
     guard let first = events.first, seconds > 0 else { throw InstrumentError("There are no notes to play.") }
     guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw InstrumentError("The sound couldn't be written.") }
     unit.auAudioUnit.isRenderingOffline = true
@@ -77,6 +77,11 @@ enum InstrumentRender {
     // Manual rendering has to be on before anything is connected, so the graph takes its format.
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
     guard let own = outputFormat(unit, rate: rate) else { throw InstrumentError("It doesn't give stereo or mono sound.") }
+    // The song's tempo, for an arpeggiator or an echo that keeps to it.
+    let clock = PluginClock()
+    clock.set(beat: beat)
+    clock.move(to: -lead)
+    clock.follow(unit, rate: rate)
     engine.attach(unit)
     engine.connect(unit, to: engine.mainMixerNode, format: own)
     guard let send = unit.auAudioUnit.scheduleMIDIEventBlock else { throw InstrumentError("It doesn't play notes sent to it.") }
@@ -117,6 +122,7 @@ enum InstrumentRender {
           send(AUEventSampleTimeImmediate + AUEventSampleTime(max(0, offset)), 0, 3, &bytes)
           next += 1
         }
+        clock.move(to: Double(done - before) / rate)
         switch try engine.renderOffline(AVAudioFrameCount(frames), to: buffer) {
         case .success: break
         case .insufficientDataFromInputNode, .cannotDoInCurrentContext:

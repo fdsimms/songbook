@@ -5,6 +5,7 @@ import { errorDetail } from '../core/failure';
 import { clearNotes, notePlan, notesPlaced, noteTakeId, placeNotes, renderNotes, type NotePlan } from '../core/noteSound';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
+import { nativeBeat } from '../core/songBeat';
 import { instrumentInstalled, renderInstrument } from './instrumentSound';
 import { writeAudio } from './samples';
 import type { Storage } from './storage';
@@ -93,7 +94,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
       (song?.tracks ?? [])
         .flatMap((t) => {
           if (!song || !t.notes) return [];
-          const plan = notePlan(t);
+          const plan = notePlan(t, nativeBeat(song));
           // Notes that can't be heard now (none, or too long) are taken off rather than left playing out of date.
           if (!plan) return t.clips.length > 0 ? [`${t.id}::clear`] : [];
           const placed = notesPlaced(song, t, plan);
@@ -117,7 +118,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
           change(
             (s) => {
               const t = s.tracks.find((x) => x.id === trackId);
-              return t && !notePlan(t) ? clearNotes(s, trackId, new Date()) : s;
+              return t && !notePlan(t, nativeBeat(s)) ? clearNotes(s, trackId, new Date()) : s;
             },
             { now: true, history: false },
           );
@@ -125,7 +126,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
         }
         const now = latest.current;
         const track = now?.tracks.find((t) => t.id === trackId);
-        const plan = track ? notePlan(track) : null;
+        const plan = now && track ? notePlan(track, nativeBeat(now)) : null;
         if (!now || !plan || plan.key !== key) continue;
         let job: RunningJob | null = null;
         try {
@@ -160,7 +161,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
             (s) => {
               // Only if the notes still make this sound: they may have changed while it was made.
               const t = s.tracks.find((x) => x.id === trackId);
-              const p = t ? notePlan(t) : null;
+              const p = t ? notePlan(t, nativeBeat(s)) : null;
               if (!t || !p || p.key !== plan.key) return s;
               if (notesPlaced(s, t, p) && s.takes.find((x) => x.id === noteTakeId(p.key))?.file === made) return s;
               return placeNotes(s, trackId, p, made, new Date());
