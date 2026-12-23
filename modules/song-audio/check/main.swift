@@ -397,7 +397,7 @@ for rate in [48000.0, 44100.0] {
     do {
       try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
       let keys = LiveKeys()
-      keys.arm(trackId: "t", voice: program, engine: engine, destination: engine.mainMixerNode)
+      keys.arm(trackId: "t", voice: program, instrument: nil, clock: PluginClock(), engine: engine, destination: engine.mainMixerNode)
       guard keys.unit?.auAudioUnit is SynthUnit else {
         print("FAIL \(label): made as \(type(of: keys.unit?.auAudioUnit)), not the app's own class")
         failed = true
@@ -480,7 +480,7 @@ for (rate, lift) in [(48000.0, UInt8(64)), (44100.0, UInt8(121))] {
   do {
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
     let keys = LiveKeys()
-    keys.arm(trackId: "t", voice: 0, engine: engine, destination: engine.mainMixerNode)
+    keys.arm(trackId: "t", voice: 0, instrument: nil, clock: PluginClock(), engine: engine, destination: engine.mainMixerNode)
     try engine.start()
     _ = try renderFor(engine, 0.05, rate: rate)
     keys.note(0xB0, 64, 127)
@@ -511,7 +511,7 @@ do {
   do {
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
     let keys = LiveKeys()
-    keys.arm(trackId: "t", voice: 0, engine: engine, destination: engine.mainMixerNode)
+    keys.arm(trackId: "t", voice: 0, instrument: nil, clock: PluginClock(), engine: engine, destination: engine.mainMixerNode)
     try engine.start()
     _ = try renderFor(engine, 0.05, rate: 48000)
     for p in 30..<70 { keys.note(0x90, UInt8(p), 20) }
