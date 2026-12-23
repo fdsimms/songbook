@@ -386,6 +386,28 @@ describe('the rummage bin', () => {
 });
 
 describe('moveSongs', () => {
+  it('moves the rest when one song cannot be moved, and says why it could not', async () => {
+    const files = new MemoryFiles();
+    const cloud = new Library(files, '/cloud');
+    const stuck = await cloud.saveSong(newSong('Still in iCloud', NOW), null);
+    await cloud.saveSong(newSong('Here', NOW), null);
+    await cloud.saveScrap(newScrap('A line', [], NOW), null);
+    const move = files.move.bind(files);
+    files.move = async (from, to) => {
+      if (from.includes(stuck.id)) throw new Error('No room');
+      return move(from, to);
+    };
+    const result = await moveSongs(files, '/cloud', '/device');
+    expect(result).toMatchObject({ moved: 1, left: 0, failed: 1, error: new Error('No room') });
+    const device = new Library(files, '/device');
+    expect((await device.listSongs()).songs.map((s) => s.title)).toEqual(['Here']);
+    expect((await device.listScraps()).scraps.map((s) => s.text)).toEqual(['A line']);
+    // Going back puts them all together again.
+    expect(await moveSongs(files, '/device', '/cloud')).toMatchObject({ moved: 1, failed: 0 });
+    expect((await cloud.listSongs()).songs).toHaveLength(2);
+    expect((await cloud.listScraps()).scraps).toHaveLength(1);
+  });
+
   it('moves the rummage bin too, keeping a scrap already there', async () => {
     const files = new MemoryFiles();
     const device = new Library(files, '/device');
@@ -413,7 +435,7 @@ describe('moveSongs', () => {
     await device.deleteSong(b.id);
     const dup = await device.saveSong(newSong('Dup', NOW), null);
     await files.writeText(join('/cloud', dup.id, 'song.json'), '{"id":"' + dup.id + '","title":"From the Mac"}');
-    expect(await moveSongs(files, '/device', '/cloud')).toEqual({ moved: 1, left: 1 });
+    expect(await moveSongs(files, '/device', '/cloud')).toEqual({ moved: 1, left: 1, failed: 0 });
     expect((await cloud.listSongs()).songs.map((s) => s.title).sort()).toEqual(['A', 'From the Mac']);
     expect(await files.readText(join('/cloud', a.id, 'audio', 'x.m4a'))).toBe('sound');
     expect((await cloud.deletedSongs()).songs.map((s) => s.title)).toEqual(['B']);

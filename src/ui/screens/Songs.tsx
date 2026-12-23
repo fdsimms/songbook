@@ -20,13 +20,14 @@ import { useFilePlayer } from '../../state/useFilePlayer';
 import { playFileOf, playKeyOf } from '../../state/songPlay';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Empty, Icon, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
+import { SongsAway } from '../SongsAway';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
 import { SongFilters } from '../SongFilters';
 import { InboxCard } from '../InboxCard';
 import { MatchText } from '../MatchText';
-import { SongPlayButton } from '../SongPlayButton';
+import { PLAY_BUTTON, SongPlayButton } from '../SongPlayButton';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
@@ -370,6 +371,7 @@ export function Songs() {
                     </View>
                   ) : null}
                   {error || failed || player.message ? <Notice text={(error ?? failed ?? player.message)!} /> : null}
+                  <SongsAway />
                   <InboxCard reloadKey={inboxKey} />
                   {unreadable > 0 ? (
                     <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
@@ -380,7 +382,7 @@ export function Songs() {
               }
               ListEmptyComponent={
                 // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
-                error || featured ? undefined : !listed ? (
+                error || featured || (storage?.songsAway && songs.length === 0) ? undefined : !listed ? (
                   <Loading label="Loading songs" />
                 ) : songs.length === 0 ? (
                   <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
@@ -587,7 +589,10 @@ function SongRow({
   const c = useColors();
   const shown = quotedLyrics(song.lyricLines, line);
   const hover = useHover();
-  return (
+  const plays = !selecting && playable && !!playKeyOf(song);
+  // Where the gap for the play button sits in the row, for the button laid over it.
+  const [playLeft, setPlayLeft] = useState<number | null>(null);
+  const row = (
     <Pressable
       {...hover.props}
       onPress={selecting ? onPick : onPress}
@@ -647,9 +652,10 @@ function SongRow({
       ) : null}
       {table ? (
         // The table keeps the play button's place, so its columns line up whether a song has something to play or not.
-        <View style={{ width: 36, alignItems: 'center' }}>{selecting ? <SelectionDot picked={picked} /> : playKeyOf(song) && playable ? <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}</View>
+        <View onLayout={(e) => setPlayLeft(e.nativeEvent.layout.x)} style={{ width: PLAY_BUTTON, alignItems: 'center' }}>{selecting ? <SelectionDot picked={picked} /> : null}</View>
+      ) : plays ? (
+        <View onLayout={(e) => setPlayLeft(e.nativeEvent.layout.x)} style={{ width: PLAY_BUTTON, height: PLAY_BUTTON }} />
       ) : null}
-      {!table && !selecting && playKeyOf(song) && playable ? <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}
       {table ? null : selecting ? (
         <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
           <SelectionDot picked={picked} />
@@ -661,6 +667,18 @@ function SongRow({
         </View>
       )}
     </Pressable>
+  );
+  // The play button is laid over the row rather than inside it, as on the card at the top (LatestSongCard): VoiceOver
+  // reads the row as one button and couldn't reach another inside it.
+  return (
+    <View>
+      {row}
+      {plays && playLeft !== null ? (
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, left: playLeft, justifyContent: 'center' }}>
+          <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 

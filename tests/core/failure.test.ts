@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorDetail, failureText, stoppedMessage } from '../../src/core/failure';
+import { errorDetail, failureText, stoppedMessage, fixedInSettingsApp, IN_SETTINGS_APP, unreadSongText } from '../../src/core/failure';
 
 describe('errorDetail', () => {
   it("cuts an Expo native error down to its last cause", () => {
@@ -44,5 +44,26 @@ describe('stoppedMessage', () => {
     expect(stoppedMessage('route', false)).toBe('Playback stopped because the sound moved to a different speaker or headphones.');
     expect(stoppedMessage('taken', true)).toBe('Recording stopped because something else in Tinpan started playing or recording. What was recorded is saved.');
     expect(stoppedMessage('storage', true)).toBe("Recording stopped because there's no space left on this device. What was recorded is saved. Free up some space before recording again.");
+  });
+});
+
+describe('what only the Settings app can put right', () => {
+  it('is known by how its message ends, wrapped in another or not', () => {
+    expect(fixedInSettingsApp(`Tinpan can't use the microphone. ${IN_SETTINGS_APP}`)).toBe(true);
+    expect(fixedInSettingsApp(failureText("Couldn't play the original.", new Error(`Tinpan can't use Apple Music. ${IN_SETTINGS_APP}`)))).toBe(true);
+    expect(fixedInSettingsApp("Couldn't play the original. You can turn this off in Settings.")).toBe(false);
+  });
+});
+
+describe('unreadSongText', () => {
+  it('says a damaged file is damaged, and otherwise the reason', () => {
+    let damaged: unknown;
+    try {
+      JSON.parse('{"id":');
+    } catch (e) {
+      damaged = e;
+    }
+    expect(unreadSongText(damaged)).toBe("The song's file is damaged, so its words and tracks can't be shown. Its recordings are still in its folder.");
+    expect(unreadSongText(new Error('The file is not here'))).toBe('It may still be downloading from iCloud Drive. The file is not here.');
   });
 });

@@ -47,7 +47,7 @@ public class SongFilesModule: Module {
     }
 
     /// The app's own Documents folder, the iCloud Drive one when this device is signed in to iCloud
-    /// with iCloud Drive on (left out otherwise), the temporary folder, and the share inbox.
+    /// with iCloud Drive on (left out otherwise), the temporary folder, the folder recordings are written in, and the share inbox.
     AsyncFunction("folders") { () -> [String: String] in
       let fm = FileManager.default
       var out = ["local": fm.urls(for: .documentDirectory, in: .userDomainMask)[0].path]
@@ -58,6 +58,12 @@ public class SongFilesModule: Module {
         out["icloud"] = docs.path
       }
       out["temp"] = NSTemporaryDirectory()
+      // Where the engine writes a recording until it's moved into its song (SongAudioModule.swift `recordingFolder`).
+      if let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+        let recording = support.appendingPathComponent("Recording", isDirectory: true)
+        try? fm.createDirectory(at: recording, withIntermediateDirectories: true)
+        out["recording"] = recording.path
+      }
       // Where the share extension (targets/share) leaves recordings shared from other apps.
       if let group = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup) {
         let inbox = group.appendingPathComponent("Inbox", isDirectory: true)

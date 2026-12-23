@@ -1,5 +1,6 @@
 // First, so every Text and TextInput draws in the chosen font before anything renders (src/ui/AppFont.tsx).
 import { AppearanceScope } from '../ui/AppFont';
+import '../state/dateStyle';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';

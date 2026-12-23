@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState as RNAppState } from 'react-native';
 import { SongFiles } from '../../modules/song-files';
 import { failureText } from '../core/failure';
+import { staysInICloud, type MovedSongs } from '../core/movedSongs';
 import { DEFAULT_SETTINGS } from '../core/library';
 import { shareSongsJson, widgetJson } from '../core/widget';
 import type { Settings, SongSummary } from '../core/types';
@@ -22,7 +23,7 @@ interface AppValue {
   /** Changes settings; a function gets the settings as they are when it runs, for a change made after an await. */
   updateSettings(changes: Partial<Settings> | ((current: Settings) => Partial<Settings>)): Promise<void>;
   /** Turns iCloud Drive on or off, moving the songs. Returns what happened, for Settings to say. */
-  setICloud(on: boolean): Promise<{ moved: number; left: number }>;
+  setICloud(on: boolean): Promise<MovedSongs>;
   songs: SongSummary[];
   /** Whether `songs` has been read at least once: until then an empty list means "not read yet", not "no songs". */
   listed: boolean;
@@ -74,20 +75,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setListed(true);
   }, []);
 
+  const updateSettings = useCallback(async (changes: Partial<Settings> | ((current: Settings) => Partial<Settings>)) => {
+    const next = { ...settingsRef.current, ...(typeof changes === 'function' ? changes(settingsRef.current) : changes) };
+    settingsRef.current = next;
+    setSettings(next);
+    await saveSettings(next);
+  }, []);
+
   const open = useCallback(
     async (next: Settings) => {
       const s = await openStorage(next);
       storageRef.current = s;
       setStorage(s);
+      // Remembered for a launch that finds this device signed out of iCloud (`songsAway`).
+      const songsInICloud = s.location === 'icloud' || s.songsAway;
+      if (songsInICloud !== next.songsInICloud) await updateSettings({ songsInICloud }).catch(() => undefined);
       await refresh();
     },
-    [refresh],
+    [refresh, updateSettings],
   );
 
   useEffect(() => {
     void (async () => {
       try {
         const loaded = await loadSettings();
+        // Read by `open` before the next render.
+        settingsRef.current = loaded;
         setSettings(loaded);
         await open(loaded);
       } catch (e) {
@@ -103,23 +116,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [refresh]);
 
-  const updateSettings = useCallback(async (changes: Partial<Settings> | ((current: Settings) => Partial<Settings>)) => {
-    const next = { ...settingsRef.current, ...(typeof changes === 'function' ? changes(settingsRef.current) : changes) };
-    settingsRef.current = next;
-    setSettings(next);
-    await saveSettings(next);
-  }, []);
-
   const setICloud = useCallback(
     async (on: boolean) => {
       const result = await relocateSongs(on);
+      if (staysInICloud(on, result)) {
+        await refresh();
+        return result;
+      }
       const next = { ...settingsRef.current, useICloud: on };
+      settingsRef.current = next;
       setSettings(next);
       await saveSettings(next);
       await open(next);
       return result;
     },
-    [open],
+    [open, refresh],
   );
 
   const value = useMemo(

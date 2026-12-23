@@ -20,6 +20,7 @@ import { ABButton, HearingReference } from './ComparePanel';
 import { backToStart, backToStartDisabled, PlayheadSteps } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
+import { useMetronomeButton } from './useMetronomeButton';
 
 /**
  * The song screen's toolbar and status bar in a roomy window (`songLayout().split`, src/core/layout.ts),
@@ -156,6 +157,7 @@ export function DeskToolbar({
   const c = useColors();
   const router = useRouter();
   const wide = useWideScale();
+  const click = useMetronomeButton(song, metronome, onMetronome);
   // Widths as drawn, for what the toolbar has room for (`deskShowsSongReadout`).
   const [toolbarW, setToolbarW] = useState(0);
   const [centerW, setCenterW] = useState(0);
@@ -247,9 +249,9 @@ export function DeskToolbar({
           <ToolButton
             icon="metronome"
             fallback="♩"
-            label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
-            on={metronome && !!song.bpm}
-            onPress={onMetronome}
+            label={click.label}
+            on={click.on}
+            onPress={click.onPress}
           />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'stretch', height: Math.round(BUTTON * wide) + 6, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>

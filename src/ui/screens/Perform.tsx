@@ -12,7 +12,7 @@ import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { useSetlist } from '../../state/useSetlists';
 import { useSong } from '../../state/useSong';
-import { Body, Button, Gone, IconButton } from '../kit';
+import { Body, Button, Gone, IconButton, UnreadSong } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { songColorOf } from '../../core/songColor';
 import { NoTextScale, SongLyricsFont } from '../AppFont';
@@ -32,7 +32,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings, updateSettings, songs } = useApp();
-  const { song, missing, change } = useSong(id);
+  const { song, missing, unread, change, reload } = useSong(id);
   // In the song's color, like its own screen.
   const songColor = song ? songColorOf(song) : null;
   const base = useColors();
@@ -108,13 +108,17 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
       actions={song ? <HeaderButton icon="square.and.pencil" label="To work on" onBand onPress={() => (setRunning(false), setNotesOpen(true))} fallback="✎" /> : null}
     />
   );
-  if (missing) {
+  if (missing || unread) {
     return (
       <View style={{ flex: 1 }}>
         {header}
-        <Gone what="song">
-          <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
-        </Gone>
+        {unread ? (
+          <UnreadSong why={unread} onRetry={() => void reload()} />
+        ) : (
+          <Gone what="song">
+            <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
+          </Gone>
+        )}
       </View>
     );
   }
@@ -128,7 +132,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
   return (
     <SongColorContext.Provider value={songColor}>
       <SongLyricsFont font={song.lyricsFont}>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} onMagicTap={toggle}>
         {header}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: c.border }}>
           <TextSizeButton bigger={false} color={c.accent} disabled={scale <= PERFORM_SIZES[0]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, -1) })} />
@@ -182,7 +186,8 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
           contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom, gap: space.lg }}
         >
           <WorkOnCard song={song} change={change} />
-          <Pressable onPress={toggle} accessibilityRole="button" accessibilityHint={running ? 'Stops scrolling' : 'Starts scrolling'}>
+          {/* Not one button to VoiceOver, which would hide the lines in it: the scroll button above and the two-finger double tap do the same. */}
+          <Pressable onPress={toggle} accessible={false}>
             {song.lyrics.trim() ? (
               // The performance view has its own text size (`scale`), so the app's text size leaves it alone.
               <NoTextScale>

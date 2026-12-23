@@ -41,15 +41,20 @@ function dict(): Dictionary {
   return dictionary;
 }
 
+/** Letters that are not a plain one with an accent on it, as English spells them. */
+const PLAIN: Record<string, string> = { æ: 'ae', œ: 'oe', ø: 'o', ß: 'ss', ł: 'l' };
+
 /**
  * The word as the dictionary spells it: lowercase, curly apostrophes straightened, punctuation off,
- * and a g that was dropped put back ("runnin'" is "running", "lovin’" is "loving"), so it's said,
+ * accents off the letters they're on ("naïve" is "naive", "café" is "cafe"), and a g that was dropped put back ("runnin'" is "running", "lovin’" is "loving"), so it's said,
  * counted and rhymed as the word it is rather than as a name ("Lovin") or the nearest spelling ("Lenin").
  */
 export function normalizeWord(word: string): string {
   return word
     .toLowerCase()
     .replace(/[‘’]/g, "'")
+    .normalize('NFD')
+    .replace(/[æœøßł]/g, (ch) => PLAIN[ch])
     .replace(/[^a-z']/g, '')
     .replace(/([a-z])in'$/, '$1ing')
     .replace(/^'+|'+$/g, '');
@@ -77,14 +82,15 @@ const isVowel = (ch: string) => ch >= 'a' && ch <= 'z';
 
 /**
  * Syllables in a word the dictionary doesn't have, from its spelling: groups of vowels, less a silent
- * final "e" or "-es"/"-ed" that adds no syllable. Right for most English words, never below 1.
+ * final "e" or "-es"/"-ed" that adds no syllable. A last "é" is said ("Beyoncé"), and a "y" between
+ * vowels starts a syllable ("Be-yon-cé"). Right for most English words, never below 1.
  */
 export function guessSyllables(word: string): number {
-  let w = normalizeWord(word).replace(/'/g, '');
+  let w = normalizeWord(word.normalize('NFC').replace(/é(?=s?[^\p{L}]*$)/iu, 'ay')).replace(/'/g, '');
   if (!w) return 0;
   if (w.length <= 3) return 1;
   w = w.replace(/(?:[^laeiouy]es|[^laeiouyt]ed|[^laeiouy]e)$/, (m) => m[0]).replace(/^y/, '');
-  const groups = w.match(/[aeiouy]+/g);
+  const groups = w.replace(/([aeiou])y(?=[aeiou])(?!e[sd]?$)/g, '$1 y').match(/[aeiouy]+/g);
   return Math.max(1, groups ? groups.length : 0);
 }
 
@@ -99,15 +105,19 @@ export function syllables(word: string): number {
 
 /** Splits a lyric line into words: chords out, hyphens and slashes between words. */
 export function lyricWords(line: string): string[] {
+  return writtenWords(line).map(normalizeWord);
+}
+
+/** `lyricWords` as they're written, accents and all, which a syllable count needs. */
+function writtenWords(line: string): string[] {
   return stripChords(line)
     .split(/[\s\-–—/]+/)
-    .map(normalizeWord)
-    .filter((w) => /[a-z]/.test(w));
+    .filter((w) => /[a-z]/.test(normalizeWord(w)));
 }
 
 /** Syllables in a line of lyrics (chords ignored). */
 export function lineSyllables(line: string): number {
-  return lyricWords(line).reduce((n, w) => n + syllables(w), 0);
+  return writtenWords(line).reduce((n, w) => n + syllables(w), 0);
 }
 
 /** An ad-lib in brackets at the end of a line ("(yeah)", "(oh, oh)"), with any punctuation after it. */
@@ -301,7 +311,7 @@ const LIGHT = new Set(
 export function wordStresses(word: string): Stress[] {
   const w = normalizeWord(word);
   const s = soundsOf(w);
-  if (s === null) return Array.from({ length: guessSyllables(w) }, () => 'unknown' as const);
+  if (s === null) return Array.from({ length: guessSyllables(word) }, () => 'unknown' as const);
   const out: Stress[] = [];
   for (let i = 0; i < s.length; i++) if (isVowel(s[i])) out.push(s[i + 1] === '0' ? 'weak' : 'strong');
   if (out.length === 1 && LIGHT.has(w)) return ['weak'];
@@ -310,5 +320,5 @@ export function wordStresses(word: string): Stress[] {
 
 /** The stress of every syllable in a line of lyrics, in order (chords ignored). */
 export function lineStresses(line: string): Stress[] {
-  return lyricWords(line).flatMap(wordStresses);
+  return writtenWords(line).flatMap(wordStresses);
 }

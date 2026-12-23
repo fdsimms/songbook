@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inputFileSuffix, inputsOfFile, leftRecordings, noteFileOf, parseNote, recoveredFile, recoveredTakeName, serializeNote, strayOffer, whereLeft } from '../../src/core/recovery';
 
@@ -104,5 +105,16 @@ describe('a recording of several inputs', () => {
     expect(recoveredTakeName('audio/recovered-x-ch1-2.caf')).toBe('Recovered take, Inputs 1 and 2');
     expect(recoveredTakeName('audio/recovered-x.caf')).toBe('Recovered take');
     expect(strayOffer([recoveredFile('x', 'caf', [0]), recoveredFile('x', 'caf', [1])]).text).toBe('The app closed while you were recording, but 2 recordings were kept.');
+  });
+});
+
+describe('where the engine writes a recording', () => {
+  it('is the folder the app looks in at the next launch, and not one iOS empties', () => {
+    const engine = readFileSync('modules/song-audio/ios/SongAudioModule.swift', 'utf8');
+    const files = readFileSync('modules/song-files/ios/SongFilesModule.swift', 'utf8');
+    const folder = /applicationSupportDirectory[\s\S]{0,120}?appendingPathComponent\("(\w+)", isDirectory: true\)/;
+    expect(folder.exec(engine)?.[1]).toBe('Recording');
+    expect(folder.exec(files)?.[1]).toBe('Recording');
+    expect(engine.match(/recordTo: \((Self\.recordingFolder\(\)|NSTemporaryDirectory\(\))/g)).toEqual(['recordTo: (Self.recordingFolder()', 'recordTo: (Self.recordingFolder()']);
   });
 });

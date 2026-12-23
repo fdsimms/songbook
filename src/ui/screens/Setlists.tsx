@@ -7,6 +7,7 @@ import { newSetlist, nextSetlistName, setlistSongs } from '../../core/setlist';
 import { useApp } from '../../state/AppState';
 import { useSetlists } from '../../state/useSetlists';
 import { Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
+import { SongsAway } from '../SongsAway';
 import { initialOf, SongTile } from '../SongTile';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { failureText } from '../../core/failure';
@@ -56,9 +57,10 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
             <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} onPress={() => void add()} />
           </View>
           {failed ? <Notice text={failed} /> : null}
+          <SongsAway />
         </View>
       }
-      ListEmptyComponent={setlists ? <Empty icon="music.note.list" fallback="≡" title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : <Loading label="Loading setlists" />}
+      ListEmptyComponent={storage?.songsAway ? undefined : setlists ? <Empty icon="music.note.list" fallback="≡" title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : <Loading label="Loading setlists" />}
       renderItem={({ item }) => {
         const live = setlistSongs(item, songs);
         const count = live.length;

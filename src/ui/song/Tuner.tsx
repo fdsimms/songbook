@@ -5,7 +5,7 @@ import { HIGHEST_A4, IN_TUNE, LOWEST_A4, nearestString, stringTargets, type Stri
 import { tuningName, tuningOf } from '../../core/tuning';
 import { useApp } from '../../state/AppState';
 import { useTuner } from '../../state/useTuner';
-import { Body, Card, IconButton, PanelHeader } from '../kit';
+import { Body, Card, IconButton, OpenSettingsApp, PanelHeader } from '../kit';
 import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 
 /**
@@ -28,7 +28,10 @@ export function TunerPanel({ busy, tuning, onDone }: { busy: boolean; /** The so
     <Card style={{ padding: space.lg, gap: space.md, marginHorizontal: space.lg, marginBottom: space.sm }}>
       <PanelHeader kind="Tuner" onClose={onDone} closeLabel="Close the tuner" />
       {state.kind === 'off' ? (
-        <Body soft>{state.reason}</Body>
+        <View style={{ gap: space.sm, alignItems: 'flex-start' }}>
+          <Body soft>{state.reason}</Body>
+          <OpenSettingsApp text={state.reason} />
+        </View>
       ) : (
         <>
           <View style={{ alignItems: 'center', gap: space.xs }} accessibilityLiveRegion="polite">

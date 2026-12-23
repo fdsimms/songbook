@@ -207,7 +207,7 @@ function recallCarried(recall: readonly LineRecall[], before: readonly string[],
 export function transposeSong(song: Song, steps: number, now: Date): Song {
   const key = transposeKey(song.key, steps);
   // Everything is spelled as the lyrics are, so a line's versions still match it; a draft goes by its own chords when the lyrics have none.
-  const move = (text: string) => transposeLyrics(text, steps, key, lyricsHaveChords(song.lyrics) ? song.lyrics : text);
+  const move = (text: string, near = text) => transposeLyrics(text, steps, key, lyricsHaveChords(song.lyrics) ? song.lyrics : text, near);
   const lyrics = move(song.lyrics);
   const at = now.toISOString();
   const drafts = song.drafts?.map((d) => {

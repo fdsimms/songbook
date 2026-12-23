@@ -2,6 +2,7 @@ import { SongFiles } from '../../modules/song-files';
 import { savedLyricsFile, serializeSaved } from '../core/savedLyrics';
 import { lyricsVersionFile, serializeVersion } from '../core/lyricsHistory';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings, type Files } from '../core/library';
+import { staysInICloud, type MovedSongs } from '../core/movedSongs';
 import { SETLISTS } from '../core/setlist';
 import { demoActivity, demoAlbum, demoCover, demoIdea, demoInstrumental, demoLyricsVersion, demoSavedLyrics, demoSavedSound, demoScraps, demoSetlist, demoSong } from './demo';
 import { serializeJobs } from '../core/jobs';
@@ -23,6 +24,8 @@ export interface Storage {
   location: 'icloud' | 'device';
   /** Whether this device can use iCloud Drive at all (signed in, iCloud Drive on). */
   iCloudAvailable: boolean;
+  /** Whether the songs are in iCloud Drive and it can't be reached now (signed out), so what's listed isn't all of them. */
+  songsAway: boolean;
   localRoot: string;
   iCloudRoot: string | null;
   /** The share extension's inbox (src/core/inbox.ts); null where there's none (the web preview). */
@@ -76,13 +79,22 @@ async function memoryFiles(): Promise<MemoryFiles> {
   return webFiles;
 }
 
-let folders: { local: string; icloud?: string; temp?: string; inbox?: string } | null = null;
-async function nativeFolders(): Promise<{ local: string; icloud?: string; temp?: string; inbox?: string }> {
+interface Folders {
+  local: string;
+  icloud?: string;
+  temp?: string;
+  /** Where the engine writes a recording until it's in its song; missing in a build from before it had a folder of its own. */
+  recording?: string;
+  inbox?: string;
+}
+
+let folders: Folders | null = null;
+async function nativeFolders(): Promise<Folders> {
   if (!folders && native) folders = await native.folders();
   return folders ?? { local: '/local' };
 }
 
-/** Whether this launch has already looked for recordings left in the temporary folder. */
+/** Whether this launch has already looked for recordings left where the engine writes them. */
 let rescued = false;
 
 function songsRoot(base: string): string {
@@ -97,6 +109,7 @@ export async function openStorage(settings: Settings): Promise<Storage> {
       library: new Library(files, '/songs'),
       location: 'device',
       iCloudAvailable: false,
+      songsAway: false,
       localRoot: '/local',
       iCloudRoot: null,
       inboxRoot: null,
@@ -114,18 +127,20 @@ export async function openStorage(settings: Settings): Promise<Storage> {
   if (useCloud) await moveSongs(nativeFiles, songsRoot(f.local), root).catch(() => undefined);
   const library = new Library(nativeFiles, root);
   // Recordings the engine was still writing when the app was closed, or that couldn't be moved into
-  // their song, wait in the temporary folder: put them in Scraps (`rescueRecordings`), once a launch,
-  // before anything records again.
-  if (!rescued && f.temp) {
+  // their song, wait where the engine wrote them: put them in Scraps (`rescueRecordings`), once a launch,
+  // before anything records again. The temporary folder is where they were written before they had a folder of their own.
+  if (!rescued) {
     rescued = true;
-    const temp = f.temp;
-    await library.rescueRecordings(temp, await native.list(temp), new Date()).catch(() => undefined);
+    for (const folder of [f.recording, f.temp]) {
+      if (folder) await library.rescueRecordings(folder, await native.list(folder), new Date()).catch(() => undefined);
+    }
   }
   return {
     files: nativeFiles,
     library,
     location: useCloud ? 'icloud' : 'device',
     iCloudAvailable: !!f.icloud,
+    songsAway: settings.useICloud && !f.icloud && settings.songsInICloud,
     localRoot: f.local,
     iCloudRoot: f.icloud ?? null,
     inboxRoot: f.inbox ?? null,
@@ -134,15 +149,21 @@ export async function openStorage(settings: Settings): Promise<Storage> {
 }
 
 /**
- * Moves every song to where `useICloud` says, for the Settings switch. Returns how many songs moved
- * and how many stayed behind because a song with the same id was already there.
+ * Moves every song to where `useICloud` says, for the Settings switch. When one can't be moved out of
+ * iCloud Drive (not downloaded yet, no room), the ones that did move go back, so the songs stay together;
+ * the caller leaves the switch on (`staysInICloud`). One that can't be moved into it waits on the device
+ * and is moved the next time the app opens (`openStorage`).
  */
-export async function relocateSongs(useICloud: boolean): Promise<{ moved: number; left: number }> {
-  if (!nativeFiles) return { moved: 0, left: 0 };
+export async function relocateSongs(useICloud: boolean): Promise<MovedSongs> {
+  const none: MovedSongs = { moved: 0, left: 0, failed: 0 };
+  if (!nativeFiles) return none;
   const f = await nativeFolders();
-  if (!f.icloud) return { moved: 0, left: 0 };
+  if (!f.icloud) return none;
   const device = songsRoot(f.local);
-  return useICloud ? moveSongs(nativeFiles, device, f.icloud) : moveSongs(nativeFiles, f.icloud, device);
+  if (useICloud) return moveSongs(nativeFiles, device, f.icloud);
+  const result = await moveSongs(nativeFiles, f.icloud, device);
+  if (staysInICloud(useICloud, result)) await moveSongs(nativeFiles, device, f.icloud);
+  return result;
 }
 
 let webSettings: Settings = DEFAULT_SETTINGS;

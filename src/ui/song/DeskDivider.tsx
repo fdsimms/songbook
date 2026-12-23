@@ -106,6 +106,7 @@ export function DeskDivider({
       {...drag.panHandlers}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={`Change the width of the ${name}. Swipe up or down to change it, or double tap to put it back.`}
       accessibilityActions={[{ name: 'increment', label: `Make the ${name} wider` }, { name: 'decrement', label: `Make the ${name} narrower` }, { name: 'activate', label: `Put the ${name} back to its usual width` }]}
@@ -113,7 +114,7 @@ export function DeskDivider({
       style={[{ position: 'absolute', top: 0, bottom: 0, width: GRIP_W, alignItems: 'center', zIndex: 2, cursor: 'col-resize' } as object, edge, { transform: [{ translateX: pane === 'lyrics' ? shift : Animated.multiply(shift, -1) }] }]}
     >
       {/* The whole strip is watched for the pointer, not only the 3 point line, which a pointer rarely lands on. */}
-      <View ref={hover.props.ref} collapsable={false} style={{ alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
+      <View ref={hover.props.ref} collapsable={false} style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ position: 'absolute', top: 0, bottom: 0, width: 3, backgroundColor: dragging || hovered ? c.accent : 'transparent' }} />
         {/* At rest a short grip says the edge moves; the line takes its place under a pointer and while dragging. */}
         {dragging || hovered ? null : <View style={{ width: 3, height: GRIP_MARK, borderRadius: radius.pill, backgroundColor: c.hover }} />}

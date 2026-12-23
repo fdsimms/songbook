@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { StepDone } from '../../state/useSong';
+import { useAnnounced } from '../announce';
 import { IconButton, pressDim } from '../kit';
 import { Toast, useShownFor } from '../Toast';
 import { dim, size, space, useColors, weight } from '../theme';
@@ -17,6 +18,7 @@ const SHOWN_MS = 4000;
 export function UndoToast({ step, bottom, disabled, onUndo, onRedo }: { step: StepDone | null; bottom: number; disabled: boolean; onUndo: () => void; onRedo: () => void }) {
   const c = useColors();
   const [shown, hide] = useShownFor(step?.n, SHOWN_MS);
+  useAnnounced(step ? `${step.kind === 'undo' ? 'Undid' : 'Redid'} ${step.what}` : null, step?.n);
   if (!step || !shown) return null;
   const undone = step.kind === 'undo';
   return (

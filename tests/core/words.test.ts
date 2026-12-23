@@ -21,6 +21,20 @@ describe('pronunciations', () => {
   });
 });
 
+describe('words with accents', () => {
+  it('counts them as they are said', () => {
+    expect(['Beyoncé', 'naïve', 'café,', 'Zoë', 'cœur'].map((w) => syllables(w))).toEqual([3, 2, 2, 2, 1]);
+    expect(lineSyllables('Beyoncé in a [G]café')).toBe(7);
+    expect(lineStresses('Beyoncé in a [G]café')).toHaveLength(7);
+  });
+
+  it('reads them as the dictionary spells them', () => {
+    expect(normalizeWord('Naïve')).toBe('naive');
+    expect(normalizeWord('Smørrebrød')).toBe('smorrebrod');
+    expect(lyricWords('au [C]café')).toEqual(['au', 'cafe']);
+  });
+});
+
 describe('syllables', () => {
   it('counts from the dictionary', () => {
     expect(syllables('fire')).toBe(2);
@@ -30,6 +44,8 @@ describe('syllables', () => {
 
   it('guesses words the dictionary lacks from their spelling', () => {
     expect(guessSyllables('tinpan')).toBe(2);
+    expect(guessSyllables('slayer')).toBe(2);
+    expect(guessSyllables('slayed')).toBe(1);
     expect(guessSyllables('strummed')).toBe(1);
     expect(guessSyllables('cascade')).toBe(2);
     expect(guessSyllables('a')).toBe(1);

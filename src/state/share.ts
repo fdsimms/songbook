@@ -201,6 +201,8 @@ async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly 
 }
 
 export async function shareTake(song: Song, take: Take, storage: Storage): Promise<void> {
+  // No screen offers it; this is for the next one that would.
+  if (take.reference) throw new Error("A reference is someone else's recording, so it isn't shared.");
   const path = storage.library.path(song.id, take.file);
   await storage.ensureDownloaded(path);
   // The share sheet and the receiving app show the file's own name, which on disk is a random id.

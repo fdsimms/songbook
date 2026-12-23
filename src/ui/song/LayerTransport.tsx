@@ -13,6 +13,7 @@ import { MeterBar, OverNotice } from './LayerMeters';
 import { MarkPad } from './MarkPad';
 import { Scrubber } from './Scrubber';
 import { Meter } from './TakesPane';
+import { useMetronomeButton } from './useMetronomeButton';
 
 /** The clock's second line comes and goes with play and stop, so it keeps this height and the bar stays put. */
 const BAR_SUBLINE = 16;
@@ -132,6 +133,7 @@ export function LayerTransport({
   change: Change;
 }) {
   const c = useColors();
+  const click = useMetronomeButton(song, metronome, onMetronome);
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
   const counting = transport.countingIn;
@@ -190,12 +192,12 @@ export function LayerTransport({
         <ABButton song={song} transport={transport} />
         <IconButton
           icon="metronome"
-          label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
+          label={click.label}
           // Gray like the transport's other round buttons, its symbol in the accent while it's on (IconButton's `on`), so it never reads as Record.
-          on={!!(metronome && song.bpm)}
+          on={click.on}
           color={c.inkSoft}
           background={c.fill}
-          onPress={onMetronome}
+          onPress={click.onPress}
           fallback="♩"
         />
         <IconButton

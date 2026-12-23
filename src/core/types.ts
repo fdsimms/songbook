@@ -880,6 +880,8 @@ export interface Settings {
   version: 1;
   /** Keep songs in iCloud Drive (shared with the Mac) rather than only on this device. */
   useICloud: boolean;
+  /** Whether the songs were in iCloud Drive the last time it could be reached, so a device signed out of iCloud says where they are instead of showing none. */
+  songsInICloud: boolean;
   /** Extra delay to take off a new recording, per kind of output, in seconds, on top of what iOS reports. */
   extraDelay: Record<OutputKind, number>;
   /** Bars of clicks before recording starts on a track. */

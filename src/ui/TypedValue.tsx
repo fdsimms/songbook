@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { parseTypedNumber } from '../core/typedValue';
 import { Button, Icon, pressDim } from './kit';
 import { radius, size, space, stroke, tabular, useColors, weight } from './theme';
@@ -132,9 +132,10 @@ export function TypedReadout({ shown, initial, unit, label, hint, example, disab
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <Pressable accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: c.scrim, justifyContent: 'center', padding: space.lg }}>
-            {/* A tap on the card itself isn't a tap on the backdrop. */}
-            <Pressable accessible={false} style={{ alignSelf: 'center', gap: space.sm, padding: space.lg, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+          {/* Behind the card rather than around it: VoiceOver reads a button as one element, and couldn't reach the field inside it. */}
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }]} />
+          <View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'center', padding: space.lg }}>
+            <View style={{ alignSelf: 'center', gap: space.sm, padding: space.lg, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{label}</Text>
               <TypedField
                 initial={initial}
@@ -148,8 +149,8 @@ export function TypedReadout({ shown, initial, unit, label, hint, example, disab
                   onCommit(n);
                 }}
               />
-            </Pressable>
-          </Pressable>
+            </View>
+          </View>
         </KeyboardAvoidingView>
       </Modal>
     </>

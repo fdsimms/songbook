@@ -103,6 +103,7 @@ export function WaveformScrub({
   const x = shown === null || length <= 0 ? null : Math.min(width, Math.max(0, (shown / length) * width));
   return (
     <View
+      accessible={at !== null}
       accessibilityRole={at === null ? undefined : 'adjustable'}
       accessibilityLabel={at === null ? undefined : `${label}, ${formatTime(shown ?? 0)} of ${formatTime(length)}`}
       accessibilityActions={at === null ? undefined : [{ name: 'increment' }, { name: 'decrement' }]}

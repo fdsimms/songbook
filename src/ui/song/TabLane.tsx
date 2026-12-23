@@ -68,10 +68,10 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
       style={{ width, height: TAB_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
       {Array.from({ length: STRINGS }, (_, row) => (
-        <View key={row} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: lineY(row), height: 1, backgroundColor: c.switchOff }} />
+        <View key={row} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: lineY(row), height: 1, backgroundColor: c.tabLine }} />
       ))}
       {Array.from({ length: bars }, (_, i) => (
-        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: barStart(song, i) * pps, top: TOP - 3, height: (STRINGS - 1) * GAP + 7, width: 1, backgroundColor: c.switchOff }} />
+        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: barStart(song, i) * pps, top: TOP - 3, height: (STRINGS - 1) * GAP + 7, width: 1, backgroundColor: c.tabLine }} />
       ))}
       {(tab?.notes ?? []).map((n) => {
         const y = lineY(stringAtRow(n.string));

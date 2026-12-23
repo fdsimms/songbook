@@ -9,6 +9,7 @@ import { isNewerThan, keepUnknown, keepUnknownIn, withId } from './keepUnknown';
 import { mergeConflict, mergeSong } from './merge';
 import { mergeText } from './mergeText';
 import { idTime, newId } from './id';
+import type { MovedSongs } from './movedSongs';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
 import { DEFAULT_A4, tunerA4 } from './tuner';
 import { INSTALLED_PLUGINS_FOLDER, installedPluginsFile, parseSavedInstalledPlugins, samePlugins, type SavedInstalledPlugins } from './installedPlugins';
@@ -144,6 +145,7 @@ const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUN
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   useICloud: true,
+  songsInICloud: false,
   extraDelay: { speaker: 0, wired: 0, usb: 0, bluetooth: 0, airplay: 0, other: 0 },
   countInBars: 1,
   metronome: true,
@@ -211,6 +213,7 @@ export function parseSettings(text: string | null): Settings {
     return {
       version: 1,
       useICloud: typeof raw.useICloud === 'boolean' ? raw.useICloud : DEFAULT_SETTINGS.useICloud,
+      songsInICloud: raw.songsInICloud === true,
       extraDelay: delay,
       countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
@@ -852,7 +855,7 @@ export class Library {
   }
 
   /**
-   * Moves recordings left in the temporary folder to where they were headed (src/core/recovery.ts): the
+   * Moves recordings left where the engine writes them (`tempDir`) to where they were headed (src/core/recovery.ts): the
    * app was closed or killed while recording, or a recording couldn't be moved into its song. One whose
    * note names a song that still exists goes into that song's audio folder, where `strayRecordings`
    * offers it back; any other goes into the rummage bin, one scrap each. `names` are what's in `tempDir`;
@@ -1080,7 +1083,7 @@ export class Library {
   /** Replaces a preset's settings with the song's file (Update to the current settings), and when it was saved. */
   async updatePluginPreset(preset: PluginPreset, songId: string, stateFile: string): Promise<void> {
     await this.replacePluginPresetFile(preset.id, this.path(songId, stateFile));
-    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
+    await this.renamePluginPreset(preset);
   }
 
   private async replacePluginPresetFile(id: string, from: string): Promise<void> {
@@ -1316,10 +1319,19 @@ export class MemoryFiles implements Files {
  * on or off. A song already in the target (synced there from another device) is left where it was
  * rather than overwritten. Returns how many songs moved and how many were left behind.
  */
-export async function moveSongs(files: Files, fromRoot: string, toRoot: string): Promise<{ moved: number; left: number }> {
-  let moved = 0;
-  let left = 0;
+export async function moveSongs(files: Files, fromRoot: string, toRoot: string): Promise<MovedSongs> {
+  const result: MovedSongs = { moved: 0, left: 0, failed: 0 };
   await files.makeDir(toRoot);
+  const move = async (from: string, to: string): Promise<boolean> => {
+    try {
+      await files.move(from, to);
+      return true;
+    } catch (e) {
+      result.failed++;
+      result.error ??= e;
+      return false;
+    }
+  };
   for (const name of await files.list(fromRoot)) {
     if (name.startsWith('.')) continue;
     // Deleted songs, setlists, albums, the rummage bin's files and ear training's progress move one by one, keeping any already there.
@@ -1327,18 +1339,17 @@ export async function moveSongs(files: Files, fromRoot: string, toRoot: string):
       for (const inner of await files.list(join(fromRoot, name))) {
         if (!(await files.exists(join(toRoot, name, inner)))) {
           await files.makeDir(join(toRoot, name));
-          await files.move(join(fromRoot, name, inner), join(toRoot, name, inner));
+          await move(join(fromRoot, name, inner), join(toRoot, name, inner));
         }
       }
       continue;
     }
     if (!(await files.exists(join(fromRoot, name, SONG_FILE)))) continue;
     if (await files.exists(join(toRoot, name))) {
-      left++;
+      result.left++;
       continue;
     }
-    await files.move(join(fromRoot, name), join(toRoot, name));
-    moved++;
+    if (await move(join(fromRoot, name), join(toRoot, name))) result.moved++;
   }
-  return { moved, left };
+  return result;
 }

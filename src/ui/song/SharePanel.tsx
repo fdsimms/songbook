@@ -54,7 +54,7 @@ export function SharePanel({
   const modeHelp = useNoteHelp(
     mode === 'alarm' ? 'Alarm sound' : 'Each track',
     mode === 'alarm'
-      ? 'One section as a clip of up to 29 seconds that fades out at its end, to use as an alarm sound in dundundun.'
+      ? 'One section as a clip of up to 29 seconds that fades out at its end, to use as an alarm sound.'
       : mode === 'stems'
         ? 'Each track or group as its own WAV file, all starting at the beginning of the song, so they line up when you drop them into Logic or another app.'
         : undefined,

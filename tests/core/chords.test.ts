@@ -458,3 +458,33 @@ describe('capo shapes in a tuning moved as a whole', () => {
     expect(chordViews({ key: 'D', tuning: [2, 9, 2, 7, 11, 4] })).not.toContain('shapes');
   });
 });
+
+describe('capo shapes in the key the fingers are in', () => {
+  it('are spelled as that key is', () => {
+    // Em with a capo on 3 is fingered in C#m.
+    expect(showChord('Em', 'shapes', { key: 'Em', capo: 3 })).toBe('C#m');
+    expect(showChord('D', 'shapes', { key: 'Em', capo: 3 })).toBe('B');
+    expect(showChord('G', 'shapes', { key: 'E', capo: 1 })).toBe('Gb');
+    expect(showChord('B', 'shapes', { key: 'E', capo: 5 })).toBe('F#');
+    // With no key there's nothing to go by but the usual names.
+    expect(showChord('C', 'shapes', { key: '', capo: 2 })).toBe('Bb');
+  });
+});
+
+describe('transposing lyrics that change key', () => {
+  const LIFT = '[Verse]\n[E]one [C#m]two\n{key: F}\n[F]one [Bb]two';
+  it('spells each part for its own key', () => {
+    expect(transposeLyrics(LIFT, 3, 'G')).toBe('[Verse]\n[G]one [Em]two\n{key: Ab}\n[Ab]one [Db]two');
+    expect(transposeLyrics('[Db]la\n{key: D}\n[D]la [Em]la', 2, 'Eb')).toBe('[Eb]la\n{key: E}\n[E]la [F#m]la');
+  });
+
+  it('comes back as it was written', () => {
+    expect(transposeLyrics(transposeLyrics(LIFT, 3, 'G'), -3, 'E')).toBe(LIFT);
+  });
+
+  it('spells one line, or another version of it, as the line is where it stands', () => {
+    const line = '[F]one [Bb]two';
+    expect(transposeLyrics(line, 3, 'G', LIFT)).toBe('[Ab]one [Db]two');
+    expect(transposeLyrics('[Bb]three', 3, 'G', LIFT, line)).toBe('[Db]three');
+  });
+});

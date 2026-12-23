@@ -43,3 +43,17 @@ export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage' | 'ta
   const next = reason === 'storage' ? ' Free up some space before recording again.' : '';
   return `${recording ? 'Recording' : 'Playback'} stopped because ${why}.${kept}${next}`;
 }
+
+/** The end of a message about something iOS was told not to allow. The screen saying it shows a button to go there (`fixedInSettingsApp`). */
+export const IN_SETTINGS_APP = 'Turn it on in the Settings app, under Tinpan.';
+
+/** Whether a message is about a permission the person can only give in the Settings app. */
+export function fixedInSettingsApp(text: string): boolean {
+  return text.includes(IN_SETTINGS_APP);
+}
+
+/** What's said in place of a song whose file is there and can't be read: that it's damaged, or the reason, since iCloud may not have it here yet. Never that it was deleted. */
+export function unreadSongText(e: unknown): string {
+  if (e instanceof SyntaxError) return "The song's file is damaged, so its words and tracks can't be shown. Its recordings are still in its folder.";
+  return failureText('It may still be downloading from iCloud Drive.', e);
+}

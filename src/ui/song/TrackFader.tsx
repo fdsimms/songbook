@@ -193,6 +193,7 @@ export function LevelFader({
   }, [holdDown, holdAcross]);
   return (
     <View
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{ text: follows ? 'Follows the line' : shown(fader) }}
@@ -299,6 +300,7 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
   const bubbleAt = Math.min(w - READOUT_HALF_WIDTH, Math.max(READOUT_HALF_WIDTH, at * w));
   return (
     <View
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={`${track.name} left and right`}
       accessibilityValue={{ text: follows ? 'Follows the line' : panLabel(snapPan(pan)) }}

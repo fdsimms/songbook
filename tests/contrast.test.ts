@@ -26,6 +26,12 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+describe('a control with no words on it', () => {
+  it.each([['light', light], ['dark', dark], ['a docked panel in dark', darkPane]] as const)('has an edge with a contrast of 3 or more in %s', (_name, c) => {
+    for (const on of ['bg', 'surface', 'fill', 'pane', 'player']) expect(contrast(c.controlEdge, c[on]), `controlEdge on ${on}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('gray text', () => {
   it.each([['light', light], ['dark', dark], ['a docked panel in dark', darkPane]] as const)('has a contrast of 4.5 or more in %s', (_name, c) => {
     for (const ink of ['inkSoft', 'inkFaint']) {

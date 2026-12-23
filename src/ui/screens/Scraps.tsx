@@ -14,12 +14,14 @@ import { useApp } from '../../state/AppState';
 import { canPickAudioFiles, importAsScraps, pickAudioFiles } from '../../state/pickAudio';
 import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Notice, SearchField, TagFilter } from '../kit';
+import { SongsAway } from '../SongsAway';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
 import { ScrapKindFilter } from '../ScrapKindFilter';
 import { ScrapPlay } from '../ScrapPlay';
 import { StartSongFromScrap } from '../StartSongFromScrap';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
+import { announce } from '../announce';
 import { HeaderButton, ScreenHeader } from '../ScreenHeader';
 import Animated from 'react-native-reanimated';
 import { appear } from '../motion';
@@ -61,6 +63,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   const focused = useIsFocused();
   const audio = useScrapAudio(focused, async (scrap) => {
     await save(scrap, null);
+    announce('Saved to Scraps');
     showKindOf(scrap);
     // Clear only what went with this recording: the next one may already be going, with its own words.
     setText((t) => (t.trim() === scrap.text ? '' : t));
@@ -172,7 +175,8 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    // VoiceOver's two-finger double tap records, and stops and saves, as in Voice Memos.
+    <View style={{ flex: 1 }} onMagicTap={audio.available ? () => (recording ? void audio.stop() : startRecording()) : undefined}>
       <ScreenHeader
         title="Scraps"
         column={COLUMN.form}
@@ -222,6 +226,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         </Card>
 
         {error || audio.message ? <Notice text={(error ?? audio.message)!} /> : null}
+        <SongsAway />
 
         {scraps.length > 0 ? (
           <View style={{ gap: space.md }}>
@@ -232,7 +237,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         ) : null}
         {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 scrap is' : `${unreadable} scraps are`} still downloading from iCloud, or couldn't be read.</Body> : null}
 
-        {!loaded ? null : scraps.length === 0 ? (
+        {!loaded || (storage?.songsAway && scraps.length === 0) ? null : scraps.length === 0 ? (
           <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
         ) : shown.length === 0 ? (
           <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or choose All.' : 'Choose All to see every scrap.'} />

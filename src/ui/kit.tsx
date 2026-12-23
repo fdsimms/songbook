@@ -5,6 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import {
   ActivityIndicator,
   PanResponder,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -21,6 +22,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { type Colors, dim, PaneContext, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
+import { fixedInSettingsApp } from '../core/failure';
+import { useAnnounced } from './announce';
 import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useNameInput } from './useNameInput';
@@ -355,8 +358,8 @@ export function Switch({ value, onValueChange, disabled, accessibilityLabel, sty
     >
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <NativeSwitch
-          trackColor={{ false: c.switchOff, true: c.switchOn }}
-          ios_backgroundColor={c.switchOff}
+          trackColor={{ false: c.controlEdge, true: c.switchOn }}
+          ios_backgroundColor={c.controlEdge}
           thumbColor={Platform.OS === 'ios' ? undefined : c.surface}
           {...webThumb(c.surface)}
           {...rest}
@@ -731,6 +734,8 @@ export function Slider({
   const fraction = (value - min) / (max - min);
   return (
     <View
+      // Marked accessible, which a View isn't by itself: without it iOS leaves the slider out of VoiceOver.
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}
@@ -760,7 +765,7 @@ export function Slider({
           borderRadius: radius.pill,
           backgroundColor: c.surface,
           borderWidth: 1,
-          borderColor: c.border,
+          borderColor: c.controlEdge,
           ...shadow.knob,
         }}
       />
@@ -775,13 +780,23 @@ export function Slider({
  */
 export function Notice({ text, done, onDismiss, style }: { text: string; done?: boolean; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
+  useAnnounced(text);
   return (
     <Animated.View entering={appear} exiting={disappear} style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
       {done ? <Icon name="checkmark.circle" color={c.inkSoft} size={18} fallback="✓" /> : <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />}
-      <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{text}</Text>
+      <View style={{ flex: 1, gap: space.sm, alignItems: 'flex-start' }}>
+        <Text style={{ color: c.ink, fontSize: size.small }}>{text}</Text>
+        <OpenSettingsApp text={text} />
+      </View>
       {onDismiss ? <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={onDismiss} fallback="×" /> : null}
     </Animated.View>
   );
+}
+
+/** Under a message about something iOS was told not to allow: opens Tinpan's page in the Settings app, the one place it can be turned on. Nothing under any other message. */
+export function OpenSettingsApp({ text }: { text: string }) {
+  if (Platform.OS === 'web' || !fixedInSettingsApp(text)) return null;
+  return <Button title="Open the Settings app" icon="gear" small onPress={() => void Linking.openSettings()} />;
 }
 
 /** A message in place of content: what's (not) here and what to do, under an icon for what kind of place this is. */
@@ -812,6 +827,15 @@ export function Gone({ what, children }: { what: 'song' | 'album' | 'setlist'; c
   return (
     <Empty icon="questionmark.folder" fallback="?" title={`This ${what} isn't here anymore`} body={body}>
       {children}
+    </Empty>
+  );
+}
+
+/** In place of a song whose file is there and couldn't be read (`useSong`'s `unread`), with a button to read it again. */
+export function UnreadSong({ why, onRetry }: { why: string; onRetry: () => void }) {
+  return (
+    <Empty icon="exclamationmark.triangle" fallback="!" title="Couldn't read this song" body={why}>
+      <Button title="Try again" kind="primary" onPress={onRetry} />
     </Empty>
   );
 }

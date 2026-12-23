@@ -19,7 +19,7 @@ import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
 import { useHeldPeakFor } from '../../state/meters';
-import { Button, Gone, Notice } from '../kit';
+import { Button, Gone, Notice, UnreadSong } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
 import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
@@ -46,6 +46,7 @@ import { SongUndoContext } from '../song/SongUndo';
 import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
 import type { SheetTarget, SongTarget } from '../../core/songSearch';
+import { useSaidRecording } from '../song/useSaidRecording';
 import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from '../song/SongDetails';
 import { songToastLift } from '../Toast';
 
@@ -66,7 +67,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const win = useWindowDimensions();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, saves, arrived, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
+  const { song, missing, unread, saveError, saves, arrived, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
   // Coming back from the performance view shows what was added to To work on there.
   const wasFocused = useRef(focused);
@@ -157,6 +158,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   // Running, or still saving a recording that just stopped: neither is a moment to leave or undo in.
   const busy = transport.busy;
   const running = transport.mode !== 'stopped';
+  useSaidRecording(song, transport.mode);
   // Leaving mid-recording would cut the take short, and leaving while a take is still being saved would
   // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
   // Undo and redo wait for the same moments, not for playback: edits made while the song plays (the
@@ -262,12 +264,14 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   );
 
   // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
-  const gone = (
+  const gone = unread ? (
+    <UnreadSong why={unread} onRetry={() => void reload()} />
+  ) : (
     <Gone what="song">
       <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
     </Gone>
   );
-  if (missing) {
+  if (missing || unread) {
     if (split) return <DeskFrame top={insets.top} bottom={insets.bottom}>{gone}</DeskFrame>;
     return (
       <View style={{ flex: 1 }}>
@@ -326,7 +330,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} onShowClip={(id) => openPart({ tab: 'layers', open: { kind: 'clip', id, at: 0 } })} />
     ) : (
       <SongUndoContext.Provider value={locked || !canUndo ? null : undo}>
         <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
@@ -345,7 +349,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       <DrumInspectorProvider value={drumInspector}>
       <PanelsProvider>
       <SongLyricsFont font={song.lyricsFont}>
-        <View style={{ flex: 1 }} {...tapUndo}>
+        <View style={{ flex: 1 }} {...tapUndo} onMagicTap={playOrStop}>
           {lock}
           <View style={{ paddingTop: insets.top, backgroundColor: c.surface }}>
             <DeskToolbar
@@ -383,7 +387,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             {settings.deskLyrics ? <View style={{ width: widths.lyrics.size, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View> : null}
             <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
             {settings.deskLyrics ? <DeskDivider pane="lyrics" width={widths.lyrics.size} range={widths.lyrics.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: null } })} /> : null}
-            {settings.deskInspector ? <DeskDivider pane="inspector" width={widths.inspector.size} range={widths.inspector.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: null } })} /> : null}
+            {drumInspector.shown ? <DeskDivider pane="inspector" width={widths.inspector.size} range={widths.inspector.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: null } })} /> : null}
           </View>
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
             <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} />
@@ -404,7 +408,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
     <SongColorContext.Provider value={songColorOf(song)}>
       <SongDetailsContext.Provider value={openDetails}>
       <SongLyricsFont font={song.lyricsFont}>
-      <View style={{ flex: 1 }} {...tapUndo}>
+      <View style={{ flex: 1 }} {...tapUndo} onMagicTap={playOrStop}>
         {lock}
         {band(
           <BandTabs

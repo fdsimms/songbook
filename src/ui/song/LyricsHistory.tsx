@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { dayDate } from '../../core/dates';
 import { lineChanges } from '../../core/lyricsHistory';
 import type { Song } from '../../core/types';
 import { LyricsFont } from '../AppFont';
@@ -108,7 +109,7 @@ export function LyricsHistory({ song, versions }: { song: Song; versions: Lyrics
 
 function savedOn(iso: string): string | null {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : `Saved ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })}`;
+  return Number.isNaN(d.getTime()) ? null : `Saved ${dayDate(d, new Date())}`;
 }
 
 function VersionRow({

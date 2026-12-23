@@ -104,11 +104,11 @@ export function letteredSections(lyrics: string): boolean {
 }
 
 /** The lyrics with each chord mark ("no chord" too) replaced by what `to` makes of it, lettered section headings left alone. */
-function replaceChords(lyrics: string, to: (inner: string) => string): string {
+function replaceChords(lyrics: string, to: (inner: string, line: number) => string): string {
   const lettered = letteredSections(lyrics);
   return lyrics
     .split('\n')
-    .map((line) => (lettered && LETTER_HEADING.test(line) ? line : line.replace(brackets(), (whole, inner: string) => (isChordMark(inner) ? to(inner) : whole))))
+    .map((line, i) => (lettered && LETTER_HEADING.test(line) ? line : line.replace(brackets(), (whole, inner: string) => (isChordMark(inner) ? to(inner, i) : whole))))
     .join('\n');
 }
 
@@ -271,12 +271,27 @@ export function transposeChord(chord: string, steps: number, spelling: Spelling 
  * With no key, the key the chords themselves are in (`chordsKey`) decides; when they don't say, each
  * chord keeps the spelling it was written with, and a plain note moves to its usual name. For a piece of
  * a song (one line of it), `whole` is the lyrics it belongs to, whose chords decide instead: a line's own
- * few can point to another key, and it would come out spelled unlike the same line in the lyrics.
+ * few can point to another key, and it would come out spelled unlike the same line in the lyrics. `near`
+ * is the line it stands for there, when it isn't in the lyrics itself (another version of a line).
+ *
+ * After a key change the chords are spelled for that key, moved too: a last chorus lifted into Ab is
+ * written with flats whatever the verses before it are in.
  */
-export function transposeLyrics(lyrics: string, steps: number, toKey: string, whole = lyrics): string {
+export function transposeLyrics(lyrics: string, steps: number, toKey: string, whole = lyrics, near = lyrics): string {
   const guessed = toKey.trim() ? null : chordsKey(whole);
-  const spelling = keySpelling(guessed ? transposeKey(guessed, steps) : toKey);
-  const moved = replaceChords(lyrics, (inner) => `[${transposeChord(inner.trim(), steps, spelling)}]`);
+  const start = keySpelling(guessed ? transposeKey(guessed, steps) : toKey);
+  const spellings = (text: string) => {
+    let spelling = start;
+    return text.split('\n').map((line) => {
+      const key = keyLineKey(line);
+      if (key) spelling = keySpelling(transposeKey(key, steps));
+      return spelling;
+    });
+  };
+  // One line of the lyrics is spelled as it is where it stands in them.
+  const at = whole !== lyrics && !lyrics.includes('\n') ? whole.split('\n').findIndex((line) => line.trim() === near.trim()) : -1;
+  const by = at >= 0 ? [spellings(whole)[at]] : spellings(lyrics);
+  const moved = replaceChords(lyrics, (inner, line) => `[${transposeChord(inner.trim(), steps, by[line])}]`);
   // A key change moves with the chords.
   return moved.split('\n').map((line) => { const key = keyLineKey(line); return key ? `{key: ${transposeKey(key, steps)}}` : line; }).join('\n');
 }
@@ -622,10 +637,10 @@ export function usableView(view: ChordView, song: ChordViewSong): ChordView {
   return chordViews(song).includes(view) ? view : 'chords';
 }
 
-/** A chord as the sheet shows it in `view` (see `ChordView`). */
+/** A chord as the sheet shows it in `view` (see `ChordView`). Shapes are spelled for the key the fingers are in: C#m over a capo on 3 in Em, not Dbm. */
 export function showChord(chord: string, view: ChordView, song: ChordViewSong): string {
   const v = usableView(view, song);
-  if (v === 'shapes') return transposeChord(chord, -shapeOffset(song));
+  if (v === 'shapes') return transposeChord(chord, -shapeOffset(song), keySpelling(transposeKey(song.key, -shapeOffset(song))));
   if (v === 'numbers') return chordNumber(chord, keyTonic(song.key)!);
   return chord;
 }

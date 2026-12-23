@@ -8,6 +8,7 @@ import type { Song } from '../../core/types';
 import { isPasting, setClipBoard, setPasting, usePasting } from '../../state/clipboard';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
+import { useAnnounced } from '../announce';
 import { Button } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { Toast, useShownFor } from '../Toast';
@@ -96,10 +97,12 @@ const COPIED_MS = 2500;
 export function CopiedNote({ copied }: { copied: { count: number; n: number } | null }) {
   const c = useColors();
   const [shown] = useShownFor(copied?.n, COPIED_MS);
-  if (!copied || !shown) return null;
+  const text = copied ? (copied.count === 1 ? '1 clip copied' : `${copied.count} clips copied`) : null;
+  useAnnounced(text, copied?.n);
+  if (!shown) return null;
   return (
     <Toast bottom={space.lg} fit>
-      <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{copied.count === 1 ? '1 clip copied' : `${copied.count} clips copied`}</Text>
+      <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>
     </Toast>
   );
 }

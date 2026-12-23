@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClick, type NativeMix, type NativeSegment } from '../../modules/song-audio';
 import { recordingBoost } from './boost';
 import { storedTakeDb } from '../core/boost';
-import { failureText, stoppedMessage } from '../core/failure';
+import { failureText, IN_SETTINGS_APP, stoppedMessage } from '../core/failure';
 import { playsOnAfter } from './output';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
@@ -98,7 +98,7 @@ export { keepInScraps };
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
 /** What any screen that needs the microphone says when it's been refused. */
-export const NO_MICROPHONE = "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.";
+export const NO_MICROPHONE = `Tinpan can't use the microphone. ${IN_SETTINGS_APP}`;
 
 export interface Transport {
   mode: Mode;

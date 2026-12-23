@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { activeFaderGesture } from '../core/faderTouch';
 import { describeStep, EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
-import { failureText } from '../core/failure';
+import { failureText, unreadSongText } from '../core/failure';
 import { NewerSongError, SongGoneError } from '../core/library';
 import { rebaseOnSave } from '../core/merge';
 import type { Song } from '../core/types';
@@ -39,6 +39,8 @@ export interface StepDone {
 export function useSong(id: string): {
   song: Song | null;
   missing: boolean;
+  /** Why the song's file couldn't be read, when it's there and never loaded; null otherwise. `reload` tries again. */
+  unread: string | null;
   change: Change;
   undo(): void;
   redo(): void;
@@ -61,6 +63,7 @@ export function useSong(id: string): {
   const { storage, refresh } = useApp();
   const [song, setSong] = useState<Song | null>(null);
   const [missing, setMissing] = useState(false);
+  const [unread, setUnread] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saves, setSaves] = useState(0);
   const [arrived, setArrived] = useState<Arrived | null>(null);
@@ -136,6 +139,7 @@ export function useSong(id: string): {
       // Its save merges anything the other device changed.
       if (dirty.current || edits.current !== before) return;
       if (!loaded) {
+        setUnread(null);
         setMissing(true);
         return;
       }
@@ -144,10 +148,11 @@ export function useSong(id: string): {
       base.current = loaded;
       setSong(loaded);
       setMissing(false);
-    } catch {
+      setUnread(null);
+    } catch (e) {
       // A song already on the screen stays there when reading it again fails (coming back to the app
-      // with iCloud not answering yet); only one that never loaded is shown as gone.
-      if (!current.current) setMissing(true);
+      // with iCloud not answering yet).
+      if (!current.current) setUnread(unreadSongText(e));
     }
   }, [storage, id]);
 
@@ -228,5 +233,5 @@ export function useSong(id: string): {
     undo: nextUndo ? describeStep(nextUndo.before, nextUndo.after) : null,
     redo: nextRedo ? describeStep(nextRedo.before, nextRedo.after) : null,
   };
-  return { song, missing, saveError, saves, arrived, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, next, lastStep, flush: save, reload };
+  return { song, missing, unread, saveError, saves, arrived, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, next, lastStep, flush: save, reload };
 }

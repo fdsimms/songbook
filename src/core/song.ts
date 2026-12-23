@@ -656,7 +656,7 @@ function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<So
 export function parseSong(text: string): Song {
   const raw = obj(JSON.parse(text));
   const id = str(raw.id);
-  if (!id) throw new Error('This song file has no id.');
+  if (!id) throw new SyntaxError('This song file has no id.');
   const created = str(raw.createdAt, new Date(0).toISOString());
   const status = STATUSES.includes(raw.status as never) ? (raw.status as Song['status']) : 'idea';
   const takes: Take[] = arr(raw.takes).map((v) => parseTake(v, created)).filter((t) => t.id);

@@ -1915,13 +1915,13 @@ public class SongAudioModule: Module {
       self.seek(to: startAt, clicks: clicks, segments: segments, promise: promise)
     }.runOnQueue(.main)
 
-    /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
+    /// Plays from `startAt` and records the microphone to a new file in `recordingFolder` at the same time. With
     /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones),
     /// through `monitorTrack`'s effects when that track is loaded. The recording itself is always dry.
     /// Returns the path of the .caf being written, for JS to keep a note beside (src/core/recovery.ts).
     AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws -> String in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), inputs: [], monitor: monitor, monitorTrack: monitorTrack)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (Self.recordingFolder() as NSString).appendingPathComponent(name), inputs: [], monitor: monitor, monitorTrack: monitorTrack)
       self.recordLock.lock()
       defer { self.recordLock.unlock() }
       return self.recordOutputs.first?.path ?? ""
@@ -1933,7 +1933,7 @@ public class SongAudioModule: Module {
     /// than were asked for (or not as float samples) and the one input the phone gives was recorded instead.
     AsyncFunction("recordInputs") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String, inputs: [[Int]]) throws -> [String: Any] in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), inputs: inputs, monitor: monitor, monitorTrack: monitorTrack)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (Self.recordingFolder() as NSString).appendingPathComponent(name), inputs: inputs, monitor: monitor, monitorTrack: monitorTrack)
       self.recordLock.lock()
       defer { self.recordLock.unlock() }
       let used = self.recordOutputs.compactMap { $0.channels }
@@ -2703,8 +2703,8 @@ public class SongAudioModule: Module {
     try activateSession()
     // A start that throws part way (the engine won't start, a clip's file won't read) leaves nothing
     // behind: the input tap off, the recording's file closed and deleted, the players stopped. A tap left on
-    // the input bus makes the next installTap there raise an exception, and an empty file left in the
-    // temporary folder comes back as a blank scrap at the next launch (src/core/recovery.ts).
+    // the input bus makes the next installTap there raise an exception, and an empty file left in
+    // `recordingFolder` comes back as a blank scrap at the next launch (src/core/recovery.ts).
     var started = false
     defer { if !started, let empty = stopTransport() { Self.removeRecording(empty) } }
     prepareClicks()
@@ -3494,6 +3494,18 @@ public class SongAudioModule: Module {
       out["inputs"] = zip(outputs, kept).map { ["path": $1, "channels": $0.channels ?? []] as [String: Any] }
     }
     return out
+  }
+
+  /// Where a recording is written until JS moves it into its song: a folder of the app's own, since iOS may
+  /// empty the temporary one while the app isn't running, and a recording cut off by a crash waits here for
+  /// the next launch (src/core/recovery.ts). SongFilesModule's `folders` gives JS the same path, which
+  /// tests/core/recovery.test.ts checks. The temporary folder when this one can't be made.
+  static func recordingFolder() -> String {
+    let fm = FileManager.default
+    guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return NSTemporaryDirectory() }
+    let folder = support.appendingPathComponent("Recording", isDirectory: true)
+    do { try fm.createDirectory(at: folder, withIntermediateDirectories: true) } catch { return NSTemporaryDirectory() }
+    return folder.path
   }
 
   /// Re-encodes the finished recording at `path` (a .caf) as lossless ALAC in an .m4a of the same name,

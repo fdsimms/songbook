@@ -121,12 +121,12 @@ export function chooseAlternate(song: Song, lineIndex: number, index: number, no
  * so one made to the lyrics alone leaves every set filed under a line that's no longer there, and each
  * version in the old key. Sets whose lines come out the same are put together.
  */
-export function withAlternateLines(song: Song, change: (text: string) => string): Song {
+export function withAlternateLines(song: Song, change: (text: string, line: string) => string): Song {
   if (!song.alternates?.length) return song;
   const byLine = new Map<string, LineAlternates>();
   for (const a of song.alternates) {
-    const line = lineKey(change(a.line));
-    const options = a.options.map((o) => change(o).trim());
+    const line = lineKey(change(a.line, a.line));
+    const options = a.options.map((o) => change(o, a.line).trim());
     const into = byLine.get(line);
     byLine.set(line, into ? { ...into, options: [...into.options, ...options] } : { ...a, line, options });
   }
