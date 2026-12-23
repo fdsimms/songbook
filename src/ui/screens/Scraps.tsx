@@ -3,6 +3,7 @@ import { COLUMN } from '../../core/layout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { whereDeletedGo } from '../../core/deleted';
 import { failureText } from '../../core/failure';
 import { allTags, editScrap, findScraps, isOfKind, newScrap, parseTags, refilledFields, scrapFields, typedChanges, type Scrap, type ScrapKind } from '../../core/scraps';
 import { editScrapPlay, type ScrapPlayChanges } from '../../core/scrapPlay';
@@ -13,12 +14,15 @@ import { useApp } from '../../state/AppState';
 import { canPickAudioFiles, importAsScraps, pickAudioFiles } from '../../state/pickAudio';
 import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Notice, SearchField, TagFilter } from '../kit';
+import { SongsAway } from '../SongsAway';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
 import { ScrapKindFilter } from '../ScrapKindFilter';
 import { ScrapPlay } from '../ScrapPlay';
+import { ShareScrap } from '../ShareScrap';
 import { StartSongFromScrap } from '../StartSongFromScrap';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
+import { announce } from '../announce';
 import { HeaderButton, ScreenHeader } from '../ScreenHeader';
 import Animated from 'react-native-reanimated';
 import { appear } from '../motion';
@@ -60,6 +64,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   const focused = useIsFocused();
   const audio = useScrapAudio(focused, async (scrap) => {
     await save(scrap, null);
+    announce('Saved to Scraps');
     showKindOf(scrap);
     // Clear only what went with this recording: the next one may already be going, with its own words.
     setText((t) => (t.trim() === scrap.text ? '' : t));
@@ -122,10 +127,9 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
     const list = picked;
     if (list.length === 0) return;
     if (Platform.OS === 'web') return void removeAll(list);
-    const recordings = list.filter((s) => s.audio).length;
     Alert.alert(
       list.length === 1 ? 'Delete this scrap?' : `Delete ${list.length} scraps?`,
-      `${recordings === 0 ? '' : recordings === 1 && list.length === 1 ? 'Its recording will be deleted too. ' : 'Their recordings will be deleted too. '}This can’t be undone.`,
+      whereDeletedGo(list.length),
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void removeAll(list) },
@@ -172,7 +176,8 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    // VoiceOver's two-finger double tap records, and stops and saves, as in Voice Memos.
+    <View style={{ flex: 1 }} onMagicTap={audio.available ? () => (recording ? void audio.stop() : startRecording()) : undefined}>
       <ScreenHeader
         title="Scraps"
         column={COLUMN.form}
@@ -222,6 +227,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         </Card>
 
         {error || audio.message ? <Notice text={(error ?? audio.message)!} /> : null}
+        <SongsAway />
 
         {scraps.length > 0 ? (
           <View style={{ gap: space.md }}>
@@ -232,7 +238,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         ) : null}
         {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 scrap is' : `${unreadable} scraps are`} still downloading from iCloud, or couldn't be read.</Body> : null}
 
-        {!loaded ? null : scraps.length === 0 ? (
+        {!loaded || (storage?.songsAway && scraps.length === 0) ? null : scraps.length === 0 ? (
           <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
         ) : shown.length === 0 ? (
           <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or choose All.' : 'Choose All to see every scrap.'} />
@@ -369,7 +375,7 @@ function ScrapRow({
       onDelete();
     };
     if (Platform.OS === 'web') return remove();
-    Alert.alert('Delete this scrap?', scrap.audio ? 'Its recording will be deleted too. This can’t be undone.' : 'This can’t be undone.', [
+    Alert.alert('Delete this scrap?', whereDeletedGo(1), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: remove },
     ]);
@@ -379,16 +385,20 @@ function ScrapRow({
     <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
         {scrap.audio ? (
-          <IconButton
-            icon={playing ? 'pause.fill' : 'play.fill'}
-            label={playing ? 'Pause the recording' : 'Play the recording'}
-            onPress={onPlay}
-            disabled={!canPlay}
-            color={c.onAccent}
-            background={c.accent}
-            diameter={36}
-            fallback={playing ? '❚❚' : '▶'}
-          />
+          <View style={{ gap: space.sm }}>
+            <IconButton
+              icon={playing ? 'pause.fill' : 'play.fill'}
+              label={playing ? 'Pause the recording' : 'Play the recording'}
+              onPress={onPlay}
+              disabled={!canPlay}
+              color={c.onAccent}
+              background={c.accent}
+              diameter={36}
+              fallback={playing ? '❚❚' : '▶'}
+            />
+            {/* Under Play, not beside it, so the words keep their width on the narrowest phone. */}
+            {selecting ? null : <ShareScrap scrap={scrap} onError={setStartError} />}
+          </View>
         ) : null}
         {selecting ? (
           <Pressable

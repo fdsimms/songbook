@@ -1,6 +1,6 @@
 import { SongAudio } from '../../../modules/song-audio';
 import { LyricsFont } from '../AppFont';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { tuningOf } from '../../core/tuning';
@@ -9,14 +9,15 @@ import { insertKeyChange, keyAtCursor } from '../../core/keyChanges';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { moveUnit, unitAt } from '../../core/lineMove';
-import { editSong } from '../../core/song';
+import { editSong, isUntouched } from '../../core/song';
 import { isSung, setSureness, surenessFor } from '../../core/sureness';
 import { type Settings, type Song } from '../../core/types';
 import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
-import { Field, NudgeRow, Segmented } from '../kit';
+import { Button, Field, NudgeRow, Segmented } from '../kit';
+import { SongHint } from '../HintNote';
 import { useLyricsDrag } from './ChordDrag';
 import { ChordSheet } from './ChordSheet';
 import { KeySwipe } from './KeySwipe';
@@ -28,6 +29,7 @@ import { LyricsHistory } from './LyricsHistory';
 import { LyricsDrafts } from './LyricsDrafts';
 import { LyricsViewButton, LyricsViewPanel, lyricsViewCount } from './LyricsView';
 import { useLyricsVersions } from './useLyricsVersions';
+import { useCaretKept, useTypedOver } from './useMergedWords';
 import { draftView, fromDraftView } from '../../core/drafts';
 import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
@@ -36,7 +38,7 @@ import { selectedWord } from '../../core/wordLookup';
 import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
-import { SongSummary } from './SongDetails';
+import { SongDetailsContext, SongSummary } from './SongDetails';
 import { FocusWriting } from './FocusWriting';
 import { TokenLyricsInput } from './SectionTokens';
 import { songFontTitle } from '../../core/songSearch';
@@ -46,7 +48,7 @@ import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
 const EDIT_BAR_ID = 'lyrics-edit-bar';
-import type { Change } from '../../state/useSong';
+import type { Arrived, Change } from '../../state/useSong';
 import { Tips } from '../TermHelp';
 
 /**
@@ -61,6 +63,7 @@ export function LyricsPane({
   draftId,
   setDraftId,
   saves,
+  arrived,
   settings,
   updateSettings,
   transport,
@@ -75,6 +78,8 @@ export function LyricsPane({
   setDraftId: (id: string | null) => void;
   /** `useSong`'s count of successful saves, which History rechecks its copies on. */
   saves: number;
+  /** The last change that came from another device (`useSong`), which the caret stays put through. */
+  arrived: Arrived | null;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
   transport: Transport;
@@ -92,6 +97,9 @@ export function LyricsPane({
   const song = drafted ?? own;
   const change: Change = drafted && draftId ? (fn, opts) => ownChange((s) => fromDraftView(s, draftId, fn(draftView(s, draftId) ?? s), new Date()), opts) : ownChange;
   const versions = useLyricsVersions({ song: own, change: ownChange, saves, onLeaveDraft: () => setDraftId(null) });
+  // Opened as New song made it: the page is empty with the cursor in it, and its details wait behind one link.
+  const [starting] = useState(() => isUntouched(own));
+  const openDetails = useContext(SongDetailsContext);
   const [mode, setMode] = useState<'edit' | 'read' | 'learn'>(song.lyrics.trim() ? 'read' : 'edit');
   // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
   const [cursor, setCursor] = useState(song.lyrics.length);
@@ -121,6 +129,22 @@ export function LyricsPane({
     }, { now: true });
     setCursor(placed);
     setForcedSelection({ start: placed, end: placed });
+  };
+  const moveCaret = (at: number) => {
+    setCursor(at);
+    if (mode === 'edit') setForcedSelection({ start: at, end: at });
+  };
+  useCaretKept(arrived, (s) => (drafted && draftId ? draftView(s, draftId) : s)?.lyrics ?? null, cursor, moveCaret);
+  const lyricsTyped = useTypedOver(song.lyrics);
+  const notesTyped = useTypedOver(song.notes);
+  const typeLyrics = (typed: string) => {
+    let caret: number | null = null;
+    change((s) => {
+      const r = lyricsTyped(typed, s.lyrics);
+      caret = r.caret;
+      return editSong(s, { lyrics: r.text }, new Date());
+    });
+    if (caret !== null) moveCaret(caret);
   };
   // The keyboard's bar only exists for the on-screen keyboard: a Mac has none, so the bar sits under the editor there.
   const barOnKeyboard = Platform.OS === 'ios' && !SongAudio?.onMac();
@@ -176,8 +200,9 @@ export function LyricsPane({
   return (
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
       <View style={{ gap: space.sm }}>
+        <SongHint tab="lyrics" song={song} />
         <SongAlbums songId={song.id} disabled={transport.busy} />
-        <SongSummary song={song} />
+        <SongSummary song={song} bare={starting} />
       </View>
 
       <View style={{ gap: space.md }}>
@@ -239,7 +264,7 @@ export function LyricsPane({
               <TokenLyricsInput
                 value={song.lyrics}
                 cursor={cursor}
-                onChangeText={(lyrics) => edit({ lyrics })}
+                onChangeText={typeLyrics}
                 onSelectionChange={(e) => {
                   const { start, end } = e.nativeEvent.selection;
                   setCursor(start);
@@ -252,7 +277,8 @@ export function LyricsPane({
                 selection={forcedSelection}
                 inputAccessoryViewID={barOnKeyboard ? EDIT_BAR_ID : undefined}
                 multiline
-                placeholder={song.instrumental ? 'e.g.\n[Intro]\n[G] [Em] [C] [D]' : 'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
+                autoFocus={starting}
+                placeholder={starting ? 'Write the first line' : song.instrumental ? 'e.g.\n[Intro]\n[G] [Em] [C] [D]' : 'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
                 placeholderTextColor={c.inkFaint}
                 accessibilityLabel="Lyrics"
                 autoCapitalize="sentences"
@@ -272,12 +298,13 @@ export function LyricsPane({
                 }}
               />
             </LyricsFont>
+            {starting ? <Button title="Add key, tempo and more" kind="ghost" onPress={() => openDetails?.()} style={{ alignSelf: 'flex-start' }} /> : null}
             {barOnKeyboard ? <InputAccessoryView nativeID={EDIT_BAR_ID}>{editBar}</InputAccessoryView> : editBar}
             <FocusWriting
               open={focusOpen}
               onClose={() => setFocusOpen(false)}
               lyrics={song.lyrics}
-              onChange={(lyrics) => edit({ lyrics })}
+              onChange={typeLyrics}
               place={place}
               songs={songs}
               songId={song.id}
@@ -422,7 +449,7 @@ export function LyricsPane({
         label="Notes"
         optional
         value={song.notes}
-        onChangeText={(notes) => edit({ notes })}
+        onChangeText={(typed) => change((s) => editSong(s, { notes: notesTyped(typed, s.notes).text }, new Date()))}
         multiline
         placeholder="e.g. Try the chorus a step higher"
       />

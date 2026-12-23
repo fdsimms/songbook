@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
+import { SAMPLE_BADGE } from '../core/sampleSong';
 import type { SongStatus } from '../core/types';
 import { radius, size, space, tabular, useColors, weight } from './theme';
 
@@ -40,6 +41,11 @@ export function Badge({ text, tone = 'plain', onColor }: { text: string; tone?: 
 /** Where a song is: every status looks alike. */
 export function StatusBadge({ status }: { status: SongStatus }) {
   return <Badge text={STATUS_LABEL[status]} />;
+}
+
+/** On the song a new device starts with (src/core/sampleSong.ts), in place of its status. */
+export function SampleBadge({ onColor }: { onColor?: boolean }) {
+  return <Badge text={SAMPLE_BADGE} onColor={onColor} />;
 }
 
 /** On a cover's row, beside its status (`Song.kind`, src/core/cover.ts). `onColor` for a song's colored card. */

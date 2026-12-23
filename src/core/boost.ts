@@ -2,7 +2,7 @@
  * Turning a take up. A finished recording from the phone's own microphone plays turned up (`Take.db`,
  * worked out by `recordingBoostDb`) with its file left exactly as recorded: iOS offers no level control
  * for the iPhone's microphone, and a recording would otherwise play far quieter than anything else.
- * "Make a louder version" is the other way: every sample scaled by one gain into a new take, so the
+ * Louder, under Make a new version, is the other way: every sample scaled by one gain into a new take, so the
  * loudest one lands at `BOOST_PEAK_DB`. One gain for every channel keeps a stereo take's balance, and a
  * gain that puts the peak under full scale can't clip. The engine only reads the samples and writes the
  * file (src/state/boost.ts).

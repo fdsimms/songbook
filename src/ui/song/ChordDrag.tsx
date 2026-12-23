@@ -230,7 +230,8 @@ export function ChordTarget({ line, offset, enabled, children }: { line: number;
     return () => store.register(line, offset, null);
   }, [store, enabled, line, offset]);
   return (
-    <View ref={ref} collapsable={false} style={over ? { backgroundColor: c.accentSoft, borderRadius: radius.sm } : undefined}>
+    // As tall as its row with its word at the bottom, so a chord can be let go over a word that has none yet.
+    <View ref={ref} collapsable={false} style={[{ alignSelf: 'stretch', justifyContent: 'flex-end' }, over ? { backgroundColor: c.accentSoft, borderRadius: radius.sm } : null]}>
       {children}
     </View>
   );

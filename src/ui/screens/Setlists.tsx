@@ -3,10 +3,11 @@ import { COLUMN } from '../../core/layout';
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { newSetlist, nextSetlistName, setlistSongs } from '../../core/setlist';
+import { newSetlist, nextSetlistName, setlistSongs, setlistTime } from '../../core/setlist';
 import { useApp } from '../../state/AppState';
 import { useSetlists } from '../../state/useSetlists';
 import { Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
+import { SongsAway } from '../SongsAway';
 import { initialOf, SongTile } from '../SongTile';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { failureText } from '../../core/failure';
@@ -56,12 +57,15 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
             <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} onPress={() => void add()} />
           </View>
           {failed ? <Notice text={failed} /> : null}
+          <SongsAway />
         </View>
       }
-      ListEmptyComponent={setlists ? <Empty icon="music.note.list" fallback="≡" title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : <Loading label="Loading setlists" />}
+      ListEmptyComponent={storage?.songsAway ? undefined : setlists ? <Empty icon="music.note.list" fallback="≡" title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : <Loading label="Loading setlists" />}
       renderItem={({ item }) => {
         const live = setlistSongs(item, songs);
         const count = live.length;
+        const total = setlistTime(item, songs);
+        const time = total.uncounted > 0 ? null : (total.withBreaks ?? total.songs);
         return (
           <Pressable
             accessibilityRole="button"
@@ -80,6 +84,7 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
             <View style={{ flex: 1, gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{item.name}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{count === 1 ? '1 song' : `${count} songs`}</Text>
+              {time ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{time}</Text> : null}
               {count > 0 ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingTop: space.sm }}>
                   {live.slice(0, TILES).map(({ index, song }) => (

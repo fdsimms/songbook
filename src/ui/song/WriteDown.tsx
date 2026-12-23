@@ -7,7 +7,7 @@ import type { Song, Take } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { beginJob } from '../../state/jobs';
 import { setWriteDown, useWriteDown, writeDownTake } from '../../state/transcribe';
-import { Body, Button, TapToFocusInput } from '../kit';
+import { Body, Button, OpenSettingsApp, TapToFocusInput } from '../kit';
 import { lyricSize, radius, space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
 
@@ -69,7 +69,12 @@ export function WriteDown({ song, take, storage, change, tab }: { song: Song; ta
     <View style={{ gap: space.xs }}>
       <Button title="Write down the words" icon="text.quote" busy={state.kind === 'busy'} disabled={!SongAudio || !storage || state.kind === 'busy'} onPress={() => void start()} />
       {!SongAudio ? <Body soft>Writing down the words works in the iPhone and Mac app.</Body> : null}
-      {state.kind === 'failed' ? <Body soft>Couldn't write down the words. {state.reason}</Body> : null}
+      {state.kind === 'failed' ? (
+        <View style={{ gap: space.sm, alignItems: 'flex-start' }}>
+          <Body soft>Couldn't write down the words. {state.reason}</Body>
+          <OpenSettingsApp text={state.reason} />
+        </View>
+      ) : null}
       {state.kind === 'added' ? <Body soft>Added to the end of the lyrics.</Body> : null}
       {take.words && state.kind !== 'busy' && state.kind !== 'failed' ? <Body soft>Written down once. The words show on its clips on the Tracks tab.</Body> : null}
     </View>

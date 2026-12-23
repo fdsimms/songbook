@@ -111,6 +111,20 @@ describe('mergeSong', () => {
 });
 
 
+describe('words written on two devices', () => {
+  it('keeps a verse written here and a word fixed there, in the lyrics, the notes and a draft', () => {
+    const draft = { id: 'd1', name: 'Darker', lyrics: 'one\ntwo', createdAt: T0.toISOString(), updatedAt: T0.toISOString() };
+    const b = { ...editSong(base(), { lyrics: 'one\ntwo', notes: 'Capo 2\nSlower' }, T0), drafts: [draft] };
+    const here = { ...editSong(b, { lyrics: 'one\ntwo\nthree', notes: 'Capo 2\nSlower\nTry a waltz' }, T1), drafts: [{ ...draft, lyrics: 'one\ntwo\nthree' }] };
+    const there = { ...editSong(b, { lyrics: 'ONE\ntwo', notes: 'Capo 3\nSlower' }, T2), drafts: [{ ...draft, name: 'Dark', lyrics: 'ONE\ntwo' }] };
+    for (const merged of [mergeSong(b, here, there), mergeSong(b, there, here)]) {
+      expect(merged.lyrics).toBe('ONE\ntwo\nthree');
+      expect(merged.notes).toBe('Capo 3\nSlower\nTry a waltz');
+      expect(merged.drafts).toMatchObject([{ name: 'Dark', lyrics: 'ONE\ntwo\nthree' }]);
+    }
+  });
+});
+
 describe('what holds several things merges one at a time', () => {
   const trackId = (s: Song) => s.tracks[0].id;
 

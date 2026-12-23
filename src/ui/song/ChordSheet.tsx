@@ -1,12 +1,13 @@
 import { LyricsFont } from '../AppFont';
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Pressable, Text, View, type HostInstance } from 'react-native';
+import { Pressable, Text, View, type AccessibilityActionEvent, type HostInstance } from 'react-native';
 import { isChord, letteredSections, parseLine } from '../../core/chords';
 import { chordUnder, lineKeys, sectionKey } from '../../core/keyChanges';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import type { RhymeOverride, Section } from '../../core/types';
 import { repeatsIn, sheetLines } from '../../core/repeats';
 import { rhymeScheme } from '../../core/rhymeScheme';
+import { spokenChord, spokenLine } from '../../core/spoken';
 import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
 import { ChordTarget } from './ChordDrag';
@@ -166,10 +167,9 @@ export function ChordSheet({
     const Mark = onScheme && !copy ? Pressable : View;
     return (
       <Mark
-        // Inside a tappable line it's tapped, not a button of its own: the line has it as an action (`lineActions`).
-        accessible={!onLine}
-        accessibilityLabel={letter ? `Rhyme ${letter}` : 'No rhyme'}
-        {...(onScheme && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: RHYME_HINT }), onPress: () => onScheme(i) } : {})}
+        // Tapped, but not a button of its own to VoiceOver: the line says its letter and has this as an action (`lineActions`).
+        accessible={false}
+        {...(onScheme && !copy ? { onPress: () => onScheme(i) } : {})}
         style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
       >
         {hue ? (
@@ -225,7 +225,6 @@ export function ChordSheet({
         </Pressable>
       );
     }
-    const hasChords = line.segments.some((s) => s.chord);
     // A repeated section is played in the key its bare heading starts in, so its chords move there.
     const shownKey = under !== null ? sectionKey(lyrics, songKey, under) : keys[i] ?? songKey;
     const shownChord = (chord: string) => (under !== null ? chordUnder(chord, keys, i, shownKey) : chord);
@@ -246,12 +245,14 @@ export function ChordSheet({
       <View style={{ ...(fit ? { flexShrink: 1 } : { flex: 1 }), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {pieces.map((p, n) => (
           <ChordTarget key={n} line={i} offset={p.offset} enabled={droppable && !copy && /\S/.test(p.text)}>
-            {hasChords ? (
+            {/* Only over the words that have one: the words sit on the line's bottom, so a row with a chord makes the room for it, and the
+                rest of a line that wrapped has no gap above it to be taken for a new line. */}
+            {p.chord ? (
               <Text
-                {...(onChord && p.chord && isChord(p.chord) && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
-                style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}
+                {...(onChord && isChord(p.chord) && !copy ? { onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
+                style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: space.xs }}
               >
-                {p.chord ? chordText(shownChord(p.chord), shownKey) : ' '}
+                {chordText(shownChord(p.chord), shownKey)}
               </Text>
             ) : null}
             <Text style={{ color: copy ? c.inkSoft : c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
@@ -262,8 +263,24 @@ export function ChordSheet({
     const count = syllables ? lineSyllables(raw) : 0;
     const marks = stresses ? lineStresses(raw) : [];
     const note = copy ? null : lineNote?.(raw, i) ?? null;
+    // What the line says to VoiceOver, as one element: read a word at a time, with the chords between, it can't be followed.
+    const said = [spokenLine(line.segments, (chord) => chordText(shownChord(chord), shownKey)), letters ? (letters[i] ? `Rhyme ${letters[i]}` : 'No rhyme') : '', note ?? '', count > 0 ? `${count} ${count === 1 ? 'syllable' : 'syllables'}` : ''].filter(Boolean).join('. ');
+    // "N.C." stands where a chord does but has nothing to finger, so it isn't one to show.
+    const actions = copy ? [] : lineActions(onChord ? pieces.flatMap((p) => (p.chord && isChord(p.chord) ? [p.chord] : [])) : [], (chord) => chordText(chord, shownKey), !!(onScheme && letters));
+    const asOne = {
+      accessible: true,
+      accessibilityLabel: said,
+      accessibilityActions: actions.length > 0 ? actions.map(({ name, label }) => ({ name, label })) : undefined,
+      onAccessibilityAction: (e: AccessibilityActionEvent) => {
+        const action = actions.find((a) => a.name === e.nativeEvent.actionName);
+        if (!action) return;
+        if (action.chord) onChord?.(action.chord, i);
+        else onScheme?.(i);
+      },
+    };
+    const tappable = !!onLine && !copy;
     const row = (
-      <View style={{ gap: space.xxs }}>
+      <View {...(tappable ? {} : asOne)} style={{ gap: space.xxs }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
           {letters ? schemeMark(letters[i], i, copy) : null}
           {words}
@@ -280,20 +297,12 @@ export function ChordSheet({
         {marks.length > 0 ? <StressDots stresses={marks} dot={7} /> : null}
       </View>
     );
-    if (!onLine || copy) return row;
-    // "N.C." stands where a chord does but has nothing to finger, so it isn't one to show.
-    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord && isChord(p.chord) ? [p.chord] : [])) : [], (chord) => chordText(chord, shownKey), !!(onScheme && letters));
+    if (!tappable) return row;
     return (
       <Pressable
+        {...asOne}
         accessibilityRole="button"
         accessibilityHint="Shows other versions of this line"
-        accessibilityActions={actions.length > 0 ? actions.map(({ name, label }) => ({ name, label })) : undefined}
-        onAccessibilityAction={(e) => {
-          const action = actions.find((a) => a.name === e.nativeEvent.actionName);
-          if (!action) return;
-          if (action.chord) onChord?.(action.chord, i);
-          else onScheme?.(i);
-        }}
         onPress={() => onLine(i)}
         style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}
       >
@@ -308,12 +317,12 @@ const noSubscribe = () => () => undefined;
 const RHYME_HINT = 'Choose which line this one rhymes with';
 
 /**
- * A tappable line's chords and rhyme letter as VoiceOver actions on the line. The line is one element to
+ * A line's chords and rhyme letter as VoiceOver actions on the line. The line is one element to
  * VoiceOver, which can't reach a button inside it, and on the web a button can't hold another; so inside
  * a line they're tapped as before but reached this way. Each chord once, in the order it's played.
  */
 function lineActions(chords: readonly string[], chordText: (chord: string) => string, rhyme: boolean): { name: string; label: string; chord: string | null }[] {
-  const out: { name: string; label: string; chord: string | null }[] = [...new Set(chords)].map((chord) => ({ name: `chord ${chord}`, label: `Show how to play ${chordText(chord)}`, chord }));
+  const out: { name: string; label: string; chord: string | null }[] = [...new Set(chords)].map((chord) => ({ name: `chord ${chord}`, label: `Show how to play ${spokenChord(chordText(chord))}`, chord }));
   if (rhyme) out.push({ name: 'rhyme', label: RHYME_HINT, chord: null });
   return out;
 }

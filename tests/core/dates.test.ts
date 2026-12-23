@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { dateOfDayKey, dayBreaks, dayHeading, dayKeyOf, editedLabel, longDay, relativeDay, shortDateTime, timeOfDay } from '../../src/core/dates';
+import { afterEach, describe, expect, it } from 'vitest';
+import { dateOfDayKey, dateStyleFor, dayBreaks, dayDate, dayHeading, dayKeyOf, editedLabel, setDateStyle, longDay, relativeDay, shortDateTime, timeOfDay } from '../../src/core/dates';
 
 // Local times, so the suite means the same in every zone.
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
@@ -87,5 +87,34 @@ describe('day headings for takes', () => {
   it('puts a heading over the first row of each day', () => {
     const rows = [new Date(2026, 11, 17, 15, 46), new Date(2026, 11, 17, 15, 41), new Date(2026, 11, 12, 21, 10), new Date(2026, 11, 12, 9, 0)].map((d) => d.toISOString());
     expect(dayBreaks(rows, now)).toEqual(['Today', null, 'Dec 12', null]);
+  });
+});
+
+describe('the phone\'s region', () => {
+  afterEach(() => setDateStyle(null));
+
+  it('is read from how iOS names a locale', () => {
+    expect(['en_US', 'en_GB', 'fr_FR', 'zh-Hans_CN', 'es_419', 'de-CH'].map((id) => dateStyleFor(id).locale)).toEqual(['en-US', 'en-GB', 'en-FR', 'en-CN', 'en-419', 'en-CH']);
+    expect(dateStyleFor('en_US@rg=gbzzzz').locale).toBe('en-GB');
+    expect(dateStyleFor('en_AU@calendar=gregorian').locale).toBe('en-AU');
+    expect([null, undefined, '', 'en'].map((id) => dateStyleFor(id).locale)).toEqual(['en-US', 'en-US', 'en-US', 'en-US']);
+  });
+
+  it('sets the order and the clock, and the words stay English', () => {
+    const iso = at(2026, 12, 3, 15, 32);
+    setDateStyle(dateStyleFor('en_GB'));
+    expect(shortDateTime(iso)).toBe('3 Dec, 15:32');
+    expect(dayDate(new Date(iso), now)).toBe('3 Dec');
+    expect(longDay('2027-05-01')).toBe('1 May 2027');
+    setDateStyle(dateStyleFor('de_DE'));
+    expect(shortDateTime(iso)).toMatch(/^3 Dec.*15:32$/);
+  });
+
+  it('takes the clock the person picked over the region\'s', () => {
+    const iso = at(2026, 12, 3, 0, 5);
+    setDateStyle(dateStyleFor('en_US', '24'));
+    expect(timeOfDay(iso)).toBe('00:05');
+    setDateStyle(dateStyleFor('en_GB', '12'));
+    expect(timeOfDay(iso)?.toLowerCase().replace(/\s/g, ' ')).toBe('12:05 am');
   });
 });

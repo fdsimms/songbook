@@ -3,7 +3,7 @@ import { AppleMusic } from '../../modules/apple-music';
 import { failureText } from '../core/failure';
 import { myTime, theirTime } from '../core/streamReference';
 import type { Section, StreamReference } from '../core/types';
-import { canPlayOriginal, stopOriginal } from './appleMusic';
+import { canPlayOriginal, NO_APPLE_MUSIC, stopOriginal } from './appleMusic';
 
 /** How often the player is asked where it is while the reference plays, in milliseconds. */
 const POLL = 100;
@@ -66,7 +66,7 @@ export function useStreamReference(
   /** Gets the reference into Apple's player, paused. False when called off while waiting. */
   const load = useCallback(async (r: StreamReference, mine: number): Promise<boolean> => {
     if (!AppleMusic) throw new Error('Playing from Apple Music works in the iPhone and Mac app.');
-    if (AppleMusic.status() !== 'authorized' && (await AppleMusic.authorize()) !== 'authorized') throw new Error("Apple Music hasn't been allowed. Allow it for Tinpan in Settings.");
+    if (AppleMusic.status() !== 'authorized' && (await AppleMusic.authorize()) !== 'authorized') throw new Error(NO_APPLE_MUSIC);
     if (mine !== turn.current) return false;
     if (AppleMusic.playerState().songId !== r.id) {
       stopOriginal();

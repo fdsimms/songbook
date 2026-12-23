@@ -6,16 +6,18 @@ import { SongAudio } from '../../../modules/song-audio';
 import { recordingDelay } from '../../core/timeline';
 import { failureText } from '../../core/failure';
 import { DEFAULT_SETTINGS } from '../../core/library';
+import { movedSongsNote } from '../../core/movedSongs';
 import { fontOption, THEME_CHOICES } from '../../core/appearance';
 import { MARK_BACK_CHOICES } from '../../core/marks';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
 import { clampTyped } from '../../core/typedValue';
-import { Body, Button, Group, Row, Segmented, Slider, Switch, usePageEnd } from '../kit';
+import { Body, Button, Group, OpenSettingsApp, Row, Segmented, Slider, Switch, usePageEnd } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { RecordingGroup } from '../RecordingGroup';
 import { SharingGroup } from '../SharingGroup';
+import { AboutGroup } from '../AboutGroup';
 import { useRoute } from './DelaySettings';
 import { outputLabel } from '../../core/output';
 import { ScreenHeader } from '../ScreenHeader';
@@ -59,11 +61,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
     setMoving(true);
     setMoveNote(null);
     try {
-      const { moved, left } = await setICloud(on);
-      const where = on ? 'iCloud Drive' : 'this device';
-      const parts = [`Moved ${moved} ${moved === 1 ? 'song' : 'songs'} to ${where}.`];
-      if (left > 0) parts.push(`${left} ${left === 1 ? 'was' : 'were'} already there and stayed as they were.`);
-      setMoveNote(parts.join(' '));
+      setMoveNote(movedSongsNote(on, await setICloud(on)));
     } catch (e) {
       setMoveNote(failureText("Couldn't move your songs.", e));
     } finally {
@@ -114,6 +112,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           {measureNote ? (
             <View style={inset}>
               <Body>{measureNote}</Body>
+              <OpenSettingsApp text={measureNote} />
             </View>
           ) : null}
           <Row title="Adjust by hand" onPress={() => router.push('/delay')} />
@@ -244,6 +243,10 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
         <Group>
           <Row title="How Tinpan works" subtitle="From an idea to a shared mix" icon="questionmark.circle" fallback="?" onPress={() => router.push('/walkthrough')} />
         </Group>
+
+        <View {...anchor('About')}>
+          <AboutGroup />
+        </View>
       </ScrollView>
     </View>
   );

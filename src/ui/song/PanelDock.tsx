@@ -116,6 +116,7 @@ export function PanelDock({
     >
       {fixed ? null : <View
         {...drag.panHandlers}
+        accessible
         accessibilityRole="adjustable"
         accessibilityLabel={edge === 'bottom' ? 'Panel handle. Drag up or down to change its height, or all the way down to put it away.' : 'Panel handle. Drag left or right to change its width, or all the way right to put it away.'}
         accessibilityActions={actions}

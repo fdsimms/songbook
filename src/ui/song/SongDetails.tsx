@@ -197,7 +197,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
  * tempo and the time signature, as one quiet line of text that wraps between facts, never inside one. Each opens the
  * Song details sheet at itself.
  */
-export function SongSummary({ song }: { song: Song }) {
+export function SongSummary({ song, bare }: { song: Song; /** A song being started: nothing to say until something is set. */ bare?: boolean }) {
   const c = useColors();
   const open = useContext(SongDetailsContext);
   const key = song.key.trim();
@@ -209,6 +209,7 @@ export function SongSummary({ song }: { song: Song }) {
   badges.push({ label: `${signatureLabel(song)} time`, at: 'signature' });
   const countIn = countInBadge(song);
   if (countIn) badges.push({ label: countIn, at: 'countIn' });
+  if (bare && badges.length === 1 && signatureLabel(song) === '4/4') return null;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: space.xs }}>
       {badges.map((b) => (

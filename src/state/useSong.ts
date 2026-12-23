@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { activeFaderGesture } from '../core/faderTouch';
 import { describeStep, EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
-import { failureText } from '../core/failure';
-import { SongGoneError } from '../core/library';
+import { failureText, unreadSongText } from '../core/failure';
+import { NewerSongError, SongGoneError } from '../core/library';
 import { rebaseOnSave } from '../core/merge';
 import type { Song } from '../core/types';
 import { useApp } from './AppState';
@@ -14,6 +14,12 @@ import { useApp } from './AppState';
  * that moves a file), which undo can't take back without losing the file (src/core/history.ts).
  */
 export type Change = (fn: (s: Song) => Song, opts?: { now?: boolean; history?: boolean }) => void;
+
+/** A change another device made, put into the open song by a save or by reading it again: the song just before and just after. */
+export interface Arrived {
+  before: Song;
+  after: Song;
+}
 
 /** What an undo or redo just did (`describeStep`). */
 export interface StepDone {
@@ -33,6 +39,8 @@ export interface StepDone {
 export function useSong(id: string): {
   song: Song | null;
   missing: boolean;
+  /** Why the song's file couldn't be read, when it's there and never loaded; null otherwise. `reload` tries again. */
+  unread: string | null;
   change: Change;
   undo(): void;
   redo(): void;
@@ -46,6 +54,8 @@ export function useSong(id: string): {
   saveError: string | null;
   /** How many saves have succeeded, for what a save writes beside the song (the lyrics History's copies). */
   saves: number;
+  /** The last change that came from another device while the song was open, new each time; null before the first. */
+  arrived: Arrived | null;
   /** Writes anything waiting, now. Resolves to the song as written, or null when the write failed. */
   flush(): Promise<Song | null>;
   reload(): Promise<void>;
@@ -53,8 +63,10 @@ export function useSong(id: string): {
   const { storage, refresh } = useApp();
   const [song, setSong] = useState<Song | null>(null);
   const [missing, setMissing] = useState(false);
+  const [unread, setUnread] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saves, setSaves] = useState(0);
+  const [arrived, setArrived] = useState<Arrived | null>(null);
   const current = useRef<Song | null>(null);
   const base = useRef<Song | null>(null);
   const dirty = useRef(false);
@@ -91,15 +103,17 @@ export function useSong(id: string): {
         // Show what the merge brought in, keeping anything typed while it was saving.
         if (written !== ours && current.current) {
           const next = rebaseOnSave(ours, written, current.current);
+          setArrived({ before: current.current, after: next });
           current.current = next;
           setSong(next);
         }
       } catch (e) {
         // Said on the screen, and tried again shortly (and with the next change); nothing is dropped
-        // from the screen. A song deleted on the other device isn't written back, so isn't retried.
+        // from the screen. A song deleted on the other device, or saved there by a newer Tinpan, isn't written
+        // over, so isn't retried.
         dirty.current = true;
         setSaveError(failureText("Couldn't save the song.", e));
-        if (!(e instanceof SongGoneError) && open.current) {
+        if (!(e instanceof SongGoneError || e instanceof NewerSongError) && open.current) {
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => void save(), 5000);
         }
@@ -125,17 +139,20 @@ export function useSong(id: string): {
       // Its save merges anything the other device changed.
       if (dirty.current || edits.current !== before) return;
       if (!loaded) {
+        setUnread(null);
         setMissing(true);
         return;
       }
+      if (current.current) setArrived({ before: current.current, after: loaded });
       current.current = loaded;
       base.current = loaded;
       setSong(loaded);
       setMissing(false);
-    } catch {
+      setUnread(null);
+    } catch (e) {
       // A song already on the screen stays there when reading it again fails (coming back to the app
-      // with iCloud not answering yet); only one that never loaded is shown as gone.
-      if (!current.current) setMissing(true);
+      // with iCloud not answering yet).
+      if (!current.current) setUnread(unreadSongText(e));
     }
   }, [storage, id]);
 
@@ -216,5 +233,5 @@ export function useSong(id: string): {
     undo: nextUndo ? describeStep(nextUndo.before, nextUndo.after) : null,
     redo: nextRedo ? describeStep(nextRedo.before, nextRedo.after) : null,
   };
-  return { song, missing, saveError, saves, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, next, lastStep, flush: save, reload };
+  return { song, missing, unread, saveError, saves, arrived, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, next, lastStep, flush: save, reload };
 }

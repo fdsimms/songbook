@@ -10,7 +10,7 @@ import { Body, Button, Chips, Notice } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 /**
- * "Make a harmony" on an open take (src/core/harmony.ts): which harmony as six chips, and the key it's
+ * Harmony, under Make a new version on an open take (src/core/harmony.ts): which harmony as six chips, and the key it's
  * counted in as one line, its chips folded away behind Change key, since the song's key is nearly always
  * the one. A song with no key opens them, so the key is picked rather than guessed.
  */

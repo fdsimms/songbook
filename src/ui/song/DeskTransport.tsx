@@ -1,10 +1,10 @@
 import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { Text, View } from 'react-native';
 import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
-import { UNTITLED } from '../../core/song';
+import { NAME_THIS_SONG, needsName, UNTITLED } from '../../core/song';
 import { songColorOf } from '../../core/songColor';
 import { barBeat, formatTenths, tempoText } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
@@ -12,6 +12,7 @@ import type { Section, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
 import { Icon, IconButton, Segmented, tap } from '../kit';
+import { SongDetailsContext } from './SongDetails';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
@@ -20,6 +21,7 @@ import { ABButton, HearingReference } from './ComparePanel';
 import { backToStart, backToStartDisabled, PlayheadSteps } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
+import { useMetronomeButton } from './useMetronomeButton';
 
 /**
  * The song screen's toolbar and status bar in a roomy window (`songLayout().split`, src/core/layout.ts),
@@ -156,6 +158,7 @@ export function DeskToolbar({
   const c = useColors();
   const router = useRouter();
   const wide = useWideScale();
+  const click = useMetronomeButton(song, metronome, onMetronome);
   // Widths as drawn, for what the toolbar has room for (`deskShowsSongReadout`).
   const [toolbarW, setToolbarW] = useState(0);
   const [centerW, setCenterW] = useState(0);
@@ -181,7 +184,9 @@ export function DeskToolbar({
   const position = transport.playingTakeId ? transport.takePosition : transport.position;
   const bb = transport.playingTakeId ? null : barBeat(position, song);
   const sub = counting ? 'Count-in' : transport.looping && transport.pass > 0 ? `Loop ${transport.pass}` : bb ? `Bar ${bb.replace('.', ', beat ')}` : 'Time';
-  const title = song.title.trim() || UNTITLED;
+  const naming = needsName(song);
+  const openDetails = useContext(SongDetailsContext);
+  const title = naming ? NAME_THIS_SONG : song.title.trim() || UNTITLED;
   const artist = isCover(song) ? song.artist?.trim() : '';
   return (
     <View onLayout={(e) => setToolbarW(e.nativeEvent.layout.width)} style={{ height: Math.round(DESK_TOOLBAR_H * wide), flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
@@ -192,7 +197,7 @@ export function DeskToolbar({
         </View>
         {songReadout ? <View style={[{ width: 12, height: 12, borderRadius: radius.xxs, backgroundColor: songTileColor(songColorOf(song).key) }, hold]} /> : null}
         <View style={[{ flexShrink: 1, minWidth: 0 }, hold]}>
-          <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+          <Text accessibilityRole={naming ? 'button' : 'header'} onPress={naming ? () => openDetails?.('title') : undefined} numberOfLines={1} style={{ color: naming ? c.inkSoft : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
             {title}
           </Text>
           {artist ? (
@@ -247,9 +252,9 @@ export function DeskToolbar({
           <ToolButton
             icon="metronome"
             fallback="♩"
-            label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
-            on={metronome && !!song.bpm}
-            onPress={onMetronome}
+            label={click.label}
+            on={click.on}
+            onPress={click.onPress}
           />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'stretch', height: Math.round(BUTTON * wide) + 6, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
@@ -267,7 +272,7 @@ export function DeskToolbar({
             </View>
           ) : null}
         </View>
-        <ABButton song={song} transport={transport} />
+        <ABButton song={song} transport={transport} diameter={BUTTON} />
       </View>
 
       {/* What's shown, and what to do to the song. */}

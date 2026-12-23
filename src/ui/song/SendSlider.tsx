@@ -4,8 +4,8 @@ import { sendFromTypedPercent } from '../../core/typedValue';
 import { radius, useColors } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
-/** The touch area's height. The bar inside is 4 high, so a finger has room to land on it. */
-export const SEND_SLIDER_H = 10;
+/** The slider's height as drawn. The bar inside is 4 high, and a touch a little above or below it counts too (`hitSlop`). */
+const SEND_SLIDER_H = 10;
 
 /**
  * A track's send to the song reverb or song echo as a short bar on its mixer strip (Mixer.tsx). A tap sets
@@ -75,6 +75,7 @@ export function SendSlider({
   }, [holdDown, holdAcross]);
   return (
     <View
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{ text: accessibilityValue }}
@@ -86,6 +87,7 @@ export function SendSlider({
         onDone(next);
       }}
       onLayout={(e) => setW(Math.max(1, e.nativeEvent.layout.width))}
+      hitSlop={{ top: 4, bottom: 6 }}
       style={{ height: SEND_SLIDER_H, justifyContent: 'center' }}
       {...responder.panHandlers}
     >

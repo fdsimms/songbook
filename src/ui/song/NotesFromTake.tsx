@@ -11,7 +11,7 @@ import { findNotes, synthRefusal } from '../../state/synth';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Notice, Segmented } from '../kit';
 import { HelpLabel } from './EffectParts';
-import { SubLabel } from './SynthVersion';
+import { MakeButton, SubLabel } from './SynthVersion';
 import { VoiceRow } from './VoicePicker';
 import { jobTitle } from '../../core/jobs';
 import { space } from '../theme';
@@ -24,12 +24,13 @@ const MODE_HINT: Record<SynthMode, string> = {
 type State = { kind: 'idle' } | { kind: 'form'; voice: SynthVoice; mode: SynthMode } | { kind: 'made' } | { kind: 'failed'; reason: string };
 
 /**
- * "Make notes from this take" beside the synth version's buttons (SynthVersion.tsx): listens for the notes
+ * Notes, beside the versions made from a take (TakeVersions.tsx): listens for the notes
  * in the take, the same way a synth version does (`hearNotesIn`, src/state/synth.ts), and keeps them as
  * notes on a new Keys track that can be edited and played on any voice (src/core/noteSound.ts), instead of
  * as one fixed recording. Notes are only made from a recording the person made: nothing writes them for them.
+ * Returns its button, the form it opens (in place of the buttons) and what to say under them.
  */
-export function NotesFromTake({ song, take, storage, change, disabled, tab }: { song: Song; take: Take; storage: Storage | null; change: Change; disabled: boolean; tab: 'takes' | 'layers' }) {
+export function useNotesFromTake({ song, take, storage, change, disabled, tab }: { song: Song; take: Take; storage: Storage | null; change: Change; disabled: boolean; tab: 'takes' | 'layers' }): { button: React.ReactNode; form: React.ReactNode; status: React.ReactNode } {
   const [state, setState] = useState<State>({ kind: 'idle' });
   const live = useRef(true);
   useEffect(
@@ -60,7 +61,7 @@ export function NotesFromTake({ song, take, storage, change, disabled, tab }: { 
 
   if (state.kind === 'form') {
     const refusal = synthRefusal(take);
-    return (
+    const form = (
       <View style={{ gap: space.sm }}>
         <Body soft>Listens for the notes in {take.name} and keeps them as notes on a new {KEYS_TRACK_NAME} track. Works best on one instrument played cleanly.</Body>
         <HelpLabel name="Notes" text={MODE_HINT[state.mode]}>
@@ -76,25 +77,24 @@ export function NotesFromTake({ song, take, storage, change, disabled, tab }: { 
         </View>
       </View>
     );
+    return { button: null, form, status: null };
   }
 
   if (running) {
-    return (
+    const status = (
       <View style={{ gap: space.sm }}>
         <Button title={jobTitle(running)} busy disabled onPress={() => undefined} />
         {running.done !== null ? <Body soft>{Math.round(running.done * 100)}% done</Body> : null}
         <Button title="Stop" kind="ghost" onPress={() => stopJob(running.id)} />
       </View>
     );
+    return { button: null, form: null, status };
   }
 
-  return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-        <Button title="Make notes from this take" icon="music.note.list" disabled={!storage || disabled} onPress={() => setState({ kind: 'form', voice: DEFAULT_NOTE_VOICE, mode: 'chords' })} />
-      </View>
-      {state.kind === 'failed' ? <Body soft>Couldn't find the notes. {state.reason}</Body> : null}
-      {state.kind === 'made' ? <Body soft>Added a {KEYS_TRACK_NAME} track to Layers.</Body> : null}
-    </View>
-  );
+  return {
+    button: <MakeButton title="Notes" what="notes from this take" disabled={!storage || disabled} onPress={() => setState({ kind: 'form', voice: DEFAULT_NOTE_VOICE, mode: 'chords' })} />,
+    form: null,
+    status:
+      state.kind === 'failed' ? <Body soft>Couldn't find the notes. {state.reason}</Body> : state.kind === 'made' ? <Body soft>Added a {KEYS_TRACK_NAME} track to the Tracks tab.</Body> : null,
+  };
 }

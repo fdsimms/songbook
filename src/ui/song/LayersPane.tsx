@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
+import { SongHint } from '../HintNote';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,7 +53,7 @@ import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
-import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
+import { useDrumInspector, useReportDrumInspector, useReportInspectorShown } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
 import { snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
@@ -242,7 +243,10 @@ export function LayersPane({
   const fromFiles = useTracksFromFiles({ song, storage, change });
   const grouping = useGroupTracks({ song, change });
   function addPlainTrack() {
-    change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true });
+    const track = newTrack(nextTrackName(song), new Date());
+    change((s) => addTrack(s, track, new Date()), { now: true });
+    // The next recording goes on it: adding a track is how a recording is given a place to go.
+    setArmed(track.id);
   }
   function addDrums() {
     const track = newDrumTrack(song, new Date());
@@ -415,6 +419,7 @@ export function LayersPane({
   const showTrack = selectedClip && clipTrack && scope === 'track' ? clipTrack : selectedClip ? null : selectedTrack;
   // The inspector opens wider for a Drums track's beats (`deskPanes`).
   useReportDrumInspector(!!showTrack?.drums);
+  useReportInspectorShown(inspector);
   const scopeSwitch = selectedClip && clipTrack ? <ScopeSwitch scope={scope} onChange={setScope} /> : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
@@ -1004,6 +1009,7 @@ export function LayersPane({
             <SharePanel song={song} storage={storage} settings={settings} updateSettings={updateSettings} disabled={running} onClose={() => setSharing(false)} />
           </View>
         ) : null}
+        <SongHint tab="tracks" song={song} mixer={mixing} style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }} />
         {mixing ? (
           <Mixer song={song} change={change} selected={selection} onOpen={openFromMixer} comparing={transport.comparing} mono={transport.mono} onMono={transport.setMono} raw={transport.raw} onRaw={transport.setRaw} />
         ) : (

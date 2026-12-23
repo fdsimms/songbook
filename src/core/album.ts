@@ -1,6 +1,7 @@
 import { mergeMastering, parseMastering } from './albumMaster';
 import { dateOfDayKey, dayKeyOf, longDay } from './dates';
 import { newId } from './id';
+import { mergeText } from './mergeText';
 import { liveSongs, mergeOrder, moveItem } from './order';
 import type { Album, AlbumKind, SongSummary } from './types';
 
@@ -108,17 +109,17 @@ export function serializeAlbum(album: Album): string {
 
 /**
  * Two devices' changes to an album since `base`: each detail from whichever side changed it (ours when
- * both did), and the tracks in our order with the songs the other added since put at the end and the
+ * both did), the notes a line at a time, and the tracks in our order with the songs the other added since put at the end and the
  * ones it removed taken out.
  */
 export function mergeAlbum(base: Album, ours: Album, theirs: Album): Album {
-  const pick = <K extends 'name' | 'kind' | 'notes' | 'releaseDate' | 'cover'>(key: K): Album[K] => (ours[key] !== base[key] ? ours[key] : theirs[key]);
+  const pick = <K extends 'name' | 'kind' | 'releaseDate' | 'cover'>(key: K): Album[K] => (ours[key] !== base[key] ? ours[key] : theirs[key]);
   const updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
   return {
     ...ours,
     name: pick('name'),
     kind: pick('kind'),
-    notes: pick('notes'),
+    notes: mergeText(base.notes, ours.notes, theirs.notes).text,
     releaseDate: pick('releaseDate'),
     cover: pick('cover'),
     songIds: [...new Set(mergeOrder(base.songIds, ours.songIds, theirs.songIds))],

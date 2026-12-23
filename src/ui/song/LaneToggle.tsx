@@ -41,7 +41,8 @@ export function LaneToggle({
       accessibilityLabel={label}
       accessibilityState={{ checked: on, disabled }}
       disabled={disabled}
-      hitSlop={4}
+      // Past its edges, more below than above, where a track's name is: 40 points tall to a finger, or 32 for a drum row's, which are stacked close.
+      hitSlop={height < 24 ? 4 : { top: 6, bottom: 10, left: 3, right: 3 }}
       onPress={() => {
         tap();
         onPress();

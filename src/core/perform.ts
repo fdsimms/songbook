@@ -1,6 +1,11 @@
+import { capoOf } from './chords';
+import { sheetFacts } from './chordSheetText';
+import { gigSong } from './setlist';
+import type { SetlistGig, Song } from './types';
+
 /**
  * The performance view: the chord sheet large, scrolling by itself at a pace that can be set or fitted
- * to how long the song runs, with the screen kept on.
+ * to how long the song runs, with the screen kept on. Each song keeps its own pace.
  */
 
 /** Text sizes to step through, as a multiple of the usual lyric size. */
@@ -14,7 +19,7 @@ export function nudgeSize(current: number, by: 1 | -1): number {
   return PERFORM_SIZES[Math.max(0, Math.min(PERFORM_SIZES.length - 1, i + by))];
 }
 
-/** Scroll speeds in points a second; 0 is off. */
+/** Scroll speeds in points a second at the usual text size (`DEFAULT_PERFORM_SIZE`); 0 is off. */
 export const SCROLL_SPEEDS = [0, 6, 10, 15, 21, 28, 36, 45, 60];
 
 /** The next speed up or down from `current`, which may be a fitted one between steps. */
@@ -41,6 +46,49 @@ export function scrollLabel(speed: number): string {
     if (Math.abs(SCROLL_SPEEDS[i] - speed) < Math.abs(SCROLL_SPEEDS[nearest] - speed)) nearest = i;
   }
   return `${nearest} of ${SCROLL_SPEEDS.length - 1}`;
+}
+
+/** How many points a second `speed` moves text of `size`: the same lines go by however large they're set. */
+export function pointsASecond(speed: number, size: number): number {
+  return (speed * size) / DEFAULT_PERFORM_SIZE;
+}
+
+/** The speed that moves text of `size` this many points a second. */
+export function speedOfPoints(points: number, size: number): number {
+  return (points * DEFAULT_PERFORM_SIZE) / size;
+}
+
+/**
+ * Keeps the scroll speed with the song, for the next time it's played. `updatedAt` stays as it is: playing a
+ * set isn't working on its songs, and would otherwise put them all at the top of the song list.
+ */
+export function setScrollSpeed(song: Song, speed: number): Song {
+  const kept = Math.max(0, Math.round(speed * 100) / 100);
+  return kept === song.scrollSpeed ? song : { ...song, scrollSpeed: kept };
+}
+
+/** How soon after a page turn another press is taken as the same one: a held pedal repeats, and mustn't run through the set. */
+export const TURN_GUARD_MS = 600;
+
+/**
+ * What a pedal press (or Page Down and Page Up) does: most of a screen on or back, or the song after or before
+ * once there's nothing more to show that way. `blank` is the empty room under the last line, which isn't worth a
+ * press. `since` is how long ago the last press was.
+ */
+export function pageTurn(m: { offset: number; view: number; content: number; blank: number; since: number }, by: 1 | -1): number | 'next' | 'previous' | null {
+  const end = Math.max(0, m.content - m.view);
+  const done = by > 0 ? m.offset >= Math.max(0, end - m.blank) - 1 : m.offset <= 1;
+  if (done) return m.since < TURN_GUARD_MS ? null : by > 0 ? 'next' : 'previous';
+  return Math.max(0, Math.min(end, m.offset + by * m.view * 0.8));
+}
+
+/** What the song is played in, for the line over the words: its key, capo, tuning and tempo, with what a setlist changes marked. */
+export function playedFacts(song: Song, gig: SetlistGig): { text: string; changed: boolean }[] {
+  const played = gigSong(song, gig);
+  const facts = sheetFacts({ ...played, kind: undefined });
+  const noCapo = gig.capo === 0 && capoOf(song.capo) > 0;
+  if (noCapo) facts.splice(played.key.trim() ? 1 : 0, 0, 'No capo');
+  return facts.map((text) => ({ text, changed: (!!gig.key && text === `Key of ${gig.key}`) || (gig.capo !== undefined && (text === `Capo ${gig.capo}` || text === 'No capo')) }));
 }
 
 /**

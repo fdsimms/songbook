@@ -7,6 +7,7 @@ import { meterFill } from '../../core/meters';
 import type { Track } from '../../core/types';
 import { faderOf, volumeLabel, volumeOfFader } from '../../core/volume';
 import { useTrackMeter } from '../../state/meters';
+import { useTextScale } from '../AppFont';
 import { tap } from '../kit';
 import { radius, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
@@ -23,9 +24,11 @@ let lastTickAt = 0;
  */
 const FADER_SLOP: Insets = { left: 8, right: 8 };
 
-/** Half the widest a readout bubble gets ("100% right"), so one over the pan slider's ends stays on the header. */
-const READOUT_HALF_WIDTH = 44;
-const READOUT_HEIGHT = 26;
+/** Half the widest a readout bubble gets ("100% right"), so one over the pan slider's ends stays on the header, and its height. Both grow with the text. */
+function useReadoutSize(): { half: number; height: number } {
+  const scale = useTextScale();
+  return { half: Math.round(44 * scale), height: Math.round(26 * scale) };
+}
 
 /**
  * Where a fader's readout bubble goes. `beside`: to its left, for a header with room there. `above`: over the
@@ -36,8 +39,9 @@ export type Readout = 'beside' | 'above';
 /** What a slider is set to, in a bubble beside the finger for as long as it is dragged. */
 function ReadoutBubble({ text }: { text: string }) {
   const c = useColors();
+  const { height } = useReadoutSize();
   return (
-    <View pointerEvents="none" style={{ height: READOUT_HEIGHT, justifyContent: 'center', paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: c.ink }}>
+    <View pointerEvents="none" style={{ height, justifyContent: 'center', paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: c.ink }}>
       <Text numberOfLines={1} style={{ color: c.bg, fontSize: size.small, fontWeight: weight.semibold }}>
         {text}
       </Text>
@@ -109,6 +113,7 @@ export function LevelFader({
   hitSlop?: Insets;
 }) {
   const c = useColors();
+  const bubble = useReadoutSize();
   const holdDown = useScrollHold('down');
   const holdAcross = useScrollHold('across');
   const [fader, setFader] = useState(position);
@@ -193,6 +198,7 @@ export function LevelFader({
   }, [holdDown, holdAcross]);
   return (
     <View
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{ text: follows ? 'Follows the line' : shown(fader) }}
@@ -228,8 +234,8 @@ export function LevelFader({
           style={
             readout === 'above'
               ? // Centered on the fader and clear of the finger, so it stays inside the strip.
-                { position: 'absolute', left: 15 - READOUT_HALF_WIDTH, width: 2 * READOUT_HALF_WIDTH, alignItems: 'center', bottom: fader * h + 28 }
-              : { position: 'absolute', right: 38, width: 2 * READOUT_HALF_WIDTH, alignItems: 'flex-end', bottom: Math.min(h - READOUT_HEIGHT + 8, Math.max(-8, fader * h - READOUT_HEIGHT / 2)) }
+                { position: 'absolute', left: 15 - bubble.half, width: 2 * bubble.half, alignItems: 'center', bottom: fader * h + 28 }
+              : { position: 'absolute', right: 38, width: 2 * bubble.half, alignItems: 'flex-end', bottom: Math.min(h - bubble.height + 8, Math.max(-8, fader * h - bubble.height / 2)) }
           }
         >
           <ReadoutBubble text={shown(fader)} />
@@ -242,6 +248,7 @@ export function LevelFader({
 /** A track's pan as a short left and right slider under its buttons. A drag sets it, with where it is beside the finger, and a double tap puts it back to the center. */
 export function TrackPan({ track, selected, edit }: { track: Track; selected: boolean; edit: (changes: { pan: number }) => void }) {
   const c = useColors();
+  const bubble = useReadoutSize();
   const follows = lineIsOn(track, 'pan');
   const [pan, setPan] = useState(track.pan);
   useEffect(() => setPan(track.pan), [track.pan]);
@@ -296,9 +303,10 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
     setPan(0);
     edit({ pan: 0 });
   };
-  const bubbleAt = Math.min(w - READOUT_HALF_WIDTH, Math.max(READOUT_HALF_WIDTH, at * w));
+  const bubbleAt = Math.min(w - bubble.half, Math.max(bubble.half, at * w));
   return (
     <View
+      accessible
       accessibilityRole="adjustable"
       accessibilityLabel={`${track.name} left and right`}
       accessibilityValue={{ text: follows ? 'Follows the line' : panLabel(snapPan(pan)) }}
@@ -321,7 +329,7 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
       </Pressable>
       {/* Above the dot, over the buttons, so the finger doesn't hide it. */}
       {dragging ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: 22, left: bubbleAt - READOUT_HALF_WIDTH, width: 2 * READOUT_HALF_WIDTH, alignItems: 'center' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: 22, left: bubbleAt - bubble.half, width: 2 * bubble.half, alignItems: 'center' }}>
           <ReadoutBubble text={panLabel(snapPan(pan))} />
         </View>
       ) : null}

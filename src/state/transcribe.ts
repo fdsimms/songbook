@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { SongAudio } from '../../modules/song-audio';
-import { errorDetail } from '../core/failure';
+import { errorDetail, IN_SETTINGS_APP } from '../core/failure';
 import { transcriptLines, type HeardWord } from '../core/transcript';
 import type { Song, Take } from '../core/types';
 import type { Storage } from './storage';
@@ -16,7 +16,7 @@ export async function writeDownTake(song: Song, take: Take, storage: Storage): P
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Writing down the words works in the iPhone and Mac app.' };
   if (!(await engine.requestSpeech())) {
-    return { ok: false, reason: "Tinpan can't use speech recognition. Turn it on in the Settings app, under Tinpan." };
+    return { ok: false, reason: `Tinpan can't use speech recognition. ${IN_SETTINGS_APP}` };
   }
   const path = storage.library.path(song.id, take.file);
   try {

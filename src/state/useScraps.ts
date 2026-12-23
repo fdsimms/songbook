@@ -16,7 +16,8 @@ import type { Song, Take } from '../core/types';
 import { useApp } from './AppState';
 import { useFilePlayer } from './useFilePlayer';
 import { engineLoaded } from './engineLoad';
-import { takeEngine } from './engineOwner';
+import { onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { startingFresh } from './playback';
 import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
 import { keepInScraps, NO_ENGINE, NO_MICROPHONE } from './useTransport';
@@ -25,6 +26,11 @@ import { NO_WHOLE_MIX } from '../core/wholeMix';
 
 /** Each open bin's way of being told that another one wrote to it. */
 const openBins = new Set<() => void>();
+
+/** Has every open bin read its scraps again, for a change made outside one (a scrap brought back from Recently Deleted). */
+export function rereadScraps(): void {
+  openBins.forEach((wake) => wake());
+}
 
 /**
  * The rummage bin's scraps (src/core/scraps.ts), read again whenever the app comes to the front (the
@@ -290,15 +296,26 @@ export function useScrapAudio(
             return;
           }
           if (gone()) return;
-          engineLoaded(null);
-          await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
-          await engine.setSpeed(1, 0);
-          if (gone()) return;
-          details.current = ask;
-          const temp = await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+          const temp = await startingFresh(engine, owner, async () => {
+            engineLoaded(null);
+            await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
+            await engine.setSpeed(1, 0);
+            if (gone()) return null;
+            details.current = ask;
+            return engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+          });
+          if (temp === null) {
+            details.current = null;
+            return;
+          }
           void noteRecording(latest.current.storage, temp, { kind: 'scraps' });
-          // Stopped, or the screen left, while it was starting: the microphone doesn't stay on behind it.
-          if (gone()) return void (await stopRecording());
+          if (gone()) {
+            // Stopped, or the screen left, while it was starting: the microphone doesn't stay on behind it.
+            // When something else took the engine meanwhile, what runs now is that, and it kept the recording.
+            if (ownsEngine(owner)) await stopRecording();
+            else details.current = null;
+            return;
+          }
           void activateKeepAwakeAsync('scrap');
           startLoud();
           setRecording(true);
@@ -352,6 +369,20 @@ export function useScrapAudio(
       b.remove();
     };
   }, [engine, stopRecording]);
+
+  // Something else started on the engine (a song on the Songs tab, a sound in ear training, while this screen
+  // stays open behind its tab). Its first step is this call and its next is to stop the engine, so the
+  // recording is asked for here, ahead of it, with the words typed for it.
+  useEffect(
+    () =>
+      onEngineTaken(owner, () => {
+        if (gate.starting()) return void gate.cancel();
+        if (!details.current) return;
+        setMessage(stoppedMessage('taken', true));
+        void stopRecording();
+      }),
+    [gate, owner, stopRecording],
+  );
 
   // Leaving the screen stops a recording, saved, not dropped, and calls off one still starting. A scrap
   // playing goes on (useFilePlayer).

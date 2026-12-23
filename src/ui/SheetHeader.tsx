@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
 import { IconButton } from './kit';
 import { useHover } from './useHover';
 import { dim, radius, size, space, useColors, weight } from './theme';
@@ -29,15 +29,23 @@ export function SheetHeader({
   trailing?: React.ReactNode;
 }) {
   const c = useColors();
+  // Both sides are as wide as the wider one's buttons, so the title stays in the middle and gives way to them instead of running under them.
+  const [side, setSide] = useState(0);
+  const measure = (e: LayoutChangeEvent) => {
+    const width = Math.ceil(e.nativeEvent.layout.width);
+    setSide((was) => Math.max(was, width));
+  };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: space.md, paddingVertical: space.xs, gap: space.sm, backgroundColor: c.bg, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        {onCancel ? <SheetButton title="Cancel" onPress={onCancel} /> : null}
-        {undo !== undefined ? <IconButton icon="arrow.uturn.backward" label="Undo" diameter={36} color={c.accent} disabled={!undo} onPress={() => undo?.()} fallback="↶" /> : null}
-        {leading}
+      <View style={{ flex: 1, minWidth: side, flexDirection: 'row' }}>
+        <View onLayout={measure} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          {onCancel ? <SheetButton title="Cancel" onPress={onCancel} /> : null}
+          {undo !== undefined ? <IconButton icon="arrow.uturn.backward" label="Undo" diameter={36} color={c.accent} disabled={!undo} onPress={() => undo?.()} fallback="↶" /> : null}
+          {leading}
+        </View>
       </View>
       <View accessibilityRole="header" style={{ flexShrink: 1, alignItems: 'center' }}>
-        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>
           {title}
         </Text>
         {subtitle ? (
@@ -46,9 +54,11 @@ export function SheetHeader({
           </Text>
         ) : null}
       </View>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }}>
-        {trailing}
-        {onDone ? <SheetButton title="Done" strong onPress={onDone} /> : null}
+      <View style={{ flex: 1, minWidth: side, flexDirection: 'row', justifyContent: 'flex-end' }}>
+        <View onLayout={measure} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          {trailing}
+          {onDone ? <SheetButton title="Done" strong onPress={onDone} /> : null}
+        </View>
       </View>
     </View>
   );

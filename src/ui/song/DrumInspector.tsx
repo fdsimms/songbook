@@ -3,14 +3,17 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 /**
  * Whether the inspector holds a Drums track's beats, which want it wider (`deskPanes`, `DRUMS_INSPECTOR_USUAL`). The song
  * screen sets the inspector's width, and Tracks knows what's selected: Tracks reports it here (`useReportDrumInspector`).
+ * And whether there's an inspector on screen at all: Takes has one only while a take is open, and the song screen puts
+ * the divider on its edge (`useReportInspectorShown`).
  */
-type Value = { drums: boolean; setDrums: (drums: boolean) => void };
-const DrumInspectorContext = createContext<Value>({ drums: false, setDrums: () => {} });
+type Value = { drums: boolean; setDrums: (drums: boolean) => void; shown: boolean; setShown: (shown: boolean) => void };
+const DrumInspectorContext = createContext<Value>({ drums: false, setDrums: () => {}, shown: false, setShown: () => {} });
 
 /** The song screen's state for it, given to `DrumInspectorProvider`. */
 export function useDrumInspectorState(): Value {
   const [drums, setDrums] = useState(false);
-  return useMemo(() => ({ drums, setDrums }), [drums]);
+  const [shown, setShown] = useState(false);
+  return useMemo(() => ({ drums, setDrums, shown, setShown }), [drums, shown]);
 }
 
 export const DrumInspectorProvider = DrumInspectorContext.Provider;
@@ -27,4 +30,13 @@ export function useReportDrumInspector(drums: boolean) {
     setDrums(drums);
     return () => setDrums(false);
   }, [drums, setDrums]);
+}
+
+/** Takes and Tracks say whether the inspector is beside them now; it's false again once the pane goes. */
+export function useReportInspectorShown(shown: boolean) {
+  const { setShown } = useContext(DrumInspectorContext);
+  useEffect(() => {
+    setShown(shown);
+    return () => setShown(false);
+  }, [shown, setShown]);
 }

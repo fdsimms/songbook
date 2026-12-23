@@ -1,12 +1,16 @@
+import { parseHintsSeen } from './hints';
 import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
 import { SAVED_LYRICS_FOLDER, newestSavedFirst, parseSaved, savedLyricsFile, serializeSaved, type SavedLyrics } from './savedLyrics';
-import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
+import { LYRICS_FOLDER, dueVersion, keepAtClash, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
 import { DEFAULT_MARK_BACK, MARK_BACK_CHOICES } from './marks';
 import { isTrackHeight } from './trackHeight';
 import { DEFAULT_SNAP, isSnapValue } from './grid';
+import { isNewerThan, keepUnknown, keepUnknownIn, withId } from './keepUnknown';
 import { mergeConflict, mergeSong } from './merge';
+import { mergeText } from './mergeText';
 import { idTime, newId } from './id';
+import type { MovedSongs } from './movedSongs';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
 import { DEFAULT_A4, tunerA4 } from './tuner';
 import { INSTALLED_PLUGINS_FOLDER, installedPluginsFile, parseSavedInstalledPlugins, samePlugins, type SavedInstalledPlugins } from './installedPlugins';
@@ -15,6 +19,7 @@ import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
 import { mergeScrap, parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
+import { emptyScraps, trashedScraps, trashScrap, untrashScrap, type DeletedScrap, type ScrapFolders } from './scrapTrash';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { PLUGIN_PRESETS, parsePluginPreset, pluginPresetFile, serializePluginPreset, type PluginPreset } from './pluginPresets';
 import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
@@ -48,6 +53,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
  *     <songs>/<id>/plugins/<id>-<time>.aupreset  a track's plugin's settings (src/core/plugins.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
+ *     <songs>/Recently Deleted/<id>.json, .m4a  a deleted scrap and its recording, until it is emptied (src/core/scrapTrash.ts)
  *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
  *     <songs>/Albums/<id>.json     an album or EP (src/core/album.ts)
  *     <songs>/Sounds/<id>.json     a track's effects saved as a sound, its plugins' settings in Sounds/<id>/ (src/core/savedSounds.ts)
@@ -99,6 +105,30 @@ export class SongGoneError extends Error {
   }
 }
 
+/**
+ * Saving a song whose file is in a newer shape than this app writes (`isNewerThan`): another device has a
+ * newer Tinpan. Writing it would damage what that one keeps, so the save is refused.
+ */
+export class NewerSongError extends Error {
+  constructor() {
+    super('A newer version of Tinpan saved it on another device. Update Tinpan on this one to change it.');
+    this.name = 'NewerSongError';
+  }
+}
+
+/** A file's text read with `parse`, or null when it's missing or damaged. */
+function readable<T>(text: string | null, parse: (text: string) => T): T | null {
+  if (text === null) return null;
+  try {
+    return parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** The shape of the files written here (`Song.version`). */
+const FILE_VERSION = 1;
+
 export const DELETED = 'Recently Deleted';
 /** The rummage bin's folder, beside the songs (src/core/scraps.ts). */
 export const SCRAPS = 'Scraps';
@@ -116,6 +146,7 @@ const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUN
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   useICloud: true,
+  songsInICloud: false,
   extraDelay: { speaker: 0, wired: 0, usb: 0, bluetooth: 0, airplay: 0, other: 0 },
   countInBars: 1,
   metronome: true,
@@ -157,7 +188,9 @@ export const DEFAULT_SETTINGS: Settings = {
   scrubToHear: false,
   markBackUp: DEFAULT_MARK_BACK,
   walkthroughSeen: false,
+  sampleAdded: false,
   sendDragHintSeen: false,
+  hintsSeen: [],
   recentSearches: [],
   recentControls: [],
   takeGroups: {},
@@ -183,6 +216,7 @@ export function parseSettings(text: string | null): Settings {
     return {
       version: 1,
       useICloud: typeof raw.useICloud === 'boolean' ? raw.useICloud : DEFAULT_SETTINGS.useICloud,
+      songsInICloud: raw.songsInICloud === true,
       extraDelay: delay,
       countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
@@ -225,7 +259,9 @@ export function parseSettings(text: string | null): Settings {
       tapToUndo: typeof raw.tapToUndo === 'boolean' ? raw.tapToUndo : DEFAULT_SETTINGS.tapToUndo,
       markBackUp: (MARK_BACK_CHOICES as readonly unknown[]).includes(raw.markBackUp) ? (raw.markBackUp as number) : DEFAULT_SETTINGS.markBackUp,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
+      sampleAdded: typeof raw.sampleAdded === 'boolean' ? raw.sampleAdded : DEFAULT_SETTINGS.sampleAdded,
       sendDragHintSeen: typeof raw.sendDragHintSeen === 'boolean' ? raw.sendDragHintSeen : DEFAULT_SETTINGS.sendDragHintSeen,
+      hintsSeen: parseHintsSeen(raw.hintsSeen),
       takeGroups: parseTakeGroups(raw.takeGroups),
       panels: parsePanels(raw.panels),
       recentSearches: Array.isArray(raw.recentSearches) ? raw.recentSearches.filter((r): r is string => typeof r === 'string' && r.trim() !== '').slice(0, RECENT_LIMIT) : DEFAULT_SETTINGS.recentSearches,
@@ -288,13 +324,13 @@ export class Library {
     // hasn't downloaded yet. Song folders are named by id, which never has a dot.
     const names = (await this.files.list(this.root)).filter((n) => !OWN_FOLDERS.has(n) && !n.startsWith('.') && !n.includes('.'));
     let unreadable = 0;
-    const found: { name: string; song: Song }[] = [];
+    const found: { name: string; song: Song; text: string }[] = [];
     await Promise.all(
       names.map(async (name) => {
         try {
           const text = await this.files.readText(join(this.root, name, SONG_FILE));
           if (text === null) throw new Error('missing');
-          found.push({ name, song: parseSong(text) });
+          found.push({ name, song: parseSong(text), text });
         } catch {
           unreadable++;
         }
@@ -311,7 +347,7 @@ export class Library {
       // under one (a copy gets an id of its own) rather than list a song that can't be opened.
       try {
         if (!repair) throw new Error('not repaired');
-        songs.push(summarize(await this.repairFolder(f.name, f.song, named)));
+        songs.push(summarize(await this.repairFolder(f.name, f.song, f.text, named)));
       } catch {
         unreadable++;
       }
@@ -321,11 +357,11 @@ export class Library {
   }
 
   /** Moves a song folder whose name isn't its song's id to one that is, making a copy a song of its own. */
-  private async repairFolder(name: string, song: Song, named: Set<string>): Promise<Song> {
+  private async repairFolder(name: string, song: Song, text: string, named: Set<string>): Promise<Song> {
     let fixed = song;
     if (named.has(song.id) || (await this.files.exists(this.folder(song.id)))) {
       fixed = { ...song, id: newId() };
-      await this.files.writeText(join(this.root, name, SONG_FILE), serializeSong(fixed));
+      await this.files.writeText(join(this.root, name, SONG_FILE), withId(text, fixed.id));
     }
     await this.files.move(join(this.root, name), this.folder(fixed.id));
     named.add(fixed.id);
@@ -340,25 +376,33 @@ export class Library {
     const path = join(this.folder(id), SONG_FILE);
     const text = await this.files.readText(path);
     if (text === null) return null;
-    return (await this.settleConflicts(path, parseSong(text))) ?? parseSong(text);
+    return (await this.settleConflicts(path, text, parseSong(text)))?.song ?? parseSong(text);
   }
 
-  /** Merges the file's conflict versions into `song`, writes the result and resolves them; null when there are none. */
-  private async settleConflicts(path: string, song: Song): Promise<Song | null> {
+  /**
+   * Merges the file's conflict versions into `song` (what `text`, the file, reads as), writes the result and
+   * resolves them; null when there are none, or when one is from a newer Tinpan, which settles them itself.
+   */
+  private async settleConflicts(path: string, text: string, song: Song): Promise<{ song: Song; text: string } | null> {
     const versions = (await this.files.conflicts?.(path)) ?? [];
-    if (versions.length === 0) return null;
+    if (versions.length === 0 || [text, ...versions].some((v) => isNewerThan(v, FILE_VERSION))) return null;
     let merged = song;
-    for (const text of versions) {
+    const read = [text];
+    for (const version of versions) {
       try {
-        const other = parseSong(text);
-        if (other.id === song.id) merged = mergeConflict(merged, other);
+        const other = parseSong(version);
+        if (other.id !== song.id) continue;
+        merged = mergeConflict(merged, other);
+        read.push(version);
       } catch {
         // A damaged version adds nothing.
       }
     }
-    await this.files.writeText(path, serializeSong(merged));
+    // What any of them holds that this app can't read stays in the file, the file's own first.
+    const written = read.reduce((next, raw) => keepUnknownIn(raw, next, parseSong, serializeSong), serializeSong(merged));
+    await this.files.writeText(path, written);
     await this.files.resolveConflicts?.(path);
-    return merged;
+    return { song: merged, text: written };
   }
 
   /**
@@ -370,35 +414,45 @@ export class Library {
     const dir = this.folder(song.id);
     const path = join(dir, SONG_FILE);
     let toWrite = song;
+    let theirs: Song | null = null;
+    let raw: string | null = null;
     if (base) {
-      const text = await this.files.readText(path);
+      raw = await this.files.readText(path);
       // Gone since this screen loaded it: deleted on the other device. Never write it back.
-      if (text === null) throw new SongGoneError();
+      if (raw === null) throw new SongGoneError();
+      if (isNewerThan(raw, FILE_VERSION)) throw new NewerSongError();
       // Only a file that can't be read as a song is written over (ours is the better copy). Anything
       // else that goes wrong on the way to the merge must not end in writing ours unmerged: that would
       // drop what the other device saved.
       let parsed: Song | null = null;
       try {
-        parsed = parseSong(text);
+        parsed = parseSong(raw);
       } catch {
         // A damaged file on disk.
       }
       if (parsed) {
         let onDisk = parsed;
         try {
-          onDisk = (await this.settleConflicts(path, parsed)) ?? parsed;
+          const settled = await this.settleConflicts(path, raw, parsed);
+          if (settled) [onDisk, raw] = [settled.song, settled.text];
         } catch {
           // The versions iCloud kept aside stay there for the next read; the file itself is still merged.
         }
         // Compared by what's in it, not by `updatedAt`: a merge keeps the later of two devices' times,
         // and a file edited by hand may keep its old one, so an equal time doesn't mean an equal song.
-        if (serializeSong(onDisk) !== serializeSong(base)) toWrite = mergeSong(base, song, onDisk);
+        if (serializeSong(onDisk) !== serializeSong(base)) {
+          toWrite = mergeSong(base, song, onDisk);
+          theirs = onDisk;
+        }
       }
     } else {
       await this.files.makeDir(dir);
     }
-    await this.files.writeText(path, serializeSong(toWrite));
-    if (base) await this.keepLyrics(song.id, base, toWrite);
+    const clash = base && theirs && mergeText(base.lyrics, song.lyrics, theirs.lyrics).lost ? theirs : null;
+    // The other device's lyrics are only in the file, until it's written over.
+    if (base && clash) await this.keepLyrics(base, clash, toWrite);
+    await this.files.writeText(path, keepUnknown(raw, toWrite, parseSong, serializeSong));
+    if (base && !clash) await this.keepLyrics(base, null, toWrite);
     return toWrite;
   }
 
@@ -461,20 +515,22 @@ export class Library {
 
   /**
    * Keeps the lyrics as they were before this save when it is the day's first change to them
-   * (`dueVersion`), and thins the oldest copies past the cap. Never fails the save: a copy that can't
+   * (`dueVersion`), and the other device's (`clash`) when the merge left some of its lines out
+   * (`keepAtClash`), and thins the oldest copies past the cap. Never fails the save: a copy that can't
    * be written is one the next edit tries again.
    */
-  private async keepLyrics(songId: string, before: Song, after: Song): Promise<void> {
-    if (before.lyrics === after.lyrics) return;
+  private async keepLyrics(base: Song, clash: Song | null, after: Song): Promise<void> {
+    if (base.lyrics === after.lyrics && !clash) return;
     try {
       const now = new Date();
-      const versions = await this.lyricsVersions(songId);
-      const due = dueVersion(versions, before, after, now);
-      if (!due) return;
-      await this.files.makeDir(join(this.folder(songId), LYRICS_FOLDER));
-      await this.files.writeText(this.path(songId, lyricsVersionFile(due.id)), serializeVersion(due));
-      const keep = new Set(thinVersions([...versions, due], now).map((v) => v.id));
-      for (const v of versions) if (!keep.has(v.id)) await this.files.remove(this.path(songId, lyricsVersionFile(v.id)));
+      const versions = await this.lyricsVersions(after.id);
+      const due = dueVersion(versions, base, after, now);
+      const copies = clash ? keepAtClash(versions, base, clash, after, now) : due ? [due] : [];
+      if (copies.length === 0) return;
+      await this.files.makeDir(join(this.folder(after.id), LYRICS_FOLDER));
+      for (const copy of copies) await this.files.writeText(this.path(after.id, lyricsVersionFile(copy.id)), serializeVersion(copy));
+      const keep = new Set(thinVersions([...versions, ...copies], now).map((v) => v.id));
+      for (const v of versions) if (!keep.has(v.id)) await this.files.remove(this.path(after.id, lyricsVersionFile(v.id)));
     } catch {
       // The song itself is saved; a copy of its old lyrics is only a convenience.
     }
@@ -728,15 +784,16 @@ export class Library {
       await this.files.move(from, this.folder(id));
       return id;
     }
-    const copy = { ...song!, id: newId() };
-    await this.files.writeText(join(from, SONG_FILE), serializeSong(copy));
-    await this.files.move(from, this.folder(copy.id));
-    return copy.id;
+    const copy = newId();
+    await this.files.writeText(join(from, SONG_FILE), withId(text!, copy));
+    await this.files.move(from, this.folder(copy));
+    return copy;
   }
 
   /**
    * Deletes for good the deleted songs given, by folder: the ones the person was shown, never the
    * whole folder, which may hold a song the other device deleted since (synced in unseen).
+   * Deleted scraps are in the folder too and stay (`emptyDeletedScraps`).
    */
   async emptyDeleted(folders: readonly string[]): Promise<void> {
     for (const folder of folders) await this.files.remove(join(this.root, DELETED, folder));
@@ -799,17 +856,11 @@ export class Library {
 
   /** The scrap as its file has it now, or null when it's gone (deleted on another device). */
   async loadScrap(id: string): Promise<Scrap | null> {
-    const text = await this.files.readText(this.scrapPath(`${id}.json`));
-    if (text === null) return null;
-    try {
-      return parseScrap(text);
-    } catch {
-      return null;
-    }
+    return readable(await this.files.readText(this.scrapPath(`${id}.json`)), parseScrap);
   }
 
   /**
-   * Moves recordings left in the temporary folder to where they were headed (src/core/recovery.ts): the
+   * Moves recordings left where the engine writes them (`tempDir`) to where they were headed (src/core/recovery.ts): the
    * app was closed or killed while recording, or a recording couldn't be moved into its song. One whose
    * note names a song that still exists goes into that song's audio folder, where `strayRecordings`
    * offers it back; any other goes into the rummage bin, one scrap each. `names` are what's in `tempDir`;
@@ -854,11 +905,19 @@ export class Library {
   async saveScrap(scrap: Scrap, base: Scrap | null): Promise<Scrap> {
     await this.files.makeDir(join(this.root, SCRAPS));
     let toWrite = scrap;
+    const file = this.scrapPath(`${scrap.id}.json`);
+    let raw = base ? await this.files.readText(file) : null;
+    // Deleted on another device while it was being changed here: it comes back with its recording, since
+    // writing only its words would leave the recording behind.
+    if (base && raw === null && (await this.files.exists(join(this.root, DELETED, `${scrap.id}.json`)))) {
+      await this.restoreScrap(scrap.id);
+      raw = await this.files.readText(file);
+    }
     if (base) {
-      const onDisk = await this.loadScrap(scrap.id);
+      const onDisk = readable(raw, parseScrap);
       if (onDisk && serializeScrap(onDisk) !== serializeScrap(parseScrap(serializeScrap(base)))) toWrite = mergeScrap(base, scrap, onDisk);
     }
-    await this.files.writeText(this.scrapPath(`${scrap.id}.json`), serializeScrap(toWrite));
+    await this.files.writeText(file, keepUnknown(raw, toWrite, parseScrap, serializeScrap));
     return toWrite;
   }
 
@@ -873,10 +932,29 @@ export class Library {
     return file;
   }
 
-  /** Deletes a scrap and its recording. */
+  /** Where scraps are, and where deleted ones wait (src/core/scrapTrash.ts). */
+  private get scrapFolders(): ScrapFolders {
+    return { scraps: join(this.root, SCRAPS), trash: join(this.root, DELETED) };
+  }
+
+  /** Moves a scrap and its recording to Recently Deleted, from where `restoreScrap` brings it back. */
   async deleteScrap(scrap: Scrap): Promise<void> {
-    if (scrap.audio) await this.files.remove(this.scrapPath(scrap.audio));
-    await this.files.remove(this.scrapPath(`${scrap.id}.json`));
+    await trashScrap(this.files, this.scrapFolders, scrap);
+  }
+
+  /** The scraps in Recently Deleted, newest first, and the names of those that couldn't be read. */
+  async deletedScraps(): Promise<{ scraps: DeletedScrap[]; unreadable: string[] }> {
+    return trashedScraps(this.files, this.scrapFolders);
+  }
+
+  /** Brings a deleted scrap back by its name in Recently Deleted; returns the id it came back under. */
+  async restoreScrap(name: string): Promise<string> {
+    return untrashScrap(this.files, this.scrapFolders, name);
+  }
+
+  /** Deletes for good the deleted scraps given, by name, as `emptyDeleted` does songs. */
+  async emptyDeletedScraps(names: readonly string[]): Promise<void> {
+    await emptyScraps(this.files, this.scrapFolders, names);
   }
 
   // ==== Setlists ====
@@ -901,25 +979,20 @@ export class Library {
   }
 
   async loadSetlist(id: string): Promise<Setlist | null> {
-    const text = await this.files.readText(this.setlistPath(id));
-    if (text === null) return null;
-    try {
-      return parseSetlist(text);
-    } catch {
-      return null;
-    }
+    return readable(await this.files.readText(this.setlistPath(id)), parseSetlist);
   }
 
   /** Writes the setlist, merging with the file when another device changed it since `base`, as `saveSong` does. */
   async saveSetlist(setlist: Setlist, base: Setlist | null): Promise<Setlist> {
     await this.files.makeDir(join(this.root, SETLISTS));
     let toWrite = setlist;
+    const raw = base ? await this.files.readText(this.setlistPath(setlist.id)) : null;
     if (base) {
-      const onDisk = await this.loadSetlist(setlist.id);
+      const onDisk = readable(raw, parseSetlist);
       // By what's in it, as `saveSong` does: a merge keeps the later of the two devices' times.
       if (onDisk && serializeSetlist(onDisk) !== serializeSetlist(base)) toWrite = mergeSetlist(base, setlist, onDisk);
     }
-    await this.files.writeText(this.setlistPath(setlist.id), serializeSetlist(toWrite));
+    await this.files.writeText(this.setlistPath(setlist.id), keepUnknown(raw, toWrite, parseSetlist, serializeSetlist));
     return toWrite;
   }
 
@@ -965,7 +1038,8 @@ export class Library {
 
   /** Writes the sound as it is now (a new name). Its plugins' settings stay where they are. */
   async renameSound(sound: SavedSound): Promise<void> {
-    await this.files.writeText(this.soundPath(sound.id), serializeSavedSound(sound));
+    const path = this.soundPath(sound.id);
+    await this.files.writeText(path, keepUnknown(await this.files.readText(path), sound, (t) => parseSavedSound(t)!, serializeSavedSound));
   }
 
   /** Removes the sound and its plugins' settings. Tracks it was picked on keep their effects. */
@@ -1007,25 +1081,16 @@ export class Library {
   /** Saves the plugin settings file `stateFile` of song `songId` as `preset`: the settings are copied first, so a preset is never written without them. */
   async savePluginPreset(preset: PluginPreset, songId: string, stateFile: string): Promise<void> {
     await this.files.makeDir(join(this.root, PLUGIN_PRESETS));
-    await this.replacePluginPresetFile(preset.id, this.path(songId, stateFile));
-    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
-  }
-
-  /** Replaces a preset's settings with the song's file (Update to the current settings), and when it was saved. */
-  async updatePluginPreset(preset: PluginPreset, songId: string, stateFile: string): Promise<void> {
-    await this.replacePluginPresetFile(preset.id, this.path(songId, stateFile));
-    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
-  }
-
-  private async replacePluginPresetFile(id: string, from: string): Promise<void> {
-    const to = this.pluginPresetPath(pluginPresetFile(id));
+    const to = this.pluginPresetPath(pluginPresetFile(preset.id));
     if (await this.files.exists(to)) await this.files.remove(to);
-    await this.files.copy(from, to);
+    await this.files.copy(this.path(songId, stateFile), to);
+    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
   }
 
   /** Writes the preset as it is now (a new name). Its settings stay where they are. */
   async renamePluginPreset(preset: PluginPreset): Promise<void> {
-    await this.files.writeText(this.pluginPresetPath(`${preset.id}.json`), serializePluginPreset(preset));
+    const path = this.pluginPresetPath(`${preset.id}.json`);
+    await this.files.writeText(path, keepUnknown(await this.files.readText(path), preset, (t) => parsePluginPreset(t)!, serializePluginPreset));
   }
 
   /** Removes the preset and its settings. Tracks it was picked on keep their settings. */
@@ -1068,24 +1133,19 @@ export class Library {
   }
 
   async loadAlbum(id: string): Promise<Album | null> {
-    const text = await this.files.readText(this.albumPath(id));
-    if (text === null) return null;
-    try {
-      return parseAlbum(text);
-    } catch {
-      return null;
-    }
+    return readable(await this.files.readText(this.albumPath(id)), parseAlbum);
   }
 
   /** Writes the album, merging with the file when another device changed it since `base`, as `saveSong` does. */
   async saveAlbum(album: Album, base: Album | null): Promise<Album> {
     await this.files.makeDir(join(this.root, ALBUMS));
     let toWrite = album;
+    const raw = base ? await this.files.readText(this.albumPath(album.id)) : null;
     if (base) {
-      const onDisk = await this.loadAlbum(album.id);
+      const onDisk = readable(raw, parseAlbum);
       if (onDisk && serializeAlbum(onDisk) !== serializeAlbum(base)) toWrite = mergeAlbum(base, album, onDisk);
     }
-    await this.files.writeText(this.albumPath(album.id), serializeAlbum(toWrite));
+    await this.files.writeText(this.albumPath(album.id), keepUnknown(raw, toWrite, parseAlbum, serializeAlbum));
     return toWrite;
   }
 
@@ -1170,9 +1230,10 @@ export class Library {
    * on the other device meanwhile are kept; returns what was written.
    */
   async saveEarProgress(progress: EarProgress): Promise<EarProgress> {
-    const merged = mergeProgress(await this.loadEarProgress(), progress);
+    const raw = await this.files.readText(this.earPath()).catch(() => null);
+    const merged = mergeProgress(readable(raw, parseProgress) ?? NO_PROGRESS, progress);
     await this.files.makeDir(join(this.root, EAR_FOLDER));
-    await this.files.writeText(this.earPath(), serializeProgress(merged));
+    await this.files.writeText(this.earPath(), keepUnknown(raw, merged, parseProgress, serializeProgress));
     return merged;
   }
 }
@@ -1253,10 +1314,19 @@ export class MemoryFiles implements Files {
  * on or off. A song already in the target (synced there from another device) is left where it was
  * rather than overwritten. Returns how many songs moved and how many were left behind.
  */
-export async function moveSongs(files: Files, fromRoot: string, toRoot: string): Promise<{ moved: number; left: number }> {
-  let moved = 0;
-  let left = 0;
+export async function moveSongs(files: Files, fromRoot: string, toRoot: string): Promise<MovedSongs> {
+  const result: MovedSongs = { moved: 0, left: 0, failed: 0 };
   await files.makeDir(toRoot);
+  const move = async (from: string, to: string): Promise<boolean> => {
+    try {
+      await files.move(from, to);
+      return true;
+    } catch (e) {
+      result.failed++;
+      result.error ??= e;
+      return false;
+    }
+  };
   for (const name of await files.list(fromRoot)) {
     if (name.startsWith('.')) continue;
     // Deleted songs, setlists, albums, the rummage bin's files and ear training's progress move one by one, keeping any already there.
@@ -1264,18 +1334,17 @@ export async function moveSongs(files: Files, fromRoot: string, toRoot: string):
       for (const inner of await files.list(join(fromRoot, name))) {
         if (!(await files.exists(join(toRoot, name, inner)))) {
           await files.makeDir(join(toRoot, name));
-          await files.move(join(fromRoot, name, inner), join(toRoot, name, inner));
+          await move(join(fromRoot, name, inner), join(toRoot, name, inner));
         }
       }
       continue;
     }
     if (!(await files.exists(join(fromRoot, name, SONG_FILE)))) continue;
     if (await files.exists(join(toRoot, name))) {
-      left++;
+      result.left++;
       continue;
     }
-    await files.move(join(fromRoot, name), join(toRoot, name));
-    moved++;
+    if (await move(join(fromRoot, name), join(toRoot, name))) result.moved++;
   }
-  return { moved, left };
+  return result;
 }

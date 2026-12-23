@@ -1,28 +1,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { COLUMN } from '../../core/layout';
 import { Alert, Platform, ScrollView, View } from 'react-native';
+import { DELETED_WAIT, deleteForGood, unreadDeleted } from '../../core/deleted';
 import { failureText } from '../../core/failure';
 import type { DeletedSong } from '../../core/library';
+import type { DeletedScrap } from '../../core/scrapTrash';
 import { useApp } from '../../state/AppState';
+import { rereadScraps } from '../../state/useScraps';
+import { DeletedScrapRow } from '../DeletedScrapRow';
 import { Body, Button, Empty, Group, Notice, Row, usePageEnd } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { space, useContentMax } from '../theme';
 
-/** Songs that were deleted, to bring back or delete for good. */
+/** Songs and scraps that were deleted, to bring back or delete for good. */
 export function Deleted() {
   const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
   const { storage, refresh } = useApp();
-  const [songs, setSongs] = useState<DeletedSong[] | null>(null);
-  const [unreadable, setUnreadable] = useState(0);
+  const [deleted, setDeleted] = useState<{ songs: DeletedSong[]; scraps: DeletedScrap[]; unreadSongs: number; unreadScraps: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!storage) return;
     try {
-      const deleted = await storage.library.deletedSongs();
-      setSongs(deleted.songs);
-      setUnreadable(deleted.unreadable.length);
+      const [songs, scraps] = await Promise.all([storage.library.deletedSongs(), storage.library.deletedScraps()]);
+      setDeleted({ songs: songs.songs, scraps: scraps.scraps, unreadSongs: songs.unreadable.length, unreadScraps: scraps.unreadable.length });
     } catch (e) {
       setError(failureText("Couldn't read Recently Deleted.", e));
     }
@@ -32,63 +34,78 @@ export function Deleted() {
     void load();
   }, [load]);
 
-  async function restore(folder: string) {
+  async function restore(what: 'song' | 'scrap', name: string) {
     if (!storage) return;
     try {
-      await storage.library.restoreSong(folder);
+      if (what === 'song') await storage.library.restoreSong(name);
+      else {
+        await storage.library.restoreScrap(name);
+        rereadScraps();
+      }
       await Promise.all([load(), refresh()]);
     } catch (e) {
-      setError(failureText("Couldn't bring the song back.", e));
+      setError(failureText(`Couldn't bring the ${what} back.`, e));
     }
   }
 
   function emptyAll() {
+    if (!deleted) return;
+    const { songs, scraps } = deleted;
     const go = async () => {
-      if (!storage || !songs) return;
+      if (!storage) return;
       try {
-        // Only the songs shown: one deleted on the other device since stays until it has been seen.
+        // Only what's shown: one deleted on the other device since stays until it has been seen.
         await storage.library.emptyDeleted(songs.map((s) => s.folder));
-        await load();
+        await storage.library.emptyDeletedScraps(scraps.map((s) => s.name));
       } catch (e) {
-        setError(failureText("Couldn't delete the songs.", e));
+        setError(failureText("Couldn't delete everything.", e));
       }
+      await load();
     };
     if (Platform.OS === 'web') return void go();
-    Alert.alert('Delete these songs for good?', 'Their lyrics and recordings will be gone from every device. This can’t be undone.', [
+    const { title, body } = deleteForGood(songs.length, scraps.length);
+    Alert.alert(title, body, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete for good', style: 'destructive', onPress: () => void go() },
     ]);
   }
 
-  if (songs && songs.length === 0 && unreadable === 0) {
+  if (deleted && deleted.songs.length + deleted.scraps.length + deleted.unreadSongs + deleted.unreadScraps === 0) {
     return (
       <View style={{ flex: 1 }}>
         <ScreenHeader title="Recently Deleted" column={COLUMN.form} />
-        <Empty icon="trash" fallback="🗑" title="Nothing here" body="Songs you delete wait here until you delete them for good." />
+        <Empty icon="trash" fallback="🗑" title="Nothing here" body={DELETED_WAIT} />
       </View>
     );
   }
 
+  const now = new Date();
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Recently Deleted" column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         {error ? <Notice text={error} /> : null}
-        {songs ? (
+        {deleted ? (
           <>
-            {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 song is' : `${unreadable} songs are`} still downloading from iCloud, or couldn't be read.</Body> : null}
-            {songs.length > 0 ? (
-              <>
-                <Group footer="Songs you delete wait here until you delete them for good.">
-                  {songs.map((s) => (
-                    <Row key={s.folder} title={s.title}>
-                      <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.folder)} />
-                    </Row>
-                  ))}
-                </Group>
-                <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} />
-              </>
+            {deleted.unreadSongs > 0 ? <Body soft>{unreadDeleted(deleted.unreadSongs, 'song')}</Body> : null}
+            {deleted.unreadScraps > 0 ? <Body soft>{unreadDeleted(deleted.unreadScraps, 'scrap')}</Body> : null}
+            {deleted.songs.length > 0 ? (
+              <Group title="Songs" footer={deleted.scraps.length === 0 ? DELETED_WAIT : undefined}>
+                {deleted.songs.map((s) => (
+                  <Row key={s.folder} title={s.title}>
+                    <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore('song', s.folder)} />
+                  </Row>
+                ))}
+              </Group>
             ) : null}
+            {deleted.scraps.length > 0 ? (
+              <Group title="Scraps" footer={DELETED_WAIT}>
+                {deleted.scraps.map((s) => (
+                  <DeletedScrapRow key={s.name} scrap={s} now={now} onRestore={() => void restore('scrap', s.name)} />
+                ))}
+              </Group>
+            ) : null}
+            {deleted.songs.length + deleted.scraps.length > 0 ? <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} /> : null}
           </>
         ) : null}
       </ScrollView>

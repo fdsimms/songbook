@@ -739,6 +739,8 @@ function StepRow({
             accessibilityValue={{ text: `${own ? `Hit, loudness ${velocity}` : v === 2 ? 'Louder hit' : v === 1 ? 'Hit' : 'Off'}${v > 0 && rolls[s] > 1 ? `, rolled ${rolls[s]} times` : ''}` }}
             accessibilityHint={v > 0 ? 'Touch and hold to set its loudness or roll it' : undefined}
             disabled={disabled}
+            // Up to the cells around it, so a touch between two is never lost.
+            hitSlop={{ top: 3, bottom: 3, left: 2, right: 1 }}
             onPress={() => {
               tap();
               onTap(s);

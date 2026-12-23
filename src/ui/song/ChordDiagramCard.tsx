@@ -22,7 +22,8 @@ export function Diagram({ diagram, label }: { diagram: ChordDiagram; label: stri
   const played = diagram.frets.flatMap((f, i) => (f === null ? [] : [i]));
   return (
     <View accessible accessibilityLabel={label} style={{ alignItems: 'center', gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+      {/* From the top: the fret number belongs beside the first row, however many rows the shape takes. */}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ width: 28, height: FRET_GAP + 16 }}>
           {diagram.baseFret > 1 ? <Text style={{ position: 'absolute', right: space.xs, top: 16 + (FRET_GAP - size.tiny) / 2 - 2, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.bold }}>{diagram.baseFret}fr</Text> : null}
         </View>

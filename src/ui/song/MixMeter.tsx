@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { markFill, METER_MARKS, meterFill, peakLabel } from '../../core/meters';
 import { tooLoud } from '../../core/levels';
 import { clearHeldPeak, useHeldPeak, useMixMeter } from '../../state/meters';
+import { useTextScale } from '../AppFont';
 import { dim, radius, size, stroke, tabular, useColors } from '../theme';
 
 const BAR_W = 10;
@@ -14,13 +15,14 @@ const LINE_H = 13;
  */
 export function MixMeter({ height }: { height: number }) {
   const c = useColors();
+  const scale = useTextScale();
   const mix = useMixMeter();
   const held = useHeldPeak();
   const over = held !== null && tooLoud(held);
   const label = peakLabel(held);
   return (
     <>
-      <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ alignSelf: 'center', width: 44, height }}>
+      <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ alignSelf: 'center', width: 22 + Math.round(22 * scale), height }}>
         <View style={{ position: 'absolute', left: 4, top: 0, bottom: 0, width: BAR_W, borderRadius: radius.xxs, backgroundColor: c.fill, overflow: 'hidden' }}>
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.accent }} />
         </View>
@@ -30,7 +32,7 @@ export function MixMeter({ height }: { height: number }) {
             <React.Fragment key={db}>
               <View style={{ position: 'absolute', left: 4 + BAR_W + 2, width: 5, top: y, height: stroke.line, backgroundColor: c.inkFaint }} />
               {/* The top mark hangs under its line, so it stays inside the meter. */}
-              <Text style={{ position: 'absolute', left: 4 + BAR_W + 10, top: db === 0 ? y : y - LINE_H / 2, color: c.inkFaint, fontSize: size.micro, lineHeight: LINE_H, ...tabular }}>{String(db).replace('-', '−')}</Text>
+              <Text style={{ position: 'absolute', left: 4 + BAR_W + 10, top: db === 0 ? y : y - (LINE_H * scale) / 2, color: c.inkFaint, fontSize: size.micro, lineHeight: LINE_H, ...tabular }}>{String(db).replace('-', '−')}</Text>
             </React.Fragment>
           );
         })}

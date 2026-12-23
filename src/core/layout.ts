@@ -27,6 +27,19 @@ export function tightTransport(width: number): boolean {
   return width < TIGHT_TRANSPORT_BELOW;
 }
 
+/** The smallest `fitDigits` goes. */
+const DIGITS_LEAST = 10;
+
+/**
+ * The size to draw a line of `chars` digits at so all of it fits in `room` points: `wanted`, or smaller. A digit in
+ * the app's widest font is about 0.62 of its size across. The transport's clock shrinks this way, since larger text
+ * leaves it less room than it needs and a time cut short says nothing. `room` is 0 before it's measured.
+ */
+export function fitDigits(room: number, chars: number, wanted: number): number {
+  if (room <= 0 || chars <= 0) return wanted;
+  return Math.max(DIGITS_LEAST, Math.min(wanted, Math.floor((2 * room) / (0.62 * chars)) / 2));
+}
+
 export type SongLayout = {
   /**
    * The desktop layout of a roomy window: a toolbar with the transport, the lyrics in a sidebar on the left,

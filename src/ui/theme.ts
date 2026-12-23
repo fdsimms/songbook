@@ -50,8 +50,10 @@ const light = {
   scrim: 'rgba(20, 16, 10, 0.4)',
   /** A switch that's on. */
   switchOn: '#C9501D',
-  /** A switch that's off: its track, darker than `fill` so it shows on a card. */
-  switchOff: '#CFC8BE',
+  /** A switch that's off (its track), and the edge of a slider's thumb: the least that shows a control's shape, a contrast of 3 on what it sits on (tests/contrast.test.ts). */
+  controlEdge: '#8C857B',
+  /** A tab's strings and bar lines (TabLane.tsx): darker than `border` to be read along, fainter than the notes on them. */
+  tabLine: '#CFC8BE',
   /** Piano keys (PlayKeys.tsx, the piano roll's keyboard): white keys, black keys and the C labels. Lighter white keys than black in dark too, as a piano's. */
   keyWhite: '#F7F5F1',
   keyBlack: '#16130F',
@@ -102,7 +104,8 @@ const dark: typeof light = {
   playhead: '#FF5A4C',
   scrim: 'rgba(0, 0, 0, 0.6)',
   switchOn: '#C9501D',
-  switchOff: '#4F4855',
+  controlEdge: '#7F7787',
+  tabLine: '#4F4855',
   keyWhite: '#D9D3CB',
   keyBlack: '#141216',
   keyLabel: '#4A4450',
@@ -122,7 +125,7 @@ export type Colors = typeof light;
 
 /** Inside a docked panel. In dark the panel is lifted off `bg`, so what sits on it is lifted as far. */
 export const PaneContext = createContext(false);
-const darkPane: Partial<Colors> = { inkFaint: '#A39BA4', surface: '#2B272E', fill: '#38333C', border: '#39353C', hover: '#443E49', raised: '#514C56' };
+const darkPane: Partial<Colors> = { inkFaint: '#A39BA4', controlEdge: '#8B8393', surface: '#2B272E', fill: '#38333C', border: '#39353C', hover: '#443E49', raised: '#514C56' };
 
 /** Light or dark as chosen in Settings; null follows the phone (set by `AppearanceScope`, src/ui/AppFont.tsx). */
 export const SchemeContext = createContext<'light' | 'dark' | null>(null);

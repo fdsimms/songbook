@@ -6,19 +6,18 @@ import { relativeDay } from '../../core/dates';
 import type { Song, WorkItem } from '../../core/types';
 import { addWorkItem, fixedWorkItems, openWorkItems, removeWorkItem, setWorkItemFixed } from '../../core/workOn';
 import type { Change } from '../../state/useSong';
-import { Button, Card, Field, IconButton, Label } from '../kit';
+import { Button, Field, IconButton, Label } from '../kit';
 import { dim, size, space, useColors, useContentMax } from '../theme';
 import { SheetModal } from '../SheetModal';
 import { SheetHeader } from '../SheetHeader';
 
 /**
  * The song's "To work on" list (src/core/workOn.ts). `WorkOnList` is the whole of it, for adding,
- * checking off and taking out: in Lyrics, and in the performance view's sheet (`WorkOnSheet`).
- * `WorkOnCard` is only what's still open, for the top of the performance view, and is nothing when
- * nothing is.
+ * checking off and taking out: in Lyrics, and in the performance view's sheet (`WorkOnSheet`),
+ * whose button says how many are left (PerformBar.tsx).
  */
 
-function Item({ item, song, change, removable }: { item: WorkItem; song: Song; change: Change; removable?: boolean }) {
+function Item({ item, change }: { item: WorkItem; change: Change }) {
   const c = useColors();
   const fixed = !!item.fixedAt;
   const when = fixed ? relativeDay(item.fixedAt, new Date()) : relativeDay(item.addedAt, new Date());
@@ -35,9 +34,7 @@ function Item({ item, song, change, removable }: { item: WorkItem; song: Song; c
         <Text style={{ color: c.ink, fontSize: size.body }}>{item.text}</Text>
         {when ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{fixed ? `Fixed ${when}` : `Added ${when}`}</Text> : null}
       </View>
-      {removable ? (
-        <IconButton icon="trash" label={`Remove "${item.text}"`} color={c.danger} diameter={36} onPress={() => change((s) => removeWorkItem(s, item.id, new Date()), { now: true })} fallback="🗑" />
-      ) : null}
+      <IconButton icon="trash" label={`Remove "${item.text}"`} color={c.danger} diameter={36} onPress={() => change((s) => removeWorkItem(s, item.id, new Date()), { now: true })} fallback="🗑" />
     </View>
   );
 }
@@ -70,7 +67,7 @@ export function WorkOnList({ song, change, heading = true, autoFocus }: { song: 
         <Button title="Add" disabled={!draft.trim()} onPress={add} />
       </View>
       {open.map((item) => (
-        <Item key={item.id} item={item} song={song} change={change} removable />
+        <Item key={item.id} item={item} change={change} />
       ))}
       {fixed.length > 0 ? (
         <View style={{ flexDirection: 'row' }}>
@@ -82,21 +79,8 @@ export function WorkOnList({ song, change, heading = true, autoFocus }: { song: 
           />
         </View>
       ) : null}
-      {showFixed ? fixed.map((item) => <Item key={item.id} item={item} song={song} change={change} removable />) : null}
+      {showFixed ? fixed.map((item) => <Item key={item.id} item={item} change={change} />) : null}
     </View>
-  );
-}
-
-export function WorkOnCard({ song, change }: { song: Song; change: Change }) {
-  const open = openWorkItems(song);
-  if (open.length === 0) return null;
-  return (
-    <Card style={{ paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xs, gap: space.xs }}>
-      <Label style={{ paddingHorizontal: space.xs }}>To work on</Label>
-      {open.map((item) => (
-        <Item key={item.id} item={item} song={song} change={change} />
-      ))}
-    </Card>
   );
 }
 

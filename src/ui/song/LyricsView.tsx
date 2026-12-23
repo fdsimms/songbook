@@ -7,7 +7,7 @@ import { dim, radius, size, space, useColors, weight } from '../theme';
 import Animated from 'react-native-reanimated';
 import { appear } from '../motion';
 
-const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
+export const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
 
 /**
  * View, at the end of the Lyrics tab's top row: opens the panel of what the lyrics show and the tools that

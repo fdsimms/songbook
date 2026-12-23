@@ -5,6 +5,7 @@ import { outputKindOf, type OutputKind } from '../core/output';
 import type { Storage } from './storage';
 import { engineLoaded } from './engineLoad';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { startingFresh } from './playback';
 import { NO_MICROPHONE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
@@ -41,18 +42,20 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
     lose();
   });
   try {
-    engineLoaded(null);
-    await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
-    // At real speed whatever a song screen last played at, or the clicks would arrive late.
-    const { rate, cents } = playbackSpeed(AS_RECORDED, 'record');
-    if (ownsEngine(owner)) await engine.setSpeed(rate, cents);
-    // And at full volume whatever the metronome is set to: at 0 there would be nothing to hear.
-    if (ownsEngine(owner)) await engine.setClickVolume(1);
-    if (ownsEngine(owner)) {
+    const recording = await startingFresh(engine, owner, async () => {
+      engineLoaded(null);
+      await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
+      // At real speed whatever a song screen last played at, or the clicks would arrive late.
+      const { rate, cents } = playbackSpeed(AS_RECORDED, 'record');
+      if (ownsEngine(owner)) await engine.setSpeed(rate, cents);
+      // And at full volume whatever the metronome is set to: at 0 there would be nothing to hear.
+      if (ownsEngine(owner)) await engine.setClickVolume(1);
+      if (!ownsEngine(owner)) return false;
       // Never monitored: the clicks are what the microphone has to hear, alone.
       await engine.record(0, clicks, false, [], '');
-      await Promise.race([wait((clicks[clicks.length - 1].time + 1) * 1000), lost]);
-    }
+      return true;
+    });
+    if (recording) await Promise.race([wait((clicks[clicks.length - 1].time + 1) * 1000), lost]);
     const interrupted = !ownsEngine(owner);
     const result = await (interrupted ? clicksStopped : engine.stop());
     try {

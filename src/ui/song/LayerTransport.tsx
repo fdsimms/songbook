@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
 import { barBeat, formatTenths, stepPlayhead } from '../../core/timeline';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { IconButton, Stepper } from '../kit';
-import { tightTransport } from '../../core/layout';
+import { fitDigits, tightTransport } from '../../core/layout';
+import { NoTextScale, useTextScale } from '../AppFont';
 import { size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
@@ -13,6 +14,7 @@ import { MeterBar, OverNotice } from './LayerMeters';
 import { MarkPad } from './MarkPad';
 import { Scrubber } from './Scrubber';
 import { Meter } from './TakesPane';
+import { useMetronomeButton } from './useMetronomeButton';
 
 /** The clock's second line comes and goes with play and stop, so it keeps this height and the bar stays put. */
 const BAR_SUBLINE = 16;
@@ -132,6 +134,7 @@ export function LayerTransport({
   change: Change;
 }) {
   const c = useColors();
+  const click = useMetronomeButton(song, metronome, onMetronome);
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
   const counting = transport.countingIn;
@@ -143,6 +146,11 @@ export function LayerTransport({
   const oneRow = useSongLayout().slimBand;
   const tight = tightTransport(useWindowDimensions().width);
   const big = oneRow ? 40 : tight ? 44 : 48;
+  // The clock is drawn as large as the text size asks, or as the room between the buttons allows, so a time is never cut short.
+  const textScale = useTextScale();
+  const [clockW, setClockW] = useState(0);
+  const time = counting ? 'Count-in' : formatTenths(Math.max(0, position));
+  const beat = bb && !counting ? `Bar ${bb.replace('.', ', beat ')}` : null;
   // The scrubber's line: the mic's level while recording, and the mix's as a thin bar along its foot while the song plays.
   const scrubLine = (
     <View style={{ minHeight: compact ? COMPACT_LEVEL_H : SCRUBBER_H, justifyContent: 'center', ...(oneRow ? { flex: 1 } : null), ...(compact || oneRow ? null : { paddingBottom: LEVEL_H + LEVEL_GAP }) }}>
@@ -173,29 +181,31 @@ export function LayerTransport({
             fallback="⏮"
           />
         )}
-        <View style={oneRow ? { width: ROW_CLOCK_W } : { flex: 1 }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: tight ? size.lead : size.clock, fontWeight: weight.semibold, ...tabular }}>
-            {counting ? 'Count-in' : formatTenths(Math.max(0, position))}
+        <View onLayout={(e) => setClockW(Math.round(e.nativeEvent.layout.width))} style={oneRow ? { width: ROW_CLOCK_W } : { flex: 1 }}>
+          <NoTextScale>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: fitDigits(clockW, time.length, (tight ? size.lead : size.clock) * textScale), fontWeight: weight.semibold, ...tabular }}>
+            {time}
           </Text>
           {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
           <View style={{ minHeight: BAR_SUBLINE }}>
             {transport.looping && transport.pass > 0 ? (
-              <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Loop {transport.pass}</Text>
-            ) : bb && !counting ? (
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: c.inkSoft, fontSize: tight ? size.micro : size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
+              <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny * textScale, ...tabular }}>Loop {transport.pass}</Text>
+            ) : beat ? (
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: c.inkSoft, fontSize: fitDigits(clockW, beat.length, (tight ? size.micro : size.tiny) * textScale), ...tabular }}>{beat}</Text>
             ) : null}
           </View>
+          </NoTextScale>
         </View>
         {oneRow ? scrubLine : null}
         <ABButton song={song} transport={transport} />
         <IconButton
           icon="metronome"
-          label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
+          label={click.label}
           // Gray like the transport's other round buttons, its symbol in the accent while it's on (IconButton's `on`), so it never reads as Record.
-          on={!!(metronome && song.bpm)}
+          on={click.on}
           color={c.inkSoft}
           background={c.fill}
-          onPress={onMetronome}
+          onPress={click.onPress}
           fallback="♩"
         />
         <IconButton

@@ -1,8 +1,8 @@
 import type { SFSymbol } from 'expo-symbols';
 
 /**
- * The first-run walkthrough: one screen per step from an idea to a shared mix, each naming the button
- * it means. Whether to open it by itself, and what each step says, are decided here so they can be
+ * How Tinpan works (in Settings): one screen per step from an idea to a shared mix, each naming the button
+ * it means. A new device starts with a song to try instead (src/core/sampleSong.ts). What each step says is here so it can be
  * tested; src/ui/screens/Walkthrough.tsx only draws them. The words name buttons as they are labeled
  * in the app ("Record an idea", "Takes", "Add audio track"), so a change to one of those labels is a change
  * here too (tests/core/walkthrough.test.ts keeps the list of names).
@@ -74,21 +74,11 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     title: 'Share the mix',
     button: 'Share',
     where: 'On the Tracks tab',
-    text: 'Share opens a panel with Share mix, which puts every track into one audio file you can send to anyone. Settings can open this walkthrough again.',
+    text: 'Share opens a panel with Share mix, which puts every track into one audio file you can send to anyone.',
     icon: 'square.and.arrow.up',
     fallback: '↑',
   },
 ];
-
-/**
- * Whether the app opens the walkthrough by itself. Only once per device: not seen yet and the song
- * list has been read, however many songs it holds (it can be skipped, and someone who imports songs
- * first still gets the tour). Never in the web preview, whose sample song would be hidden behind it;
- * Settings still opens it there.
- */
-export function shouldShowWalkthrough({ seen, listed, web }: { seen: boolean; listed: boolean; web: boolean }): boolean {
-  return !seen && listed && !web;
-}
 
 /** The step at `index`, kept inside the list. */
 export function stepAt(index: number): WalkthroughStep {

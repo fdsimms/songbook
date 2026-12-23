@@ -15,6 +15,7 @@ import { editScrapPlay } from '../core/scrapPlay';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
 import { saveMixVersion } from '../core/mixVersions';
+import { SAMPLE_CHORUS, SAMPLE_SONG_ID, SAMPLE_TITLE, SAMPLE_VERSE } from '../core/sampleSong';
 import { newSong } from '../core/song';
 import { writeFret } from '../core/tab';
 import { tuneStart, withStrength } from '../core/tune';
@@ -61,7 +62,8 @@ function demoTab(now: Date) {
 }
 
 export function demoSong(now: Date): Song {
-  const song = newSong('Porch Light', now);
+  // The sample song's id (src/core/sampleSong.ts), so the preview shows its badge and its Try it notes.
+  const song = { ...newSong(SAMPLE_TITLE, now), id: SAMPLE_SONG_ID };
   const at = now.toISOString();
   // `daysAgo` spreads the first takes over the past days, so the Takes tab shows its day headings. Keep them
   // oldest first, as recording adds them: the list reads the order as newest first.
@@ -94,13 +96,9 @@ export function demoSong(now: Date): Song {
     songEcho: { on: true, beats: 0.75, repeats: 0.3, tone: 0.4, level: 0.7 },
     wholeMix: { eq: { ...DEFAULT_EQ, on: true, bands: withDb(STARTING_BANDS, [0, 0, 2]) }, saturation: { on: true, amount: 0.25 }, glue: { on: true, amount: 0.2 }, width: { on: true, amount: 1.1 }, plugins: [{ id: 'wp1', type: 'aufx', subtype: 'bhrv', manufacturer: 'Hllw', name: 'Big Room', maker: 'Hollow Audio', on: true }] },
     lyrics: [
-      '[Verse 1]',
-      '[G]Leave the porch light [Em]on for me',
-      "[C]I'll be late but [D]I'll be home",
+      ...SAMPLE_VERSE,
       '',
-      '[Chorus]',
-      '[C]All the roads I [G]know so far',
-      '[Am]Lead me back to [D]where you are',
+      ...SAMPLE_CHORUS,
       '',
       // The last chorus is a step higher: a key change (src/core/keyChanges.ts), then a heading on its own, which repeats the chorus above it (src/core/repeats.ts) in that key.
       '{key: A}',
@@ -137,7 +135,7 @@ export function demoSong(now: Date): Song {
       { ...take('vox-reversed', 'Melody idea (reversed)', 30), note: 'Made from Melody idea, played backward.' },
       // A fitted version of the same clip (src/core/fit.ts), as "Make a fitted version" in Layers adds it.
       { ...take('vox-fitted', 'Melody idea (fitted)', 31.3), note: 'Made from Melody idea, 96 BPM to 92 BPM and up 2 half steps.' },
-      // A harmony of the melody idea (src/core/harmony.ts), as "Make a harmony" on the take adds it.
+      // A harmony of the melody idea (src/core/harmony.ts), as Harmony on the take adds it.
       { ...take('vox-harmony', 'Melody idea (third above)', 31), note: 'Made from Melody idea, a third above in G major.' },
       // Recordings on no track: the Takes tab lists them first, under "Not on a track" (src/core/takeGroups.ts).
       take('hook-slower', 'Hook, slower', 19),
@@ -446,9 +444,9 @@ export function demoInstrumental(now: Date): Song {
   };
 }
 
-/** A setlist with both songs in it, the first played in A with no capo (src/core/setlist.ts `setGig`) where the song is in G with a capo on 2. */
+/** A setlist with both songs in it, the first played in A with no capo (src/core/setlist.ts `setGig`) where the song is in G with a capo on 2, and with a note, a break between them and a length for the second. */
 export function demoSetlist(now: Date, songIds: string[]): Setlist {
-  return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.', gigs: { [songIds[0]]: { key: 'A', capo: 0 } } };
+  return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.', gigs: { [songIds[0]]: { key: 'A', capo: 0, note: 'Start alone, wait for the drums.' }, [songIds[1]]: { length: 225 } }, breaks: [{ id: 'demo-break', after: 1, minutes: 15 }] };
 }
 
 /** Scraps for the web preview's rummage bin: words only, since it has no recordings to play. */

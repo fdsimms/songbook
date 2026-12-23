@@ -41,6 +41,31 @@ describe('taking the engine before playing', () => {
   });
 });
 
+describe('recording', () => {
+  const RECORDS = /\bengine\??\.record(Inputs)?\(/;
+  const recorders = SCANNED.flatMap(sources).filter((f) => RECORDS.test(readFileSync(f, 'utf8')));
+
+  it('is found in the files that do it', () => {
+    expect(recorders.map((f) => relative(ROOT, f)).sort()).toEqual(['src/state/measure.ts', 'src/state/useScraps.ts', 'src/state/useTransport.ts']);
+  });
+
+  it('is stopped and saved by whoever started it when something else takes the engine', () => {
+    // Without this the screen goes on saying it's recording, and the recording goes to whatever took the engine.
+    expect(recorders.filter((f) => !readFileSync(f, 'utf8').includes('onEngineTaken(owner')).map((f) => relative(ROOT, f))).toEqual([]);
+  });
+
+  it('is tried again on a new engine when the engine will not start', () => {
+    for (const f of recorders) {
+      const text = readFileSync(f, 'utf8');
+      // Each start of the engine to record is inside a `startingFresh(...)`, or in `startRecord`, whose every call is.
+      const lines = text.split('\n');
+      const starts = lines.flatMap((l, i) => (/\b(engine\??\.record(Inputs)?|startRecord)\(/.test(l) && !/startedInputs|labels: \[\]/.test(l) ? [i] : []));
+      expect(starts.length, f).toBeGreaterThan(0);
+      for (const i of starts) expect(lines.slice(Math.max(0, i - 16), i + 1).join('\n'), `${relative(ROOT, f)}:${i + 1}`).toContain('startingFresh(');
+    }
+  });
+});
+
 describe('a start that waited while something else took the engine', () => {
   it('is stopped before it can load or play over it', () => {
     const list = {};

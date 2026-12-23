@@ -1,3 +1,4 @@
+import { dayDate } from './dates';
 import { newId } from './id';
 import { LYRICS_FOLDER } from './lyricsHistory';
 
@@ -37,7 +38,7 @@ export function savedLyricsFile(id: string): string {
 /** A new saved version of `lyrics`. A blank name is "Saved" and the day ("Saved Dec 16"), so saving never waits on naming. */
 export function newSavedLyrics(name: string, lyrics: string, now: Date): SavedLyrics {
   const named = name.trim().replace(/\s+/g, ' ').slice(0, SAVED_NAME_MAX).trim();
-  return { id: newId(now), name: named || `Saved ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`, savedAt: now.toISOString(), lyrics };
+  return { id: newId(now), name: named || `Saved ${dayDate(now, now)}`, savedAt: now.toISOString(), lyrics };
 }
 
 export function serializeSaved(v: SavedLyrics): string {

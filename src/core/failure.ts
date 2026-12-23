@@ -27,16 +27,42 @@ export function failureText(what: string, e: unknown): string {
 
 /**
  * What a screen says when the engine stopped by itself (`onStopped`): why, and that a recording going
- * at the time was kept. The song screen and Scraps both say it this way.
+ * at the time was kept. The song screen and Scraps both say it this way. `taken` is another part of the app
+ * starting something on the engine (src/state/engineOwner.ts).
  */
-export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage', recording: boolean): string {
+export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage' | 'taken', recording: boolean): string {
   const why =
     reason === 'interrupted'
       ? 'a call or another app took over the audio'
       : reason === 'storage'
         ? "there's no space left on this device"
-        : 'the sound moved to a different speaker or headphones';
+        : reason === 'taken'
+          ? 'something else in Tinpan started playing or recording'
+          : 'the sound moved to a different speaker or headphones';
   const kept = recording ? ' What was recorded is saved.' : '';
   const next = reason === 'storage' ? ' Free up some space before recording again.' : '';
   return `${recording ? 'Recording' : 'Playback'} stopped because ${why}.${kept}${next}`;
+}
+
+/** The end of a message about something iOS was told not to allow. The screen saying it shows a button to go there (`fixedInSettingsApp`). */
+export const IN_SETTINGS_APP = 'Turn it on in the Settings app, under Tinpan.';
+
+/** Whether a message is about a permission the person can only give in the Settings app. */
+export function fixedInSettingsApp(text: string): boolean {
+  return text.includes(IN_SETTINGS_APP);
+}
+
+/** What's said in place of a song whose file is there and can't be read: that it's damaged, or the reason, since iCloud may not have it here yet. Never that it was deleted. */
+export function unreadSongText(e: unknown): string {
+  if (e instanceof SyntaxError) return "The song's file is damaged, so its words and tracks can't be shown. Its recordings are still in its folder.";
+  return failureText('It may still be downloading from iCloud Drive.', e);
+}
+
+/**
+ * What "Copy the details" on a screen that broke copies: where it was, the version and system, and the error
+ * with where it came from. Nothing of the person's songs: only the first lines of the trace, which name code.
+ */
+export function errorReport(error: unknown, at: { screen: string; version: string; system: string }): string {
+  const stack = error instanceof Error && error.stack ? error.stack.split('\n').filter((l) => /^\s*at |@/.test(l)).slice(0, 12).map((l) => l.trim()) : [];
+  return ['Tinpan stopped working on a screen', `Screen: ${at.screen}`, `Version: ${at.version}`, `System: ${at.system}`, `Error: ${errorDetail(error)}`, ...stack].join('\n');
 }

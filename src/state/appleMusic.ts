@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { AppleMusic } from '../../modules/apple-music';
+import { IN_SETTINGS_APP } from '../core/failure';
 import { parseSearch, searchUrl } from '../core/original';
 import type { OriginalRecording } from '../core/types';
 
@@ -80,6 +81,9 @@ export function useOriginalPlayback(): OriginalPlayback | null {
   );
 }
 
+/** What a screen says when Apple Music has been refused. */
+export const NO_APPLE_MUSIC = `Tinpan can't use Apple Music. ${IN_SETTINGS_APP}`;
+
 /**
  * Plays the original, asking iOS for permission the first time. A song already playing is replaced.
  * Throws with the reason when it can't: not allowed, no subscription, not in Apple's catalog.
@@ -88,7 +92,7 @@ export async function playOriginal(original: OriginalRecording, songId: string):
   if (!AppleMusic) throw new Error('Playing from Apple Music works in the iPhone and Mac app.');
   if (AppleMusic.status() !== 'authorized') {
     const status = await AppleMusic.authorize();
-    if (status !== 'authorized') throw new Error("Apple Music hasn't been allowed. Allow it for Tinpan in Settings.");
+    if (status !== 'authorized') throw new Error(NO_APPLE_MUSIC);
   }
   await AppleMusic.playSong(original.id);
   set({ original, songId, playing: true, position: 0, duration: 0 });

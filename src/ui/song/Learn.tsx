@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { letteredSections, lyricsHaveChords, parseLine } from '../../core/chords';
 import { LyricsFont } from '../AppFont';
 import { sheetLines } from '../../core/repeats';
+import { spokenLine } from '../../core/spoken';
 import {
   answerDrill,
   drillLines,
@@ -159,9 +160,12 @@ function LearnLine({
   const hasChords = pieces.some((p) => p.chords.length > 0);
   const words = hideWords(pieces.map((p) => (p.word === null ? '' : p.text)).join(''), level, seed);
   const wordStyle = { fontSize: lyricSize, lineHeight: lyricSize * 1.4 };
+  // With nothing left to uncover the line is one element to VoiceOver, as on the chord sheet; a hidden word or chord has to stay a button of its own.
+  const hides = pieces.some((p, n) => (p.word !== null && words[p.word]?.hidden && !shown.has(`${keyBase}:w${n}`)) || (hideChords && p.chords.length > 0 && !shown.has(`${keyBase}:c${n}`)));
+  const line = hides ? null : parseLine(raw, false);
   return (
     <LyricsFont>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <View accessible={!hides} accessibilityLabel={line?.kind === 'lyric' ? spokenLine(line.segments, chordText) : undefined} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {pieces.map((p, n) => {
           const word = p.word === null ? null : words[p.word];
           const wordKey = `${keyBase}:w${n}`;
