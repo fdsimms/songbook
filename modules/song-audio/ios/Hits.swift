@@ -28,22 +28,38 @@ final class LiveHits {
     return buffer
   }
 
+  /// A copy of a sound's samples, `level` times as loud. Nil when there's no memory for one or its samples aren't floats, which a file's always are here.
+  private static func scaled(_ buffer: AVAudioPCMBuffer, by level: Float) -> AVAudioPCMBuffer? {
+    guard let from = buffer.floatChannelData, let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength), let to = copy.floatChannelData else { return nil }
+    copy.frameLength = buffer.frameLength
+    // An interleaved buffer has its channels side by side in one run of samples.
+    let runs = buffer.format.isInterleaved ? 1 : Int(buffer.format.channelCount)
+    let samples = Int(buffer.frameLength) * buffer.stride
+    for run in 0..<runs {
+      for n in 0..<samples { to[run][n] = from[run][n] * level }
+    }
+    return copy
+  }
+
   /// Holds each of `paths`' samples to be played by `hit`, and wires the players in if they aren't already.
   func arm(paths: [String], engine: AVAudioEngine) throws {
     for path in paths where buffers[path] == nil { try hold(path, engine: engine) }
   }
 
-  /// Plays the sound in `path` now, `gain` times as loud as it's written, reading it first if it isn't held. Nothing happens while the engine
+  /// Plays the sound in `path` now, `gain` times as loud as it's written (1 at most, which only the very hardest hit on a turned-up row would pass), reading it first if it isn't held. Nothing happens while the engine
   /// isn't running (a player started then raises an exception) or nothing is armed.
   func hit(_ path: String, gain: Double = 1, engine: AVAudioEngine) throws {
     guard engine.isRunning, armed else { return }
     if buffers[path] == nil { try hold(path, engine: engine) }
-    guard let buffer = buffers[path], !players.isEmpty else { return }
+    guard let held = buffers[path], !players.isEmpty else { return }
+    // The samples themselves are made quieter, not the player: with its volume set to a half, a hit came in at 0.81 of
+    // full over its first 10 ms (measured by check/main.swift), which is a drum's whole attack. The mixer most likely
+    // eases into a player's new volume.
+    let level = Float(min(1, max(0, gain)))
+    let buffer = level == 1 ? held : Self.scaled(held, by: level) ?? held
     let player = players[next]
     next = (next + 1) % players.count
     player.stop()
-    // A player's own volume goes no further than 1, which only the very hardest hit on a turned-up row would pass.
-    player.volume = Float(min(1, max(0, gain)))
     player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
     player.play()
   }
