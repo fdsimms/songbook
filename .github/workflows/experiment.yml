@@ -9,13 +9,28 @@ concurrency:
   cancel-in-progress: true
 jobs:
   experiment:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        # Whichever gets a Mac first.
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - if: always()
+        with:
+          fetch-depth: 0
+      - name: Measure
+        if: always()
         run: |
           xcrun swiftc -O -o /tmp/experiment modules/song-audio/experiment/main.swift
           /tmp/experiment
-      - if: always()
+      - name: Check before the fix (expected to fail)
+        if: always()
+        continue-on-error: true
+        run: |
+          git worktree add /tmp/before 3e94c8e
+          cd /tmp/before && modules/song-audio/check/run.sh
+      - name: Check with the fix
+        if: always()
         run: modules/song-audio/check/run.sh
