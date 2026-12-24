@@ -1,5 +1,6 @@
+import { rowEffectSummary, rowHasEffects, rowTrack } from '../../src/core/drumEffects';
 import { soundLabel } from '../../src/core/drumRows';
-import { panLabel as rowPanLabel, secondsLabel, tuneLabel } from '../../src/core/drumSamples';
+import { attackLabel, brightnessLabel, panLabel as rowPanLabel, secondsLabel, tuneLabel } from '../../src/core/drumSamples';
 import { bitsLabel, rateLabel } from '../../src/core/bitcrusher';
 import { shapeLabel } from '../../src/core/transientShaper';
 import { WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
@@ -49,7 +50,7 @@ import { savedSoundOf, type SavedSound } from '../../src/core/savedSounds';
 import { SOUND_NAME, soundOf } from '../../src/core/sounds';
 import { instrumentOf } from '../../src/core/instruments';
 import { SYNTH_VOICE_LABEL } from '../../src/core/synth';
-import { hasSoundRow } from '../../src/core/trackPanel';
+import { hasSoundRow, stripSteps, type SummaryTimes } from '../../src/core/trackPanel';
 
 /**
  * A song's mix described the way its screens show it ("−3.0 dB", "30% left", "Hall"), for an agent
@@ -180,8 +181,13 @@ function soundRowOf(t: Track, effects: TrackEffects, sounds: readonly SavedSound
   return { sound: starting === null ? 'As recorded' : starting === undefined ? 'Own settings' : SOUND_NAME[starting] };
 }
 
+/** A drum row's own effects that are on, each in a few words. */
+function rowEffects(row: Track, times: SummaryTimes) {
+  return Object.fromEntries(stripSteps(row, new Set()).map((s) => [s.name, rowEffectSummary(row, s.step as EffectStep, times)]));
+}
+
 /** A Drums track's rows, each with what differs from how a row starts, and on another app's drums the note it plays there. */
-function drumRowsOf(t: Track) {
+function drumRowsOf(t: Track, times: SummaryTimes) {
   const drums = t.drums;
   if (!drums) return {};
   return {
@@ -190,8 +196,9 @@ function drumRowsOf(t: Track) {
       const note = noteOf(drums, s);
       return {
         name: soundLabel(drums, s),
-        ...(row?.sample ? { ownFile: row.sample.name, ...(row.sample.tune ? { tune: tuneLabel(row.sample.tune) } : {}), ...(row.sample.fade ? { fadeOut: secondsLabel(row.sample.fade) } : {}), ...(row.sample.start || row.sample.end ? { trimmed: true } : {}), ...(row.sample.chokedBy ? { stoppedBy: soundLabel(drums, row.sample.chokedBy) } : {}) } : {}),
+        ...(row?.sample ? { ownFile: row.sample.name, ...(row.sample.tune ? { tune: tuneLabel(row.sample.tune) } : {}), ...(row.sample.attack ? { attack: attackLabel(row.sample.attack) } : {}), ...(row.sample.fade ? { fadeOut: secondsLabel(row.sample.fade) } : {}), ...(row.sample.cutoff !== undefined ? { brightness: brightnessLabel(row.sample.cutoff) } : {}), ...(row.sample.reverse ? { reversed: true } : {}), ...(row.sample.soft ? { dullerWhenSoft: true } : {}), ...(row.sample.start || row.sample.end ? { trimmed: true } : {}), ...(row.sample.chokedBy ? { stoppedBy: soundLabel(drums, row.sample.chokedBy) } : {}) } : {}),
         ...(row?.pan ? { leftOrRight: rowPanLabel(row.pan) } : {}),
+        ...(rowHasEffects(row) ? { effects: rowEffects(rowTrack({ id: '' }, drums, s), times) } : {}),
         ...(rowDb(drums, s) !== 0 ? { loudness: dbChangeLabel(rowDb(drums, s)) } : {}),
         ...(row?.muted ? { muted: true } : {}),
         ...(row?.solo ? { solo: true } : {}),
@@ -226,7 +233,7 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     ...(t.volume > 0 && trackGain(t, tracks) === 0 ? { heard: false } : {}),
     ...(t.reference ? {} : { reverbSend: sendLabel(t.songReverbSend ?? 0), echoSend: sendLabel(t.songEchoSend ?? 0) }),
     ...soundRowOf(t, effects, sounds),
-    ...drumRowsOf(t),
+    ...drumRowsOf(t, { bpm: song.bpm, beatsPerBar: song.beatsPerBar, beatUnit: beatUnitOf(song) }),
     ...(t.drums && hasBass(t.drums) ? { bass808: { drive: pct(bassSoundOf(t.drums).drive), slide: BASS_SLIDE_LABEL[bassSoundOf(t.drums).slide] } } : {}),
     // On, in the order they play, as their cards are numbered. A plugin's preset is the one last picked, until its controls were changed.
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),

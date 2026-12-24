@@ -109,7 +109,7 @@ export function useDrumPlaying({ song, storage, track, change, transport, onLear
       const gain = velocityLoudness(velocity) * rowGain(drums, s);
       if (now.onApp) return strike(noteOf(drums, s), loudnessVelocity(gain));
       setFailed(null);
-      playRow(now.storage, now.song.id, drums, s, gain).catch((e) => setFailed(failureText(`Couldn't play ${soundLabel(drums, s)}.`, e)));
+      playRow(now.storage, now.song, drums, s, gain).catch((e) => setFailed(failureText(`Couldn't play ${soundLabel(drums, s)}.`, e)));
     };
     const tapIn = (s: DrumSound, velocity: number) => {
       const { song: at, track: t, transport: tr, change: apply } = latest.current;

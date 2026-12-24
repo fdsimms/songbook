@@ -7,6 +7,8 @@ import { errorDetail } from '../../core/failure';
 import { COLUMN } from '../../core/layout';
 import { SongAudio } from '../../../modules/song-audio';
 import { pickDrumSounds } from '../../state/drumSamples';
+import { pickSoundFolder, type SoundFolder } from '../../state/soundFolder';
+import { SoundFolderSheet } from './SoundFolderSheet';
 import { canPickAudioFiles } from '../../state/pickAudio';
 import { Body, Button, Label, tap } from '../kit';
 import { SheetHeader } from '../SheetHeader';
@@ -26,6 +28,7 @@ export function AddSound({ beat: b }: { beat: Beat }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const busy = useRef(false);
+  const [folder, setFolder] = useState<SoundFolder | null>(null);
   const files = canPickAudioFiles && !b.app && !!b.storage;
   if (!files && b.toAdd.length === 0) return null;
 
@@ -51,15 +54,37 @@ export function AddSound({ beat: b }: { beat: Beat }) {
     }
   }
 
+  async function fromFolder() {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      setFolder(await pickSoundFolder());
+    } catch (e) {
+      Alert.alert("Couldn't open the folder", errorDetail(e));
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  const close = () => {
+    setOpen(false);
+    setFolder(null);
+  };
+
   return (
     <>
       <Button title="Add a sound" small disabled={b.disabled} onPress={() => setOpen(true)} />
-      <SheetModal visible={open} onClose={() => setOpen(false)}>
-        <SheetHeader title="Add a sound" onCancel={() => setOpen(false)} />
+      <SheetModal visible={open} onClose={close}>
+        {folder && b.storage ? (
+          <SoundFolderSheet beat={b} storage={b.storage} folder={folder} onClose={close} />
+        ) : (
+        <>
+        <SheetHeader title="Add a sound" onCancel={close} />
         <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
           {files ? (
             <SoundList>
-              <SoundChoice name="From Files" detail="Pick one or more. Each gets its own row." opens busy={adding} disabled={adding} last onPress={() => void fromFiles()} />
+              <SoundChoice name="From Files" detail="Pick one or more. Each gets its own row." opens busy={adding} disabled={adding} last={false} onPress={() => void fromFiles()} />
+              <SoundChoice name="From a folder" detail="Hear each sound before you add it." opens disabled={adding} last onPress={() => void fromFolder()} />
             </SoundList>
           ) : null}
           {b.toAdd.length > 0 ? (
@@ -86,6 +111,8 @@ export function AddSound({ beat: b }: { beat: Beat }) {
           {files ? <Body soft>Your files are copied into the song, so they sync with it.</Body> : null}
           {files && SongAudio?.onMac() ? <Body soft>You can also drag files onto the grid, or onto a row's name to use one on that row.</Body> : null}
         </ScrollView>
+        </>
+        )}
       </SheetModal>
     </>
   );

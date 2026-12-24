@@ -3,12 +3,14 @@ import { useIsFocused } from 'expo-router';
 import { AppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { bassVoice, DRUM_SOUNDS, drumVoices } from '../core/drums';
-import { writeAudio } from './samples';
+import { readAudio, writeAudio } from './samples';
 import { OUTPUT_RATE } from '../core/synth';
-import { isOwnSound } from '../core/drumRows';
+import { MAX_SAMPLE_SECONDS, isOwnSound } from '../core/drumRows';
 import { sampleKey } from '../core/drumSamples';
-import type { Drums, DrumSound, KitSound } from '../core/types';
+import type { Drums, DrumSound, KitSound, Song } from '../core/types';
+import { rowEffectsKey, rowHasEffects, rowMix, rowTail, rowTrack } from '../core/drumEffects';
 import { rowSample } from './drumSamples';
+import { throughEffects } from './drumEffects';
 import type { Storage } from './storage';
 import { NO_ENGINE } from './useTransport';
 
@@ -84,20 +86,41 @@ export function playDrum(sound: KitSound, gain = 1): Promise<void> {
 }
 
 /** Plays a row as it sounds: the person's own sample when it has one, else Tinpan's sound. A row with neither plays nothing. */
-export function playRow(storage: Storage | null, songId: string, drums: Drums, sound: DrumSound, gain = 1): Promise<void> {
+export function playRow(storage: Storage | null, song: Song, drums: Drums, sound: DrumSound, gain = 1): Promise<void> {
   const row = drums.rows?.[sound];
   const sample = row?.sample;
-  if (!sample) return isOwnSound(sound) ? Promise.resolve() : playDrum(sound, gain);
+  if (!sample && isOwnSound(sound)) return Promise.resolve();
+  const effects = rowHasEffects(row);
+  if (!sample && !effects) return playDrum(sound as KitSound, gain);
   return play(async () => {
     if (!storage) throw new Error("The songs folder isn't open yet.");
-    const id = `${songId} ${sampleKey(sample)} ${row.pan ?? 0}`;
+    const id = `${song.id} ${sample ? sampleKey(sample) : sound} ${row?.pan ?? 0} ${effects ? rowEffectsKey(row!.effects!, song.bpm) : ''}`;
     let path = sampleFiles.get(id);
     if (!path) {
-      path = await writeAudio(await rowSample(storage, songId, drums, sound), OUTPUT_RATE);
+      let channels = sample ? await rowSample(storage, song.id, drums, sound) : [drumVoices(OUTPUT_RATE)[sound as KitSound]];
+      if (effects) {
+        const seconds = channels[0].length / OUTPUT_RATE + rowTail(song, row);
+        channels = await throughEffects(storage, song, channels, rowMix(song, rowTrack({ id: 'tap' }, drums, sound)), seconds);
+      }
+      path = await writeAudio(channels, OUTPUT_RATE);
       sampleFiles.set(id, path);
     }
     return path;
   }, gain);
+}
+
+/** Plays an audio file that isn't in a song yet, so it can be heard before it's added (src/ui/song/SoundFolderSheet.tsx). */
+export function playFile(path: string): Promise<void> {
+  return play(async () => {
+    let made = sampleFiles.get(path);
+    if (!made) {
+      const read = await readAudio(path, OUTPUT_RATE, 0, MAX_SAMPLE_SECONDS, true);
+      const channels = Array.from({ length: read.channels }, (_, c) => read.channels === 1 ? read.samples : read.samples.filter((_v, i) => i % read.channels === c));
+      made = await writeAudio(channels, OUTPUT_RATE);
+      sampleFiles.set(path, made);
+    }
+    return made;
+  });
 }
 
 /** Plays the 808 at `note` half steps from `key`, driven as the track's is, as `playDrum` does. */

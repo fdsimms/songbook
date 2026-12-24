@@ -1,8 +1,8 @@
-import { DRUM_SOUNDS, cleanSample, isDrumSound, isOwnSound, rowFields, rowsField, soundsIn } from './drumRows';
+import { DRUM_SOUNDS, cleanRowEffects, cleanSample, isDrumSound, isOwnSound, rowFields, rowsField, soundsIn } from './drumRows';
 import { hasHits } from './drumTracks';
 import type { FileCopy } from './savedSounds';
 import { checked, isStoredId } from './storedNames';
-import type { DrumRow, DrumSample, DrumSound, Drums, Song } from './types';
+import type { DrumRow, DrumSample, DrumSound, Drums, Song, TrackEffects } from './types';
 
 /**
  * Kits of the person's own: a Drums track's sounds saved under a name, to use in any song. A kit holds each
@@ -28,6 +28,7 @@ export interface KitRow {
   sample: DrumSample;
   db?: number;
   pan?: number;
+  effects?: TrackEffects;
 }
 
 /** The folder beside the songs that holds them. */
@@ -50,8 +51,8 @@ export function parseKit(text: string): DrumKit | null {
     const row = v as Record<string, unknown>;
     const sample = cleanSample(row.sample);
     if (!isDrumSound(row.sound) || !sample) return [];
-    const kept = rowFields({ db: row.db as number, pan: row.pan as number }, row.sound);
-    return [{ sound: row.sound, sample, ...(kept?.db ? { db: kept.db } : {}), ...(kept?.pan ? { pan: kept.pan } : {}) }];
+    const kept = rowFields({ db: row.db as number, pan: row.pan as number, effects: row.effects as TrackEffects }, row.sound);
+    return [{ sound: row.sound, sample, ...(kept?.db ? { db: kept.db } : {}), ...(kept?.pan ? { pan: kept.pan } : {}), ...(kept?.effects ? { effects: kept.effects } : {}) }];
   });
   return { id: checked(r.id, isStoredId), name: r.name.trim(), savedAt: typeof r.savedAt === 'string' ? r.savedAt : new Date(0).toISOString(), sounds };
 }
@@ -79,7 +80,7 @@ export function kitNameProblem(name: string, kits: readonly DrumKit[], exceptId:
 export function kitRows(drums: Drums): KitRow[] {
   return soundsIn(drums).flatMap((sound): KitRow[] => {
     const row = drums.rows?.[sound];
-    return row?.sample ? [{ sound, sample: row.sample, ...(row.db ? { db: row.db } : {}), ...(row.pan ? { pan: row.pan } : {}) }] : [];
+    return row?.sample ? [{ sound, sample: row.sample, ...(row.db ? { db: row.db } : {}), ...(row.pan ? { pan: row.pan } : {}), ...(row.effects ? { effects: row.effects } : {}) }] : [];
   });
 }
 
@@ -99,7 +100,7 @@ export function kitCopies(kit: DrumKit): FileCopy[] {
 /** Whether the track's sounds are this kit's, as it was picked or saved. */
 export function kitOn(drums: Drums, kit: DrumKit): boolean {
   const have = kitRows(drums);
-  const read = (rows: readonly KitRow[]) => JSON.stringify([...rows].sort((a, b) => a.sound.localeCompare(b.sound)).map((r) => [r.sound, cleanSample(r.sample), r.db ?? 0, r.pan ?? 0]));
+  const read = (rows: readonly KitRow[]) => JSON.stringify([...rows].sort((a, b) => a.sound.localeCompare(b.sound)).map((r) => [r.sound, cleanSample(r.sample), r.db ?? 0, r.pan ?? 0, cleanRowEffects(r.effects) ?? null]));
   return have.length > 0 && read(have) === read(kit.sounds);
 }
 
@@ -135,10 +136,10 @@ export function withKit(song: Song, trackId: string, kit: DrumKit, now: Date): S
     for (const sound of soundsIn(d)) {
       const row = rows[sound];
       if (!row || inIt.has(sound) || !row.sample) continue;
-      if (!isOwnSound(sound)) rows[sound] = { ...row, sample: undefined, db: undefined, pan: undefined };
+      if (!isOwnSound(sound)) rows[sound] = { ...row, sample: undefined, db: undefined, pan: undefined, effects: undefined };
       else if (!hasHits(d, sound)) delete rows[sound];
     }
-    for (const s of kit.sounds) rows[s.sound] = { ...rows[s.sound], sample: s.sample, db: s.db, pan: s.pan, shown: true };
+    for (const s of kit.sounds) rows[s.sound] = { ...rows[s.sound], sample: s.sample, db: s.db, pan: s.pan, effects: s.effects, shown: true };
   }), now);
 }
 
