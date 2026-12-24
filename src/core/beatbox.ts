@@ -1,8 +1,9 @@
 import { barSeconds } from './grid';
 import { MAX_BEAT_BARS, barsOf, drumBars, hitValue, levelOf, rollOf, rowOf, rowValues, stepsPerBar, tidySteps, withBars, DRUM_SOUNDS } from './drums';
+import { soundsOfSteps } from './drumRows';
 import { fft } from './spectrum';
 import { ONSET_BUCKET, noteOnsets } from './tighten';
-import type { DrumBeat, DrumSound, DrumSteps, Section, Song } from './types';
+import type { DrumBeat, KitSound, DrumSteps, Section, Song } from './types';
 
 /**
  * Beatboxing a beat: the person beatboxes over a part going round on a loop, and what they played
@@ -21,7 +22,7 @@ export const BEATBOX_RATE = 22050;
 /** The longest recording that's listened to, as a Drums track can be no longer. */
 export const MAX_BEATBOX_SECONDS = 600;
 /** The drums a beatbox can be heard as. A clap and a tom have no sound of their own to tell them apart by. */
-export const BEATBOX_SOUNDS: readonly DrumSound[] = ['kick', 'snare', 'hat', 'openHat'];
+export const BEATBOX_SOUNDS: readonly KitSound[] = ['kick', 'snare', 'hat', 'openHat'];
 
 /** Samples looked at for a hit's sound: 46 ms at `BEATBOX_RATE`, about one beatboxed sound. */
 const WINDOW = 1024;
@@ -45,7 +46,7 @@ const LOUDER_DB = 3;
 export interface BeatboxHit {
   /** Seconds into the recording. */
   at: number;
-  sound: DrumSound;
+  sound: KitSound;
   /** The loudest sample near its start. */
   peak: number;
 }
@@ -73,7 +74,7 @@ export function bandShares(samples: ArrayLike<number>, start: number, rate: numb
 }
 
 /** The drum a hit sounds like, from its shares of low, middle and high and how long it rings. */
-export function soundOf(shares: { low: number; high: number }, rings: number): DrumSound {
+export function soundOf(shares: { low: number; high: number }, rings: number): KitSound {
   if (shares.low >= KICK_SHARE) return 'kick';
   if (shares.high >= HAT_SHARE) return rings >= OPEN_HAT_SECONDS ? 'openHat' : 'hat';
   return 'snare';
@@ -138,7 +139,7 @@ export function beatboxPasses(args: { hits: readonly BeatboxHit[]; origin: numbe
   const passLength = bar * bars;
   if (!(step > 0) || bars < 1 || duration <= origin) return [];
   const count = Math.ceil((duration - origin) / passLength - 1e-6);
-  const middle = new Map<DrumSound, number>();
+  const middle = new Map<KitSound, number>();
   for (const sound of DRUM_SOUNDS) {
     const dbs = hits.filter((h) => h.sound === sound).map((h) => toDb(h.peak)).sort((a, b) => a - b);
     if (dbs.length > 0) middle.set(sound, dbs[Math.floor((dbs.length - 1) / 2)]);
@@ -178,12 +179,12 @@ export function chosenBeatboxPass(passes: readonly BeatboxPass[]): number | null
 }
 
 /** The drums heard in a pass, in `BEATBOX_SOUNDS` order. */
-export function soundsIn(pass: BeatboxPass): DrumSound[] {
+export function soundsIn(pass: BeatboxPass): KitSound[] {
   return BEATBOX_SOUNDS.filter((sound) => pass.bars.some((b) => (b[sound] ?? []).some((v) => v > 0)));
 }
 
 /** A pass's bars with only the sounds in `use`. */
-export function heardBars(pass: BeatboxPass, use: readonly DrumSound[], n: number): DrumSteps[] {
+export function heardBars(pass: BeatboxPass, use: readonly KitSound[], n: number): DrumSteps[] {
   return pass.bars.map((b) => {
     const out: DrumSteps = {};
     for (const sound of use) if (b[sound]) out[sound] = b[sound];
@@ -221,7 +222,7 @@ export function beatWithHeard(beat: DrumBeat, heard: readonly DrumSteps[], use: 
     const a = had[i % had.length];
     const b = heard[i % heard.length];
     const out: DrumSteps = {};
-    for (const sound of DRUM_SOUNDS) {
+    for (const sound of soundsOfSteps(a, b)) {
       const x = rowValues(a, sound, n);
       const y = rowOf(b, sound, n);
       // A hit already there keeps its roll, and its own loudness unless what was heard is louder.

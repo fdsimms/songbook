@@ -5,6 +5,7 @@ import { errorDetail } from '../core/failure';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
 import { instrumentInstalled, renderInstrument, useWaitingInstrument } from './instrumentSound';
+import { drumVoicing } from './drumSamples';
 import { writeAudio } from './samples';
 import type { Storage } from './storage';
 import { beginJob, type RunningJob } from './jobs';
@@ -53,7 +54,7 @@ const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
  */
 export async function makeDrumsFile(storage: Storage, songId: string, plan: DrumPlan, stopped: () => boolean, progress?: (done: number) => void): Promise<string | null> {
   if (!SongAudio) return null;
-  const temp = plan.instrument ? await renderInstrument(songId, storage, { ...plan, instrument: plan.instrument }, stopped, progress ?? (() => undefined)) : await writeKit(plan, stopped);
+  const temp = plan.instrument ? await renderInstrument(songId, storage, { ...plan, instrument: plan.instrument }, stopped, progress ?? (() => undefined)) : await writeKit(storage, songId, plan, stopped);
   if (!temp) return null;
   // Stopped while it was written (a recording started): the drums are made again once it ends.
   if (stopped()) {
@@ -64,8 +65,8 @@ export async function makeDrumsFile(storage: Storage, songId: string, plan: Drum
 }
 
 /** `plan` on Tinpan's kit as a temporary file. Null when `stopped` says so first. */
-async function writeKit(plan: DrumPlan, stopped: () => boolean): Promise<string | null> {
-  const render = renderDrums(plan.hits, plan.bass, plan.bassSound, plan.seconds, OUTPUT_RATE);
+async function writeKit(storage: Storage, songId: string, plan: DrumPlan, stopped: () => boolean): Promise<string | null> {
+  const render = renderDrums(plan.hits, plan.bass, plan.bassSound, plan.seconds, OUTPUT_RATE, await drumVoicing(storage, songId, plan));
   let step = render.next();
   while (!step.done) {
     if (stopped()) return null;

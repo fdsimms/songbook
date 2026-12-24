@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STANDARD_NOTE, noteOf } from '../../core/drumRows';
+import { hasOwnSamples, withoutSamples } from '../../core/drumKits';
 import { movedBassLine, separate808, setDrumInstrument, setTinpanKit, strandedBass } from '../../core/drumTracks';
 import { newId } from '../../core/id';
 import { asInstrument, instrumentOf, KIT_NAME, soundNameOf } from '../../core/instruments';
@@ -17,6 +18,7 @@ import { Body, Button, Label, tap } from '../kit';
 import { PickPill } from '../MenuPill';
 import { SheetHeader } from '../SheetHeader';
 import { SheetModal } from '../SheetModal';
+import { DrumKitList } from './DrumKitList';
 import { InstrumentControls } from './InstrumentControls';
 import { InstrumentList, SoundChoice, SoundList } from './VoicePicker';
 import { size, space, useColors, useContentMax } from '../theme';
@@ -47,7 +49,10 @@ export function useDrumKit({ song, storage, track, change, disabled }: { song: S
           storage={storage}
           track={track}
           quiet={disabled}
-          onKit={() => change((s) => setTinpanKit(s, track.id, new Date()), { now: true })}
+          change={change}
+          // Back from another app's drums the track's own sounds are kept; already on the kit, this drops them.
+          onKit={() => change((s) => (s.tracks.find((t) => t.id === track.id)?.drums?.instrument?.on ? setTinpanKit(s, track.id, new Date()) : withoutSamples(s, track.id, new Date())), { now: true })}
+          onBackToKit={() => change((s) => setTinpanKit(s, track.id, new Date()), { now: true })}
           onApp={(picked) => {
             const moved = setDrumInstrument(song, track.id, picked, new Date()).bassTrack;
             change((s) => setDrumInstrument(s, track.id, picked, new Date()).song, { now: true });
@@ -84,7 +89,7 @@ export function useDrumKit({ song, storage, track, change, disabled }: { song: S
 }
 
 /** The list. Tapping a sound picks it and plays a snare on it. */
-function DrumSoundSheet({ song, storage, track, quiet, onKit, onApp, onClose }: { song: Song; storage: Storage | null; track: Track; quiet: boolean; onKit: () => void; onApp: (instrument: TrackPlugin) => void; onClose: () => void }) {
+function DrumSoundSheet({ song, storage, track, quiet, change, onKit, onBackToKit, onApp, onClose }: { song: Song; storage: Storage | null; track: Track; quiet: boolean; change: Change; onKit: () => void; onBackToKit: () => void; onApp: (instrument: TrackPlugin) => void; onClose: () => void }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const contentWidth = useContentMax(COLUMN.list);
@@ -129,17 +134,29 @@ function DrumSoundSheet({ song, storage, track, quiet, onKit, onApp, onClose }: 
             <SoundChoice
               name={KIT_NAME}
               detail="Tinpan's own drum machine sounds, with the 808"
-              on={!picked}
+              on={!picked && !(track.drums && hasOwnSamples(track.drums))}
               last
               onPress={() => {
                 tap();
                 setPicked(null);
                 setTaps((n) => n + 1);
-                if (picked) onKit();
+                if (picked || (track.drums && hasOwnSamples(track.drums))) onKit();
               }}
             />
           </SoundList>
         </View>
+        <DrumKitList
+          song={song}
+          storage={storage}
+          track={track}
+          change={change}
+          quiet={quiet}
+          onPicked={() => {
+            if (!picked) return;
+            setPicked(null);
+            onBackToKit();
+          }}
+        />
         <InstrumentList
           trackId={track.id}
           picked={picked}

@@ -22,6 +22,8 @@ import { mergeScrap, parseScrap, scrapAudioFile, serializeScrap, type Scrap } fr
 import { emptyScraps, trashedScraps, trashScrap, untrashScrap, type DeletedScrap, type ScrapFolders } from './scrapTrash';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { PLUGIN_PRESETS, parsePluginPreset, pluginPresetFile, serializePluginPreset, type PluginPreset } from './pluginPresets';
+import { KITS, parseKit, serializeKit, type DrumKit } from './drumKits';
+import { sampleFile } from './drumSamples';
 import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
 import { cleanedFile } from './clean';
 import { versionTrackMixes, versionTuneKeys, wholeMixesOf } from './mixVersions';
@@ -141,7 +143,7 @@ const SONG_FILE = 'song.json';
 /** What the engine writes a made take (tuned, cleaned) as, in the order they're looked for. */
 const MADE_EXTS = ['m4a', 'caf'];
 /** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
-const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS, INSTALLED_PLUGINS_FOLDER, PLUGIN_PRESETS]);
+const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS, INSTALLED_PLUGINS_FOLDER, PLUGIN_PRESETS, KITS]);
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -1062,6 +1064,72 @@ export class Library {
       await this.files.makeDir(join(this.folder(songId), c.to.split('/')[0]));
       await this.files.copy(this.soundPath(soundId, c.from), this.path(songId, c.to));
     }
+  }
+
+  // ==== Drum kits ====
+
+  private kitPath(id: string, file = ''): string {
+    return file ? join(this.root, KITS, id, file) : join(this.root, KITS, `${id}.json`);
+  }
+
+  /** Every readable kit, in no order (`sortedKits`). One that can't be read is left out. */
+  async listKits(): Promise<DrumKit[]> {
+    const out: DrumKit[] = [];
+    for (const name of await this.files.list(join(this.root, KITS))) {
+      if (!name.endsWith('.json') || name.startsWith('.')) continue;
+      try {
+        const text = await this.files.readText(join(this.root, KITS, name));
+        const kit = text === null ? null : parseKit(text);
+        if (kit) out.push(kit);
+      } catch {
+        // Still downloading, or damaged: listed once it can be read.
+      }
+    }
+    return out;
+  }
+
+  /** Saves a kit made from a track of `songId` (`kitFrom`): its files are copied first, so a kit never names one it hasn't got. */
+  async saveKit(kit: DrumKit, songId: string, copies: readonly FileCopy[]): Promise<void> {
+    await this.files.makeDir(join(this.root, KITS));
+    await this.files.makeDir(join(this.root, KITS, kit.id));
+    for (const c of copies) {
+      const to = this.kitPath(kit.id, c.to);
+      if (await this.files.exists(to)) await this.files.remove(to);
+      await this.files.copy(this.path(songId, c.from), to);
+    }
+    await this.files.writeText(this.kitPath(kit.id), serializeKit(kit));
+  }
+
+  /** Writes the kit as it is now (a new name). */
+  async renameKit(kit: DrumKit): Promise<void> {
+    const path = this.kitPath(kit.id);
+    await this.files.writeText(path, keepUnknown(await this.files.readText(path), kit, (t) => parseKit(t)!, serializeKit));
+  }
+
+  /** Removes the kit and its files. Songs it was picked in have their own copies. */
+  async deleteKit(id: string): Promise<void> {
+    await this.files.remove(this.kitPath(id));
+    await this.files.remove(join(this.root, KITS, id));
+  }
+
+  /** Copies a kit's files into a song (`kitCopies`), before the track names them. One already there is the same file. */
+  async copyKitFiles(kitId: string, songId: string, copies: readonly FileCopy[]): Promise<void> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
+    for (const c of copies) {
+      const to = this.path(songId, c.to);
+      if (await this.files.exists(to)) continue;
+      await this.files.makeDir(join(this.folder(songId), 'samples'));
+      await this.files.copy(this.kitPath(kitId, c.from), to);
+    }
+  }
+
+  /** Moves a sound file the person picked (a copy in the cache) into the song's `samples/`; returns that file. */
+  async importSample(songId: string, tempPath: string, name: string, now: Date): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
+    const file = sampleFile(newId(now), /\.(\w+)$/.exec(name)?.[1] ?? 'wav');
+    await this.files.makeDir(join(this.folder(songId), 'samples'));
+    await this.files.move(tempPath, this.path(songId, file));
+    return file;
   }
 
   // ==== Plugin presets ====

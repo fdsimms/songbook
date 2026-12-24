@@ -339,7 +339,9 @@ export interface NoteTrack {
 }
 
 /** The sounds a Drums track plays, in the order the step editor lists them (src/core/drumRows.ts). */
-export type DrumSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom' | 'crash' | 'tambourine' | 'shaker' | 'sleighBells';
+export type KitSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom' | 'crash' | 'tambourine' | 'shaker' | 'sleighBells';
+/** A row: one of Tinpan's sounds, or a row of the person's own (`own-<id>`), which only ever plays its `DrumRow.sample`. */
+export type DrumSound = KitSound | `own-${string}`;
 
 /**
  * Each sound's steps through one bar, four to a beat: 0 is off, 1 a hit, 2 a louder hit. A hit can be a
@@ -394,6 +396,29 @@ export interface DrumRow {
   db?: number;
   /** Whether it's in the grid while it has no hits. Absent is yes for the rows a track starts with, and no for the rest. */
   shown?: boolean;
+  /** Left (-1) or right (1) of the middle. Absent is the middle. */
+  pan?: number;
+  /** The person's own recording this row plays in place of Tinpan's sound (src/core/drumSamples.ts). A row of their own has nothing else to play. */
+  sample?: DrumSample;
+}
+
+/** A sound file the person brought, copied into the song's `samples/`, with how it's played. */
+export interface DrumSample {
+  /** Relative to the song's folder. */
+  file: string;
+  /** What the file was called, without its extension. */
+  name: string;
+  /** The whole file's length in seconds. */
+  duration: number;
+  /** Where it starts and ends, in seconds into the file. Absent is the file's own. */
+  start?: number;
+  end?: number;
+  /** Half steps up or down; it plays faster or slower, as on a sampler. */
+  tune?: number;
+  /** Seconds it fades out over at its end. */
+  fade?: number;
+  /** Another row whose next hit cuts this one off, as a closed hat does an open one. */
+  chokedBy?: DrumSound;
 }
 
 export type BassSlide = 'quick' | 'medium' | 'long';

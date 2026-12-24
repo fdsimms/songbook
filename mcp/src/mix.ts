@@ -1,8 +1,10 @@
+import { soundLabel } from '../../src/core/drumRows';
+import { panLabel as rowPanLabel, secondsLabel, tuneLabel } from '../../src/core/drumSamples';
 import { bitsLabel, rateLabel } from '../../src/core/bitcrusher';
 import { shapeLabel } from '../../src/core/transientShaper';
 import { WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
-import { BASS_SLIDE_LABEL, DRUM_SOUND_LABEL, bassSoundOf, hasBass } from '../../src/core/drums';
+import { BASS_SLIDE_LABEL, bassSoundOf, hasBass } from '../../src/core/drums';
 import { drumNoteName, noteOf, rowDb, rowHeard } from '../../src/core/drumRows';
 import { rowsShown } from '../../src/core/drumTracks';
 import { duckBack, duckOf, duckSound, hasDrumHits } from '../../src/core/duck';
@@ -187,7 +189,9 @@ function drumRowsOf(t: Track) {
       const row = drums.rows?.[s];
       const note = noteOf(drums, s);
       return {
-        name: DRUM_SOUND_LABEL[s],
+        name: soundLabel(drums, s),
+        ...(row?.sample ? { ownFile: row.sample.name, ...(row.sample.tune ? { tune: tuneLabel(row.sample.tune) } : {}), ...(row.sample.fade ? { fadeOut: secondsLabel(row.sample.fade) } : {}), ...(row.sample.start || row.sample.end ? { trimmed: true } : {}), ...(row.sample.chokedBy ? { stoppedBy: soundLabel(drums, row.sample.chokedBy) } : {}) } : {}),
+        ...(row?.pan ? { leftOrRight: rowPanLabel(row.pan) } : {}),
         ...(rowDb(drums, s) !== 0 ? { loudness: dbChangeLabel(rowDb(drums, s)) } : {}),
         ...(row?.muted ? { muted: true } : {}),
         ...(row?.solo ? { solo: true } : {}),
@@ -228,7 +232,7 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),
     ...(off.length > 0 ? { effectsOff: off } : {}),
     ...(lines.length > 0 ? { linesOverTheSong: lines } : {}),
-    ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db), when: duck.onHits ? 'On each hit' : 'While it sounds', ...(duck.onHits ? { ...(hasDrumHits(tracks, duck.under) ? { hits: DRUM_SOUND_LABEL[duckSound(duck)] } : {}), backUpInBeats: duckBack(duck) } : {}) } } : {}),
+    ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db), when: duck.onHits ? 'On each hit' : 'While it sounds', ...(duck.onHits ? { ...(hasDrumHits(tracks, duck.under) ? { hits: soundLabel(tracks.find((x) => x.drums?.rows?.[duckSound(duck)])?.drums ?? {}, duckSound(duck)) } : {}), backUpInBeats: duckBack(duck) } : {}) } } : {}),
     ...(cleanActive(t) && t.clean ? { cleanUp: { hiss: HISS_LABELS[t.clean.hiss] ?? 'Off', hum: t.clean.hum ? `${t.clean.hum} Hz` : 'Off' } } : {}),
     ...(t.tune?.on ? { pitchCorrection: { scale: scaleName(t.tune.tonic, t.tune.scale), ...(t.tune.detailed ? { speed: SPEED_LABELS[t.tune.speed], amount: AMOUNT_LABELS[t.tune.amount] } : { strength: STRENGTH_LABELS[t.tune.strength] }) } } : {}),
   };

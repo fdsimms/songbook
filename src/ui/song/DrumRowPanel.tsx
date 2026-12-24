@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { DRUM_SOUND_LABEL, HIGHEST_NOTE, LEAST_ROW_DB, LOWEST_NOTE, MOST_ROW_DB, drumNoteName, noteOf, rowDb } from '../../core/drumRows';
+import { HIGHEST_NOTE, LEAST_ROW_DB, LOWEST_NOTE, MOST_ROW_DB, drumNoteName, noteOf, rowDb, soundLabel } from '../../core/drumRows';
 import { editRow, moveRowOut, removeRow, rowsShown } from '../../core/drumTracks';
 import { clampTyped } from '../../core/typedValue';
 import type { DrumRow, DrumSound, Song, Track } from '../../core/types';
 import { dbChangeLabel } from '../../core/volume';
+import type { Storage } from '../../state/storage';
 import type { DrumPlaying } from '../../state/useDrumPlaying';
 import type { Change } from '../../state/useSong';
 import { Body, Button, IconButton, Label, Slider } from '../kit';
 import { TypedValue } from '../TypedValue';
+import { DrumRowSound } from './DrumRowSound';
 import { LaneToggle } from './LaneToggle';
 import { NotePads } from './NotePads';
 import { SheetModal } from '../SheetModal';
@@ -21,6 +23,7 @@ import { size, space, tabular, useColors, weight } from '../theme';
  */
 export function DrumRowPanel({
   song,
+  storage,
   track,
   sound,
   change,
@@ -30,6 +33,7 @@ export function DrumRowPanel({
   onTold,
 }: {
   song: Song;
+  storage: Storage | null;
   track: Track;
   sound: DrumSound;
   change: Change;
@@ -45,7 +49,7 @@ export function DrumRowPanel({
   const [told, setTold] = useState<string | null>(null);
   const drums = track.drums;
   if (!drums) return null;
-  const name = DRUM_SOUND_LABEL[sound];
+  const name = soundLabel(drums, sound);
   const row = drums.rows?.[sound];
   const set = (patch: DrumRow) => change((s) => editRow(s, track.id, sound, patch, new Date()), { now: true });
   const note = noteOf(drums, sound);
@@ -59,7 +63,7 @@ export function DrumRowPanel({
   return (
     <View style={{ gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{name}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{name}</Text>
         <RowToggles name={name} row={row} disabled={disabled} onSet={set} />
         <IconButton icon="xmark" label={`Close ${name}'s settings`} color={c.inkSoft} diameter={34} fallback="×" onPress={onClose} />
       </View>
@@ -93,6 +97,9 @@ export function DrumRowPanel({
           {learning ? <Body style={{ fontSize: size.small }}>{`Hit the pad for ${name}.`}</Body> : told && playing.midi.length === 0 ? <Body soft style={{ fontSize: size.small }}>{told}</Body> : null}
         </View>
       ) : null}
+
+      {app && row?.sample ? <Body soft style={{ fontSize: size.small }}>{`${app.name} plays this row, so your file isn't heard. Pick Tinpan kit under Sound to hear it.`}</Body> : null}
+      {app ? null : <DrumRowSound song={song} storage={storage} track={track} sound={sound} change={change} playing={playing} disabled={disabled} />}
 
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

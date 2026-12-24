@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { editBeat, stepsPerBar } from '../core/drums';
-import { DRUM_SOUND_LABEL, clampVelocity, loudnessVelocity, noteOf, rowGain, soundOfNote, velocityLoudness } from '../core/drumRows';
+import { clampVelocity, loudnessVelocity, noteOf, rowGain, soundLabel, soundOfNote, velocityLoudness } from '../core/drumRows';
 import { rowsShown } from '../core/drumTracks';
 import { padTarget, tapOnBeat } from '../core/drumTap';
 import { failureText } from '../core/failure';
 import { instrumentKey, keysSoundOf } from '../core/instruments';
 import { midiMessage } from '../core/keysInput';
 import type { DrumSound, Song, Track } from '../core/types';
-import { playDrum, useDrumHits } from './drumAudio';
+import { playRow, useDrumHits } from './drumAudio';
 import { keyDown, keyUp } from './keysSound';
 import { listenMidi, useMidiSources } from './midiKeys';
 import { usePluginFailure } from './plugins';
@@ -76,8 +76,8 @@ export function useDrumPlaying({ song, storage, track, change, transport, onLear
   }, [key, active, failure]);
 
   // Read when a pad is hit, not when it was drawn: the song can change between renders.
-  const latest = useRef({ song, track, transport, onApp, opening: false, learning, change, onLearn });
-  latest.current = { song, track, transport, onApp, opening: opening && !!instrument, learning, change, onLearn };
+  const latest = useRef({ song, storage, track, transport, onApp, opening: false, learning, change, onLearn });
+  latest.current = { song, storage, track, transport, onApp, opening: opening && !!instrument, learning, change, onLearn };
   const held = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const unlight = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -109,7 +109,7 @@ export function useDrumPlaying({ song, storage, track, change, transport, onLear
       const gain = velocityLoudness(velocity) * rowGain(drums, s);
       if (now.onApp) return strike(noteOf(drums, s), loudnessVelocity(gain));
       setFailed(null);
-      playDrum(s, gain).catch((e) => setFailed(failureText(`Couldn't play ${DRUM_SOUND_LABEL[s]}.`, e)));
+      playRow(now.storage, now.song.id, drums, s, gain).catch((e) => setFailed(failureText(`Couldn't play ${soundLabel(drums, s)}.`, e)));
     };
     const tapIn = (s: DrumSound, velocity: number) => {
       const { song: at, track: t, transport: tr, change: apply } = latest.current;
