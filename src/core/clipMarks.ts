@@ -1,3 +1,4 @@
+import { isOwnSound, soundsIn } from './drumRows';
 import { drumHits, drumsRefusal } from './drums';
 import type { Clip, DrumSound, Song, Track } from './types';
 
@@ -27,7 +28,8 @@ export function clipMarks(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 
     if (drumsRefusal(song)) return [];
     const hits = drumHits(song, track.drums);
     // Rows for the sounds the whole track uses, so every clip of it has the kick at one height.
-    const used = FROM_THE_BOTTOM.filter((s) => hits.some((h) => h.sound === s));
+    // The person's own sounds go above Tinpan's.
+    const used = [...FROM_THE_BOTTOM, ...soundsIn(track.drums).filter(isOwnSound)].filter((s) => hits.some((h) => h.sound === s));
     return hits
       .filter((h) => h.at >= clip.start - 1e-6 && h.at < end)
       .map((h) => ({ at: Math.max(0, h.at - clip.start), length: 0, height: used.length > 1 ? used.indexOf(h.sound) / (used.length - 1) : 0.5 }));

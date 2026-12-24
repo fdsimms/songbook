@@ -1,11 +1,11 @@
 import { freeName } from './clipboard';
 import { barsOf, hasBass, levelOf, withBars } from './drums';
-import { DRUM_SOUND_LABEL, DRUM_SOUNDS, STARTING_ROWS, rowFields, rowsField } from './drumRows';
+import { DRUM_SOUNDS, MAX_SAMPLE_SECONDS, STARTING_ROWS, isOwnSound, rowFields, rowsField, soundLabel, soundsIn } from './drumRows';
 import { DEFAULT_DUCK_SOUND } from './duck';
 import { newId } from './id';
 import { asInstrument } from './instruments';
 import type { PluginInfo } from './plugins';
-import type { DrumBeat, DrumRow, Drums, DrumSound, DrumSteps, Song, Track, TrackPlugin } from './types';
+import type { DrumBeat, DrumRow, DrumSample, Drums, DrumSound, DrumSteps, KitSound, Song, Track, TrackPlugin } from './types';
 
 /**
  * Changes to a Drums track's rows and its sound that reach past one beat: a row added, removed or changed for
@@ -27,13 +27,52 @@ export function hasHits(drums: Drums, sound: DrumSound): boolean {
 
 /** The rows in the grid. One with hits is always there, whatever it was set to, so nothing plays unseen. */
 export function rowsShown(drums: Drums): DrumSound[] {
-  return DRUM_SOUNDS.filter((s) => (drums.rows?.[s]?.shown ?? STARTING_ROWS.includes(s)) || hasHits(drums, s));
+  return soundsIn(drums).filter((s) => (isOwnSound(s) ? !!drums.rows?.[s] : (drums.rows?.[s]?.shown ?? (STARTING_ROWS as readonly DrumSound[]).includes(s))) || hasHits(drums, s));
 }
 
 /** The rows Add a sound offers: the ones not in the grid. */
-export function rowsToAdd(drums: Drums): DrumSound[] {
+export function rowsToAdd(drums: Drums): KitSound[] {
   const shown = rowsShown(drums);
   return DRUM_SOUNDS.filter((s) => !shown.includes(s));
+}
+
+/** Why a file can't be a drum sound, or null when it can. */
+export function sampleRefusal(name: string, duration: number): string | null {
+  if (!(duration > 0)) return `${name} has no sound in it.`;
+  if (duration > MAX_SAMPLE_SECONDS) return `${name} is longer than ${MAX_SAMPLE_SECONDS} seconds. To use a loop, add it from the Takes tab.`;
+  return null;
+}
+
+/** Gives a row the person's own sound, or with null goes back to Tinpan's. An open hat's starts out cut off by the hat, as Tinpan's is. */
+export function setRowSample(song: Song, trackId: string, sound: DrumSound, sample: DrumSample | null, now: Date): Song {
+  return editDrums(song, trackId, (d) => {
+    const row: DrumRow = { ...d.rows?.[sound] };
+    if (sample) {
+      // Changing the file keeps what the row is cut off by; its trim, tune and fade were for the old one.
+      const chokedBy = row.sample ? row.sample.chokedBy : sound === 'openHat' ? 'hat' : undefined;
+      row.sample = { ...sample, ...(chokedBy ? { chokedBy } : {}) };
+      row.shown = true;
+    } else delete row.sample;
+    return withRow(d, sound, row);
+  }, now);
+}
+
+/** A change to how a row's sample is played (its trim, tune, fade or what cuts it off). Undefined puts one back. */
+export function editSample(song: Song, trackId: string, sound: DrumSound, patch: Partial<DrumSample>, now: Date): Song {
+  return editDrums(song, trackId, (d) => {
+    const sample = d.rows?.[sound]?.sample;
+    return sample ? withRow(d, sound, { ...d.rows?.[sound], sample: { ...sample, ...patch } }) : d;
+  }, now);
+}
+
+/** The id of a new row of the person's own. */
+export function ownSound(now: Date): DrumSound {
+  return `own-${newId(now)}`;
+}
+
+/** A row of its own for each of `added`, in the order given (`ids` from `ownSound`, so the caller knows which rows they are). */
+export function addOwnRows(song: Song, trackId: string, added: readonly { sound: DrumSound; sample: DrumSample }[], now: Date): Song {
+  return added.reduce((s, a) => setRowSample(s, trackId, a.sound, a.sample, now), song);
 }
 
 /** Changes one row's settings. */
@@ -63,7 +102,13 @@ const only = (sound: DrumSound | 'bass') => (steps: DrumSteps): DrumSteps => (st
 
 /** The row taken out of the grid, with its hits in every beat and its settings. Adding it again starts it afresh. */
 export function removeRow(song: Song, trackId: string, sound: DrumSound, now: Date): Song {
-  return editDrums(song, trackId, (d) => withRow({ ...d, beats: mapSteps(d, without(sound)) }, sound, { shown: false }), now);
+  return editDrums(song, trackId, (d) => {
+    const taken = { ...d, beats: mapSteps(d, without(sound)) };
+    if (!isOwnSound(sound)) return withRow(taken, sound, { shown: false });
+    const { rows, ...rest } = taken;
+    const { [sound]: _gone, ...others } = rows ?? {};
+    return { ...rest, ...rowsField(others) };
+  }, now);
 }
 
 /** A new track right after `track`, in its group and with its volume, effects and sends, so what's moved to it sounds as it did. */
@@ -99,7 +144,7 @@ export function moveRowOut(song: Song, trackId: string, sound: DrumSound, now: D
   const out = beside(
     song,
     track,
-    DRUM_SOUND_LABEL[sound],
+    soundLabel(track.drums, sound),
     {
       ...rest,
       beats: mapSteps(track.drums, only(sound)),
@@ -148,4 +193,17 @@ export function movedBassLine(name: string): string {
 /** Whether 808 notes are left on a track playing another app's drums (the other device added them), which nothing plays. */
 export function strandedBass(drums: Drums): boolean {
   return !!drums.instrument?.on && hasBass(drums);
+}
+
+/**
+ * Files dropped on a Drums track, in the order dragged: on a row, it plays the first and each other gets a row
+ * of its own; with no row (or one of the person's own that has since gone), each gets its own.
+ */
+export function dropSounds(song: Song, trackId: string, sound: DrumSound | null, samples: readonly DrumSample[], now: Date): Song {
+  const drums = song.tracks.find((t) => t.id === trackId)?.drums;
+  if (!drums) return song;
+  const onRow = sound !== null && (!isOwnSound(sound) || !!drums.rows?.[sound]) ? sound : null;
+  const rest = onRow ? samples.slice(1) : samples;
+  const first = onRow && samples.length > 0 ? setRowSample(song, trackId, onRow, samples[0], now) : song;
+  return rest.length > 0 ? addOwnRows(first, trackId, rest.map((sample) => ({ sound: ownSound(now), sample })), now) : first;
 }

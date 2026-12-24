@@ -18,7 +18,7 @@ export class OutsideFolderError extends SyntaxError {
   }
 }
 
-/** Whether `id` is one a song, setlist, album, saved sound or preset can have. A scrap's is `isPlainName`. */
+/** Whether `id` is one a song, setlist, album, saved sound, drum kit or preset can have. A scrap's is `isPlainName`. */
 export function isStoredId(id: string): boolean {
   return /^[A-Za-z0-9_-]+$/.test(id);
 }

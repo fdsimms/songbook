@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addToAlbum, coverFile, newAlbum, parseAlbum } from '../../src/core/album';
 import { cleanedFile } from '../../src/core/clean';
+import { parseKit } from '../../src/core/drumKits';
+import { sampleFile } from '../../src/core/drumSamples';
 import { drumFile, drumTakeId, hash } from '../../src/core/drums';
 import { unreadSongText } from '../../src/core/failure';
 import { newId } from '../../src/core/id';
@@ -42,7 +44,7 @@ describe('what the app has written', () => {
 
   it('passes for every file it names', () => {
     const id = newId(NOW);
-    const made = [takeFile(id), takeFile(id, 'caf'), recoveredFile(id, 'm4a'), recoveredFile(id, 'caf', [0, 1]), drumFile('k1', 'm4a'), tunedFile('k1', 'caf'), cleanedFile('k1', 'm4a'), pluginStateFile(id, NOW), trashedFile(takeFile(id)), scrapAudioFile(id, 'm4a'), coverFile(id, NOW, 'jpg')];
+    const made = [takeFile(id), takeFile(id, 'caf'), recoveredFile(id, 'm4a'), recoveredFile(id, 'caf', [0, 1]), drumFile('k1', 'm4a'), tunedFile('k1', 'caf'), cleanedFile('k1', 'm4a'), pluginStateFile(id, NOW), sampleFile(id, 'wav'), trashedFile(takeFile(id)), scrapAudioFile(id, 'm4a'), coverFile(id, NOW, 'jpg')];
     expect(made.filter((file) => !isInnerPath(file))).toEqual([]);
   });
 
@@ -93,13 +95,14 @@ describe('a file naming something outside its folder', () => {
     expect(() => parseSong(songText(song, { takes: [{ id: '../../x' }] }))).toThrow(OutsideFolderError);
   });
 
-  it('is refused as it is read: a scrap, a setlist, an album, a saved sound and a preset', () => {
+  it('is refused as it is read: a scrap, a setlist, an album, a saved sound, a kit and a preset', () => {
     const scrap = newScrap('la la', [], NOW, { file: 'x.m4a', duration: 1 });
     expect(() => parseScrap(JSON.stringify({ ...scrap, id: '../x' }))).toThrow(OutsideFolderError);
     expect(() => parseScrap(JSON.stringify({ ...scrap, audio: '../x.m4a' }))).toThrow(OutsideFolderError);
     expect(() => parseSetlist(JSON.stringify({ ...newSetlist('Friday', NOW), id: '../x' }))).toThrow(OutsideFolderError);
     expect(() => parseAlbum(JSON.stringify({ ...newAlbum(NOW), id: '../x' }))).toThrow(OutsideFolderError);
     expect(() => parseSavedSound(JSON.stringify({ id: '../x', name: 'Mine' }))).toThrow(OutsideFolderError);
+    expect(() => parseKit(JSON.stringify({ id: '../x', name: 'Mine', sounds: [] }))).toThrow(OutsideFolderError);
     expect(() => parsePluginPreset(JSON.stringify({ id: '../x', name: 'Mine', type: 'aufx', subtype: 'abcd', manufacturer: 'efgh' }))).toThrow(OutsideFolderError);
   });
 
@@ -144,7 +147,7 @@ describe('a file naming something outside its folder', () => {
     expect(files.data.get(path)).toBe(before);
   });
 
-  it('is never saved over: a scrap, a setlist, an album, a saved sound and a preset', async () => {
+  it('is never saved over: a scrap, a setlist, an album, a saved sound, a kit and a preset', async () => {
     const { files, lib } = setup();
     const refuses = async (path: string, value: object, save: () => Promise<unknown>) => {
       const refused = JSON.stringify({ ...value, id: '../x' });
@@ -161,6 +164,8 @@ describe('a file naming something outside its folder', () => {
     await refuses(join(ROOT, 'Albums', `${album.id}.json`), album, () => lib.saveAlbum(addToAlbum(album, 's1', LATER), album));
     const sound = parseSavedSound(JSON.stringify({ id: 'mine', name: 'Mine' }))!;
     await refuses(join(ROOT, 'Sounds', 'mine.json'), sound, () => lib.renameSound({ ...sound, name: 'Yours' }));
+    const kit = parseKit(JSON.stringify({ id: 'mine', name: 'Mine', sounds: [] }))!;
+    await refuses(join(ROOT, 'Kits', 'mine.json'), kit, () => lib.renameKit({ ...kit, name: 'Yours' }));
     const preset = parsePluginPreset(JSON.stringify({ id: 'mine', name: 'Mine', type: 'aufx', subtype: 'abcd', manufacturer: 'efgh' }))!;
     await refuses(join(ROOT, 'Plugin presets', 'mine.json'), preset, () => lib.renamePluginPreset({ ...preset, name: 'Yours' }));
   });
@@ -191,12 +196,14 @@ describe('Library paths', () => {
     }
     await expect(lib.deleteSetlist('../../other/x')).rejects.toThrow(OutsideFolderError);
     await expect(lib.deleteSound('../../other/x')).rejects.toThrow(OutsideFolderError);
+    await expect(lib.deleteKit('../../other/x')).rejects.toThrow(OutsideFolderError);
+    await expect(lib.saveKit({ id: '../../other/x', name: 'Mine', savedAt: '', sounds: [] }, 's1', [])).rejects.toThrow(OutsideFolderError);
     expect(files.data.get('/icloud/other/x')).toBe('kept');
   });
 
   it('read an id no song can have as a song that is not here', async () => {
     const { lib } = setup();
-    for (const id of ['../x', '..', 'a/b', 'Scraps', 'scraps', '']) expect(await lib.loadSong(id), id).toBeNull();
+    for (const id of ['../x', '..', 'a/b', 'Scraps', 'scraps', 'Kits', '']) expect(await lib.loadSong(id), id).toBeNull();
   });
 
   it('put a recording left by a crash in Scraps when its note names no song folder', async () => {

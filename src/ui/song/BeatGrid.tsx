@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { GROUP_GAP, STEP_GAP, gridFit, gridPage, pageOfStep, swipeTarget, type GridRoom } from '../../core/drumPaging';
-import { DRUM_SOUND_LABEL, HIT_VELOCITY, hitSize, rowHeard } from '../../core/drumRows';
+import { HIT_VELOCITY, hitSize, rowHeard, soundLabel } from '../../core/drumRows';
 import { cycleStep, levelOf, rollsOf, rowValues, stepGroups, velocityOf } from '../../core/drums';
 import type { DrumRow, DrumSound, DrumSteps } from '../../core/types';
 import { useTextScale } from '../AppFont';
+import { DropZone } from '../DropZone';
 import { pressDim, tap } from '../kit';
 import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 import type { GridLayout } from './BassLane';
@@ -13,6 +14,7 @@ import { RowToggles } from './DrumRowPanel';
 import { useStepShades } from './stepShades';
 import { SwipePages } from './SwipePages';
 import type { Beat } from './useBeat';
+import { useDrumDrop, type DropOn } from './useDrumDrop';
 
 /** The sound names' column at the default text size; it grows with the text (`useTextScale`). */
 const LABEL_W = 80;
@@ -37,6 +39,7 @@ export function BeatGrid({ beat: b, rowH, toggles, under }: { beat: Beat; rowH?:
   const nameW = Math.round(LABEL_W * useTextScale());
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState(0);
+  const drop = useDrumDrop(b);
   const { steps, n, starts, marker, disabled, color } = b;
   const groups = stepGroups(b.song);
   const room: GridRoom = { width, name: nameW, toggles: toggles ? TOGGLES_W : 0, groups };
@@ -65,6 +68,7 @@ export function BeatGrid({ beat: b, rowH, toggles, under }: { beat: Beat; rowH?:
   };
 
   return (
+    <DropZone onFiles={drop(null)}>
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: space.sm }}>
       {width > 0 && fit.pages > 1 ? (
         <View style={{ flexDirection: 'row', gap: GROUP_GAP, paddingLeft: fit.labelW }}>
@@ -97,6 +101,7 @@ export function BeatGrid({ beat: b, rowH, toggles, under }: { beat: Beat; rowH?:
                 <StepRow
                   key={sound}
                   sound={sound}
+                  label={soundLabel(b.drums, sound)}
                   labelW={fit.labelW}
                   row={rowValues(steps, sound, n)}
                   rolls={rollsOf(steps, sound, n)}
@@ -116,6 +121,7 @@ export function BeatGrid({ beat: b, rowH, toggles, under }: { beat: Beat; rowH?:
                   onTap={(s) => b.editSteps((st) => cycleStep(st, sound, s, n))}
                   onHold={(s) => b.openHit(sound, s)}
                   onName={() => b.openRow(sound)}
+                  onFiles={drop(sound)}
                 />
               ))}
             </View>
@@ -124,6 +130,7 @@ export function BeatGrid({ beat: b, rowH, toggles, under }: { beat: Beat; rowH?:
         </SwipePages>
       ) : null}
     </View>
+    </DropZone>
   );
 }
 
@@ -135,8 +142,9 @@ export function beatName(step: number, starts: number[]): string {
   return at === 0 ? `beat ${g + 1}` : inGroup === 4 ? `beat ${g + 1}, ${['', 'e', 'and', 'a'][at]}` : `beat ${g + 1}, step ${at + 1}`;
 }
 
-function StepRow({ sound, labelW, row, rolls, heard, open, held, settings, onSet, from, shown, starts, cellW, cellH, color, disabled, marker, onTap, onHold, onName }: {
+function StepRow({ sound, label, labelW, row, rolls, heard, open, held, settings, onSet, from, shown, starts, cellW, cellH, color, disabled, marker, onTap, onHold, onName, onFiles }: {
   sound: DrumSound;
+  label: string;
   labelW: number;
   /** Each step as stored (`hitValue`). */
   row: number[];
@@ -164,28 +172,31 @@ function StepRow({ sound, labelW, row, rolls, heard, open, held, settings, onSet
   onTap: (step: number) => void;
   onHold: (step: number) => void;
   onName: () => void;
+  /** Audio files dropped on the name, or null where none are taken. */
+  onFiles: ReturnType<DropOn>;
 }) {
   const c = useColors();
   const shades = useStepShades();
-  const label = DRUM_SOUND_LABEL[sound];
   const plays = row.some((v) => v > 0);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Hear ${label} and open its settings`}
-        accessibilityState={{ expanded: open }}
-        hitSlop={{ top: 2, bottom: 2 }}
-        onPress={() => {
-          tap();
-          onName();
-        }}
-        style={pressDim({ width: onSet ? labelW - TOGGLES_W : labelW, justifyContent: 'center', height: cellH, paddingRight: space.xs })}
-      >
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: plays || open ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: plays || open ? weight.semibold : weight.medium, textDecorationLine: open ? 'underline' : 'none', opacity: heard ? 1 : dim.disabled }}>
-          {label}
-        </Text>
-      </Pressable>
+      <DropZone onFiles={onFiles}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Hear ${label} and open its settings`}
+          accessibilityState={{ expanded: open }}
+          hitSlop={{ top: 2, bottom: 2 }}
+          onPress={() => {
+            tap();
+            onName();
+          }}
+          style={pressDim({ width: onSet ? labelW - TOGGLES_W : labelW, justifyContent: 'center', height: cellH, paddingRight: space.xs })}
+        >
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: plays || open ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: plays || open ? weight.semibold : weight.medium, textDecorationLine: open ? 'underline' : 'none', opacity: heard ? 1 : dim.disabled }}>
+            {label}
+          </Text>
+        </Pressable>
+      </DropZone>
       {onSet ? (
         <View style={{ width: TOGGLES_W }}>
           <RowToggles name={label} row={settings} disabled={disabled} onSet={onSet} small />

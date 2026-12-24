@@ -1,3 +1,4 @@
+import { sampleFiles } from './drumSamples';
 import { freeName } from './clipboard';
 import { newId } from './id';
 import type { Library } from './library';
@@ -117,6 +118,7 @@ export function mergeFiles(from: Song): { needed: string[]; trashed: string[][] 
   const needed = new Set<string>(from.takes.map((t) => t.file));
   for (const t of from.tracks) for (const made of [...Object.values(t.cleaned ?? {}), ...Object.values(t.tuned ?? {})]) needed.add(made.file);
   for (const f of pluginStateFiles(from.tracks)) needed.add(f);
+  for (const t of from.tracks) for (const f of sampleFiles(t.drums?.rows)) needed.add(f);
   return { needed: [...needed], trashed: (from.deletedTakes ?? []).map((d) => [trashedFile(d.take.file), d.take.file]) };
 }
 

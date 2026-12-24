@@ -162,9 +162,14 @@ synth.
   Notes that would start before the song does are left out, and the card says how many.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
-  a loud hit, which fills its square, another for a soft one, which is smaller, and a third to clear it. Add a sound adds a crash, a tambourine, a shaker or sleigh bells. Touch and hold a hit
+  a loud hit, which fills its square, another for a soft one, which is smaller, and a third to clear it. Add a sound adds a crash, a tambourine, a shaker or sleigh bells, or files of your own, a row each (up to
+  10 seconds; they're copied into the song, so they sync with it). On a Mac or iPad you can also drag
+  files from Finder or Files onto the grid, or onto a row's name to use one on that row. Touch and hold a hit
   to set its loudness (1 to 127) or roll it. Tap a sound's name to hear it and open its settings: mute, solo, its
-  loudness in every beat, moving it to a track of its own, or taking it out. The button at the top that says Tinpan kit picks what the beats
+  loudness in every beat, left or right, moving it to a track of its own, or taking it out. There too you can
+  play your own file on a row: Edit sound trims where it starts and ends, tunes it, fades it out and picks
+  what stops it (a closed hat an open one). Under the track's sound, your own sounds can be saved as a kit and
+  used in any song. The button at the top that says Tinpan kit picks what the beats
   play on: Tinpan's kit, or a drum app on this device that works as a plugin, with its presets and controls. In an
   app each sound plays its usual note, and you can change it a note at a time, on pads, or by hitting a MIDI pad.
   Picking an app moves 808 notes to a track of their own, and the song still plays on a device without the app. The
@@ -438,6 +443,7 @@ record or play, and nothing it does is saved.
   "Record an idea" intent and App Shortcut (Swift).
 - `modules/key-commands`: keyboard shortcuts, and the letters going down and up while they play a Keys
   track's keyboard (Swift, adapted from dundundun's).
+- `modules/file-drop`: audio files dragged onto a view from Finder or Files (Swift).
 - `targets/share`: the share extension (Swift), added to the Xcode project at prebuild by
   `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.tinpan`.
 - `targets/widget`: the widget extension holding the Recent songs widget and the "Record an idea"
