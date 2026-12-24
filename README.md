@@ -329,6 +329,10 @@ synth.
   song's guitar tuning as six strings to tune to, the one being played marked, and its reference pitch
   can be set from A4 = 430 to 450 Hz.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings, even onto a track that's muted or silenced by a solo.
+- **Record without headphones**: over the iPhone's speaker the microphone hears the song as well as you. When you stop, the song
+  is taken out of the recording, on the phone, and the version without it plays on the track ("Take 7, song taken out").
+  The recording stays in Takes as the microphone heard it, and Undo puts it back on the track. Settings, Recording
+  turns it off. It takes out what the speaker played, clicks included; a voice stays as it was sung.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
   to a recent song right there (done when you next open Tinpan), and open Tinpan.

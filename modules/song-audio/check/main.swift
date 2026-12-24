@@ -13,7 +13,8 @@ import CoreMIDI
 // one taken away is still heard, or the clicks don't change over; plays a clip cut in pieces (SegmentPlayer.swift) and fails when a sample is missed or heard twice; and passes samples through the live monitor's ring (LiveMonitor.swift);
 // then plays a volume and pan (TrackLevel.swift) and fails when a side of a stereo sound is lost or a change is heard as a step;
 // then plays Apple's echo, reverb and distortion as the app mixes them in (BlendedEffect.swift) and fails when one isn't what Apple's own mix plays, or a change of amount is heard as a step;
-// then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
+// then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds;
+// then takes a song out of a recording of it and a voice (SongRemovalCheck.swift, SongRemovalFileCheck.swift).
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
 
@@ -1480,5 +1481,8 @@ do {
   print("FAIL take file depth: \(error)")
   failed = true
 }
+
+if !checkSongRemoval() { failed = true }
+if !checkSongRemovalFile() { failed = true }
 
 exit(failed ? 1 : 0)

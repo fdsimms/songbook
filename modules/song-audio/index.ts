@@ -158,6 +158,8 @@ export interface FinishedRecording extends RouteReport {
    * same `duration` and `firstSampleAt`. Absent for a recording of the one input the phone gave.
    */
   inputs?: RecordedInput[];
+  /** With `keepPlayed`, what the mixer played while it recorded: a temporary file, for `removeSong` and then to be deleted, and the timeline time it starts at. Absent when it couldn't be kept. */
+  played?: { path: string; firstSampleAt: number };
 }
 
 /** Another arrangement for what's playing to turn into (src/core/run.ts `rearranged`). */
@@ -224,9 +226,10 @@ export interface SongAudioNative {
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
    * onto), or as it is when that's empty or not loaded. Resolves with the path of the temporary file
    * being written (a .caf until the recording stops, when it becomes an .m4a at the same name: see
-   * src/core/recovery.ts), so a note of where it is headed can be kept beside it.
+   * src/core/recovery.ts), so a note of where it is headed can be kept beside it. With `keepPlayed`, what
+   * the mixer plays is recorded beside it (`FinishedRecording.played`), for the song to be taken out of it after.
    */
-  record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<string>;
+  record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string, keepPlayed: boolean): Promise<string>;
   /**
    * `record` for several inputs of an audio interface at once: one file per entry of `inputs` (each one
    * input, or two next to each other as a stereo file, counted from 0), written as it goes like the
@@ -234,14 +237,14 @@ export interface SongAudioNative {
    * and it records the one input the phone gives when none can be (see `StartedRecording.inputs`).
    * `monitor` hears the interface's first two inputs.
    */
-  recordInputs(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string, inputs: InputGroup[]): Promise<StartedRecording>;
+  recordInputs(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string, inputs: InputGroup[], keepPlayed: boolean): Promise<StartedRecording>;
   /**
    * Starts recording while the song goes on playing, which isn't touched: a `rearrange` then silences what the
    * recording replaces. Takes what `recordInputs` does (no `inputs` for the one the phone gives) and resolves
    * with the same once the first sample has arrived. Rejects, leaving the song playing and nothing behind,
    * when the microphone can't be started like this: stop and record from there then.
    */
-  recordLive(monitor: boolean, monitorTrack: string, inputs: InputGroup[]): Promise<StartedRecording>;
+  recordLive(monitor: boolean, monitorTrack: string, inputs: InputGroup[], keepPlayed: boolean): Promise<StartedRecording>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
   /** The section the next play or record loops round (start and length in seconds), so filter sweeps follow song time; 0 long for none. */
@@ -398,6 +401,15 @@ export interface SongAudioNative {
   renderInstrument(id: string, plugin: NativePlugin, events: number[], options: { seconds: number; rate: number; knee: number; top: number; beat: NativeBeat | null }): Promise<string | null>;
   /** Stops a `renderInstrument`, going or waiting its turn. */
   cancelInstrument(id: string): void;
+  /**
+   * The recording at `path` without the song (src/core/songRemoval.ts), in a new temporary file: its path, and how loud the
+   * recording and what was taken out of it were (their average levels, 1 at full scale). Null when the song can't be heard
+   * in it or `stopSongRemoval` stopped it. `played` is `FinishedRecording.played`'s file and `from` how many seconds into
+   * it was playing as the recording starts, before it when negative. `id` is the caller's own, for that and for `onSongRemoval`.
+   */
+  removeSong(id: string, path: string, played: string, from: number): Promise<{ path: string; recording: number; taken: number } | null>;
+  /** Stops a `removeSong`, going or waiting its turn. */
+  stopSongRemoval(id: string): void;
   /** Closes the live synth, letting every note go. */
   disarmKeys(): Promise<void>;
   /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
@@ -444,6 +456,8 @@ export interface SongAudioNative {
   addListener(event: 'onMidi', listener: (e: MidiEvent) => void): { remove(): void };
   /** How far along a `renderInstrument` is, 0 to 1. */
   addListener(event: 'onInstrument', listener: (e: { id: string; done: number }) => void): { remove(): void };
+  /** How far along a `removeSong` is, 0 to 1. */
+  addListener(event: 'onSongRemoval', listener: (e: { id: string; done: number }) => void): { remove(): void };
   /** The MIDI keyboards plugged in changed while the synth is armed. */
   addListener(event: 'onMidiSources', listener: (e: { names: string[] }) => void): { remove(): void };
 }

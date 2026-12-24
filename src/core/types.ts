@@ -984,6 +984,8 @@ export interface Settings {
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
   monitor: boolean;
+  /** After recording over the speaker, take the song the microphone heard out of the recording (src/core/speakerTakes.ts). */
+  songOut: boolean;
   /** The microphone to record from (iOS's id for it), or null for the phone's own choice (src/core/recordingInput.ts). */
   input: string | null;
   /** Record in stereo where the microphone can (the iPhone's own). */

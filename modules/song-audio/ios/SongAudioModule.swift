@@ -1382,6 +1382,11 @@ public class SongAudioModule: Module {
   private let instrumentQueue = DispatchQueue(label: "tinpan.instrument", qos: .userInitiated)
   private let instrumentLock = NSLock()
   private var cancelledInstruments = Set<String>()
+  /// What plays while the microphone records over the speaker, and taking it out of the recording after (SongRemovalFile.swift).
+  private let played = PlayedTap()
+  private let removalQueue = DispatchQueue(label: "tinpan.song-removal", qos: .utility)
+  private let removalLock = NSLock()
+  private var stoppedRemovals = Set<String>()
   /// MIDI keyboards playing the synth while it's armed (MidiInput.swift).
   private let midi = MidiInput()
   /// The drum sounds a tap plays while the Drums editor is open (Hits.swift, `armHits`). Like the synth,
@@ -1521,9 +1526,10 @@ public class SongAudioModule: Module {
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument")
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval")
 
     OnCreate {
+      PlayedTap.removeLeftovers()
       let center = NotificationCenter.default
       self.observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -1916,9 +1922,11 @@ public class SongAudioModule: Module {
     /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones),
     /// through `monitorTrack`'s effects when that track is loaded. The recording itself is always dry.
     /// Returns the path of the .caf being written, for JS to keep a note beside (src/core/recovery.ts).
-    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws -> String in
+    /// With `keepPlayed`, what the mixer plays meanwhile is recorded too (`PlayedTap`), for the song to be taken out of
+    /// the recording afterward: `stop` gives it as `played`, for JS to delete.
+    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String, keepPlayed: Bool) throws -> String in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (Self.recordingFolder() as NSString).appendingPathComponent(name), inputs: [], monitor: monitor, monitorTrack: monitorTrack)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (Self.recordingFolder() as NSString).appendingPathComponent(name), inputs: [], monitor: monitor, monitorTrack: monitorTrack, keepPlayed: keepPlayed)
       self.recordLock.lock()
       defer { self.recordLock.unlock() }
       return self.recordOutputs.first?.path ?? ""
@@ -1928,9 +1936,9 @@ public class SongAudioModule: Module {
     /// numbers, one or two next to each other), each `take-<id>-ch3.caf`. Returns the first file's path and
     /// the inputs actually recorded, one entry per file; that is empty when the interface sent fewer inputs
     /// than were asked for (or not as float samples) and the one input the phone gives was recorded instead.
-    AsyncFunction("recordInputs") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String, inputs: [[Int]]) throws -> [String: Any] in
+    AsyncFunction("recordInputs") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String, inputs: [[Int]], keepPlayed: Bool) throws -> [String: Any] in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (Self.recordingFolder() as NSString).appendingPathComponent(name), inputs: inputs, monitor: monitor, monitorTrack: monitorTrack)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (Self.recordingFolder() as NSString).appendingPathComponent(name), inputs: inputs, monitor: monitor, monitorTrack: monitorTrack, keepPlayed: keepPlayed)
       self.recordLock.lock()
       defer { self.recordLock.unlock() }
       let used = self.recordOutputs.compactMap { $0.channels }
@@ -1938,12 +1946,12 @@ public class SongAudioModule: Module {
     }.runOnQueue(.main)
 
     /// Starts recording the microphone while the song goes on playing: the playback isn't touched, and what the
-    /// recording replaces is silenced by a `rearrange` after it. `monitor`, `monitorTrack` and `inputs` are
-    /// `record`'s and `recordInputs`', and it resolves with what `recordInputs` does, once the first sample
+    /// recording replaces is silenced by a `rearrange` after it. `monitor`, `monitorTrack`, `inputs` and `keepPlayed`
+    /// are `record`'s and `recordInputs`', and it resolves with what `recordInputs` does, once the first sample
     /// has arrived. Rejects, with nothing left behind and the song still playing, when the microphone
     /// can't be started like this; JS then stops and records from the same place.
-    AsyncFunction("recordLive") { (monitor: Bool, monitorTrack: String, inputs: [[Int]], promise: Promise) in
-      self.recordLive(monitor: monitor, monitorTrack: monitorTrack, inputs: inputs, promise: promise)
+    AsyncFunction("recordLive") { (monitor: Bool, monitorTrack: String, inputs: [[Int]], keepPlayed: Bool, promise: Promise) in
+      self.recordLive(monitor: monitor, monitorTrack: monitorTrack, inputs: inputs, keepPlayed: keepPlayed, promise: promise)
     }.runOnQueue(.main)
 
     /// The section the next play or record loops round, for filter sweeps (`moveSweeps`); 0 long for none.
@@ -2212,6 +2220,39 @@ public class SongAudioModule: Module {
       self.instrumentLock.lock()
       self.cancelledInstruments.insert(id)
       self.instrumentLock.unlock()
+    }
+
+    /// The recording at `path` without the song, in a new temporary file (SongRemovalFile.swift, src/core/songRemoval.ts):
+    /// its path, how loud the recording was and how loud what was taken out of it was, or null when the song can't be heard in it or
+    /// `stopSongRemoval` stopped it. `played` is the file `stop` gave, and `from` how many seconds into it was
+    /// playing as the recording at `path` starts. `onSongRemoval` { id, done } says how far along it is. One at a time, and
+    /// behind anything playing.
+    AsyncFunction("removeSong") { (id: String, path: String, played: String, from: Double, promise: Promise) in
+      self.removalQueue.async {
+        let stopped = { () -> Bool in
+          self.removalLock.lock()
+          defer { self.removalLock.unlock() }
+          return self.stoppedRemovals.contains(id)
+        }
+        defer {
+          self.removalLock.lock()
+          self.stoppedRemovals.remove(id)
+          self.removalLock.unlock()
+        }
+        do {
+          let made = try SongRemovalFile.write(path: path, played: played, from: from, progress: { self.sendEvent("onSongRemoval", ["id": id, "done": $0]) }, stopped: stopped)
+          promise.resolve(made.map { ["path": $0.path, "recording": $0.recording, "taken": $0.taken] as [String: Any] } as Any?)
+        } catch {
+          promise.reject(error)
+        }
+      }
+    }
+
+    /// Stops a `removeSong` going or waiting its turn; it resolves with null.
+    Function("stopSongRemoval") { (id: String) in
+      self.removalLock.lock()
+      self.stoppedRemovals.insert(id)
+      self.removalLock.unlock()
     }
 
     /// Closes the live synth, letting every note go, and stops the engine if nothing else needs it.
@@ -2715,7 +2756,7 @@ public class SongAudioModule: Module {
     clicks.prepare(engine: engine, into: musicMixer, rate: engine.mainMixerNode.outputFormat(forBus: 0).sampleRate)
   }
 
-  private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, inputs: [[Int]], monitor: Bool, monitorTrack: String = "") throws {
+  private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, inputs: [[Int]], monitor: Bool, monitorTrack: String = "", keepPlayed: Bool = false) throws {
     // As in `load`: a recording still going is kept for the next `stop`.
     if let result = stopTransport() { finished = result }
     // The tuner's tap is on the same input bus a recording uses.
@@ -2756,6 +2797,8 @@ public class SongAudioModule: Module {
         throw EngineStartException("error \((error as NSError).code), output \(output) Hz, session \(session) Hz")
       }
     }
+    // Now that the engine runs, the mixer has the rate it plays at; the clips start a moment from now.
+    if keepPlayed { played.start(on: engine.mainMixerNode) }
 
     // Everything starts together a little ahead of now, so scheduling has time to finish.
     let lead = 0.12
@@ -3439,7 +3482,7 @@ public class SongAudioModule: Module {
   /// Unconfirmed without a device: that starting the second engine leaves the first playing with no change of
   /// route or skip (the session has been for playing and recording all along). `ownConfigUntil` covers a
   /// configuration change that leaves it running; one that stops it ends the song, and is said like any other.
-  private func recordLive(monitor: Bool, monitorTrack: String, inputs: [[Int]], promise: Promise) {
+  private func recordLive(monitor: Bool, monitorTrack: String, inputs: [[Int]], keepPlayed: Bool, promise: Promise) {
     recordLock.lock()
     let recording = !recordOutputs.isEmpty
     recordLock.unlock()
@@ -3455,6 +3498,7 @@ public class SongAudioModule: Module {
       ownConfigUntil = Self.now() + 1.5
       try beginRecording(base, inputs: inputs, on: recorder)
       liveRecorder = recorder
+      if keepPlayed { played.start(on: engine.mainMixerNode) }
       if monitor { liveMonitor.start(from: recorder, to: chains[monitorTrack]?.input ?? engine.mainMixerNode, on: engine) }
       recorder.prepare()
       try recorder.start()
@@ -3572,16 +3616,21 @@ public class SongAudioModule: Module {
   /// Deletes the files of a recording that never got going, `recording` being what `endRecording` says of it.
   private static func removeRecording(_ recording: [String: Any]) {
     let inputs = (recording["inputs"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
-    for path in Set(inputs + [recording["path"] as? String ?? ""]) where !path.isEmpty {
+    let played = (recording["played"] as? [String: Any])?["path"] as? String ?? ""
+    for path in Set(inputs + [recording["path"] as? String ?? "", played]) where !path.isEmpty {
       try? FileManager.default.removeItem(atPath: path)
     }
   }
 
   private func endRecording() -> [String: Any]? {
+    let under = played.stop()
     recordLock.lock()
     let recording = !recordOutputs.isEmpty
     recordLock.unlock()
-    guard recording else { return nil }
+    guard recording else {
+      if let under = under { try? FileManager.default.removeItem(atPath: under.path) }
+      return nil
+    }
     // Outside the lock: removing the tap waits for a tap call in progress, which may be waiting on it.
     if let recorder = liveRecorder {
       recorder.inputNode.removeTap(onBus: 0)
@@ -3602,12 +3651,15 @@ public class SongAudioModule: Module {
     // file is converted on its own: one that fails stays a .caf and the others are still made.
     let kept = outputs.map { Self.convertToLossless($0.path) ?? $0.path }
     let duration = recordRate > 0 ? Double(recordedFrames) / recordRate : 0
-    let first = firstSampleHost.map { startAt + rate * (AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost)) } ?? startAt
+    // Where in the song a host time was, as the timeline runs now.
+    func at(_ host: UInt64) -> Double { startAt + rate * (AVAudioTime.seconds(forHostTime: host) - AVAudioTime.seconds(forHostTime: startHost)) }
+    let first = firstSampleHost.map(at) ?? startAt
     var out = recordRoute ?? Self.routeReport()
     recordRoute = nil
     out["path"] = kept.first ?? ""
     out["duration"] = duration
     out["firstSampleAt"] = first
+    if let under = under { out["played"] = ["path": under.path, "firstSampleAt": at(under.first)] as [String: Any] }
     // Only a recording of several inputs lists its files: one from the phone's own input is as before.
     if outputs.contains(where: { $0.channels != nil }) {
       out["inputs"] = zip(outputs, kept).map { ["path": $1, "channels": $0.channels ?? []] as [String: Any] }

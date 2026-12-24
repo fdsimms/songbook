@@ -52,7 +52,7 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
       if (ownsEngine(owner)) await engine.setClickVolume(1);
       if (!ownsEngine(owner)) return false;
       // Never monitored: the clicks are what the microphone has to hear, alone.
-      await engine.record(0, clicks, false, [], '');
+      await engine.record(0, clicks, false, [], '', false);
       return true;
     });
     if (recording) await Promise.race([wait((clicks[clicks.length - 1].time + 1) * 1000), lost]);

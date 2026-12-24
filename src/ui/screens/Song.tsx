@@ -42,6 +42,7 @@ import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } fr
 import { PanelLayer, PanelsProvider } from '../FloatingPanel';
 import { DeskReportsProvider, useDeskReports } from '../song/DeskReports';
 import { SongUndoContext } from '../song/SongUndo';
+import { TakenOutToast } from '../song/TakenOutToast';
 import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
 import type { SheetTarget, SongTarget } from '../../core/songSearch';
@@ -279,7 +280,13 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError ?? (merged ? `"${merged}" was merged into this song.` : null);
   // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
-  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + songToastLift(split)} disabled={locked} onUndo={undo} onRedo={redo} />;
+  const toastBottom = insets.bottom + songToastLift(split);
+  const toasts = (
+    <>
+      <UndoToast step={lastStep} bottom={toastBottom} disabled={locked} onUndo={undo} onRedo={redo} />
+      <TakenOutToast songId={song.id} step={lastStep?.n} bottom={toastBottom} disabled={locked} recording={transport.mode === 'recording'} change={change} />
+    </>
+  );
   const message = notice ? <Notice text={notice} done={!transport.message && !saveError} onDismiss={transport.message ? transport.clearMessage : !saveError && merged ? () => setMerged(null) : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (
@@ -385,7 +392,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
             <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} />
           </View>
-          {undoToast}
+          {toasts}
           {detailsSheet}
           <PanelLayer />
         </View>
@@ -446,7 +453,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             }}
           />
         ) : null}
-        {undoToast}
+        {toasts}
         {detailsSheet}
       </View>
     </SongLyricsFont>
