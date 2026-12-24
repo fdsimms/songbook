@@ -38,8 +38,8 @@ import { useMetronomeButton } from './useMetronomeButton';
  * `useWideScale()` where it's used, or the larger text fills boxes drawn for the smaller.
  */
 export const DESK_TOOLBAR_H = 52;
-/** The status bar's least height, which `DeskFrame` holds while the song loads. */
-const DESK_STATUS_MIN_H = 34;
+/** The status bar's least height, which `DeskFrame` holds while the song loads: the playhead's steps set it, and they go while recording. */
+const DESK_STATUS_MIN_H = 36;
 const BUTTON = 32;
 /** The song's tile beside its name. */
 const TILE = 28;

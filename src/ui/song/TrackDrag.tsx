@@ -54,6 +54,7 @@ export interface TrackDrag {
   boxes: () => Map<string, Box>;
   /** The groups whose tracks aren't shown. */
   folded: () => readonly string[];
+  rowH: () => number;
 }
 
 export function useTrackDrag(props: {
@@ -62,6 +63,8 @@ export function useTrackDrag(props: {
   shown: readonly string[];
   /** The groups folded shut. */
   folded: readonly string[];
+  /** How tall a track's own row is, without what's shown under it: what's lifted. */
+  rowH: number;
   enabled: boolean;
   hold: (held: boolean) => void;
   onDrop: (trackId: string, drop: TrackDrop) => void;
@@ -100,7 +103,7 @@ export function useTrackDrag(props: {
       const rows = boxes();
       const from = rows.get(id);
       if (!from) return undefined;
-      const middle = from.y + from.h / 2 + dy;
+      const middle = from.y + latest.current.rowH / 2 + dy;
       for (const [row, box] of rows) if (middle >= box.y && middle < box.y + box.h) return { id: row === NEW_ROW ? null : row, at: (middle - box.y) / box.h };
       return undefined;
     };
@@ -122,7 +125,7 @@ export function useTrackDrag(props: {
         onTouchStart: (e) => {
           cancelPending();
           if (e.nativeEvent.touches.length !== 1) return;
-          const { pageX, pageY } = e.nativeEvent;
+          const { pageX, pageY } = e.nativeEvent.touches[0] ?? e.nativeEvent;
           startY = pageY;
           pending = {
             id,
@@ -136,7 +139,7 @@ export function useTrackDrag(props: {
           };
         },
         onTouchMove: (e) => {
-          const { pageX, pageY } = e.nativeEvent;
+          const { pageX, pageY } = e.nativeEvent.touches[0] ?? e.nativeEvent;
           if (pending && (Math.abs(pageX - pending.x) > WANDER || Math.abs(pageY - pending.y) > WANDER)) cancelPending();
           if (drag) set({ ...drag, dy: pageY - startY, over: rowUnder(drag.id, pageY - startY) });
         },
@@ -158,6 +161,7 @@ export function useTrackDrag(props: {
       get: () => drag,
       boxes,
       folded: () => latest.current.folded,
+      rowH: () => latest.current.rowH,
     };
   }, []);
 }
@@ -168,7 +172,7 @@ function dropLabel(drop: TrackDrop, own: Track | null): string | null {
   return drop.from ? `Take out of ${drop.from.name}` : null;
 }
 
-/** How thick the line is that shows where a track goes between two rows. */
+/** How thick the line is that shows where a track goes between two rows. It goes through the middle of the lifted track, so the name is at the top of that. */
 const LINE = 3;
 
 /**
@@ -187,7 +191,7 @@ export function TrackDragLayer({ drag, tracks, colorOf }: { drag: TrackDrag; tra
   const drop = now.over ? trackDrop(tracks, now.id, now.over, drag.folded()) : null;
   const text = drop && dropLabel(drop, groupOf(tracks, track));
   const label = text ? (
-    <Text numberOfLines={1} style={{ color: c.onAccent, backgroundColor: c.accent, fontSize: size.tiny, fontWeight: weight.bold, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: space.xxs, overflow: 'hidden', maxWidth: '96%' }}>
+    <Text numberOfLines={2} style={{ color: c.onAccent, backgroundColor: c.accent, fontSize: size.tiny, fontWeight: weight.bold, textAlign: 'center', borderRadius: radius.sm, paddingHorizontal: space.xs, paddingVertical: space.xxs, overflow: 'hidden', maxWidth: '96%' }}>
       {text}
     </Text>
   ) : null;
@@ -205,7 +209,7 @@ export function TrackDragLayer({ drag, tracks, colorOf }: { drag: TrackDrag; tra
           left: 0,
           right: 0,
           top: from.y + now.dy,
-          height: from.h,
+          height: drag.rowH(),
           flexDirection: 'row',
           backgroundColor: c.fill,
           borderWidth: stroke.ring,
@@ -214,7 +218,7 @@ export function TrackDragLayer({ drag, tracks, colorOf }: { drag: TrackDrag; tra
         }}
       >
         <View style={{ width: 4, backgroundColor: colorOf(track) }} />
-        <Text numberOfLines={1} style={{ flex: 1, alignSelf: 'center', paddingHorizontal: space.sm, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+        <Text numberOfLines={1} style={{ flex: 1, paddingTop: space.xs, paddingHorizontal: space.sm, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {track.name}
         </Text>
       </View>

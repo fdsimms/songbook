@@ -28,8 +28,8 @@ synth.
   another app open. The lock screen, Control Center and headphones show the song and can pause it,
   jump 15 seconds back or forward, or move to a place in it. A recording still stops when you leave
   the song, and is saved. Record an idea from Control Center stops what is playing on like this.
-- **Undo and redo** every edit to a song (⌘Z and ⇧⌘Z on the Mac) while it's open. Recording isn't
-  undone this way; delete the take instead.
+- **Undo and redo** every edit to a song (⌘Z and ⇧⌘Z on the Mac) while it's open. Undoing a recording
+  takes it off the timeline and puts back what it was recorded over; the take stays in Takes.
 - **Too loud**: the meter says so while recording, and a take that clipped says where.
 - **Recording settings**: pick the microphone (the iPhone's own, a headset's or a USB interface;
   Bluetooth ones aren't offered, since they turn what you hear down to phone-call quality), record in
@@ -43,8 +43,11 @@ synth.
   rather than send the recording to Apple.
 - **Tracks** put takes on a timeline. A track's panel lists its takes under "Plays on this track": tap one to play it
   instead (the one it replaces stays in the list to go back to). Record a new track while the others play, with a
-  count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume (drag the fader along the bottom of the track's header, double tap for 0 dB) and left/right (the yellow knob beside its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on). Snap snaps moves, trims, drawn cuts, the loop range, the playhead and comp picks to bars, beats, eighths, sixteenths or eighth-note triplets, picked beside the Snap button and kept on this device, split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. A clip moved, duplicated or pasted onto others on its track plays in place of them: they're trimmed or split around it, with a short crossfade at each edge, and one Undo puts them back. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
+  count-in and a metronome; it lands lined up with what you heard. Press Record while the song is already playing and
+  recording joins in there, with no count-in. Tracks and clips can be moved, trimmed, added and deleted while the song plays, and
+  you hear the change as it goes on; only a recording locks them. Drag a track by its name (hold it first) between two others to put
+  it there, or onto a group to put it in it; Move up, Move down and Duplicate are in the ⋯ of its panel. Mute, play one track alone, set
+  volume (drag the fader along the bottom of the track's header, double tap for 0 dB) and left/right (the yellow knob beside its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on). A volume or effect line moves and copies with the clip it's over (Lines move with clips in the Snap menu turns that off). Snap snaps trims, drawn cuts, the loop range, the playhead and comp picks to bars, beats, eighths, sixteenths or eighth-note triplets, picked beside the Snap button and kept on this device; a clip moved with it on goes by whole steps, so one that starts just before the beat still does. Split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. A clip moved, duplicated, pasted or trimmed over others on its track plays in place of them: they're trimmed or split around it, with a short crossfade at each edge, and one Undo puts them back. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume. On a phone held upright each track is only its picture: tap one for
   its volume, mute, solo and record above the transport, and Sound for the rest.
@@ -211,7 +214,7 @@ synth.
 - **Group tracks**: put several tracks in a group (the backing vocals, the drums and a shaker) and
   they play through it together, so its volume, effects, plugins and song reverb send act on all of
   them as one sound. A group is a row among the tracks, with its own mute, solo and meter, and its
-  tracks under it. Pick a track's group in its panel. Share's Each track can make one file of a group.
+  tracks under it. Pick a track's group in its panel, or drag the track onto the group. Share's Each track can make one file of a group.
 - **Pitch correction**: pull each sung note toward the nearest note of a key: major, minor, major or
   minor pentatonic, blues, the modes (Dorian, Phrygian, Lydian, Mixolydian, Locrian), or all twelve
   notes. Simple has one Strength slider from Natural (slides and vibrato left alone, long notes
@@ -266,7 +269,9 @@ synth.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off. A typed tempo is set
   when you leave the field, and a tapped one once you stop tapping. Changing the tempo keeps Keys notes,
-  tab and Drums beats on their bars and beats (one Undo puts them back); recordings stay where they are.
+  tab, Drums beats, sections and the loop range on their bars and beats (one Undo puts them back). With recordings on the
+  timeline it asks first: move them to the new bars, or leave them where they are. The metronome can be turned on and off
+  while the song plays or records.
   In 6/8, 9/8 and 12/8 the tempo is typed, tapped and shown in dotted quarters ("46 BPM (dotted quarter)"),
   up to 160 a minute, and the click can play every eighth or only the dotted quarters (Click on, under the
   time signature); the bars and groups are accented the same either way. Going between 6/8 and 4/4 keeps the
@@ -276,12 +281,13 @@ synth.
   start to put it back. The bar lines and numbers, Snap, the metronome and count-in, Drums, tab, the Keys
   grid, Tighten, inserting and deleting bars, the filter's sweep, Chorus, Tremolo and Phaser, and the tempo
   file sent with stems all count from it, and the time before it is bar 0 (then -1), which the tab and the
-  Keys grid show as bars of their own. Recordings stay where they are; Keys notes and tab move with their
+  Keys grid show as bars of their own. Recordings stay where they are; Keys notes, tab, sections and the loop range move with their
   bars, and a change that would move one before the song's start is turned down with the reason. Work out
   tempo also finds the take's first strong beat and offers Start bar 1 there.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record loop
   after loop: each loop is kept as its own take, the last full one goes on the track, and the clip
-  can switch to any other loop. With a clip open on the Tracks tab, Loop above the timeline makes a
+  can switch to any other loop. Moving the playhead inside the loop goes on round it, and outside it turns Loop off and plays
+  straight on. With a clip open on the Tracks tab, Loop above the timeline makes a
   section as long as the clip and loops it; tap Stop loop to end it. The section stays on the timeline.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
@@ -395,9 +401,10 @@ synth.
   song's own sections, takes, tracks, things to work on and panels (Song details, the lyrics font,
   Song reverb, Whole mix), and opens each where it is, with Loop and Play from for every section. With a track picked
   on the Tracks tab, the sheet opens on that track's commands: mute, solo, record on it, Clean up,
-  merge and delete, and "volume -6" sets its volume.
-- **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
-  stops, M marks a moment (S, M and the other plain letters play notes instead while a Keys track's keyboard is open), ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
+  duplicate, move up or down, merge and delete, and "volume -6" sets its volume.
+- **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, R or ⌘R records, Escape
+  stops, K turns the metronome on and off and F marks a moment. On the Tracks tab C turns Loop on and off, M mutes the picked track, ⇧S
+  plays it alone and S splits the open clip (plain letters play notes instead while a Keys track's keyboard is open). ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,

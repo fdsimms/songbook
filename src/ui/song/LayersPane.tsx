@@ -724,6 +724,7 @@ export function LayersPane({
     tracks: song.tracks,
     shown: lanes.map(({ track }) => track?.id ?? NEW_ROW),
     folded,
+    rowH,
     enabled: !recording,
     hold: holds.down,
     onDrop: (id, drop) => change((s) => dropTrack(s, id, drop, new Date()), { now: true }),
