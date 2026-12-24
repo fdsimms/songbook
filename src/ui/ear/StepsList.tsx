@@ -3,10 +3,12 @@ import { Pressable, Text, View } from 'react-native';
 import { RECENT, TO_MOVE_ON, stepsOf, type EarMode, type EarProgress } from '../../core/ear';
 import { Body, Button, Icon, pressedRow } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
+import { useNumberLook } from './numberLook';
 
 /** The steps of notes or chords, the one being worked on marked; picking one starts it. */
 export function StepsList({ mode, progress, onPick, onDone }: { mode: EarMode; progress: EarProgress; onPick: (step: number) => void; onDone: () => void }) {
   const c = useColors();
+  const lookOf = useNumberLook();
   const now = progress.steps[mode].step;
   return (
     <View style={{ gap: space.md }}>
@@ -32,7 +34,10 @@ export function StepsList({ mode, progress, onPick, onDone }: { mode: EarMode; p
               backgroundColor: pressedRow(c, pressed),
             })}
           >
-            <Text style={{ width: 22, color: c.inkFaint, fontSize: size.small, fontWeight: weight.semibold }}>{i + 1}</Text>
+            {/* Filled in as far as the step being worked on, in the numbers' own colors; an eighth is 1 again, as it is in the scale. */}
+            <View style={{ width: 34, height: 34, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: i <= now ? lookOf(String((i % 7) + 1)).bright : c.fill }}>
+              <Text style={{ color: i <= now ? c.onTrack : c.inkSoft, fontSize: size.body, fontWeight: weight.bold }}>{i + 1}</Text>
+            </View>
             <View style={{ flex: 1, gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{s.title}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{s.detail}</Text>

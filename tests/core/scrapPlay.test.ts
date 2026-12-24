@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diagramOf, editScrapPlay, fretsProblem, fretsText, parseFrets, playLines, soundedText, standardShape, tapFret, tapString, withChord } from '../../src/core/scrapPlay';
+import { diagramOf, editScrapPlay, fretsProblem, fretsText, parseFrets, playFacts, playLines, soundedText, standardShape, tapFret, tapString, withChord } from '../../src/core/scrapPlay';
 import { newScrap, parseScrap, serializeScrap, songFromScrap } from '../../src/core/scraps';
 
 const NOW = new Date(2026, 11, 18, 12);
@@ -114,6 +114,7 @@ describe('a scrap with play details', () => {
   it('says what is set, a fact a line', () => {
     const set = editScrapPlay(base, { tuning: DROP_D, capo: 2, key: 'Bm', bpm: 92, chords: withChord(withChord([], 0, { name: 'Dsus2', frets: [null, 0, 0, 2, 3, 0] }), 1, { name: 'Bm', frets: [null, 2, 4, 4, 3, 2] }) }, LATER);
     expect(playLines(set)).toEqual(['Drop D tuning', 'Capo 2', 'Key of Bm', '92 bpm', 'Dsus2, Bm']);
+    expect(playFacts(set)).toEqual(['Drop D tuning', 'Capo 2', 'Key of Bm', '92 bpm']);
     expect(playLines(base)).toEqual([]);
   });
 });

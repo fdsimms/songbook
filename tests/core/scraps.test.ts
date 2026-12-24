@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { allTags, editScrap, findScraps, insertScrap, markUsed, mergeScrap, newScrap, parseScrap, parseTags, refilledFields, scrapAudioFile, scrapFields, scrapTakeName, serializeScrap, songFromScrap, typedChanges } from '../../src/core/scraps';
+import { ALL_SCRAPS, allTags, editScrap, filterChoices, filterShowing, findScraps, insertScrap, markUsed, mergeScrap, newScrap, parseScrap, parseTags, refilledFields, scrapAudioFile, scrapColor, scrapFields, scrapTakeName, serializeScrap, songFromScrap, typedChanges } from '../../src/core/scraps';
+import { songColorOf } from '../../src/core/songColor';
 import { randomSongName } from '../../src/core/songNames';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -105,6 +106,40 @@ describe('findScraps', () => {
   });
 });
 
+describe('filterChoices', () => {
+  const on = (filter: Parameters<typeof filterChoices>[0]) => filterChoices(filter, ['hum', 'line']).filter((c) => c.on).map((c) => c.title);
+  const tapped = (filter: Parameters<typeof filterChoices>[0], title: string) => filterChoices(filter, ['hum', 'line']).find((c) => c.title === title)!.next;
+
+  it('lists the kinds, then every tag, with All on when nothing is left out', () => {
+    expect(filterChoices(ALL_SCRAPS, ['hum', 'line']).map((c) => c.title)).toEqual(['All', 'Lyrics', 'Music', '#hum', '#line']);
+    expect(on(ALL_SCRAPS)).toEqual(['All']);
+  });
+
+  it('narrows by a kind and a tag at once, and All puts everything back', () => {
+    const music = tapped(ALL_SCRAPS, 'Music');
+    const both = tapped(music, '#hum');
+    expect(on(both)).toEqual(['Music', '#hum']);
+    expect(tapped(both, '#line')).toEqual({ kind: 'music', tag: 'line' });
+    expect(tapped(both, 'Lyrics')).toEqual({ kind: 'lyrics', tag: 'hum' });
+    expect(tapped(both, 'All')).toEqual(ALL_SCRAPS);
+  });
+
+  it('turns off the one that is on when it is tapped again', () => {
+    expect(tapped({ kind: 'music', tag: 'hum' }, 'Music')).toEqual({ kind: 'all', tag: 'hum' });
+    expect(tapped({ kind: 'music', tag: 'hum' }, '#hum')).toEqual({ kind: 'music', tag: null });
+  });
+});
+
+describe('filterShowing', () => {
+  it('takes off only what would leave a new scrap out', () => {
+    const line = newScrap('a line', ['line'], NOW);
+    expect(filterShowing({ kind: 'music', tag: 'line' }, line)).toEqual({ kind: 'all', tag: 'line' });
+    expect(filterShowing({ kind: 'lyrics', tag: 'hum' }, line)).toEqual({ kind: 'lyrics', tag: null });
+    const same = { kind: 'lyrics' as const, tag: 'line' };
+    expect(filterShowing(same, line)).toBe(same);
+  });
+});
+
 describe('insertScrap', () => {
   it('puts the words on a line of their own in the middle of a line', () => {
     expect(insertScrap('abcdef', 3, 'NEW')).toEqual({ lyrics: 'abc\nNEW\ndef', cursor: 7 });
@@ -171,6 +206,13 @@ describe('songFromScrap', () => {
     const bare = songFromScrap(newScrap('', [], NOW_, { file: 'x.m4a', duration: 12 }), 'Blue Paper Moon', NOW_);
     expect(bare.title).toBe('Blue Paper Moon');
     expect(bare.takes).toEqual([]);
+  });
+
+  it("keeps the scrap's color, which its own id wouldn't give it", () => {
+    for (const day of [1, 2, 3, 4, 5]) {
+      const scrap = newScrap('Chorus hum', [], new Date(2026, 11, day, 9));
+      expect(songColorOf(songFromScrap(scrap, 'Blue Paper Moon', NOW_)).key).toBe(scrapColor(scrap));
+    }
   });
 });
 

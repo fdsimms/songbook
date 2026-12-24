@@ -77,6 +77,26 @@ describe('track colors', () => {
   });
 });
 
+describe('number colors', () => {
+  const numbers = between('export const numberColors = {', '\n};');
+  const steps = list(numbers, 'block');
+
+  it('are seven, that carry dark ink and look different next to each other, 7 and the 1 above it too', () => {
+    expect(steps).toHaveLength(7);
+    for (const color of steps) expect(contrast(onTrack, color), color).toBeGreaterThanOrEqual(4.5);
+    steps.forEach((color, i) => expect(apart(color, steps[(i + 1) % 7]), `${i + 1} and the next`).toBeGreaterThan(17));
+  });
+
+  it('are never the yellow, light blue or green of a knob', () => {
+    for (const [name, knob] of knobs(dark)) for (const color of steps) expect(apart(knob, color), `${name} and ${color}`).toBeGreaterThan(10);
+  });
+
+  it.each([['light', light], ['dark', dark]] as const)("show as a flat's outline in %s", (mode, palette) => {
+    expect(list(numbers, mode)).toHaveLength(7);
+    for (const color of list(numbers, mode)) for (const on of ['bg', 'surface']) expect(contrast(color, named(palette, on)), `${color} on ${on}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('knob colors', () => {
   it.each([['light', light], ['dark', dark]] as const)('show on a mixer strip and are far apart in %s', (_name, palette) => {
     const colors = knobs(palette);

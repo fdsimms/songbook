@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STRING_COUNT, TUNING_PRESETS, noteName, nudgeString, presetOf, sameTuning, tuningName, tuningNotes, tuningOf, type Tuning } from '../../core/tuning';
 import { Icon, Label, Mark, pressDim, tap } from '../kit';
@@ -12,11 +12,11 @@ import { SheetHeader } from '../SheetHeader';
  * six strings under them, each moved a half step at a time for any other (src/core/tuning.ts). It's the
  * Key field's shape (`KeyField`), and the chord diagrams follow what's picked here.
  */
-export function TuningField({ value, onChange }: { value: Tuning | undefined; onChange: (tuning: Tuning) => void }) {
+export function TuningField({ value, onChange, note, style }: { value: Tuning | undefined; onChange: (tuning: Tuning) => void; /** What it changes, under the box. */ note?: string; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   return (
-    <View style={{ gap: space.xs }}>
+    <View style={[{ gap: space.xs }, style]}>
       <Label>Tuning</Label>
       <Pressable
         accessibilityRole="button"
@@ -31,7 +31,7 @@ export function TuningField({ value, onChange }: { value: Tuning | undefined; on
         </Text>
         <Icon name="chevron.down" color={c.inkFaint} size={14} fallback="⌄" />
       </Pressable>
-      <Text style={{ color: c.inkFaint, fontSize: size.small }}>Chord diagrams are drawn for this tuning.</Text>
+      {note ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>{note}</Text> : null}
       <TuningSheet open={open} onClose={() => setOpen(false)} value={value} onChange={onChange} />
     </View>
   );

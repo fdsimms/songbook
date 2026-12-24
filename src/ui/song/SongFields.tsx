@@ -73,5 +73,5 @@ export function CapoRow({ song, edit }: { song: Song; edit: Edit }) {
 }
 
 export function TuningRow({ song, edit }: { song: Song; edit: Edit }) {
-  return <TuningField value={song.tuning} onChange={(tuning) => edit({ tuning })} />;
+  return <TuningField value={song.tuning} onChange={(tuning) => edit({ tuning })} note="Chord diagrams are drawn for this tuning." />;
 }

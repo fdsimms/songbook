@@ -51,6 +51,7 @@ describe('gray text', () => {
 describe('a take no track plays', () => {
   // The Takes tab's pale block (`paleBlock`, src/ui/theme.ts), in each track's color, each song's and the references' gray.
   const amount = (mode: string) => Number(new RegExp(`const PALE = \\{.*${mode}: ([0-9.]+)`).exec(theme)?.[1]);
+  const wash = Number(/const WASH = ([0-9.]+)/.exec(theme)?.[1]);
   const listed = (name: string) => [...(new RegExp(`${name}: \\[([^\\]]+)\\]`).exec(theme.slice(theme.indexOf('export const trackColors')))?.[1] ?? '').matchAll(/#[0-9A-F]{6}/g)].map((m) => m[0]);
   const blocks = [...listed('block'), ...SONG_COLORS.map((s) => s.dark), light.group];
 
@@ -60,6 +61,7 @@ describe('a take no track plays', () => {
       const pale = mix(block, c.bg, amount(mode));
       expect(contrast(c.inkSoft, pale), `inkSoft on pale ${block}`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(c.record, pale), `record on pale ${block}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(c.ink, mix(block, c.bg, amount(mode) + wash)), `ink on a pill on pale ${block}`).toBeGreaterThanOrEqual(4.5);
     }
     listed(mode).forEach((line, i) => expect(contrast(line, mix(listed('block')[i], c.bg, amount(mode))), `line ${line}`).toBeGreaterThanOrEqual(3));
     for (const s of SONG_COLORS) expect(contrast(s[mode], mix(s.dark, c.bg, amount(mode))), s.name).toBeGreaterThanOrEqual(3);

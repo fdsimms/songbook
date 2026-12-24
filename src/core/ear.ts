@@ -337,11 +337,14 @@ export function resolution(label: string, midi: number, scale: Scale): { labels:
   return { labels, midis };
 }
 
+/** Seconds from one note of the way home to the next. */
+export const HOME_EACH = 0.45;
+
 /** The last note asked about walking home to 1 (`resolution`), after the key. */
 export function resolutionSound(q: Question): Sound {
   const i = q.answer.length - 1;
   const r = resolution(q.answer[i], q.midis[i], q.scale);
-  const tones = r.midis.map((midi, j) => ({ midi, at: j * 0.45, length: (j === r.midis.length - 1 ? 1 : 0.45) - GAP, level: 0.9 }));
+  const tones = r.midis.map((midi, j) => ({ midi, at: j * HOME_EACH, length: (j === r.midis.length - 1 ? 1 : HOME_EACH) - GAP, level: 0.9 }));
   return sound(tones);
 }
 
@@ -561,10 +564,15 @@ function recent(p: EarProgress, mode: EarMode, step: number): EarAnswer[] {
   return p.answers.filter((a) => a.mode === mode && a.step === step && a.at >= since).slice(-RECENT);
 }
 
+/** Whether each of the latest answers at this step was right, newest last, at most `RECENT`. */
+export function recentRights(p: EarProgress, mode: EarMode, step: number): boolean[] {
+  return recent(p, mode, step).map((a) => a.right);
+}
+
 /** How many of the latest answers at this step were right. */
 export function recentScore(p: EarProgress, mode: EarMode, step: number): { right: number; asked: number } {
-  const r = recent(p, mode, step);
-  return { right: r.filter((a) => a.right).length, asked: r.length };
+  const r = recentRights(p, mode, step);
+  return { right: r.filter(Boolean).length, asked: r.length };
 }
 
 export function setStep(p: EarProgress, mode: EarMode, step: number, now: Date): EarProgress {

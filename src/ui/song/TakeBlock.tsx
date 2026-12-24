@@ -13,7 +13,7 @@ import type { Change } from '../../state/useSong';
 import { Icon, IconButton } from '../kit';
 import { SelectionDot } from '../RowSelection';
 import { dim, paleBlock, radius, size, space, stroke, tabular, useColors, useIsDark, useWideScale, weight } from '../theme';
-import { Waveform } from '../Waveform';
+import { PlayedWaveform } from '../Waveform';
 import { TakeDetails } from './TakeDetails';
 import { LatestPill } from './TakeGroups';
 import { MarkPills } from './TakeMarks';
@@ -203,24 +203,15 @@ export function TakeBlock({
 
 const noDownload = async () => undefined;
 
-/** How much of the waveform's color is left where the take hasn't played to yet. */
-const UNPLAYED = 0.35;
 const MARK_W = 5;
 
-/** A take's waveform on its block. While it plays, what it has played is in full and the rest is faint; its marks are light lines with a dark edge, which show on every color. */
+/** A take's waveform on its block (`PlayedWaveform`), with its marks as light lines with a dark edge, which show on every color. */
 function TakeWave({ take, peaks, width, height, color, hot, playhead }: { take: Take; peaks: number[] | null; width: number; height: number; color: string; /** The bars where it was too loud. */ hot: string; playhead: number | null }) {
   const c = useColors();
   const x = (at: number) => (take.duration > 0 ? Math.min(1, Math.max(0, at / take.duration)) * width : 0);
-  const gain = clipGain({}, take);
-  // The same element from one frame to the next, so only the clip around it is drawn again as the take plays.
-  const bars = useMemo(
-    () => <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={take.duration} width={width} height={height} color={color} gain={gain} clipColor={hot} />,
-    [peaks, take.duration, width, height, color, gain, hot],
-  );
   return (
     <View style={{ height }}>
-      <View style={{ opacity: playhead === null ? 1 : UNPLAYED }}>{bars}</View>
-      {playhead === null ? null : <View style={{ position: 'absolute', top: 0, left: 0, width: x(playhead), height, overflow: 'hidden' }}>{bars}</View>}
+      <PlayedWaveform peaks={peaks} bucket={PEAK_BUCKET} duration={take.duration} width={width} height={height} color={color} gain={clipGain({}, take)} clipColor={hot} playhead={playhead} />
       {width > 0
         ? take.marks?.map((m) => <View key={m.id} pointerEvents="none" style={{ position: 'absolute', top: 0, left: Math.min(width - MARK_W, Math.max(0, x(m.at) - MARK_W / 2)), width: MARK_W, height, borderRadius: radius.xxs, backgroundColor: c.cap, borderWidth: 1, borderColor: c.onTrack }} />)
         : null}

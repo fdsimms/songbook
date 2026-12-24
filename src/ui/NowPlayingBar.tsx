@@ -17,6 +17,7 @@ import { initialOf, SongTile, songTileColor } from './SongTile';
 import { dim, radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
 import { openRoute } from '../state/openRoute';
 import { songToastLift } from './Toast';
+import { RECORDING_BAR_H } from './RecordingBar';
 import Animated from 'react-native-reanimated';
 import { rise, sink } from './motion';
 
@@ -81,6 +82,12 @@ function pathOf(href: Href): string {
   return href.pathname.replace(/\[(\w+)\]/g, (_, key: string) => params[key] ?? '');
 }
 
+/** How far over the bottom of the screen a toast goes to clear the screen's own bar there: a song's transport, and Record a scrap. */
+function toastLift(path: string, split: boolean): number {
+  if (path.startsWith('/song/')) return songToastLift(split);
+  return path === '/scraps' ? RECORDING_BAR_H : 0;
+}
+
 /**
  * Every screen, with the bars under them while a song plays on from a closed screen, and the toast over
  * them while background work runs (src/ui/ActivityBar.tsx). The song list puts both above its own buttons
@@ -122,7 +129,7 @@ export function NowPlayingDock({ children, tab }: { children: React.ReactNode; /
           </View>
         </Animated.View>
       ) : null}
-      {here && working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? songToastLift(split) : 0)} /> : null}
+      {here && working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + toastLift(path, split)} /> : null}
     </View>
   );
 }

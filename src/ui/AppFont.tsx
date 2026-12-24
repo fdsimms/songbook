@@ -19,7 +19,7 @@ import { SchemeContext } from './theme';
  * Rule: a style that sets `fontFamily` at all (even to `undefined`, the system font) is left alone, so a
  * face a screen names itself (a font row's own preview) is never replaced. Text that should follow the
  * app's font must leave `fontFamily` out of its style. Text inside `NoTextScale` keeps its own size
- * (the performance view has its own text size; the ear training pads are laid out to fit).
+ * (the performance view has its own text size; ear training's staircase is laid out to fit).
  */
 
 /** The font text draws in here: the app's, or the lyrics' inside `LyricsFont`. */

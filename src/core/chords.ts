@@ -582,9 +582,12 @@ export function insertChord(lyrics: string, cursor: number, chord: string): { ly
  */
 export type ChordView = 'chords' | 'shapes' | 'numbers';
 
-/** The capo's fret: 0 for none, at most 11. */
+/** The highest fret a capo goes on. */
+export const MOST_CAPO = 11;
+
+/** The capo's fret: 0 for none, at most `MOST_CAPO`. */
 export function capoOf(capo: number | undefined): number {
-  return capo && Number.isFinite(capo) ? Math.max(0, Math.min(11, Math.round(capo))) : 0;
+  return capo && Number.isFinite(capo) ? Math.max(0, Math.min(MOST_CAPO, Math.round(capo))) : 0;
 }
 
 /** The key's tonic as a pitch class (C is 0), or null when the key isn't set or can't be read. */

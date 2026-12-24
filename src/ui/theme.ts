@@ -225,8 +225,26 @@ export const trackColors = {
 
 /** How much of a block's color is in its pale version, on a light and a dark screen. */
 const PALE = { light: 0.24, dark: 0.2 };
+/** How much more of it is in what sits on the pale version. */
+const WASH = 0.14;
 /** A pale version of a track's or a song's block, mixed into the page: a take no track plays (src/ui/song/TakeBlock.tsx). Page ink goes on it (`ink`, `inkSoft`), not `onTrack`. */
 export const paleBlock = (block: string, c: Colors, isDark: boolean): string => mix(block, c.bg, isDark ? PALE.dark : PALE.light);
+
+/**
+ * The seven steps of a scale, 1 first, in ear training: a chord has its root's, and a flat one its number's, as an
+ * outline (src/core/earStairs.ts `numberOf`). They're the tracks' six and a gray for 7, in an order where no two next
+ * to each other look alike. `block` and `line` are for the same jobs as a track's.
+ */
+export const numberColors = {
+  block: ['#FFA647', '#EE8BFF', '#6AA0FF', '#FFA3C4', '#A285FF', '#FF7059', '#AFB9CB'],
+  line: {
+    light: ['#B05C00', '#A630C0', '#2465D6', '#C93A73', '#6A45E0', '#CF3A22', '#4A5568'],
+    dark: ['#FFA647', '#EE8BFF', '#6AA0FF', '#FFA3C4', '#A285FF', '#FF7059', '#AFB9CB'],
+  },
+};
+
+/** One step deeper than `paleBlock`: a pill or a round button on it. */
+export const paleWash = (block: string, c: Colors, isDark: boolean): string => mix(block, c.bg, (isDark ? PALE.dark : PALE.light) + WASH);
 
 /** The bars over the timeline that name a section (src/core/sectionColor.ts picks one, the same for every Chorus): pale, so the clips under them stay brighter, and none of the knobs' three. Ink on them is `onTrack`. */
 export const sectionColors = ['#FFD3B0', '#D9CCFF', '#FFC9D8', '#CBD9FF', '#E9DCD0', '#F3C8F7'];

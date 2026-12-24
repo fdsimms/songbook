@@ -1079,7 +1079,7 @@ export function SearchField({
 }
 
 /**
- * Choices as a wrapping row of pills, the picked one filled with the accent: the song list's filters, Scraps' tags.
+ * Choices as a wrapping row of pills, the picked one filled with the accent: the song list's filters.
  * A few choices that switch what the whole screen shows are `Segmented` instead.
  */
 export function Pills<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label?: (option: string) => string }) {
@@ -1108,10 +1108,10 @@ export function Pills<T extends string>({ options, value, onChange, label }: { o
 }
 
 /**
- * One choice of `Pills` or `Chips`: filled with the accent while it's picked, the fill color otherwise, with the same press,
+ * One choice of `Pills`, `Chips` or the scraps' filters (ScrapFilters.tsx): filled with the accent while it's picked, the fill color otherwise, with the same press,
  * hover and disabled look as every other control. `small` is a chip's size.
  */
-function Capsule({ on, small, disabled, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; disabled?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
+export function Capsule({ on, small, disabled, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; disabled?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
   const c = useColors();
   const wide = useWideScale();
   const hover = useHover();
@@ -1136,19 +1136,5 @@ function Capsule({ on, small, disabled, accessibilityRole, accessibilityLabel, o
     >
       {children}
     </Pressable>
-  );
-}
-
-/** A row of tags to narrow a list by, with All first, wrapping onto more lines when there are many. */
-export function TagFilter({ tags, value, onChange }: { tags: string[]; value: string | null; onChange: (tag: string | null) => void }) {
-  if (tags.length === 0) return null;
-  // '' is All: no tag is empty (tags are trimmed and blank ones dropped).
-  return (
-    <Pills
-      options={[{ value: '', label: 'All' }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]}
-      value={value ?? ''}
-      onChange={(v) => onChange(v || null)}
-      label={(l) => (l === 'All' ? 'Show all' : `Show only ${l.slice(1)}`)}
-    />
   );
 }
