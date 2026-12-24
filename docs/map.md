@@ -287,7 +287,7 @@ Pure TypeScript, tested.
   - useBeat.ts (what a Drums track's beat shows and what its buttons do, for both of these), BeatPanel (on a phone, under the tracks) and BeatTab (in the drawer of a wide window)
   - BeatParts (what both are built from: the grid, pads or beatbox, the bars, swing, and one row's or one hit's settings)
   - BeatGrid (a beat's steps as squares), with DrumSound for what the beats play on, DrumRowPanel and NotePads for one row, HitStrip for one hit, DrumStrip for the song's bars, DrumPads, BassLane, BassSoundRow, SwipePages and BeatboxPanel
-  - AddSound (Add a sound), DrumRowSound (a row's own file, and left or right), DrumSampleSheet with TrimWave (Edit sound) and DrumKitList (Your kits)
+  - AddSound (Add a sound), DrumRowSound (a row's own file, and left or right), DrumSampleSheet with TrimWave (Edit sound), DrumKitList (Your kits) and useDrumDrop (files dragged onto the grid or a row)
   - stepShades.ts (the empty squares of a step grid, a beat's or the notes')
   - useBarLoop.ts (an editor's own Loop, a beat's or the notes', following the bars it shows)
   - CleanUp (Clean up on a track and a cleaned version of a take)
@@ -372,6 +372,7 @@ Pure TypeScript, tested.
 - RecordingBar.tsx (the wide Record button along the bottom, and the time and level while it records: Takes and Scraps)
 - FloatingPanel.tsx (PanelSheet: a sheet that floats over the song screen in a roomy window, dragged by its header and resized by its corner, and a page sheet elsewhere; the Notes editor uses it)
 - SheetHeader.tsx (every sheet's bar: Cancel or Undo on the left, the title, Done on the right)
+- DropZone.tsx (somewhere audio files can be dragged onto, outlined while they are over it: the Mac and iPad)
 - SheetModal.tsx (every page sheet: iOS's page sheet on a phone, a centered card over a dimmed backdrop in a roomy window, where a click outside closes it)
 - CloseButton.tsx (the X on the sheets with the navigation bar's header: Add to a song, Merge into a song)
 - kit.tsx (shared pieces)
@@ -426,6 +427,7 @@ Pure TypeScript, tested.
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)
+- file-drop (audio files dragged onto a view, from Finder or Files, for DropZone in src/ui)
 
 All Swift.
 

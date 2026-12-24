@@ -5,7 +5,7 @@ import { sampleRefusal } from '../core/drumTracks';
 import type { DrumPlan } from '../core/drums';
 import { errorDetail } from '../core/failure';
 import { takeName } from '../core/inbox';
-import { skippedMessage, splitPicked } from '../core/pickedAudio';
+import { skippedMessage, splitPicked, type PickedFile } from '../core/pickedAudio';
 import { OUTPUT_RATE } from '../core/synth';
 import type { DrumSample, DrumSound, Drums } from '../core/types';
 import { pickAudioFiles } from './pickAudio';
@@ -67,14 +67,13 @@ export interface PickedSounds {
 }
 
 /**
- * Shows the Files picker and copies what's chosen into the song. A file that isn't audio, or is too long to
- * be a drum sound, is named in `refused` and not copied. With `one`, only the first is taken.
+ * Copies audio files (from the picker, or dropped on the track) into the song. A file that isn't audio, or is
+ * too long to be a drum sound, is named in `refused` and not copied. With `one`, only the first usable one is taken.
  */
-export async function pickDrumSounds(storage: Storage, songId: string, now: Date, one = false): Promise<PickedSounds> {
+export async function importDrumSounds(storage: Storage, songId: string, files: PickedFile[], now: Date, one = false): Promise<PickedSounds> {
   const engine = SongAudio;
   if (!engine) throw new Error('Adding your own sounds works in the iPhone and Mac app.');
-  const picked = await pickAudioFiles();
-  const { usable, skipped } = splitPicked(picked);
+  const { usable, skipped } = splitPicked(files);
   const unread = skippedMessage(skipped);
   const out: PickedSounds = { added: [], refused: unread ? [unread] : [] };
   for (const file of one ? usable.slice(0, 1) : usable) {
@@ -93,4 +92,9 @@ export async function pickDrumSounds(storage: Storage, songId: string, now: Date
   }
   if (one && usable.length > 1) out.refused.push('A row plays one sound, so only the first file was used.');
   return out;
+}
+
+/** Shows the Files picker and copies what's chosen into the song (`importDrumSounds`). */
+export async function pickDrumSounds(storage: Storage, songId: string, now: Date, one = false): Promise<PickedSounds> {
+  return importDrumSounds(storage, songId, await pickAudioFiles(), now, one);
 }

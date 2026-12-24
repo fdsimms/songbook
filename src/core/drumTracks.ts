@@ -194,3 +194,16 @@ export function movedBassLine(name: string): string {
 export function strandedBass(drums: Drums): boolean {
   return !!drums.instrument?.on && hasBass(drums);
 }
+
+/**
+ * Files dropped on a Drums track, in the order dragged: on a row, it plays the first and each other gets a row
+ * of its own; with no row (or one of the person's own that has since gone), each gets its own.
+ */
+export function dropSounds(song: Song, trackId: string, sound: DrumSound | null, samples: readonly DrumSample[], now: Date): Song {
+  const drums = song.tracks.find((t) => t.id === trackId)?.drums;
+  if (!drums) return song;
+  const onRow = sound !== null && (!isOwnSound(sound) || !!drums.rows?.[sound]) ? sound : null;
+  const rest = onRow ? samples.slice(1) : samples;
+  const first = onRow && samples.length > 0 ? setRowSample(song, trackId, onRow, samples[0], now) : song;
+  return rest.length > 0 ? addOwnRows(first, trackId, rest.map((sample) => ({ sound: ownSound(now), sample })), now) : first;
+}

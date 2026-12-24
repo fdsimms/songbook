@@ -11,11 +11,13 @@ import { canPickAudioFiles } from '../../state/pickAudio';
 import type { Storage } from '../../state/storage';
 import type { DrumPlaying } from '../../state/useDrumPlaying';
 import type { Change } from '../../state/useSong';
+import { DropZone } from '../DropZone';
 import { Body, Button, Label } from '../kit';
 import { SheetModal } from '../SheetModal';
 import { radius, size, space, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { Amount, DrumSampleSheet } from './DrumSampleSheet';
+import { useDrumDrop } from './useDrumDrop';
 
 const WAVE_H = 40;
 
@@ -28,6 +30,7 @@ export function DrumRowSound({ song, storage, track, sound, change, playing, dis
   const c = useColors();
   const [editing, setEditing] = useState(false);
   const busy = useRef(false);
+  const drop = useDrumDrop({ song, storage, track, change, disabled });
   const drums = track.drums;
   if (!drums) return null;
   const row = drums.rows?.[sound];
@@ -58,16 +61,18 @@ export function DrumRowSound({ song, storage, track, sound, change, playing, dis
     <View style={{ gap: space.md }}>
       <View style={{ gap: space.sm }}>
         <Label>Sound</Label>
-        <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.callout, fontWeight: weight.semibold }}>{sample ? sample.name : 'Tinpan kit'}</Text>
-          {sample && storage ? <SmallWave path={storage.library.path(song.id, sample.file)} ensureDownloaded={storage.ensureDownloaded} offset={trimOf(sample).start} length={trimOf(sample).end - trimOf(sample).start} /> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {sample && storage ? <Button title="Edit sound" small disabled={disabled} onPress={() => setEditing(true)} /> : null}
-            {canPickAudioFiles && storage ? <Button title={sample ? 'Change' : 'Use your own file'} small disabled={disabled} accessibilityLabel={sample ? `Change the file for ${name}` : `Use your own file for ${name}`} onPress={() => void choose()} /> : null}
-            {sample && !isOwnSound(sound) ? <Button title="Use kit sound" small disabled={disabled} onPress={() => change((s) => setRowSample(s, track.id, sound, null, new Date()), { now: true })} /> : null}
+        <DropZone onFiles={drop(sound)}>
+          <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+            <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.callout, fontWeight: weight.semibold }}>{sample ? sample.name : 'Tinpan kit'}</Text>
+            {sample && storage ? <SmallWave path={storage.library.path(song.id, sample.file)} ensureDownloaded={storage.ensureDownloaded} offset={trimOf(sample).start} length={trimOf(sample).end - trimOf(sample).start} /> : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+              {sample && storage ? <Button title="Edit sound" small disabled={disabled} onPress={() => setEditing(true)} /> : null}
+              {canPickAudioFiles && storage ? <Button title={sample ? 'Change' : 'Use your own file'} small disabled={disabled} accessibilityLabel={sample ? `Change the file for ${name}` : `Use your own file for ${name}`} onPress={() => void choose()} /> : null}
+              {sample && !isOwnSound(sound) ? <Button title="Use kit sound" small disabled={disabled} onPress={() => change((s) => setRowSample(s, track.id, sound, null, new Date()), { now: true })} /> : null}
+            </View>
+            {!canPickAudioFiles && !sample ? <Body soft style={{ fontSize: size.small }}>Add your own files in the iPhone and Mac app.</Body> : null}
           </View>
-          {!canPickAudioFiles && !sample ? <Body soft style={{ fontSize: size.small }}>Add your own files in the iPhone and Mac app.</Body> : null}
-        </View>
+        </DropZone>
       </View>
       <Amount label="Left or right" value={row?.pan ?? 0} min={-1} max={1} step={0.05} shown={panLabel} disabled={disabled} onDone={(pan) => {
         change((s) => editRow(s, track.id, sound, { pan }, new Date()), { now: true });
