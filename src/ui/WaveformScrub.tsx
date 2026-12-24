@@ -30,7 +30,7 @@ export function WaveformScrub({
   onSeek,
   label,
 }: {
-  peaks: number[] | null;
+  peaks: readonly number[] | null;
   bucket: number;
   /** Seconds the recording or the mix runs. */
   length: number;
