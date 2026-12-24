@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { cleanedSource } from '../../core/clean';
 import {
   DRIFT_LABELS,
   VIBRATO_LABELS,
@@ -28,7 +27,7 @@ import {
   type SungNote,
 } from '../../core/notes';
 import { editSong, editTrack } from '../../core/song';
-import { TUNE_ANALYSIS_RATE, TUNE_HOP, noteCorrections, noteName, scaleNotes, snapOf, tuneOf } from '../../core/tune';
+import { TUNE_ANALYSIS_RATE, TUNE_HOP, noteCorrections, noteName, notesToHear, scaleNotes, snapOf, tuneOf } from '../../core/tune';
 import type { Section, Song, Take, TakeNotes, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { tuneUnavailable } from '../../state/tune';
@@ -81,11 +80,6 @@ export interface NotesStart {
   at: number;
 }
 
-/** The file a take's notes are read from: the one pitch correction tunes, so its frames line up with the edits. */
-export function notesFile(song: Pick<Song, 'id'>, track: Track, take: Take, storage: Storage): string {
-  return storage.library.path(song.id, cleanedSource(track, take) ?? take.file);
-}
-
 export function NotesEditor({
   open,
   onClose,
@@ -122,8 +116,9 @@ export function NotesEditor({
   }, [open, start?.takeId, start?.at]);
   const take = takes.find((t) => t.id === takeId) ?? takes[0] ?? null;
 
-  const path = open && take && storage ? notesFile(song, track, take, storage) : null;
-  const pitchState = useNotePitch(path, take?.duration ?? 0, storage);
+  // The file pitch correction tunes, so its frames line up with the edits.
+  const hear = open && take ? notesToHear(track, take) : null;
+  const pitchState = useNotePitch(hear && storage ? storage.library.path(song.id, hear.file) : null, hear, take?.duration ?? 0, storage);
   const pitch = pitchState?.kind === 'ready' ? pitchState.pitch : null;
 
   const tune = tuneOf(track, song.key);

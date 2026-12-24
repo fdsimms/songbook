@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addTake, addTrack, editTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
-import { playedFile, scheduleOf } from '../../src/core/timeline';
+import { playedAudio, scheduleOf } from '../../src/core/timeline';
 import { detectPitch } from '../../src/core/tuner';
 import {
   MAX_TUNE_SECONDS,
@@ -359,19 +359,19 @@ describe('a tuned track', () => {
 
   it('plays the tuned copy while it is on', () => {
     const { s, trackId } = tunedSong(on());
-    const placed = placeTuned(s, trackId, 'a', 'k1', 'tuned/k1.m4a', NOW);
+    const placed = placeTuned(s, trackId, 'a', { key: 'k1', file: 'tuned/k1.m4a' }, NOW);
     expect(scheduleOf(placed).map((c) => c.file)).toEqual(['tuned/k1.m4a', 'audio/b.m4a', 'tuned/k1.m4a']);
     const off = editTrack(placed, trackId, { tune: on({ on: false }) }, NOW);
     expect(scheduleOf(off).map((c) => c.file)).toEqual(['audio/a.m4a', 'audio/b.m4a', 'audio/a.m4a']);
-    expect(playedFile({}, take('a'))).toBe('audio/a.m4a');
+    expect(playedAudio({}, take('a'), { offset: 1, length: 2 })).toEqual({ file: 'audio/a.m4a', offset: 1 });
   });
 
   it('lets go of copies for takes no longer played, and changes nothing once off', () => {
     const { s, trackId } = tunedSong(on());
     const withStale = { ...s, tracks: s.tracks.map((t) => ({ ...t, tuned: { gone: { key: 'x', file: 'tuned/x.m4a' } } })) };
-    expect(placeTuned(withStale, trackId, 'b', 'k2', 'tuned/k2.m4a', NOW).tracks[0].tuned).toEqual({ b: { key: 'k2', file: 'tuned/k2.m4a' } });
+    expect(placeTuned(withStale, trackId, 'b', { key: 'k2', file: 'tuned/k2.m4a' }, NOW).tracks[0].tuned).toEqual({ b: { key: 'k2', file: 'tuned/k2.m4a' } });
     const off = editTrack(s, trackId, { tune: on({ on: false }) }, NOW);
-    expect(placeTuned(off, trackId, 'a', 'k', 'tuned/k.m4a', NOW)).toBe(off);
+    expect(placeTuned(off, trackId, 'a', { key: 'k', file: 'tuned/k.m4a' }, NOW)).toBe(off);
   });
 
   it('holds up a mix until every take is tuned as set', () => {
@@ -380,12 +380,13 @@ describe('a tuned track', () => {
     expect(stillTuning(s, ['other'])).toBeNull();
     const track = s.tracks[0];
     let done = s;
-    for (const w of tuneWork(s, track)) done = placeTuned(done, trackId, w.take.id, w.key, `tuned/${w.key}.m4a`, NOW);
+    for (const w of tuneWork(s, track)) done = placeTuned(done, trackId, w.take.id, { key: w.key, file: `tuned/${w.key}.m4a` }, NOW);
     expect(stillTuning(done)).toBeNull();
     // Changed since: the copies are out of date again.
     expect(stillTuning(editTrack(done, trackId, { tune: on({ speed: 4 }) }, NOW))).not.toBeNull();
-    // A take too long to tune never will be, so it holds nothing up.
-    const long = { ...done, takes: done.takes.map((t) => (t.id === 'b' ? { ...t, duration: MAX_TUNE_SECONDS + 1, file: 'audio/long.m4a' } : t)) };
+    // A clip too long to tune never will be, so it holds nothing up.
+    const longClips = done.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (c.takeId === 'b' ? { ...c, length: MAX_TUNE_SECONDS + 1 } : c)) }));
+    const long = { ...done, tracks: longClips, takes: done.takes.map((t) => (t.id === 'b' ? { ...t, duration: MAX_TUNE_SECONDS + 1, file: 'audio/long.m4a' } : t)) };
     expect(stillTuning(long)).toBeNull();
   });
 
@@ -398,14 +399,14 @@ describe('a tuned track', () => {
 
   it('refuses a take too long to hold', () => {
     expect(tuneRefusal(take('a', MAX_TUNE_SECONDS))).toBeNull();
-    expect(tuneRefusal({ name: 'Long one', duration: MAX_TUNE_SECONDS + 1 })).toBe('Long one is longer than 5 minutes, the longest take pitch correction can tune.');
+    expect(tuneRefusal({ id: 'a', name: 'Long one', duration: MAX_TUNE_SECONDS + 1 })).toBe('Long one is longer than 5 minutes, the longest take pitch correction can tune.');
   });
 });
 
 describe('song file', () => {
   it('keeps pitch correction and its copies', () => {
     const { s, trackId } = tunedSong({ ...tuneStart('G'), on: true, detailed: true, speed: 1, amount: 2 });
-    const placed = placeTuned(s, trackId, 'a', 'k1', 'tuned/k1.m4a', NOW);
+    const placed = placeTuned(s, trackId, 'a', { key: 'k1', file: 'tuned/k1.m4a' }, NOW);
     const back = parseSong(serializeSong(placed));
     expect(back.tracks[0].tune).toEqual(placed.tracks[0].tune);
     expect(back.tracks[0].tuned).toEqual({ a: { key: 'k1', file: 'tuned/k1.m4a' } });

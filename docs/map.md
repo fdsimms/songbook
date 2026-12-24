@@ -40,6 +40,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - a beat beatboxed into one (beatbox.ts)
 - taking out hiss and hum (clean.ts) and hearing it first (cleanPreview.ts)
 - pitch correction (tune.ts)
+- tuning or cleaning only the parts of a long take that clips play (takeParts.ts)
 - a harmony made from a sung take (harmony.ts)
 - notes changed by hand on top of it (notes.ts)
 - effect plugins on a track (plugins.ts) and the apps Find plugins lists (findPlugins.ts)

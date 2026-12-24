@@ -15,7 +15,7 @@ import {
   songMixOf,
   switchMixVersion,
   updateMixVersion,
-  versionTuneKeys,
+  versionTunes,
 } from '../../src/core/mixVersions';
 import { placeTuned, tracksTuning, tuneStart, tuneWork, tunedFile, withStrength } from '../../src/core/tune';
 import { MOST_VOLUME } from '../../src/core/volume';
@@ -304,7 +304,7 @@ describe('pitch correction', () => {
     const robot = saveMixVersion(tuned(tune(ROBOT)), 'Robot', T1);
     const placed = (s: Song) => {
       const [w] = tuneWork(s, vocal(s));
-      return placeTuned(s, 'vox', 'a', w.key, tunedFile(w.key, 'm4a'), T2);
+      return placeTuned(s, 'vox', 'a', { key: w.key, file: tunedFile(w.key, 'm4a') }, T2);
     };
     const natural = saveMixVersion(placed(withTune(placed(robot), tune(NATURAL))), 'Natural', T1);
     expect(tracksTuning(natural)).toEqual([]);
@@ -318,14 +318,14 @@ describe('pitch correction', () => {
     const lib = new Library(files, '/songs');
     let s = await lib.saveSong(tuned({ ...tune(ROBOT), notes: handNotes }), null);
     s = saveMixVersion(s, 'Robot', T1);
-    const [robotKey] = versionTuneKeys(s);
+    const [{ key: robotKey }] = versionTunes(s);
     // The track now plays Natural, tuned with the same changed notes.
     s = withTune(s, { ...tune(NATURAL), notes: handNotes });
     const [w] = tuneWork(s, vocal(s));
-    s = placeTuned(s, 'vox', 'a', w.key, tunedFile(w.key, 'm4a'), T2);
+    s = placeTuned(s, 'vox', 'a', { key: w.key, file: tunedFile(w.key, 'm4a') }, T2);
     expect(robotKey).not.toBe(w.key);
     // A version with it off has nothing tuned to keep.
-    expect(versionTuneKeys(saveMixVersion(withTune(s, { ...tune(ROBOT, false), notes: handNotes }), 'Off', T2))).toEqual(versionTuneKeys(s));
+    expect(versionTunes(saveMixVersion(withTune(s, { ...tune(ROBOT, false), notes: handNotes }), 'Off', T2))).toEqual(versionTunes(s));
     for (const f of [tunedFile(robotKey, 'caf'), tunedFile(w.key, 'm4a'), 'tuned/stale.m4a']) await files.writeText(lib.path(s.id, f), 'x');
     await lib.cleanTuned(s);
     expect(await files.exists(lib.path(s.id, tunedFile(robotKey, 'caf')))).toBe(true);

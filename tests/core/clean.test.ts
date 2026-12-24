@@ -31,12 +31,13 @@ import {
 } from '../../src/core/clean';
 import { stemsPlan } from '../../src/core/mixdown';
 import { addTake, addTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
-import { playedFile } from '../../src/core/timeline';
+import { playedAudio } from '../../src/core/timeline';
 import { tuneKey, tuneStart, tuneWork } from '../../src/core/tune';
 import type { Song, Take, TrackClean } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 13, 12);
 const RATE = 44100;
+const WHOLE = { offset: 0, length: 3 };
 
 function run<T>(g: Generator<number, T>): T {
   for (;;) {
@@ -360,18 +361,18 @@ describe('a cleaned track', () => {
     const keyB = cleanKey(take('b'), on());
     expect(stillCleaning(s)).toBe("Vocal is still being cleaned. Try again when it's done.");
     expect(stillCleaning(s, [])).toBeNull();
-    let next = placeCleaned(s, trackId, 'a', keyA, `cleaned/${keyA}.m4a`, NOW);
-    next = placeCleaned(next, trackId, 'b', keyB, `cleaned/${keyB}.m4a`, NOW);
+    let next = placeCleaned(s, trackId, 'a', { key: keyA, file: `cleaned/${keyA}.m4a` }, NOW);
+    next = placeCleaned(next, trackId, 'b', { key: keyB, file: `cleaned/${keyB}.m4a` }, NOW);
     expect(stillCleaning(next)).toBeNull();
     next = { ...next, tracks: next.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => c.takeId === 'a') })) };
-    next = placeCleaned(next, trackId, 'a', keyA, `cleaned/${keyA}.m4a`, NOW);
+    next = placeCleaned(next, trackId, 'a', { key: keyA, file: `cleaned/${keyA}.m4a` }, NOW);
     expect(Object.keys(next.tracks[0].cleaned!)).toEqual(['a']);
-    expect(placeCleaned(cleanedSong(undefined).s, trackId, 'a', keyA, 'cleaned/x.m4a', NOW).tracks[0].cleaned).toBeUndefined();
+    expect(placeCleaned(cleanedSong(undefined).s, trackId, 'a', { key: keyA, file: 'cleaned/x.m4a' }, NOW).tracks[0].cleaned).toBeUndefined();
   });
 
-  it("doesn't wait on a take too long to clean", () => {
+  it("doesn't wait on a clip too long to clean", () => {
     const { s } = cleanedSong(on());
-    const long = { ...s, takes: s.takes.map((t) => ({ ...t, duration: MAX_CLEAN_SECONDS + 1 })) };
+    const long = { ...s, takes: s.takes.map((t) => ({ ...t, duration: MAX_CLEAN_SECONDS + 1 })), tracks: s.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => ({ ...c, length: MAX_CLEAN_SECONDS + 1 })) })) };
     expect(stillCleaning(long)).toBeNull();
     expect(cleanRefusal(take('a', MAX_CLEAN_SECONDS + 1))).toBe('a is longer than 5 minutes, the longest take Clean up can clean.');
   });
@@ -381,11 +382,12 @@ describe('a cleaned track', () => {
     const track = s.tracks[0];
     expect(cleanedSource(track, take('a'))).toBeNull();
     const key = cleanKey(take('a'), on());
-    const placed = placeCleaned(s, trackId, 'a', key, `cleaned/${key}.m4a`, NOW).tracks[0];
-    expect(cleanedSource(placed, take('a'))).toBe(`cleaned/${key}.m4a`);
+    const placed = placeCleaned(s, trackId, 'a', { key: key, file: `cleaned/${key}.m4a` }, NOW).tracks[0];
+    expect(cleanedSource(placed, take('a'))?.file).toBe(`cleaned/${key}.m4a`);
     expect(cleanedSource({ ...placed, clean: on({ hiss: 3 }) }, take('a'))).toBeNull();
-    expect(cleanedSource({ ...placed, clean: on({ on: false }) }, take('a'))).toBe('audio/a.m4a');
-    expect(cleanedSource(track, take('a', MAX_CLEAN_SECONDS + 1))).toBe('audio/a.m4a');
+    expect(cleanedSource({ ...placed, clean: on({ on: false }) }, take('a'))).toEqual({ file: 'audio/a.m4a' });
+    const longClips = track.clips.map((c) => ({ ...c, length: MAX_CLEAN_SECONDS + 1 }));
+    expect(cleanedSource({ ...track, clips: longClips }, take('a', MAX_CLEAN_SECONDS + 1))).toEqual({ file: 'audio/a.m4a' });
   });
 });
 
@@ -397,7 +399,7 @@ describe('before pitch correction', () => {
     const both = { ...s, tracks: s.tracks.map((t) => ({ ...t, tune })) };
     expect(tuneWork(both, both.tracks[0])).toEqual([]);
     const key = cleanKey(take('a'), on());
-    const placed = placeCleaned(both, trackId, 'a', key, `cleaned/${key}.m4a`, NOW);
+    const placed = placeCleaned(both, trackId, 'a', { key: key, file: `cleaned/${key}.m4a` }, NOW);
     const work = tuneWork(placed, placed.tracks[0]);
     expect(work.map((w) => [w.take.id, w.file])).toEqual([['a', `cleaned/${key}.m4a`]]);
     expect(work[0].key).toBe(tuneKey({ file: `cleaned/${key}.m4a` }, tune));
@@ -412,10 +414,10 @@ describe('before pitch correction', () => {
   it('plays the tuned copy, else the cleaned one, else the take', () => {
     const cleaned = { a: { key: 'c', file: 'cleaned/c.m4a' } };
     const tuned = { a: { key: 't', file: 'tuned/t.m4a' } };
-    expect(playedFile({ clean: on(), cleaned, tune, tuned }, take('a'))).toBe('tuned/t.m4a');
-    expect(playedFile({ clean: on(), cleaned, tune: { ...tune, on: false }, tuned }, take('a'))).toBe('cleaned/c.m4a');
-    expect(playedFile({ clean: on({ on: false }), cleaned }, take('a'))).toBe('audio/a.m4a');
-    expect(playedFile({ clean: on({ hiss: 0, hum: null }), cleaned }, take('a'))).toBe('audio/a.m4a');
+    expect(playedAudio({ clean: on(), cleaned, tune, tuned }, take('a'), WHOLE).file).toBe('tuned/t.m4a');
+    expect(playedAudio({ clean: on(), cleaned, tune: { ...tune, on: false }, tuned }, take('a'), WHOLE).file).toBe('cleaned/c.m4a');
+    expect(playedAudio({ clean: on({ on: false }), cleaned }, take('a'), WHOLE).file).toBe('audio/a.m4a');
+    expect(playedAudio({ clean: on({ hiss: 0, hum: null }), cleaned }, take('a'), WHOLE).file).toBe('audio/a.m4a');
   });
 
   it('leaves clean up out of stems as recorded', () => {
@@ -444,7 +446,7 @@ describe('a cleaned version of a take', () => {
 describe('song file', () => {
   it('keeps clean up and its copies', () => {
     const { s, trackId } = cleanedSong(on({ hiss: 3, hum: 50 }));
-    const placed = placeCleaned(s, trackId, 'a', 'k1', 'cleaned/k1.m4a', NOW);
+    const placed = placeCleaned(s, trackId, 'a', { key: 'k1', file: 'cleaned/k1.m4a' }, NOW);
     const back = parseSong(serializeSong(placed));
     expect(back.tracks[0].clean).toEqual(on({ hiss: 3, hum: 50 }));
     expect(back.tracks[0].cleaned).toEqual({ a: { key: 'k1', file: 'cleaned/k1.m4a' } });

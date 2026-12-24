@@ -26,7 +26,7 @@ import { KITS, parseKit, serializeKit, type DrumKit } from './drumKits';
 import { sampleFile } from './drumSamples';
 import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
 import { cleanedFile } from './clean';
-import { versionTrackMixes, versionTuneKeys, wholeMixesOf } from './mixVersions';
+import { versionTrackMixes, versionTunes, wholeMixesOf } from './mixVersions';
 import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
 import { tunedFile } from './tune';
@@ -40,7 +40,7 @@ import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
 import { parseDeskWidths, parseDrawerSizes, parsePanelSize } from './layout';
 import { TRACK_PANEL_SECTIONS } from './trackPanel';
-import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
+import type { Album, Setlist, Settings, Song, SongSummary, Take, TakePart } from './types';
 
 /**
  * The songs on disk. Each song is a folder named by its id under the songs folder:
@@ -54,6 +54,8 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *                                   and a note track from its notes. Still named for the first: files
  *                                   already here and on the other device are in it, and renaming it would orphan them
  *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
+ *     <songs>/<id>/cleaned/<key>.m4a  a take cleaned by a track's Clean up (src/core/clean.ts)
+ *     <songs>/<id>/tuned-parts/, cleaned-parts/  the same for a long take: only the parts its clips play (src/core/takeParts.ts)
  *     <songs>/<id>/plugins/<id>-<time>.aupreset  a track's plugin's settings (src/core/plugins.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
  *     <songs>/Recently Deleted/<id>.json, .m4a  a deleted scrap and its recording, until it is emptied (src/core/scrapTrash.ts)
@@ -646,39 +648,43 @@ export class Library {
     await this.cleanMade(song.id, 'drums', known);
   }
 
-  /** Where a take tuned as `key` says already is (`tunedFile`), or null when it hasn't been made on this device or the other. */
-  async findTuned(songId: string, key: string): Promise<string | null> {
-    return this.findMade(songId, (ext) => tunedFile(key, ext));
+  /** Where a take (or the `parts` of it a track plays) tuned as `key` says already is (`tunedFile`), or null when it hasn't been made on this device or the other. */
+  async findTuned(songId: string, key: string, parts: readonly TakePart[] | null): Promise<string | null> {
+    return this.findMade(songId, (ext) => tunedFile(key, ext, parts));
   }
 
   /** Moves a tuned take the engine wrote to `tempPath` into the song as `tunedFile(key)`; returns that file. */
-  async importTuned(songId: string, tempPath: string, key: string): Promise<string> {
-    return this.importMade(songId, tempPath, (ext) => tunedFile(key, ext));
+  async importTuned(songId: string, tempPath: string, key: string, parts: readonly TakePart[] | null): Promise<string> {
+    return this.importMade(songId, tempPath, (ext) => tunedFile(key, ext, parts));
   }
 
   /**
    * Removes tuned takes no track lists, made with settings since changed, unless a mix version would play
-   * them (`versionTuneKeys`), so switching back to one doesn't tune again. Only when a song is opened, as `cleanMadeTakes`.
+   * them (`versionTunes`), so switching back to one doesn't tune again. Only when a song is opened, as `cleanMadeTakes`.
    */
   async cleanTuned(song: Song): Promise<void> {
     const listed = song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file));
-    const versions = versionTuneKeys(song).flatMap((key) => MADE_EXTS.map((ext) => tunedFile(key, ext)));
-    await this.cleanMade(song.id, 'tuned', new Set([...listed, ...versions]));
+    const versions = versionTunes(song).flatMap(({ key, parts }) => MADE_EXTS.map((ext) => tunedFile(key, ext, parts)));
+    const known = new Set([...listed, ...versions]);
+    await this.cleanMade(song.id, 'tuned', known);
+    await this.cleanMade(song.id, 'tuned-parts', known);
   }
 
-  /** Where a take cleaned as `key` says already is (`cleanedFile`), or null when it hasn't been made on this device or the other. */
-  async findCleaned(songId: string, key: string): Promise<string | null> {
-    return this.findMade(songId, (ext) => cleanedFile(key, ext));
+  /** Where a take (or the `parts` of it a track plays) cleaned as `key` says already is (`cleanedFile`), or null when it hasn't been made on this device or the other. */
+  async findCleaned(songId: string, key: string, parts: readonly TakePart[] | null): Promise<string | null> {
+    return this.findMade(songId, (ext) => cleanedFile(key, ext, parts));
   }
 
   /** Moves a cleaned take the engine wrote to `tempPath` into the song as `cleanedFile(key)`; returns that file. */
-  async importCleaned(songId: string, tempPath: string, key: string): Promise<string> {
-    return this.importMade(songId, tempPath, (ext) => cleanedFile(key, ext));
+  async importCleaned(songId: string, tempPath: string, key: string, parts: readonly TakePart[] | null): Promise<string> {
+    return this.importMade(songId, tempPath, (ext) => cleanedFile(key, ext, parts));
   }
 
   /** Removes cleaned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanMadeTakes`. */
   async clearOldCleaned(song: Song): Promise<void> {
-    await this.cleanMade(song.id, 'cleaned', new Set(song.tracks.flatMap((t) => Object.values(t.cleaned ?? {}).map((x) => x.file))));
+    const known = new Set(song.tracks.flatMap((t) => Object.values(t.cleaned ?? {}).map((x) => x.file)));
+    await this.cleanMade(song.id, 'cleaned', known);
+    await this.cleanMade(song.id, 'cleaned-parts', known);
   }
 
   /** Moves a plugin's settings the engine wrote to `tempPath` into the song as `file` (`pluginStateFile`); returns that file. */

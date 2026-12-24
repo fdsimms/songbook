@@ -7,7 +7,7 @@ import { parsePlugins } from './plugins';
 import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { canTune, parseTune, tuneWork } from './tune';
-import type { MixTune, MixVersion, Song, Track, TrackMix, TrackTune } from './types';
+import type { MixTune, MixVersion, Song, TakePart, Track, TrackMix, TrackTune } from './types';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWholeMix } from './wholeMix';
@@ -185,21 +185,21 @@ export function wholeMixesOf(song: Pick<Song, 'wholeMix' | 'mixVersions'>): Pick
 }
 
 /**
- * The tuned copies the versions would play, by their key (`tuneKey`): each track's takes tuned with a
+ * The tuned copies the versions would play, by their key (`tuneKey`) and the parts of a long take they hold: each track's takes tuned with a
  * version's pitch correction and the track's own changed notes. Kept when the song is opened
  * (`Library.cleanTuned`), so switching back to a version plays its tuning without making it again.
  */
-export function versionTuneKeys(song: Song): string[] {
-  const keys = new Set<string>();
+export function versionTunes(song: Song): { key: string; parts: readonly TakePart[] | null }[] {
+  const tunes = new Map<string, readonly TakePart[] | null>();
   for (const v of mixVersionsOf(song)) {
     if (!v.keepsTune) continue;
     for (const t of song.tracks) {
       const kept = v.tracks[t.id]?.tune;
       if (!kept?.on) continue;
-      for (const w of tuneWork(song, { ...t, tune: { ...kept, ...(t.tune?.notes ? { notes: t.tune.notes } : {}) } })) keys.add(w.key);
+      for (const w of tuneWork(song, { ...t, tune: { ...kept, ...(t.tune?.notes ? { notes: t.tune.notes } : {}) } })) tunes.set(w.key, w.reads);
     }
   }
-  return [...keys];
+  return [...tunes].map(([key, parts]) => ({ key, parts }));
 }
 
 // ==== Reading a song file ====

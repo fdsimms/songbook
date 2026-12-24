@@ -43,11 +43,18 @@ export async function readMono(path: string, rate: number, from: number, length:
 
 /** Samples at `rate`, one array or one per channel (one or two), written by the engine to a temporary file as a recording is; returns its path. */
 export async function writeAudio(samples: Float32Array | readonly Float32Array[], rate: number): Promise<string> {
-  const engine = SongAudio!;
   const channels = samples instanceof Float32Array ? [samples] : samples;
-  const id = await engine.openWrite(rate, channels.length);
+  return writeParts(rate, channels.length, 1, () => Promise.resolve(channels));
+}
+
+/** `count` sounds of `channels` channels each at `rate`, written one after another to one temporary file as `writeAudio` writes one. Each is asked for once the one before is written, so only one is held at a time. */
+export async function writeParts(rate: number, channels: number, count: number, make: (i: number) => Promise<readonly Float32Array[]>): Promise<string> {
+  const engine = SongAudio!;
+  const id = await engine.openWrite(rate, channels);
   try {
-    for (const piece of interleavedPieces(channels)) await engine.writeMore(id, pcmToBase64(piece));
+    for (let i = 0; i < count; i++) {
+      for (const piece of interleavedPieces(await make(i))) await engine.writeMore(id, pcmToBase64(piece));
+    }
     return await engine.finishWrite(id);
   } catch (e) {
     void engine.cancelWrite(id).catch(() => undefined);
