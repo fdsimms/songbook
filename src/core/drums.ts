@@ -6,7 +6,7 @@ import { PUNCH_FADE } from './punch';
 import { madePlaced, madeTake, playedOf, rebindMade } from './madeClips';
 import { OUTPUT_RATE, seeded } from './synth';
 import { DRUM_SOUNDS, HIT_VELOCITY, PLAIN_GAIN, anySolo, clampVelocity, levelOfVelocity, loudnessVelocity, noteOf, isOwnSound, rowGain, rowHeard, rowsField, soundsIn, soundsOfSteps, velocityLoudness } from './drumRows';
-import { NO_VOICING, chokeTimes, lowPass, softCutoff, panGain, sampleKey, shapedSeconds, type DrumVoicing } from './drumSamples';
+import { NO_VOICING, chokeTimes, lowPass, softCutoff, panned, sampleKey, shapedSeconds, type DrumVoicing } from './drumSamples';
 import { rowEffectsKey, rowHasEffects, rowMix, rowTail, rowTrack, softClip, type RowSong } from './drumEffects';
 import type { MixEntry } from './timeline';
 import { INSTRUMENT_TAIL, instrumentKey, instrumentOf } from './instruments';
@@ -708,7 +708,8 @@ export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], so
   for (const s of [...new Set(hits.map((h) => h.sound))].sort()) {
     const row = rows[s];
     if (row?.sample) text += `${s}=${sampleKey(row.sample)};`;
-    if (row?.pan) text += `${s}<${row.pan};`;
+    // `s2`: a stereo sound's pan changed (both its sides are heard), and only beats with a sound of the person's own to a side are made again.
+    if (row?.pan) text += `${s}<${row.pan}${row.sample ? 's2' : ''};`;
     if (rowHasEffects(row)) text += `${s}+${rowEffectsKey(row!.effects!, bpm)};`;
   }
   // Only when there are some, so beats made before the 808 keep the names their files have.
@@ -1138,7 +1139,8 @@ export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[]
   const out = Array.from({ length: stereo ? 2 : 1 }, () => new Float32Array(frames));
   // From every hit, so a row rendered on its own is still cut off by the ones left out of it.
   const cuts = chokeTimes(hits, voicing.rows);
-  const duller = new Map<string, readonly Float32Array[]>();
+  /** Each sound as a row plays it, duller for a softer hit and sat where the row is, kept so every hit doesn't make it again. */
+  const heard = new Map<string, readonly Float32Array[]>();
   let cutOff = false;
   for (let h = 0; h < hits.length; h++) {
     const hit = hits[h];
@@ -1148,24 +1150,23 @@ export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[]
     let channels = only && !only(hit.sound) ? undefined : row?.sample ? voicing.samples.get(hit.sound) : isOwnSound(hit.sound) ? undefined : [voices[hit.sound]];
     if (!channels) continue;
     const cutoff = row?.sample?.soft ? softCutoff(hitLoudness(hit)) : null;
-    if (cutoff !== null) {
+    const pan = row?.pan ?? 0;
+    if (cutoff !== null || pan !== 0) {
       const id = `${hit.sound} ${cutoff}`;
-      channels = duller.get(id) ?? lowPass(channels, rate, cutoff);
-      duller.set(id, channels);
+      channels = heard.get(id) ?? panned(cutoff === null ? channels : lowPass(channels, rate, cutoff), pan);
+      heard.set(id, channels);
     }
     const whole = channels[0].length;
     const length = Number.isFinite(cuts[h]) ? Math.min(whole, Math.round(cuts[h] * rate) - at) : whole;
     const fade = Math.min(length, Math.round(rate * 0.005));
     const gain = hitLoudness(hit);
-    const pan = row?.pan ?? 0;
     if (at + length > frames) cutOff = true;
     for (let c = 0; c < out.length; c++) {
       const voice = channels[Math.min(c, channels.length - 1)];
-      const side = gain * panGain(pan, c);
       for (let i = 0; i < length && at + i < frames; i++) {
         if (at + i < 0) continue;
         const end = i >= length - fade && length < whole ? (length - i) / fade : 1;
-        out[c][at + i] += voice[i] * side * end;
+        out[c][at + i] += voice[i] * gain * end;
       }
     }
     if (h % 64 === 63) yield h / hits.length;

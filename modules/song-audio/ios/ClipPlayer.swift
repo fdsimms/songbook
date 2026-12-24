@@ -3,22 +3,18 @@ import AVFoundation
 /// The gain stage a clip with its own volume (`ClipRecord.gain`) plays through, between its player and
 /// its track's chain, so the track's effects hear the clip at its new level. Nil at 1, when the player
 /// goes straight to the chain, unless `live`: playback makes one for every clip, so `setClipGains` can
-/// change a clip's volume while it plays (a stage can't be added to a running engine without a glitch). It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
-/// gain, like `TrackChain.trim`, and carries the same open risk: unconfirmed from Apple's docs that
-/// `globalGain` applies while every band is bypassed. If a clip's volume is never heard, that's why.
-/// `globalGain` goes from -96 to +24 dB, so -36 to +12 fits.
-func clipGainStage(_ gain: Double, engine: AVAudioEngine, live: Bool = false) -> AVAudioUnitEQ? {
+/// change a clip's volume while it plays (a stage can't be added to a running engine without a glitch). It is
+/// the unit a track's own volume is played by (TrackLevel.swift), gliding quicker.
+func clipGainStage(_ gain: Double, engine: AVAudioEngine, live: Bool = false) -> AVAudioUnit? {
   guard gain > 0, live || abs(gain - 1) > 1e-6 else { return nil }
-  let stage = AVAudioUnitEQ(numberOfBands: 1)
-  stage.bands[0].bypass = true
-  stage.bypass = false
-  stage.globalGain = Float(20 * log10(gain))
+  let stage = TrackLevelUnit.make(glide: TrackLevelKernel.clipGlide)
+  TrackLevelUnit.setGain(stage, gain)
   engine.attach(stage)
   return stage
 }
 
 /// Connects a clip's player to its track's chain, through its gain stage when it has one.
-func connectClip(_ player: AVAudioPlayerNode, through stage: AVAudioUnitEQ?, to mixer: AVAudioNode, format: AVAudioFormat, engine: AVAudioEngine) {
+func connectClip(_ player: AVAudioPlayerNode, through stage: AVAudioUnit?, to mixer: AVAudioNode, format: AVAudioFormat, engine: AVAudioEngine) {
   if let stage {
     engine.connect(player, to: stage, format: format)
     engine.connect(stage, to: mixer, format: format)
@@ -55,16 +51,16 @@ enum FadeTimer {
 /// taken off the engine once it has been silent a while.
 final class ClipLeaving {
   let player: AVAudioPlayerNode
-  let stage: AVAudioUnitEQ?
+  let stage: AVAudioUnit?
   /// The host time, in seconds, it is silent from.
   private(set) var gone: Double = .infinity
-  private let level: Float
+  private let level: Double
   private var timer: DispatchSourceTimer?
 
-  init(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?) {
+  init(player: AVAudioPlayerNode, stage: AVAudioUnit?) {
     self.player = player
     self.stage = stage
-    level = stage?.globalGain ?? 0
+    level = stage.map(TrackLevelUnit.gain) ?? 1
   }
 
   deinit { timer?.cancel() }
@@ -76,10 +72,10 @@ final class ClipLeaving {
     timer = FadeTimer.start(at: at, length: fade) { [player, stage, level] left in Self.turn(player, stage, level: level, left: left) }
   }
 
-  /// `left` of the clip's own `level` (dB), from 1 to 0. The player's own volume as well at 0: it reaches the
+  /// `left` of the clip's own `level`, from 1 to 0. The player's own volume as well at 0: it reaches the
   /// mixer only when nothing is between them, which the stage is.
-  static func turn(_ player: AVAudioPlayerNode, _ stage: AVAudioUnitEQ?, level: Float, left: Double) {
-    stage?.globalGain = left <= 0 ? -96 : max(-96, level + Float(20 * log10(left)))
+  static func turn(_ player: AVAudioPlayerNode, _ stage: AVAudioUnit?, level: Double, left: Double) {
+    if let stage { TrackLevelUnit.setGain(stage, level * max(0, left)) }
     if stage == nil || left <= 0 { player.volume = Float(max(0, left)) }
   }
 

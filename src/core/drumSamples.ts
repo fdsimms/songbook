@@ -1,4 +1,5 @@
 import { LEAST_CUTOFF, MOST_CUTOFF, isOwnSound } from './drumRows';
+import { panShares } from './trackLevel';
 import type { DrumRow, DrumSample, DrumSound, Drums } from './types';
 
 /**
@@ -105,15 +106,12 @@ export function shapeSample(channels: readonly Float32Array[], rate: number, s: 
   return shaped;
 }
 
-/** How loud channel `channel` (0 left, 1 right) is for a pan of -1 to 1: the middle is as it was, and a side fades the other away. */
-export function panGain(pan: number, channel: number): number {
-  return channel === 0 ? Math.min(1, 1 - pan) : Math.min(1, 1 + pan);
-}
-
-/** `channels` sat at `pan`, as two: what a row sounds like on its own. The middle is left as it is. */
+/** `channels` sat at `pan` the way a track is (src/core/trackLevel.ts `panShares`), as two: what a row sounds like on its own. The middle is left as it is. */
 export function panned(channels: readonly Float32Array[], pan: number): readonly Float32Array[] {
   if (pan === 0) return channels;
-  return [0, 1].map((c) => channels[Math.min(c, channels.length - 1)].map((v) => v * panGain(pan, c)));
+  const s = panShares(pan);
+  const [left, right] = [channels[0], channels[channels.length - 1]];
+  return [left.map((l, i) => l * s.leftToLeft + right[i] * s.rightToLeft), left.map((l, i) => l * s.leftToRight + right[i] * s.rightToRight)];
 }
 
 /**

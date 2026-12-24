@@ -574,7 +574,7 @@ final class SongReverbBus {
 /// `input`, then go through its plugins that are on and open (`setPlugins`), each followed by a mixer
 /// that turns its sound back into the chain's format, and its effects (EQ, the gate, compression, the
 /// de-esser, saturation, distortion, the filter, echo and reverb), all in the order `MixRecord.order` gives (`rewire`), then
-/// `trim` and `output` for its level and pan, into `destination` (the transport's music mixer, or an
+/// `seat` for its level and pan, and `output`, into `destination` (the transport's music mixer, or an
 /// export's main mixer), and from `output` through `send` into the song reverb and through `echoSend`
 /// into the song echo as well.
 /// Apple's effects are always in place and bypassed while off; the app's own are wired in only while on
@@ -607,10 +607,8 @@ final class TrackChain {
   let filter = AVAudioUnitEQ(numberOfBands: 1)
   let echo = AVAudioUnitDelay()
   let reverb = Reverb2.make()
-  /// The part of the level above unity, as the EQ's overall gain with its one band off: a mixer's
-  /// volume stops at 1. Never bypassed. Unconfirmed without a build: that `globalGain` applies with
-  /// every band bypassed. If a volume past 0 dB sounds no louder, this is why.
-  let trim = AVAudioUnitEQ(numberOfBands: 1)
+  /// The track's volume, up to +24 dB, and its pan (TrackLevel.swift).
+  let seat = TrackLevelUnit.make()
   let output = AVAudioMixerNode()
   /// Silent, from `input` to `output`: keeps the players connected while `rewire` changes what's between.
   let keep = AVAudioMixerNode()
@@ -659,7 +657,7 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine || keepingTime }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, trim, output, keep, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, seat, output, keep, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
@@ -701,8 +699,8 @@ final class TrackChain {
     self.format = format
     self.destination = destination
     for node in nodes { engine.attach(node) }
-    // From input to trim is `rewire`'s, in the usual order until `apply` gives another.
-    engine.connect(trim, to: output, format: format)
+    // From input to seat is `rewire`'s, in the usual order until `apply` gives another.
+    engine.connect(seat, to: output, format: format)
     keep.outputVolume = 0
     engine.connect(keep, to: output, fromBus: 0, toBus: output.nextAvailableInputBus, format: format)
     // To the mix and to the song reverb at once.
@@ -716,9 +714,6 @@ final class TrackChain {
     filter.bands[0].bypass = false
     distortion.bypass = true
     filter.bypass = true
-    trim.bands[0].bypass = true
-    trim.bypass = false
-    trim.globalGain = 0
     gate.bypass = true
     compressor.bypass = true
     rewire()
@@ -871,7 +866,7 @@ final class TrackChain {
     }
   }
 
-  /// Wires input, the effects and the plugins that are on and open, in `order`, then trim. Unconfirmed
+  /// Wires input, the effects and the plugins that are on and open, in `order`, then the seat. Unconfirmed
   /// without a build: that changing these connections while the engine runs (a plugin switched on
   /// mid-song, a step moved in the Order list) is heard as no more than a moment's gap. AVAudioEngine
   /// allows connections to change while it runs; how it sounds isn't known.
@@ -911,7 +906,7 @@ final class TrackChain {
       engine.connect(unit, to: slot.after, format: formats.output)
       last = slot.after
     }
-    link(trim, format)
+    link(seat, format)
     if let first = first {
       LiveWiring.join(input, to: [AVAudioConnectionPoint(node: first.node, bus: 0)], keeping: keep, engine: engine, format: first.format)
     }
@@ -933,7 +928,7 @@ final class TrackChain {
     gain = max(0, m.gain)
     line = m.volumeLine.count % 2 == 0 ? m.volumeLine : []
     level(at: levelAt)
-    output.pan = Float(max(-1, min(1, m.pan)))
+    TrackLevelUnit.setPan(seat, m.pan)
     send.outputVolume = Float(max(0, min(1, m.send)))
     echoSend.outputVolume = Float(max(0, min(1, m.echoSend)))
     let pairs: ([Double]) -> [Double] = { $0.count % 2 == 0 ? $0 : [] }
@@ -1092,23 +1087,15 @@ final class TrackChain {
   /// Sets the pan and the sends for timeline time `t` from their lines, where they have one
   /// (src/core/lines.ts `lineValueAt`, the same formula as `lineDb`).
   func panAndSend(at t: Double) {
-    if panLine.count >= 2 { output.pan = Float(max(-1, min(1, Self.lineDb(panLine, at: t)))) }
+    if panLine.count >= 2 { TrackLevelUnit.setPan(seat, Self.lineDb(panLine, at: t)) }
     if sendLine.count >= 2 { send.outputVolume = Float(max(0, min(1, Self.lineDb(sendLine, at: t)))) }
     if echoSendLine.count >= 2 { echoSend.outputVolume = Float(max(0, min(1, Self.lineDb(echoSendLine, at: t)))) }
   }
 
-  /// Sets the level for timeline time `t`: the track's gain times its volume line there, the part up
-  /// to 1 on the mixer and the rest on `trim`, up to +24 dB in all.
+  /// Sets the level for timeline time `t`: the track's gain times its volume line there, up to +24 dB in all.
   func level(at t: Double) {
     levelAt = t
-    let g = max(0, min(pow(10, 24.0 / 20), gain * pow(10, Self.lineDb(line, at: t) / 20)))
-    if g <= 1 {
-      output.outputVolume = Float(g)
-      if trim.globalGain != 0 { trim.globalGain = 0 }
-    } else {
-      output.outputVolume = 1
-      trim.globalGain = Float(20 * log10(g))
-    }
+    TrackLevelUnit.setGain(seat, gain * pow(10, Self.lineDb(line, at: t) / 20))
   }
 
   /// The line's dB at timeline time `t`, from its points (time, dB, time, dB...): the same formula as
@@ -1362,7 +1349,7 @@ public class SongAudioModule: Module {
   private var songReverb: SongReverbBus?
   /// The whole mix's EQ and Glue the chains and the song reverb go through, made fresh with them by `load`.
   private var wholeMix: WholeMixBus?
-  private var clips: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
+  private var clips: [(player: AVAudioPlayerNode, stage: AVAudioUnit?, file: AVAudioFile, clip: ClipRecord)] = []
   /// Players a `rearrange` put others in the place of, still holding their queues until they are let go, so a
   /// stop in between stops them too.
   private var retiring: [ClipLeaving] = []
@@ -1638,13 +1625,12 @@ public class SongAudioModule: Module {
 
     /// Changes clips' own volumes while playing or stopped (the Clip volume buttons). A clip is found among
     /// the loaded ones by track, file, start and offset; one that isn't there (moved since the load) is
-    /// left, since the next load brings it in. Unconfirmed without a device: that `globalGain` set on a
-    /// stage in a running engine is heard at once, with no click.
+    /// left, since the next load brings it in.
     AsyncFunction("setClipGains") { (clips: [ClipRecord]) in
       for c in clips where c.gain > 0 {
         for loaded in self.clips where loaded.clip.trackId == c.trackId && loaded.clip.path == c.path
           && abs(loaded.clip.start - c.start) < 1e-6 && abs(loaded.clip.offset - c.offset) < 1e-6 {
-          loaded.stage?.globalGain = Float(20 * log10(c.gain))
+          if let stage = loaded.stage { TrackLevelUnit.setGain(stage, c.gain) }
         }
       }
     }.runOnQueue(.main)
@@ -2831,7 +2817,7 @@ public class SongAudioModule: Module {
     reanchor()
     // `at` is in the new run's time, which is `shift` on from the one playing.
     let host = try leadTo(plan.at - plan.shift)
-    var next: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
+    var next: [(player: AVAudioPlayerNode, stage: AVAudioUnit?, file: AVAudioFile, clip: ClipRecord)] = []
     var fresh: [ClipLeaving] = []
     var going = Set(clips.indices)
     do {
@@ -2879,8 +2865,7 @@ public class SongAudioModule: Module {
       }
     }
     for (i, kept) in plan.kept.enumerated() where kept >= 0 && plan.clips[i].gain > 0 {
-      let gain = Float(20 * log10(plan.clips[i].gain))
-      if let stage = next[i].stage, stage.globalGain != gain { stage.globalGain = gain }
+      if let stage = next[i].stage { TrackLevelUnit.setGain(stage, plan.clips[i].gain) }
     }
     clips = next
     if plan.shift != 0 {
