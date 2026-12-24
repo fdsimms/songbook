@@ -20,7 +20,7 @@ const light = {
   raised: '#FFFFFF',
   ink: '#16130F',
   inkSoft: '#59524A',
-  /** Dates, hints and placeholders. This and `inkSoft` keep a contrast of 4.5 on every background they sit on (tests/contrast.test.ts); the share extension has its own copy. */
+  /** Dates, hints and placeholders. This and `inkSoft` keep a contrast of 4.5 on every background they sit on (tests/contrast.test.ts); the share extension has its own copy of `inkSoft`. */
   inkFaint: '#6E675F',
   border: '#E8E3DB',
   /** The panel docked under or beside the timeline (PanelDock.tsx). */

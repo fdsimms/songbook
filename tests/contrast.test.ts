@@ -4,7 +4,7 @@ import { mix, SONG_COLORS } from '../src/core/songColor';
 
 /**
  * Small gray text has to be readable: 4.5 to 1 is the usual minimum (WCAG). Read from the source, since
- * src/ui/theme.ts can't load here. The share extension is Swift and keeps its own copy of the grays.
+ * src/ui/theme.ts can't load here. The share extension is Swift and keeps its own copy of the gray it uses.
  */
 const theme = readFileSync('src/ui/theme.ts', 'utf8');
 const swift = readFileSync('targets/share/ShareViewController.swift', 'utf8');
@@ -41,10 +41,8 @@ describe('gray text', () => {
   });
 
   it('is the same in the share extension', () => {
-    for (const ink of ['inkSoft', 'inkFaint']) {
-      const line = swift.split('\n').find((l) => l.includes(`let ${ink} =`)) ?? '';
-      expect([...line.matchAll(/0x([0-9A-F]{6})/g)].map((m) => `#${m[1]}`)).toEqual([dark[ink], light[ink]]);
-    }
+    const line = swift.split('\n').find((l) => l.includes('let inkSoft =')) ?? '';
+    expect([...line.matchAll(/0x([0-9A-F]{6})/g)].map((m) => `#${m[1]}`)).toEqual([dark.inkSoft, light.inkSoft]);
   });
 });
 

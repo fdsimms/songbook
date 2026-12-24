@@ -1,6 +1,7 @@
 const path = require('path');
 const { withXcodeProject } = require('@expo/config-plugins');
 const { APP_GROUP_ID } = require('./withAppGroup');
+const { extensionFonts, fontsPlistEntry } = require('./lib/extensionFont');
 const { addAppExtensionTarget } = require('./lib/nativeTarget');
 
 // Adds the widget extension that holds the Recent songs widget and the "Record an idea" control
@@ -12,10 +13,6 @@ const TARGET_NAME = 'TinpanWidget';
 const DEPLOYMENT_TARGET = '18.0';
 const TARGET_DIR = path.join(__dirname, '..', 'targets', 'widget');
 const MODULE_DIR = path.join(__dirname, '..', 'modules', 'song-files', 'ios');
-const FONT_DIR = path.join(__dirname, '..', 'assets', 'fonts');
-// Tinpan's default font, which the widget is set in: an extension can't use the fonts built into its app.
-// RecentSongs.swift names the faces.
-const FONT_FILES = ['FamiljenGrotesk_400Regular.ttf', 'FamiljenGrotesk_700Bold.ttf'];
 const SWIFT_FILES = [
   { dir: TARGET_DIR, name: 'TinpanControls.swift' },
   { dir: TARGET_DIR, name: 'RecentSongs.swift' },
@@ -54,10 +51,7 @@ function widgetInfoPlist() {
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
-	<key>UIAppFonts</key>
-	<array>
-${FONT_FILES.map((name) => `		<string>${name}</string>`).join('\n')}
-	</array>
+${fontsPlistEntry}
 </dict>
 </plist>
 `;
@@ -88,7 +82,7 @@ const withWidgetExtension = (config) =>
       bundleIdentifier: `${config.ios?.bundleIdentifier}.${TARGET_NAME}`,
       deploymentTarget: DEPLOYMENT_TARGET,
       sourceFiles: SWIFT_FILES,
-      resourceFolders: FONT_FILES.map((name) => ({ dir: FONT_DIR, name })),
+      resourceFolders: extensionFonts,
       infoPlist: widgetInfoPlist(),
       entitlements: widgetEntitlements(),
       frameworks: ['WidgetKit.framework', 'SwiftUI.framework', 'AppIntents.framework'],

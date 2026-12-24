@@ -66,18 +66,15 @@ export const SHARE_SONGS = 8;
 
 /**
  * The songs the share extension (targets/share) offers under "Add to a song": the ones changed last,
- * with their colors for the dot beside each. A separate file from the widget's, so a longer list
+ * each a block in its color, as on the widget. A separate file from the widget's, so a longer list
  * doesn't redraw the widget. The extension only reads it and writes the chosen id into the recording's
  * details (`InboxPlan`, src/core/inbox.ts).
  */
 export function shareSongsJson(songs: readonly SongSummary[]): string {
   return JSON.stringify({
-    version: 1,
+    version: 2,
     songs: sortSongs(songs, 'edited')
       .slice(0, SHARE_SONGS)
-      .map((s) => {
-        const color = songColorOf(s);
-        return { id: s.id, title: s.title, light: color.light, dark: color.dark };
-      }),
+      .map((s) => ({ id: s.id, title: s.title, color: songColorOf(s).dark })),
   });
 }

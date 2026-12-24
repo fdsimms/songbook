@@ -11,6 +11,7 @@ import { widgetJson, widgetWave } from '../src/core/widget';
  */
 const swift = readFileSync('targets/widget/RecentSongs.swift', 'utf8');
 const plugin = readFileSync('plugins/withWidgetExtension.js', 'utf8');
+const fonts = readFileSync('plugins/lib/extensionFont.js', 'utf8');
 const theme = readFileSync('src/ui/theme.ts', 'utf8');
 
 const themeColor = (start: string, name: string) => {
@@ -54,7 +55,9 @@ describe("the widget's font", () => {
 
   it('is added to the widget for every face the widget names', () => {
     expect(named.length).toBeGreaterThan(0);
-    const list = /const FONT_FILES = \[([^\]]*)\]/.exec(plugin)![1];
+    const list = /const FONT_FILES = \[([^\]]*)\]/.exec(fonts)![1];
+    expect(plugin).toContain('extensionFonts');
+    expect(plugin).toContain('${fontsPlistEntry}');
     for (const name of named) {
       const file = fontFaces().find((f) => f.name === name)?.file;
       expect(file, name).toBeDefined();

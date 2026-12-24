@@ -398,6 +398,7 @@ Pure TypeScript, tested.
 - MatchText.tsx (a song list row's lyric line with the searched words in bold on a tint)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
 - SetlistRows.tsx (a setlist's songs and breaks, and how long it takes)
+- WalkthroughPicture.tsx (the picture on each step of How Tinpan works: the button it means, with a ball bouncing on it)
 - SetlistGigSheet.tsx (the key and capo one song of a setlist is played in, how long it takes and its note, from its row)
 - PerformBar.tsx (everything over the words in the performance view, on one line when it's sideways)
 - DragRows.tsx (a list put in order by dragging its rows by a handle: a track's effects, a setlist, an album; and the scroll view that follows the drag)
@@ -438,14 +439,15 @@ All Swift.
 
 ## targets/
 
-- share: the share extension
+- share: the share extension, whose card is set in the app's font and draws songs as blocks
 - widget: the Recent songs widget and the "Record an idea" control
 
-Added at prebuild by plugins/withShareExtension.js and plugins/withWidgetExtension.js.
+Added at prebuild by plugins/withShareExtension.js and plugins/withWidgetExtension.js, each with its own copy of the
+app's font (plugins/lib/extensionFont.js).
 
 ## tests/
 
 - vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
-- the grays' contrast, and the share extension's copy of them (contrast.test.ts)
-- the widget's copy of the app's colors, its font and the fields of its file (widgetSwift.test.ts)
+- the grays' contrast, and the share extension's copy of the one it uses (contrast.test.ts)
+- the widget's copy of the app's colors, its font and the fields of its file (widgetSwift.test.ts), and the same for the share extension's card (shareSwift.test.ts)
 - checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, and noLooseTokens.test.ts for corners, text sizes and gaps written as numbers)

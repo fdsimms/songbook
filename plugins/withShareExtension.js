@@ -1,6 +1,7 @@
 const path = require('path');
 const { withXcodeProject } = require('@expo/config-plugins');
 const { APP_GROUP_ID } = require('./withAppGroup');
+const { extensionFonts, fontsPlistEntry } = require('./lib/extensionFont');
 const { addAppExtensionTarget } = require('./lib/nativeTarget');
 
 // Adds "Tinpan" to other apps' share sheets, into the generated Xcode project at prebuild. Sharing
@@ -55,6 +56,7 @@ function shareInfoPlist() {
 			<string>SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments, $attachment, ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio").@count &gt;= 1).@count &gt;= 1</string>
 		</dict>
 	</dict>
+${fontsPlistEntry}
 </dict>
 </plist>
 `;
@@ -84,6 +86,7 @@ const withShareExtension = (config) =>
       bundleIdentifier: `${config.ios?.bundleIdentifier}.${TARGET_NAME}`,
       deploymentTarget: DEPLOYMENT_TARGET,
       sourceFiles: SWIFT_FILES,
+      resourceFolders: extensionFonts,
       infoPlist: shareInfoPlist(),
       entitlements: shareEntitlements(),
       frameworks: ['UIKit.framework', 'Foundation.framework', 'UniformTypeIdentifiers.framework'],
