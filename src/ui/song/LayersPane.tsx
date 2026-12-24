@@ -6,14 +6,13 @@ import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInst
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, editSection, mixLoop, newSection } from '../../core/loop';
 import { dragRange, grabRange, rangeIsOn, rangeLoop, rangeOver, type LoopRange, type RangeGrab } from '../../core/loopRange';
-import { deskMiddle, deskPanes, narrowTracks, panelShare, sheetPlacement, trackColumn, tracksChrome } from '../../core/layout';
+import { deskMiddle, deskPanes, editorLeaves, narrowTracks, panelShare, panelSizeKey, sheetPlacement, trackColumn, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
-import { DrumBeats } from './DrumBeats';
-import { NoteEntry } from './NoteEntry';
+import { BeatPanel } from './BeatPanel';
+import { NoteEntryPanel } from './NoteEntryPanel';
 import { useTracksFromFiles } from './AddTracksFromFiles';
-import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { steppedOn } from '../../core/detents';
@@ -36,7 +35,7 @@ import { MixCheckPanel } from './MixCheck';
 import type { OpenFromCheck } from './MixFixes';
 import { tracksViewFor } from '../../core/mixer';
 import { ComparePanel } from './ComparePanel';
-import { Mixer, type MixerOpen } from './Mixer';
+import { PhoneMixer, type MixerOpen } from './Mixer';
 import { LineLanes, withPointAdded } from './OverTheSong';
 import { shownLineKind, type LineKind } from '../../core/lines';
 import { useClipBoard } from '../../state/clipboard';
@@ -52,7 +51,7 @@ import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
-import { useDrumInspector, useReportDrumInspector, useReportInspectorShown } from './DrumInspector';
+import { useReportInspectorShown } from './DeskReports';
 import { MoreMenu } from '../MoreMenu';
 import { snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
@@ -95,7 +94,10 @@ import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
 import type { LayersTarget } from '../../core/songSearch';
 import { useLayersFocus, useTrackCommands } from './TrackCommands';
+import { DeskDrawer, useDrawer } from './DeskDrawer';
+import type { NoteView } from './useNoteEntry';
 import { EffectPanel } from './EffectPanel';
+import { EffectsPanel } from './EffectsPanel';
 import type { EffectStep } from '../../core/effectOrder';
 import { reopenSpotlight } from '../Spotlight';
 
@@ -199,14 +201,14 @@ export function LayersPane({
   const levels = useDuckLevels(song, storage);
   const [selection, setSelection] = useState<Selection>(null);
   const [viewW, setViewW] = useState(300);
-  // The size of the area the panel shares with the timeline (the transport and Keys panel are outside it, so a tall panel can't reach under them) and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
+  // The size of the area the panel shares with the timeline (the transport is outside it, so a tall panel can't reach under it) and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
-  const drumInspector = useDrumInspector();
-  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths, drumInspector).inspector.size);
+  const inspectorW = deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size;
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
-  const inspector = split && dock.edge === 'right';
+  const drawer = useDrawer(split, settings, updateSettings);
+  const inspector = split && settings.deskInspector;
   const narrow = narrowTracks(settings.trackWidth, win.width, win.height, split ? deskMiddle(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths) : win.width);
   // Rows set by a pinch up and down (src/core/trackHeight.ts). A compact row has room for the narrow controls only.
   const rowH = trackRowHeight(settings.trackHeight);
@@ -252,26 +254,19 @@ export function LayersPane({
   function addDrums() {
     const track = newDrumTrack(song, new Date());
     change((s) => addTrack(s, track, new Date()), { now: true });
-    setSelection({ kind: 'track', id: track.id });
+    openPart(track.id);
   }
-  // The note track whose notes are being entered (src/ui/song/NoteEntry.tsx).
-  const [noteEntry, setNoteEntry] = useState<string | null>(null);
-  // The note track being played on the keyboard in place of its panel (src/ui/song/PlayKeys.tsx).
-  const [keysOpen, setKeysOpen] = useState<string | null>(null);
+  // Which view a Keys track's notes are in (src/ui/song/useNoteEntry.ts), the same for every Keys track.
+  const usualNotes: NoteView = split ? 'roll' : 'grid';
+  const [noteView, setNoteView] = useState<NoteView>(usualNotes);
   function addKeys() {
     const track = newNoteTrack(keysName(song), new Date());
     change((s) => addTrack(s, track, new Date()), { now: true });
-    setSelection({ kind: 'track', id: track.id });
-    setNoteEntry(track.id);
+    openPart(track.id);
   }
   const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
   const toggleWords = () => void updateSettings({ wordsLane: !settings.wordsLane });
   const wordsTitle = settings.wordsLane ? 'Hide the words and chords' : 'Show the words and chords';
-  // Where the panel's handle left it, kept as a share of the pane so it holds its proportion when the window or the phone turns.
-  const onPanelResize = useCallback(
-    (size: number) => void updateSettings({ panelSize: { ...settings.panelSize, [dock.edge]: panelShare(size, pane, dock.edge) } }),
-    [updateSettings, settings.panelSize, dock.edge, pane],
-  );
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -429,8 +424,6 @@ export function LayersPane({
   const clipTrack = selectedClip ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selectedClip.id)) ?? null : null;
   const [scope, setScope] = useState<PanelScope>('clip');
   const showTrack = selectedClip && clipTrack && scope === 'track' ? clipTrack : selectedClip ? null : selectedTrack;
-  // The inspector opens wider for a Drums track's beats (`deskPanes`).
-  useReportDrumInspector(!!showTrack?.drums);
   useReportInspectorShown(inspector);
   const scopeSwitch = selectedClip && clipTrack ? <ScopeSwitch scope={scope} onChange={setScope} /> : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
@@ -511,24 +504,41 @@ export function LayersPane({
     setPinching(false);
   }
 
-  // Timeline or Mixer (Mixer.tsx), with one selection for both. Opening something only one of them shows
+  // Timeline or Mixer on a phone (Mixer.tsx), and the drawer's Mixer in a roomy window, with one selection for both. Opening something only one of them shows
   // switches to it, and switching puts away what only the other showed (`tracksViewFor`).
-  const mixing = settings.tracksView === 'mixer' && song.tracks.length > 0;
+  const mixing = !split && settings.tracksView === 'mixer' && song.tracks.length > 0;
   function showView(view: Settings['tracksView']) {
     if (selection && tracksViewFor(selection.kind, view) !== view) setSelection(null);
     void updateSettings({ tracksView: view });
   }
   function open(target: NonNullable<Selection>) {
     setSelection(target);
+    if (split) return void (tracksViewFor(target.kind, 'timeline') === 'mixer' && drawer.show('mixer'));
     const view = tracksViewFor(target.kind, settings.tracksView);
     if (view !== settings.tracksView) void updateSettings({ tracksView: view });
   }
+  // A track's effects: a panel of their own on a phone (EffectsPanel.tsx), the drawer in a roomy window, whose own panel at the bottom makes way for it.
+  function openEffects(id: string) {
+    showTrackIn('effects', id);
+    if (!split) void updateSettings({ trackPanel: 'effects' });
+  }
+  // A Drums track's beat or a Keys track's notes: in the drawer of a roomy window. On a phone the beat is at the top of the track's panel, and the notes have the panel to themselves (NoteEntryPanel.tsx).
+  function openPart(id: string, notes?: NoteView) {
+    showTrackIn('part', id);
+    if (notes) setNoteView(notes);
+    // A beat is there whichever section is open, as long as it isn't the effects in its place.
+    if (!split) void updateSettings({ trackPanel: 'notes' });
+  }
+  function showTrackIn(tab: 'effects' | 'part', id: string) {
+    setDocked(id);
+    if (split && !inspector) setSelection(null);
+    else if (showTrack?.id !== id) setSelection({ kind: 'track', id });
+    if (split) drawer.show(tab);
+  }
   // A tap in the mixer opens what it names, or closes it when it's already open, as a tap on a track's name does.
   function openFromMixer(target: MixerOpen) {
-    if (target.kind === 'trackEffects') {
-      setSelection({ kind: 'track', id: target.id });
-      void updateSettings({ trackPanel: 'effects' });
-    } else if (target.kind === 'track') setSelection(pickTrack(selection, target.id));
+    if (target.kind === 'trackEffects') openEffects(target.id);
+    else if (target.kind === 'track') setSelection(pickTrack(selection, target.id));
     else if (target.kind === 'effect') setSelection(selection?.kind === 'effect' && selection.track === target.track && selection.effect === target.effect ? null : target);
     else setSelection(selection?.kind === target.kind ? null : target);
   }
@@ -701,8 +711,20 @@ export function LayersPane({
     onDrop: (id, drop) => change((s) => setGroup(s, id, drop.kind === 'join' ? drop.group.id : null, new Date()), { now: true }),
   });
 
-  // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
-  const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
+  // A phone shows a track's effects in a panel of their own, in place of its settings.
+  const effectsShown = !!showTrack && !split && settings.trackPanel === 'effects';
+  // What the drawer is about: the picked track, a picked clip's or effect's, or the last one that was.
+  const drawerTrack = selectedTrack ?? effectTrack ?? clipTrack ?? dockTrack;
+  // And a Keys track's notes in one of their own. These and a beat need the height more than the timeline does.
+  const notesShown = !!showTrack?.notes && !split && settings.trackPanel === 'notes';
+  const editorShown = effectsShown || notesShown || (!!showTrack?.drums && !split);
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, inspectorW, editorShown ? editorLeaves(rowH, pane.height) : null, notesShown);
+  // Where the panel's handle left it, kept as a share of the pane so it holds its proportion when the window or the phone turns.
+  const sizeKey = panelSizeKey(dock.edge, editorShown);
+  const onPanelResize = useCallback(
+    (size: number) => void updateSettings({ panelSize: { ...settings.panelSize, [sizeKey]: panelShare(size, pane, dock.edge) } }),
+    [updateSettings, settings.panelSize, sizeKey, dock.edge, pane],
+  );
   const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip && clipPanelShown : selection.kind === 'clips' ? false : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'effect' ? !!effectTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
   // Whether a panel was docked at the last render: one coming into view grows in, one that only changes what it shows stays put.
   const dockWas = useRef(false);
@@ -722,11 +744,16 @@ export function LayersPane({
     return () => cancelAnimationFrame(frame);
   }, [rowH]);
   const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : selection.kind === 'effect' ? `${selection.track}:${selection.effect}` : ''}` : '';
-  const rowInView = useRowInView(page, selectedKey, () => {
+  // A track's editor taking the place of its settings is another panel, as tall as it opens, so the lane is shown again.
+  const panelKey = effectsShown ? `${selectedKey} effects` : notesShown ? `${selectedKey} notes` : selectedKey;
+  const rowInView = useRowInView(page, panelKey, () => {
     if (!selection || mixing || selection.kind === 'section' || selection.kind === 'merge') return null;
     const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;
     const lane = lanes.findIndex((l) => l.track?.id === trackId);
-    return lane < 0 ? null : rowsTop.current + lanesTop + rowTop(rows, lane) - rowH / 2;
+    if (lane < 0) return null;
+    // Half of the row above it shows too, where the panel leaves room for that.
+    const visible = pane.height - (dock.edge === 'bottom' ? dock.size : 0);
+    return rowsTop.current + lanesTop + rowTop(rows, lane) - Math.max(0, Math.min(rowH / 2, (visible - rowH) / 2));
   });
   // A newly selected clip opens on its own controls, with its panel put away.
   useEffect(() => {
@@ -751,11 +778,20 @@ export function LayersPane({
             <TrackAccent song={song} track={clipTrack}>
               <ClipPanel song={song} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={running} />
             </TrackAccent>
+          ) : showTrack && effectsShown ? (
+            <TrackAccent song={song} track={showTrack}>
+              <EffectsPanel key={showTrack.id} song={song} track={showTrack} storage={storage} change={change} playing={songPlaying} playback={playback} onBack={() => void updateSettings({ trackPanel: null })} onDone={() => setSelection(null)} scopeSwitch={scopeSwitch} />
+            </TrackAccent>
+          ) : showTrack && notesShown ? (
+            <TrackAccent song={song} track={showTrack}>
+              <NoteEntryPanel key={showTrack.id} song={song} storage={storage} track={showTrack} color={trackColor(song, showTrack).block} change={change} transport={transport} loopRange={loopRange} onLoop={setLoop} view={noteView} onView={setNoteView} onSeek={seek} keys={keysPlayback} onBack={() => void updateSettings({ trackPanel: null })} onClose={() => setSelection(null)} />
+            </TrackAccent>
           ) : showTrack ? (
             <TrackAccent song={song} track={showTrack}>
             <View style={{ gap: space.md }}>
-            {showTrack.drums ? (
-              <DrumBeats
+            {showTrack.drums && !split ? (
+              <BeatPanel
+                key={showTrack.id}
                 song={song}
                 storage={storage}
                 track={showTrack}
@@ -765,17 +801,16 @@ export function LayersPane({
                 disabled={recording}
                 loopRange={loopRange}
                 onLoop={setLoop}
+                onClose={() => setSelection(null)}
               />
             ) : null}
-            {showTrack.notes ? <NoteVoice song={song} storage={storage} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} onPlay={() => setKeysOpen(showTrack.id)} /> : null}
+            {showTrack.notes ? <NoteVoice song={song} storage={storage} track={showTrack} change={change} disabled={running} onEdit={() => openPart(showTrack.id, noteView === 'play' ? usualNotes : noteView)} onPlay={() => openPart(showTrack.id, 'play')} /> : null}
             <TrackPanel
               key={showTrack.id}
               song={song}
               storage={storage}
               track={showTrack}
               songKey={song.key}
-              bpm={song.bpm}
-              beatsPerBar={song.beatsPerBar}
               change={change}
               onDone={() => setSelection(null)}
               onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: showTrack.id }) : undefined}
@@ -790,6 +825,8 @@ export function LayersPane({
               onHear={(take) => void transport.playTake(take)}
               section={settings.trackPanel}
               onSection={(trackPanel) => void updateSettings({ trackPanel })}
+              onEffects={() => openEffects(showTrack.id)}
+              onPart={split && showTrack.drums ? () => openPart(showTrack.id) : undefined}
               scopeSwitch={scopeSwitch}
             />
             </View>
@@ -862,7 +899,7 @@ export function LayersPane({
               onSettings={inspector ? undefined : () => setClipPanel(!clipPanel)}
               onCopy={canPickClip(song, selectedClip.id) ? () => void copy([selectedClip.id]) : undefined}
               onPickSeveral={canPickClip(song, selectedClip.id) ? () => setPicked([selectedClip.id]) : undefined}
-              made={clipTrack && isMadeTrack(clipTrack) ? { edit: clipTrack.drums ? 'Edit beats' : 'Edit notes', onEdit: () => { setScope('track'); setClipPanel(true); }, onlyClip: clipTrack.clips.length === 1 } : undefined}
+              made={clipTrack && isMadeTrack(clipTrack) ? { edit: clipTrack.drums ? 'Edit beats' : 'Edit notes', onEdit: () => openPart(clipTrack.id), onlyClip: clipTrack.clips.length === 1 } : undefined}
               onDone={() => setSelection(null)}
               iconsOnly={!words}
             >
@@ -874,7 +911,7 @@ export function LayersPane({
             </ClipsStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-            {song.tracks.length === 0 ? null : chrome.oneRowToolbar ? (
+            {song.tracks.length === 0 || split ? null : chrome.oneRowToolbar ? (
               // A phone's row has room for a round button, not the two words.
               <Button
                 icon="slider.vertical.3"
@@ -1029,7 +1066,7 @@ export function LayersPane({
         ) : null}
         <SongHint tab="tracks" song={song} mixer={mixing} style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }} />
         {mixing ? (
-          <Mixer song={song} change={change} selected={selection} onOpen={openFromMixer} comparing={transport.comparing} mono={transport.mono} onMono={transport.setMono} raw={transport.raw} onRaw={transport.setRaw} />
+          <PhoneMixer song={song} change={change} transport={transport} selected={selection} onOpen={openFromMixer} />
         ) : (
         <View onLayout={(e) => (rowsTop.current = e.nativeEvent.layout.y)} style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
@@ -1078,10 +1115,7 @@ export function LayersPane({
                     if (column !== 'tiles' || hasPanel || dockTrack?.id === track.id) setSelection(pickTrack(selection, track.id));
                     setDocked(track.id);
                   }}
-                  onEffects={() => {
-                    setSelection({ kind: 'track', id: track.id });
-                    void updateSettings({ trackPanel: 'effects' });
-                  }}
+                  onEffects={() => openEffects(track.id)}
                   onArm={() => setArmed(armed === track.id ? 'new' : track.id)}
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
                   onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
@@ -1294,24 +1328,27 @@ export function LayersPane({
                   ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.'
                   : column === 'tiles'
                   ? "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's picture for its volume, mute, solo and record, then Sound for its effects."
-                  : "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's name for its effects."}
+                  : "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's name for its settings and effects."}
               </Text>
             </View>
           </View>
         ) : null}
       </HeldScrollView>
-      {hasPanel && (!keysTrack || inspector) ? (
-        <PanelDock key={selectedKey} rise={!dockWas.current} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={closePanel}>
+      {hasPanel ? (
+        <PanelDock key={panelKey} fill={notesShown} rise={!dockWas.current} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={closePanel}>
           {panel}
         </PanelDock>
       ) : inspector ? (
-        <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : mixing ? "Tap a strip's name or an effect, and its settings show here." : picking ? PICKING_HINT : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
+        <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : drawer.mixing ? "Tap a strip's name or an effect, and its settings show here." : picking ? PICKING_HINT : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name, or a clip to trim, fade, split or copy it. Its settings show here."} />
       ) : null}
       <CopiedNote copied={copied} />
       </View>
-      {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} playback={keysPlayback} /> : null}
 
-      {column === 'tiles' && dockTrack && !mixing && !hasPanel && !keysTrack ? (
+      {drawer.shown && drawerTrack && (!hasPanel || inspector) ? (
+        <DeskDrawer song={song} track={drawerTrack} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} selected={selection} onOpen={openFromMixer} playing={songPlaying} playback={playback} recording={recording} loopRange={loopRange} onLoop={setLoop} noteView={noteView} onNoteView={setNoteView} onSeek={seek} keys={keysPlayback} />
+      ) : null}
+
+      {column === 'tiles' && dockTrack && !mixing && !hasPanel ? (
         <TrackDock
           track={dockTrack}
           color={trackColor(song, dockTrack).block}
@@ -1339,7 +1376,6 @@ export function LayersPane({
       />}
       {fromFiles.sheet}
       {grouping.sheet}
-      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} transport={transport} /> : null}
     </View>
     </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>

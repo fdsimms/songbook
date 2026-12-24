@@ -4,11 +4,14 @@
  * its own text: it's as tall as it is at the default size, or as its lines need when they're drawn larger.
  */
 
-/** The fader's height on a phone, and the tallest a roomy window grows it. */
+/** The fader's height on a phone, and the tallest the drawer of a roomy window grows it. */
 export const FADER_H = 200;
 const FADER_MAX = 340;
-/** What the rest of the mixer and the screen above it take at the default text size, so the faders can use the height left. */
-const CHROME_H = 600;
+/** A strip's own padding, the gaps between its parts, and the line under its fader. */
+const STRIP_SPACE_H = 20 + 4 * 8;
+/** The most effect chips a strip shows, and as many as it does on a phone. */
+const CHIPS_MOST = 4;
+const CHIPS_PHONE = 3;
 /** The widest a strip grows when the row has room, so a two-track song isn't two slabs. */
 const STRIP_MAX = 150;
 /** What of a strip doesn't grow with the text: the gap around it, its padding, its fader and the gap beside that. */
@@ -21,6 +24,8 @@ export const CHIP_GAP = 4;
 export interface MixerParts {
   name: number;
   chip: number;
+  /** How many effects a strip lists before the last says how many more. */
+  chips: number;
   /** All of a strip's effect chips. */
   effects: number;
   buttons: number;
@@ -30,19 +35,26 @@ export interface MixerParts {
 
 const atLeast = (usual: number, needed: number) => Math.max(usual, Math.ceil(needed));
 
-/** `scale`: how much larger than its own size text draws (`useTextScale`). `chips`: how many effects a strip shows. */
-export function mixerParts(scale: number, roomy: boolean, windowHeight: number, chips: number): MixerParts {
+/**
+ * `scale`: how much larger than its own size text draws (`useTextScale`). `room`: how tall the strips may be in the
+ * drawer, or null on a phone, where the page scrolls: the effects a strip lists fill it first, then its fader. Never
+ * less than the fader and knobs need, so a drawer dragged short scrolls.
+ */
+export function mixerParts(scale: number, room: number | null): MixerParts {
   // The name's two lines of 15 and the line under it of 12.
   const name = atLeast(50, 42 * scale);
   const chip = atLeast(23, 13 * scale + 6);
   const buttons = atLeast(28, 14 * 1.3 * scale + 4);
-  const effects = chips * chip + (chips - 1) * CHIP_GAP;
-  const grown = name - 50 + (buttons - 28) + chips * (chip - 23);
   // Three knobs of 34 with a name and an amount under each, 8 apart; or two lines of heading, four tracks of two lines each and "and 2 more".
   const beside = Math.max(3 * (36 + 24 * scale) + 16, 11 * 12 * scale + 10);
   const least = atLeast(FADER_H, beside);
-  const fader = roomy ? Math.max(least, Math.min(FADER_MAX, Math.round(windowHeight - CHROME_H - grown))) : least;
-  return { name, chip, effects, buttons, fader };
+  const listed = (n: number) => n * chip + (n - 1) * CHIP_GAP;
+  const left = room === null ? 0 : room - STRIP_SPACE_H - Math.ceil(13 * scale) - name - buttons;
+  let chips = room === null ? CHIPS_PHONE : CHIPS_MOST;
+  while (room !== null && chips > 1 && listed(chips) + least > left) chips -= 1;
+  const effects = listed(chips);
+  const fader = room === null ? least : Math.max(least, Math.min(FADER_MAX, Math.floor(left - effects)));
+  return { name, chip, chips, effects, buttons, fader };
 }
 
 /** A strip's width: enough for its text, and more in a roomy window with room to spare (`rowWidth`, 0 before it's measured). */
@@ -52,10 +64,9 @@ export function stripWidth(scale: number, roomy: boolean, rowWidth: number, stri
   return Math.max(least, Math.min(STRIP_MAX, Math.floor(rowWidth / strips)));
 }
 
-/** Compare, Hear raw, Mix versions and Check the mix are set two by two in a mixer narrower than this at the default text size, so their names are whole. */
+/** Compare, Hear raw, Mix versions and Check the mix are set two by two on a phone narrower than this at the default text size, so their names are whole. */
 const ONE_ROW_FROM = 640;
 
-/** `width`: the mixer's own, not the window's, since the lyrics and the inspector can be beside it. */
 export function mixerButtonsInPairs(width: number, scale: number): boolean {
   return width < ONE_ROW_FROM * scale;
 }

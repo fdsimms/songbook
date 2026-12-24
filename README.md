@@ -51,12 +51,13 @@ synth.
 - **Words over the tracks**: a row along the top of the timeline shows each lyric line, with its chords, where the take on
   the timeline sings it (from the words Tinpan heard in it), and a ball that bounces along them while the song plays. Without
   heard words, the ball bounces on the beat. The quotation marks beside Section hide the row.
-- **Mixer**: Mixer at the top of the Tracks tab (on a phone, the sliders button) shows every track as a
+- **Mixer**: in a wide window it's in a drawer along the bottom, beside the picked track's effects and its beat or notes.
+  On a phone, the sliders button at the top of the Tracks tab opens it. It shows every track as a
   strip side by side, scrolling sideways: its fader and meter, left and right, mute and solo, how much
   goes to the song reverb and song echo (turn its knob, or tap the number to type one), and the effects that are on, in the order they play. Tap an
   effect to open it, or a strip's name for the track's panel. The song reverb, the song echo and the
   whole mix have strips at the end, and Compare, Mix versions and Check the mix are above the strips.
-  Timeline switches back.
+  On a phone, Timeline switches back.
 - **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
   track's effects, so a quiet line or a take recorded hotter than the rest can be matched by ear.
   Split at the playhead first to change one line. The clip's waveform follows, with its dB on it.
@@ -85,10 +86,12 @@ synth.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
   and its recordings over the whole song when it's stopped. A pitch that stands out all through the
   recordings shows as "Rings out at 420 Hz", with Cut it to add a narrow cut there.
-  A track's panel lists its effects, plugins included, in the order they play, each one line saying
-  what it's set to until it's opened, and any of them can be dragged earlier or later (compression
-  before an amp plugin, say, or EQ after distortion). Each one hears what the one above it made. The
-  ones that are off wait under Add an effect. Drag the panel's handle up to make it taller.
+  Effects shows a card for each of a track's effects, plugins included, numbered in the order they play, with its main
+  knob. Tap a card's name for the rest of its settings and a picture of what it does to a sound, which changes as the
+  knobs turn (in a wide window, the picture is always there), or touch and hold it to drag it earlier or later (compression
+  before an amp plugin, say, or EQ after distortion). Each one hears what the one before it made. The
+  ones that aren't used wait under Add an effect. On a phone they open under the track, and in a wide window they
+  sit side by side in the drawer along the bottom. Drag the handle up to make either taller.
 - **Turn down under another track**: a track can go down a few dB while another one sounds and come
   back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
@@ -130,14 +133,14 @@ synth.
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
   Nothing is recorded onto it. Add synth track (under + on a phone, with Add audio track and Add drums) makes an empty Keys track and opens where notes
-  are entered by hand, and Edit notes on the track opens it again. A phone opens a step grid: a row for each
-  note of the song's key and a square for each sixteenth note, tapped on and off, with Lower and Higher for the
-  octave and Longer notes for how long a new note is. A roomy window opens a piano roll: tap to add a note, drag
-  to move it, drag its right end to change its length, with a snap to the beat, a loudness for the note picked,
-  and copy, octave and delete. A switch at the top changes between the two. A tapped note is heard at once.
+  are entered by hand, and Edit notes on the track opens it again. The notes open under the tracks, in the track's color,
+  with the song's chords over the bars. A phone opens a step grid: a row for each
+  note of the song's key and a square for each sixteenth note, tapped on and off, with arrows for the
+  octave and Longer notes to tap where a note starts, then where it ends. A wide window opens a piano roll: tap to add a note, drag
+  to move it, drag its right end to change its length, with a snap to the beat, a loudness for the note picked
+  (in a wide window, a bar for every note's loudness too), and copy, octave and remove. A switch at the top changes between the two. A tapped note is heard at once.
   Play, the switch's third choice, is a keyboard to play the track live, in its sound and through its
-  effects, while the song plays or not; Play the keys on the track opens the same keyboard under the
-  timeline. It fits as many keys as the window is wide (three octaves or more on a phone turned
+  effects, while the song plays or not; Play the keys on the track opens it too. It fits as many keys as the window is wide (three octaves or more on a phone turned
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
   even muted or with another track soloed. Record on the keyboard plays the song from the playhead after
   the count-in (or records at once while it plays), and Stop adds what you played to the track's notes,
@@ -147,7 +150,7 @@ synth.
   you played it, with the song stopped (a pause of more than five seconds starts a new run). While a keyboard is open, a MIDI keyboard
   plugged in (or paired over Bluetooth) plays it too, its sustain pedal included, and the screen names it.
   On the Mac, or with a keyboard attached, the letters play it the way a piano is laid out: A to ' are the
-  white keys and W E T Y U O P the black ones, printed on the keys they play under a line in the song's
+  white keys and W E T Y U O P the black ones, printed on the keys they play under a line in the track's
   color, with Z and X moving them an octave and C and V playing softer or louder. Notes played either way
   light up and are recorded like a touch. Bring in a MIDI file, in a Keys track's Notes card, brings in a MIDI
   file's notes, on the song's beats when it has a tempo, keeping their rhythm (so a file in the song's time
@@ -159,14 +162,14 @@ synth.
   Notes that would start before the song does are left out, and the card says how many.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
-  a hit and another for a louder one. Add a sound adds a crash, a tambourine, a shaker or sleigh bells. Touch and hold a hit
+  a loud hit, which fills its square, another for a soft one, which is smaller, and a third to clear it. Add a sound adds a crash, a tambourine, a shaker or sleigh bells. Touch and hold a hit
   to set its loudness (1 to 127) or roll it. Tap a sound's name to hear it and open its settings: mute, solo, its
-  loudness in every beat, moving it to a track of its own, or taking it out. Sound at the top picks what the beats
+  loudness in every beat, moving it to a track of its own, or taking it out. The button at the top that says Tinpan kit picks what the beats
   play on: Tinpan's kit, or a drum app on this device that works as a plugin, with its presets and controls. In an
   app each sound plays its usual note, and you can change it a note at a time, on pads, or by hitting a MIDI pad.
   Picking an app moves 808 notes to a track of their own, and the song still plays on a device without the app. The
   tap pads and a MIDI pad or keyboard play whichever sound is picked, and add hits to the beat while the song plays. Replace a beat with a ready-made one (Rock, Pop, Four on the
-  floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. An 808 bass has a grid of its own, two octaves
+  floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar. In a wide window the beat is in the drawer along the bottom. An 808 bass has a grid of its own, two octaves
   shown one at a time: tap a note, and tap it again to slide into the next. Drive adds higher tones so it's heard on
   a small speaker, and Slide sets how long a slide takes. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's

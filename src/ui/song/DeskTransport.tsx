@@ -119,6 +119,8 @@ export function DeskToolbar({
   onLyrics,
   inspectorShown,
   onInspector,
+  drawerShown,
+  onDrawer,
   canUndo,
   onUndo,
   canRedo,
@@ -142,6 +144,9 @@ export function DeskToolbar({
   onLyrics: () => void;
   inspectorShown: boolean;
   onInspector: () => void;
+  /** The drawer along the bottom of Tracks (DeskDrawer.tsx), which Takes doesn't have. */
+  drawerShown: boolean;
+  onDrawer: () => void;
   canUndo: boolean;
   onUndo: () => void;
   canRedo: boolean;
@@ -293,6 +298,7 @@ export function DeskToolbar({
         />
         <View style={{ width: space.sm }} />
         <ToolButton icon="sidebar.left" fallback="◧" label={lyricsShown ? 'Hide the lyrics' : 'Show the lyrics'} on={lyricsShown} onPress={onLyrics} />
+        <ToolButton icon="rectangle.bottomthird.inset.filled" fallback="⬓" label={drawerShown ? 'Hide the drawer' : 'Show the drawer'} disabled={view !== 'layers'} on={drawerShown && view === 'layers'} onPress={onDrawer} />
         <ToolButton icon="sidebar.right" fallback="◨" label={inspectorShown ? 'Hide the inspector' : 'Show the inspector'} on={inspectorShown} onPress={onInspector} />
         {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
         <ToolButton icon="magnifyingglass" fallback="⌕" label="Search" disabled={lockBack} onPress={openSpotlight} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRUM_SOUNDS, HIT_VELOCITY, PLAIN_GAIN, STANDARD_NOTE, STARTING_ROWS, bankOf, drumNoteName, hitShade, levelOfVelocity, loudnessVelocity, noteOf, padBanks, padRows, rowFields, rowGain, rowHeard, rowsField, soundOfNote, velocityLoudness } from '../../src/core/drumRows';
+import { DRUM_SOUNDS, HIT_VELOCITY, PLAIN_GAIN, STANDARD_NOTE, STARTING_ROWS, bankOf, drumNoteName, hitSize, levelOfVelocity, loudnessVelocity, noteOf, padBanks, padRows, rowFields, rowGain, rowHeard, rowsField, soundOfNote, velocityLoudness } from '../../src/core/drumRows';
 
 describe('notes', () => {
   it('gives each row a usual note of its own, and a set one instead', () => {
@@ -43,9 +43,14 @@ describe("a hit's loudness", () => {
     expect(velocityLoudness(HIT_VELOCITY[2])).toBe(1);
     for (let v = 1; v < 127; v++) {
       expect(velocityLoudness(v + 1)).toBeGreaterThan(velocityLoudness(v));
-      expect(hitShade(v + 1)).toBeGreaterThanOrEqual(hitShade(v));
+      expect(hitSize(v + 1)).toBeGreaterThanOrEqual(hitSize(v));
       expect(loudnessVelocity(velocityLoudness(v))).toBe(v);
     }
+  });
+
+  it('fills the square for a loud hit and about half of it for a plain one', () => {
+    expect([hitSize(127), hitSize(HIT_VELOCITY[2]), hitSize(HIT_VELOCITY[1])]).toEqual([1, 1, 0.52]);
+    expect(hitSize(1)).toBeGreaterThan(0.25);
   });
 
   it('holds what an app is told to what MIDI has', () => {

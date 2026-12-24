@@ -28,6 +28,9 @@ export function useFaderTouch({
   shown,
   landed,
   moved,
+  onMove,
+  onCancel,
+  onReset,
   onDone,
 }: {
   label: string;
@@ -39,6 +42,11 @@ export function useFaderTouch({
   shown: (value: number) => string;
   landed?: (x: number, y: number) => number;
   moved: (start: number, dx: number, dy: number) => number;
+  /** As the finger moves it, for a picture beside it to follow, and once the touch is taken away instead of let go. */
+  onMove?: (value: number) => void;
+  onCancel?: () => void;
+  /** What a double tap does when that isn't `rest`: a knob whose arc grows from its least, put back to what it started at. */
+  onReset?: () => void;
   onDone: (value: number) => void;
 }): { value: number; dragging: boolean; props: ViewProps } {
   const holdDown = useScrollHold('down');
@@ -46,8 +54,8 @@ export function useFaderTouch({
   const [live, setLive] = useState(value);
   useEffect(() => setLive(value), [value]);
   const [dragging, setDragging] = useState(false);
-  const latest = useRef({ live, value, rest, follows, landed, moved, onDone });
-  latest.current = { live, value, rest, follows, landed, moved, onDone };
+  const latest = useRef({ live, value, rest, follows, landed, moved, onMove, onCancel, onReset, onDone });
+  latest.current = { live, value, rest, follows, landed, moved, onMove, onCancel, onReset, onDone };
   // The finger it follows (the first to land on it) and where that landed. Raw touches, not a PanResponder: the
   // responder system gives one view the touch at a time, so a second finger on another fader was ignored.
   const finger = useRef<number | null>(null);
@@ -90,6 +98,7 @@ export function useFaderTouch({
           tap();
         }
         setLive(v);
+        latest.current.onMove?.(v);
       },
       onTouchEnd: (e: GestureResponderEvent) => {
         const t = mine(e);
@@ -105,8 +114,11 @@ export function useFaderTouch({
         } else if (now - lastTap.current < DOUBLE_TAP_MS) {
           lastTap.current = 0;
           tap();
-          setLive(latest.current.rest);
-          latest.current.onDone(latest.current.rest);
+          if (latest.current.onReset) latest.current.onReset();
+          else {
+            setLive(latest.current.rest);
+            latest.current.onDone(latest.current.rest);
+          }
         } else lastTap.current = now;
         fingerLifted();
       },
@@ -117,6 +129,7 @@ export function useFaderTouch({
         fingerLifted();
         setDragging(false);
         setLive(latest.current.value);
+        latest.current.onCancel?.();
       },
     };
   }, [holdDown, holdAcross]);

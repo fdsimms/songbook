@@ -9,12 +9,13 @@ import { scaleNotes, tuneStart } from './tune';
 import type { Note, Song, TuneScale } from './types';
 
 /**
- * Entering notes by hand: the two screens that write a note track's notes (src/ui/song/NoteEntry.tsx), and
- * the maths under them, so a screen only draws and passes a finger's position here. The step grid (a
- * phone) turns one square on or off at a time, a sixteenth note each, in the rows of the song's scale. The
- * piano roll (a roomy window) draws every note as a bar on a keyboard, and snaps what is added, moved or
+ * Entering notes by hand: the two ways a note track's notes are written (src/ui/song/NoteStage.tsx), and
+ * the maths under them, so a screen only draws and passes a finger's position here. The step grid turns
+ * one square on or off at a time, a sixteenth note each, in the rows of the song's scale. The piano roll
+ * draws every note as a bar on a keyboard, and snaps what is added, moved or
  * stretched to a grid from Tighten (src/core/tighten.ts). Both end in the operations of
- * src/core/noteTrack.ts, so every edit is the same edit however it was made.
+ * src/core/noteTrack.ts, so every edit is the same edit however it was made. What's drawn around them (the
+ * chords over the bars, the loudness under the roll) is src/core/noteView.ts.
  */
 
 // ==== A new track ====
@@ -119,8 +120,14 @@ export function entryKey(songKey: string): EntryKey {
   return start.scale === 'chromatic' ? { tonic: 0, scale: 'major' } : { tonic: start.tonic, scale: start.scale };
 }
 
-/** Rows of the step grid. */
-export const STEP_ROWS = 8;
+/** The fewest rows of the step grid: the scale from its first note to the one before it comes round again. */
+const FEWEST_STEP_ROWS = 7;
+
+/** How many rows of the step grid fit `height`, each at least `least` tall and no taller than `most`, and how tall that makes them. */
+export function stepRowsIn(height: number, least: number, most: number): { count: number; rowH: number } {
+  const count = Math.max(FEWEST_STEP_ROWS, Math.floor(height / least));
+  return { count, rowH: Math.max(least, Math.min(most, Math.floor(height / count))) };
+}
 
 /** The lowest `bottom` the octave buttons reach, and the highest. */
 export const LOWEST_BOTTOM = 12;
@@ -144,7 +151,7 @@ export function startBottom(notes: readonly Note[]): number {
  * and any pitch outside the scale that a note in `notes` already has between them, so a note put in
  * elsewhere (by hand on the piano roll, or found in a recording) is never hidden on the grid.
  */
-export function gridRows(key: EntryKey, bottom: number, notes: readonly Note[], count: number = STEP_ROWS): number[] {
+export function gridRows(key: EntryKey, bottom: number, notes: readonly Note[], count: number): number[] {
   const inScale = new Set(scaleNotes(key.tonic, key.scale));
   const rows: number[] = [];
   for (let p = Math.max(0, bottom); p <= HIGHEST_PITCH && rows.length < count; p++) if (inScale.has(p % 12)) rows.push(p);
@@ -157,20 +164,6 @@ export function gridRows(key: EntryKey, bottom: number, notes: readonly Note[], 
 
 // ==== The step grid ====
 
-/** How long a note entered on the step grid is, in steps: what the Longer notes control goes through. */
-export const NOTE_LENGTHS: readonly number[] = [1, 2, 3, 4, 6, 8, 16];
-
-/** The next length after `steps`, going back to the first after the last. */
-export function nextLength(steps: number): number {
-  const i = NOTE_LENGTHS.indexOf(steps);
-  return NOTE_LENGTHS[(i + 1) % NOTE_LENGTHS.length];
-}
-
-/** "1 square", "4 squares". */
-export function lengthLabel(steps: number): string {
-  return steps === 1 ? '1 square' : `${steps} squares`;
-}
-
 /** The steps a note covers, counted from bar 1 (negative in a pickup before it): from the step nearest its start, for at least one. */
 function stepsCovered(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, n: Note): { from: number; to: number } {
   const s = stepSeconds(song);
@@ -178,6 +171,13 @@ function stepsCovered(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatU
   const one = barOneOf(song);
   const from = globalStepOf(song, n.start);
   return { from, to: Math.max(from + 1, Math.round((n.start + n.length - one) / s)) };
+}
+
+/** A square of the grid. */
+export interface Square {
+  bar: number;
+  step: number;
+  pitch: number;
 }
 
 export type CellState = 'off' | 'start' | 'held';
@@ -192,7 +192,27 @@ export function notesAtCell(notes: readonly Note[], song: Pick<Song, 'bpm' | 'be
   });
 }
 
-/** How a square is drawn: on where a note starts, lighter where one carries on from an earlier square, off otherwise. */
+/** A note as one block over the squares of `bar` it covers, first to last. `starts` and `ends` are false where it goes on past the bar's edge. */
+export interface StepBlock {
+  id: string;
+  pitch: number;
+  first: number;
+  last: number;
+  starts: boolean;
+  ends: boolean;
+}
+
+export function stepBlocks(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, bar: number): StepBlock[] {
+  const n = stepsPerBar(song);
+  const line = bar * n;
+  return notes.flatMap((note) => {
+    const { from, to } = stepsCovered(song, note);
+    if (to <= line || from >= line + n) return [];
+    return [{ id: note.id, pitch: note.pitch, first: Math.max(0, from - line), last: Math.min(n, to - line) - 1, starts: from >= line, ends: to <= line + n }];
+  });
+}
+
+/** What a square says it is: where a note starts, one carrying on from an earlier square, or off. */
 export function cellState(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, bar: number, step: number, pitch: number): CellState {
   const here = notesAtCell(notes, song, bar, step, pitch);
   if (here.length === 0) return 'off';
@@ -200,16 +220,13 @@ export function cellState(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beat
   return here.some((n) => stepsCovered(song, n).from === at) ? 'start' : 'held';
 }
 
-/**
- * Tapping a square: a note covering it is taken out, otherwise a note of `lengthSteps` squares starts
- * there. Says which note was added, so the screen can let it be heard.
- */
+/** Tapping a square: a note covering it is taken out, otherwise a note a square long starts there. Says which note was added, so the screen can let it be heard. `id` is for a screen that needs the new note's before the edit is applied. */
 export function toggleCell(
   notes: readonly Note[],
   song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>,
-  at: { bar: number; step: number; pitch: number },
-  lengthSteps: number,
+  at: Square,
   now: Date,
+  id: string = newId(now),
 ): { notes: Note[]; added: Note | null } {
   const s = stepSeconds(song);
   if (s === null) return { notes: [...notes], added: null };
@@ -217,8 +234,32 @@ export function toggleCell(
   if (covering.length > 0) return { notes: deleteNotes(notes, covering.map((n) => n.id)), added: null };
   // A square of a pickup bar before the song's start can't have a note.
   if (!stepInSong(song, at.bar, at.step)) return { notes: [...notes], added: null };
-  const made = addNote(notes, { pitch: at.pitch, start: stepTime(song, at.bar, at.step), length: Math.max(1, lengthSteps) * s }, now);
+  const made = addNote(notes, { pitch: at.pitch, start: stepTime(song, at.bar, at.step), length: s }, now, id);
   return { notes: made.notes, added: made.note };
+}
+
+/**
+ * Tapping a square with Longer notes on, two taps a note: the first starts one there, or takes hold of the note
+ * already there, and the second says the square it goes to the end of. `waiting` is the note taken hold of, by id. A
+ * tap in another row, or before where it starts, starts over with that square.
+ */
+export function tapLonger(
+  notes: readonly Note[],
+  song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>,
+  waiting: string | null,
+  at: Square,
+  now: Date,
+  id: string = newId(now),
+): { notes: Note[]; waiting: string | null; added: Note | null } {
+  const s = stepSeconds(song);
+  if (s === null) return { notes: [...notes], waiting: null, added: null };
+  const held = notes.find((n) => n.id === waiting);
+  if (held && held.pitch === at.pitch && at.bar * stepsPerBar(song) + at.step >= stepsCovered(song, held).from)
+    return { notes: resizeNote(notes, held.id, stepTime(song, at.bar, at.step + 1) - held.start), waiting: null, added: null };
+  const here = notesAtCell(notes, song, at.bar, at.step, at.pitch);
+  if (here.length > 0) return { notes: [...notes], waiting: here[here.length - 1].id, added: null };
+  const made = toggleCell(notes, song, at, now, id);
+  return { notes: made.notes, waiting: made.added?.id ?? null, added: made.added };
 }
 
 /** How wide each square of the step grid is, and where each starts: `width` points shared out with `gap` between squares of a group and `groupGap` between groups (`stepGroups` in src/core/drums.ts). */
@@ -235,14 +276,6 @@ export function stepColumns(groups: readonly number[], width: number, gap: numbe
     }
   });
   return { x, w };
-}
-
-/** Where a fractional step (2.5 is halfway through the third) is drawn across, for the playhead. */
-export function stepX(columns: { x: number[]; w: number }, at: number): number {
-  const last = columns.x.length - 1;
-  const from = Math.min(last + 1, Math.max(0, at));
-  const i = Math.min(last, Math.floor(from));
-  return (columns.x[i] ?? 0) + (from - i) * columns.w;
 }
 
 // ==== The piano roll ====
@@ -263,27 +296,46 @@ export interface RollGeometry {
   rows: number;
 }
 
-/** The bars across the roll at once. */
-export const BARS_SHOWN = 2;
+/** About how wide a bar is in the roll, so a wide window has more bars at once rather than wider ones. */
+const ROLL_BAR_W = 280;
 
-/** Points a second that fit `BARS_SHOWN` bars in a roll `width` wide, never so few that a sixteenth is a sliver. */
+/** The bars across a roll `width` wide at once: two on a phone, more in a wide window. */
+export function rollBars(width: number): number {
+  return Math.max(2, Math.round(width / ROLL_BAR_W));
+}
+
+/** Points a second that fit `rollBars` bars in a roll `width` wide, never so few that a sixteenth is a sliver. */
 export function rollPps(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, width: number): number {
   const bar = barSeconds(song);
-  return bar > 0 ? Math.max(8, width / (BARS_SHOWN * bar)) : 100;
+  return bar > 0 ? Math.max(8, width / (rollBars(width) * bar)) : 100;
 }
 
-/** Rows the roll shows: two octaves. */
-export const ROLL_ROWS = 24;
+/** The lowest and highest note the roll scrolls to, C1 to B7, most of a piano. A track with notes past either has room for them too. */
+const ROLL_LOW = 24;
+const ROLL_HIGH = 107;
 
-/** A roll showing two octaves from the octave `bottom` is in. */
-export function rollGeometry(bottom: number, pps: number, rowH: number): RollGeometry {
-  const low = Math.floor(bottom / 12) * 12;
-  return { pps, rowH, top: Math.min(HIGHEST_PITCH, low + ROLL_ROWS - 1), rows: ROLL_ROWS };
+/** A roll with every pitch it scrolls to, in whole octaves. */
+export function rollGeometry(notes: readonly Note[], pps: number, rowH: number): RollGeometry {
+  const low = Math.min(ROLL_LOW, ...notes.map((n) => Math.floor(n.pitch / 12) * 12));
+  const top = Math.min(HIGHEST_PITCH, Math.max(ROLL_HIGH, ...notes.map((n) => Math.floor(n.pitch / 12) * 12 + 11)));
+  return { pps, rowH, top, rows: top - low + 1 };
 }
 
-/** The lowest pitch drawn. */
-export function rollLow(g: RollGeometry): number {
-  return g.top - g.rows + 1;
+/** The pitches an empty roll opens around: C3 to C4. */
+const EMPTY_AROUND = [48, 54, 60];
+
+/**
+ * How far down the roll is scrolled when it opens, in a view `height` tall: with the notes near `from` (seconds, the
+ * bars it opens on) in the middle of it, or all of them when none are near. More than fit are centered on their middle one.
+ */
+export function rollScrollY(g: RollGeometry, notes: readonly Note[], from: number, seconds: number, height: number): number {
+  const near = notes.filter((n) => n.start < from + seconds && n.start + n.length > from);
+  const pitches = notes.length === 0 ? EMPTY_AROUND : (near.length > 0 ? near : notes).map((n) => n.pitch).sort((a, b) => a - b);
+  const low = pitches[0];
+  const high = pitches[pitches.length - 1];
+  const fits = (high - low + 1) * g.rowH <= height;
+  const middle = fits ? (pitchToY(g, high) + pitchToY(g, low) + g.rowH) / 2 : pitchToY(g, pitches[Math.floor(pitches.length / 2)]) + g.rowH / 2;
+  return Math.round(Math.max(0, Math.min(g.rows * g.rowH - height, middle - height / 2)));
 }
 
 /** Whether a key is black, for the keyboard strip and the shading of its row. */
@@ -330,29 +382,6 @@ export function hitTest(notes: readonly Note[], g: RollGeometry, x: number, y: n
     return { kind: x >= r.x + r.w - Math.min(EDGE_WIDTH, r.w / 3) ? 'resize' : 'move', id: n.id };
   }
   return { kind: 'empty' };
-}
-
-/** The size of the bubble over a picked note (Duplicate and Delete), in points. */
-export const NOTE_BUBBLE = { w: 200, h: 44 };
-/** The space between a picked note and its bubble. */
-const BUBBLE_GAP = 6;
-/** The space kept between the bubble and the sides of the roll. */
-const BUBBLE_MARGIN = 4;
-
-/**
- * Where the bubble over the picked note `n` goes, from the top-left of the visible part of the roll: centered
- * over the note and kept inside the roll's sides, above it, or below it for a note in the top rows. Null when
- * the note is scrolled out of view or on a pitch the roll doesn't draw, as the note isn't drawn either.
- * `scrollX` is how far the roll is scrolled sideways, and `viewW` how wide it is.
- */
-export function bubbleSpot(g: RollGeometry, n: Pick<Note, 'pitch' | 'start' | 'length'>, scrollX: number, viewW: number): { left: number; top: number } | null {
-  if (n.pitch < rollLow(g) || n.pitch > g.top) return null;
-  const r = noteRect(g, n);
-  if (r.x + r.w <= scrollX || r.x >= scrollX + viewW) return null;
-  const centered = r.x + r.w / 2 - scrollX - NOTE_BUBBLE.w / 2;
-  const left = Math.max(BUBBLE_MARGIN, Math.min(centered, viewW - NOTE_BUBBLE.w - BUBBLE_MARGIN));
-  const above = r.y - NOTE_BUBBLE.h - BUBBLE_GAP;
-  return { left, top: above >= 0 ? above : r.y + r.h + BUBBLE_GAP };
 }
 
 /** The length of one snap (`ROLL_SNAPS`) in seconds on the song's time signature (`gridSeconds`), or null for no snap (or no tempo). */

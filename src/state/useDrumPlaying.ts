@@ -51,7 +51,7 @@ export function useDrumPlaying({ song, storage, track, change, transport, onLear
   // Tinpan's kit is held ready whichever is picked, for the 808 and for an app that isn't on this device.
   useDrumHits();
   const sound = keysSoundOf(track);
-  const active = usePlayKeys(song, storage, track.id, sound);
+  const active = usePlayKeys(song, storage, track.id, sound, 'asMixed');
   const instrument = sound.instrument;
   const failure = usePluginFailure(track.id, instrument?.id ?? '');
   const opening = useInstrumentOpening();

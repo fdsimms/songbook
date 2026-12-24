@@ -11,8 +11,8 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { useBlockColor } from './TrackAccent';
 
 /**
- * The pieces every effect's settings are built from, on a track (Effects.tsx), its EQ (EqPanel.tsx), the
- * song reverb and the whole mix.
+ * The pieces a panel's settings are built from: named sliders, switches and folds, and how a number is typed. An
+ * effect's own knobs and choices are on its card (EffectCardParts.tsx).
  */
 
 export const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -36,6 +36,8 @@ export const typedDb: Typing = { unit: 'dB', initial: (v) => String(Math.round(v
 export const typedSeconds: Typing = { unit: 's', initial: (v) => String(Math.round(v * 10) / 10), toValue: (n) => n, example: '2.4' };
 /** A slider in seconds that is shown in milliseconds. */
 export const typedMs: Typing = { unit: 'ms', initial: (v) => String(Math.round(v * 1000)), toValue: (n) => n / 1000, example: '20' };
+/** How loud a note is, as MIDI counts it. */
+export const typedLoudness: Typing = { unit: '', initial: (v) => String(Math.round(v)), toValue: (n) => n, hint: 'From 1 to 127.', example: '90' };
 
 export function SubLabel({ children }: { children: string }) {
   return <Label>{children}</Label>;
@@ -61,106 +63,65 @@ export function HelpLabel({ name, text, children }: { name: string; text?: strin
 export { strengthReadout } from '../../core/effects';
 
 /**
- * How an effect sits in a track's list of effects (EffectStrip.tsx): one line saying what it's set to
- * until it's opened, its place in the order, and the handle it's dragged by to move it. Without
- * one, an effect is a switch with its settings under it while it's on (the whole mix, the song reverb, the song echo).
+ * How Clean up and Pitch correction sit in Fix the recording (TrackPanel.tsx): one line saying what it's set to until
+ * it's opened. The effects are cards (EffectCard.tsx).
  */
 export interface EffectRow {
   summary: string;
   open: boolean;
   onOpen: (open: boolean) => void;
-  /** In the numbered list of effects: a badge with its place in the order while it's on, an empty one while it's off. */
-  ordered?: boolean;
-  /** Its place in the order the effects play in, while it's on. */
-  number?: number;
-  /** The handle the row is dragged by, beside its switch. */
-  grip?: React.ReactNode;
 }
 
 const EffectRowContext = createContext<EffectRow | null>(null);
 
-/** Puts the effect rendered inside it in a list, as `row` says. */
+/** Puts the one rendered inside it in the list, as `row` says. */
 export function InEffectList({ row, children }: { row: EffectRow; children: React.ReactNode }) {
   return <EffectRowContext.Provider value={row}>{children}</EffectRowContext.Provider>;
 }
 
-/** One effect: its switch, and its settings below while it's on; in a track's list, one line that opens to them. */
+/** Clean up or Pitch correction: one line saying what it's set to, on a block of the track's color while it's on (`TrackAccent`), that opens to its settings. */
 export function Effect({ title, help, on, onToggle, children }: { title: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
-  const row = useContext(EffectRowContext);
-  if (row)
-    return (
-      <View style={{ gap: space.md }}>
-        <ListRow title={title} help={help} on={on} onToggle={onToggle} row={row} />
-        {row.open && on ? <View style={{ gap: space.md, paddingBottom: space.sm }}>{children}</View> : null}
-      </View>
-    );
-  return (
-    <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title={title} help={help} on={on} onToggle={onToggle} strong />
-      {on ? children : null}
-    </View>
-  );
-}
-
-/**
- * An effect's line in a track's list: its number in the order, its name and what it's set to, which
- * opens it, and its switch, on a block: in the track's color while it's on (`TrackAccent`), gray while it's off, so what
- * changes the sound is seen without reading. A plugin's card (Plugins.tsx) uses the same line.
- */
-export function ListRow({ title, help, on, onToggle, row, detail }: { title: string; help?: TermId; on: boolean; onToggle: (on: boolean) => void; row: EffectRow; /** A second line under the name that stays while it's open (a plugin's maker). */ detail?: string }) {
-  const c = useColors();
   const block = useBlockColor();
+  const row = useContext(EffectRowContext);
   const lit = on && block !== null;
   const ink = lit ? c.onTrack : on ? c.ink : c.inkSoft;
   const soft = lit ? c.onTrack : c.inkSoft;
   const note = useTermHelp(help, null, lit ? c.onTrack : undefined);
+  if (!row) throw new Error('Effect outside InEffectList');
   return (
-    <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: radius.md, backgroundColor: lit ? block : c.fill, paddingLeft: space.md, paddingRight: space.smd, paddingVertical: space.xsm }}>
-        {/* The space up to the switch is part of the button: a thumb aimed at the chevron often lands just right of it. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={row.number ? `${title}, number ${row.number}` : title}
-          accessibilityHint={row.open ? undefined : row.summary}
-          accessibilityState={{ expanded: row.open }}
-          onPress={() => row.onOpen(!row.open)}
-          style={pressDim({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.smd, minHeight: 44 })}
-        >
-          {row.ordered ? <View
-            style={{
-              width: 24,
-              height: 24,
-              borderRadius: radius.pill,
-              backgroundColor: row.number ? (lit ? c.onTrack : c.raised) : 'transparent',
-              borderWidth: row.number ? 0 : 1,
-              borderColor: c.controlEdge,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+    <View style={{ gap: space.md }}>
+      <View style={{ gap: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: radius.lg, backgroundColor: lit ? block : c.fill, paddingLeft: space.md, paddingRight: space.smd, paddingVertical: space.xsm }}>
+          {/* The space up to the switch is part of the button: a thumb aimed at the chevron often lands just right of it. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            accessibilityHint={row.open ? undefined : row.summary}
+            accessibilityState={{ expanded: row.open }}
+            onPress={() => row.onOpen(!row.open)}
+            style={pressDim({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.smd, minHeight: 44 })}
           >
-            {row.number ? <Text style={{ color: lit ? block : c.inkSoft, fontSize: size.caption, fontWeight: weight.semibold, ...tabular }}>{row.number}</Text> : null}
-          </View> : null}
-          <View style={{ flex: 1, gap: space.xxs }}>
-            <Text style={{ color: ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
-            {detail ? <Text style={{ color: soft, fontSize: size.caption }}>{detail}</Text> : null}
-            {row.open ? null : (
-              <Text style={{ color: soft, fontSize: size.small }} numberOfLines={2}>
-                {row.summary}
-              </Text>
-            )}
+            <View style={{ flex: 1, gap: space.xxs }}>
+              <Text style={{ color: ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+              {row.open ? null : (
+                <Text style={{ color: soft, fontSize: size.small }} numberOfLines={2}>
+                  {row.summary}
+                </Text>
+              )}
+            </View>
+            <View style={{ width: 44, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={lit ? c.onTrack : c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
+            </View>
+          </Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.smd }}>
+            {row.open ? note.button : null}
+            <Switch onBlock={lit} value={on} onValueChange={onToggle} accessibilityLabel={title} />
           </View>
-          <View style={{ width: 44, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={lit ? c.onTrack : c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
-          </View>
-        </Pressable>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.smd }}>
-          {row.open ? note.button : null}
-          {row.grip}
-          <Switch onBlock={lit} value={on} onValueChange={onToggle} accessibilityLabel={title} />
         </View>
+        {row.open ? note.panel : null}
       </View>
-      {row.open ? note.panel : null}
+      {row.open && on ? <View style={{ gap: space.md, paddingBottom: space.sm }}>{children}</View> : null}
     </View>
   );
 }
@@ -188,6 +149,22 @@ export function Fold({ title, summary, open, onOpen, plain, children }: { title:
         <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkSoft} size={16} fallback={open ? '▴' : '▾'} />
       </Pressable>
       {open ? <Animated.View entering={appear} style={{ gap: space.md }}>{children}</Animated.View> : null}
+    </View>
+  );
+}
+
+/** A row like a shut `Fold` that goes somewhere else instead of opening here: a track's Effects. */
+export function GoRow({ title, summary, onPress }: { title: string; summary: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={summary} onPress={onPress} style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, cursor: 'pointer' })}>
+        <View style={{ flex: 1, gap: space.xxs }}>
+          <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+          <Text style={{ color: c.inkSoft, fontSize: size.small }}>{summary}</Text>
+        </View>
+        <Icon name="chevron.right" color={c.inkSoft} size={16} fallback="›" />
+      </Pressable>
     </View>
   );
 }

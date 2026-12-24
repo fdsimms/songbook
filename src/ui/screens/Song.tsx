@@ -40,7 +40,7 @@ import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { PanelLayer, PanelsProvider } from '../FloatingPanel';
-import { DrumInspectorProvider, useDrumInspectorState } from '../song/DrumInspector';
+import { DeskReportsProvider, useDeskReports } from '../song/DeskReports';
 import { SongUndoContext } from '../song/SongUndo';
 import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
@@ -94,7 +94,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const [tab, setTabNow] = useState<Tab>(startTab ?? 'lyrics');
   // The lyrics draft being written in. Held here because leaving the Lyrics tab closes its pane.
   const [draftId, setDraftId] = useState<string | null>(null);
-  const drumInspector = useDrumInspectorState();
+  const deskReports = useDeskReports();
   const [merged, setMerged] = useState(mergedFrom ?? null);
   // Scrolling a pane down folds the band's title into its button row; a pane just opened starts at its top.
   const bandFold = useBandFold();
@@ -241,9 +241,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       <HeaderMenu label="More" onBand items={moreItems} />
     </>
   ) : null;
-  // The Tracks tab on a phone keeps the band folded, giving the timeline the height of the big title (src/core/layout.ts).
-  // The tracks have colors of their own, so the band there is plain, as the desk's toolbar is.
-  const plainBand = tab === 'layers' && chrome.foldedBand;
+  // The tracks have colors of their own, so the band there is plain, as the desk's toolbar is. On a phone it's folded there too, giving the timeline the height of the big title (src/core/layout.ts).
+  const plainBand = tab === 'layers';
   const band = (tabs?: React.ReactNode) => (
     <ColorBand plain={plainBand} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
@@ -329,11 +328,11 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   if (split) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     const loop = side === 'layers' ? loopSection : null;
-    const widths = deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths, drumInspector.drums);
+    const widths = deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths);
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
       <SongDetailsContext.Provider value={openDetails}>
-      <DrumInspectorProvider value={drumInspector}>
+      <DeskReportsProvider value={deskReports}>
       <PanelsProvider>
       <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }} {...tapUndo} onMagicTap={playOrStop}>
@@ -349,6 +348,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
               onLyrics={() => void updateSettings({ deskLyrics: !settings.deskLyrics })}
               inspectorShown={settings.deskInspector}
               onInspector={() => void updateSettings({ deskInspector: !settings.deskInspector })}
+              drawerShown={settings.deskDrawer}
+              onDrawer={() => void updateSettings({ deskDrawer: !settings.deskDrawer })}
               canUndo={!locked && canUndo}
               onUndo={undo}
               canRedo={!locked && canRedo}
@@ -374,7 +375,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             {settings.deskLyrics ? <View style={{ width: widths.lyrics.size, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View> : null}
             <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
             {settings.deskLyrics ? <DeskDivider pane="lyrics" width={widths.lyrics.size} range={widths.lyrics.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: null } })} /> : null}
-            {drumInspector.shown ? <DeskDivider pane="inspector" width={widths.inspector.size} range={widths.inspector.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: null } })} /> : null}
+            {deskReports.inspectorShown ? <DeskDivider pane="inspector" bottom={deskReports.drawerHeight} width={widths.inspector.size} range={widths.inspector.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: null } })} /> : null}
           </View>
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
             <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} />
@@ -385,7 +386,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
         </View>
       </SongLyricsFont>
       </PanelsProvider>
-      </DrumInspectorProvider>
+      </DeskReportsProvider>
       </SongDetailsContext.Provider>
       </SongColorContext.Provider>
     );

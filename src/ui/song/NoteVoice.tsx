@@ -19,9 +19,9 @@ import { size, space } from '../theme';
 /**
  * A note track's sound (src/core/noteSound.ts): the synth voice or the instrument from another app its notes play on
  * (TrackSound.tsx, InstrumentControls.tsx), and whether the sound is
- * up to date with them, and the button that opens where the notes are entered (NoteEntry.tsx). Shown above the
- * track's own panel, as a Drums track's beats are (DrumBeats.tsx), and the button that opens the keyboard to
- * play it on (PlayKeys.tsx), and its notes brought in from a MIDI file or shared as one (MidiFileButtons.tsx).
+ * up to date with them, the buttons that open where the notes are entered and the keyboard to play it on
+ * (useNoteEntry.ts), and its notes brought in from a MIDI file or shared as one (MidiFileButtons.tsx). Shown above the
+ * track's own panel.
  * Nothing is recorded onto a note track.
  */
 export function NoteVoice({
@@ -38,9 +38,9 @@ export function NoteVoice({
   track: Track;
   change: Change;
   disabled: boolean;
-  /** Opens the note entry screens (NoteEntry.tsx). */
+  /** Opens the notes, in the drawer of a wide window or in place of this panel. */
   onEdit: () => void;
-  /** Opens the keyboard in place of this panel (PlayKeys.tsx `KeysPanel`). */
+  /** Opens them on the keyboard (PlayKeys.tsx). */
   onPlay: () => void;
 }) {
   const status = useNotesStatus(track.id);

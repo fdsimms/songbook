@@ -5,6 +5,7 @@ import type { LineKind } from '../../core/lines';
 import { editTrack, removeTrack } from '../../core/song';
 import { songReverbOf } from '../../core/songReverb';
 import { songEchoOf } from '../../core/songEcho';
+import { soundNameOf } from '../../core/instruments';
 import { cleanSummary, effectsSummary, fixSummary, overTheSongSummary, routingSummary, tuneSummary } from '../../core/trackPanel';
 import { canTune, tuneOf } from '../../core/tune';
 import type { Song, Take, Track, TrackPanelSection } from '../../core/types';
@@ -15,8 +16,7 @@ import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { space, useColors } from '../theme';
 import { TrackCleanUp } from './CleanUp';
 import { DuckControls } from './Duck';
-import { Fold, InEffectList } from './EffectParts';
-import { EffectStrip } from './EffectStrip';
+import { Fold, GoRow, InEffectList } from './EffectParts';
 import { GroupTracks, TrackGroupPicker } from './Groups';
 import { PerformFold } from './PerformPad';
 import { OverTheSong, PanSlider, SendSlider, VolumeSlider } from './OverTheSong';
@@ -44,8 +44,8 @@ export function confirmDeleteTrack(track: Track, change: Change, onDone: () => v
 /**
  * A track's (or a group's) panel on Layers, laid out like a channel strip. Volume, left and right and
  * the two sends are always shown, so they stay in reach while anything below is open. Under them,
- * Routing, Fix the recording, Effects and Change over the song fold shut, one open at a time (the phone
- * remembers which, `Settings.trackPanel`), and each says what's switched on in it while it's shut.
+ * Routing, Fix the recording and Change over the song fold shut, one open at a time (the phone remembers
+ * which, `Settings.trackPanel`), and Effects goes to a place of its own; each says what's switched on in it.
  * Which sections there are and what they say is src/core/trackPanel.ts.
  */
 export function TrackPanel({
@@ -53,8 +53,6 @@ export function TrackPanel({
   storage,
   track,
   songKey,
-  bpm,
-  beatsPerBar,
   change,
   onDone,
   onMerge,
@@ -69,14 +67,14 @@ export function TrackPanel({
   onHear,
   section,
   onSection,
+  onEffects,
+  onPart,
   scopeSwitch,
 }: {
   song: Song;
   storage: Storage | null;
   track: Track;
   songKey: string;
-  bpm: number | null;
-  beatsPerBar: number;
   change: Change;
   onDone: () => void;
   onMerge?: () => void;
@@ -96,13 +94,17 @@ export function TrackPanel({
   /** The section that's open, or null when all are shut. */
   section: TrackPanelSection | null;
   onSection: (section: TrackPanelSection | null) => void;
+  /** Shows the track's effects: a panel of their own on a phone (EffectsPanel.tsx), the drawer in a wide window (EffectsTab.tsx). */
+  onEffects: () => void;
+  /** Shows a Drums track's beat in the drawer of a wide window. Left out on a phone, where it's over this panel. */
+  onPart?: () => void;
   /** Set when a clip on this track is selected: the "This clip" / "Whole track" switch (ClipTrackScope.tsx), shown under the header. */
   scopeSwitch?: React.ReactNode;
 }) {
   const c = useColors();
   const trackColor = useTrackColor();
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
-  // The row of Clean up, Pitch correction or an effect that's open: one at a time.
+  // The row of Clean up or Pitch correction that's open: one at a time.
   const [openRow, setOpenRow] = useState<string | null>(null);
   const rowOf = (key: string, summary: string) => ({ summary, open: openRow === key, onOpen: (o: boolean) => setOpenRow(o ? key : null) });
   const fold = (key: TrackPanelSection) => ({ open: section === key, onOpen: (o: boolean) => onSection(o ? key : null) });
@@ -163,9 +165,8 @@ export function TrackPanel({
         </Fold>
       ) : null}
 
-      <Fold title="Effects" summary={effectsSummary(track)} {...fold('effects')}>
-        <EffectStrip song={song} track={track} storage={storage} change={change} edit={edit} playing={playing} playback={playback} bpm={bpm} beatsPerBar={beatsPerBar} open={openRow} onOpen={setOpenRow} />
-      </Fold>
+      {onPart ? <GoRow title="Beat" summary={soundNameOf(track)} onPress={onPart} /> : null}
+      <GoRow title="Effects" summary={effectsSummary(track)} onPress={onEffects} />
 
       <PerformFold track={track} playing={playing} position={position} edit={edit} disabled={disabled} />
 

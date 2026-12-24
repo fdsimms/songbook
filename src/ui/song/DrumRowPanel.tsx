@@ -12,10 +12,10 @@ import { TypedValue } from '../TypedValue';
 import { LaneToggle } from './LaneToggle';
 import { NotePads } from './NotePads';
 import { SheetModal } from '../SheetModal';
-import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
+import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
- * One row's settings under the Drums grid, from tapping its name: mute and solo, the note it plays on another app's
+ * One row's settings, under the Drums grid on a phone and beside it in the drawer, from tapping its name: mute and solo, the note it plays on another app's
  * drums (a step at a time, on pads or learned from a MIDI pad), how loud it is, and moving it to a track of its own
  * or out of the grid. What each does is src/core/drumRows.ts and src/core/drumTracks.ts.
  */
@@ -57,7 +57,7 @@ export function DrumRowPanel({
   const db = dragged ?? rowDb(drums, sound);
   const learning = playing.learning === sound;
   return (
-    <View style={{ gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: stroke.line, borderColor: c.border, backgroundColor: c.bg }}>
+    <View style={{ gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{name}</Text>
         <RowToggles name={name} row={row} disabled={disabled} onSet={set} />

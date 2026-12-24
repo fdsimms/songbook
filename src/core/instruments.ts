@@ -1,6 +1,6 @@
 import { samePlugin, type PluginInfo, type PluginStatus } from './plugins';
 import { voiceOf } from './noteTrack';
-import type { SynthVoice } from './synth';
+import { SYNTH_VOICE_LABEL, type SynthVoice } from './synth';
 import type { Note, Song, Track, TrackPlugin } from './types';
 
 /**
@@ -63,6 +63,14 @@ export interface KeysSound {
 
 export function keysSoundOf(track: Partial<Pick<Track, 'notes' | 'drums'>> | undefined): KeysSound {
   return { voice: track?.drums ? null : voiceOf({ notes: track?.notes }), instrument: instrumentOf(track) };
+}
+
+/** What Tinpan's own drum sounds are called where a sound is picked. */
+export const KIT_NAME = 'Tinpan kit';
+
+/** The name of the sound a Keys or Drums track plays on: another app's, or one of Tinpan's. */
+export function soundNameOf(track: Pick<Track, 'notes' | 'drums'>): string {
+  return instrumentOf(track)?.name ?? (track.drums ? KIT_NAME : SYNTH_VOICE_LABEL[voiceOf(track)]);
 }
 
 /**

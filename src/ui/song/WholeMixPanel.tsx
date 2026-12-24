@@ -1,16 +1,20 @@
 import React from 'react';
 import { View } from 'react-native';
 import { editSong } from '../../core/song';
-import { DEFAULT_WHOLE_MIX, wholeMixOf, type WholeMix } from '../../core/wholeMix';
+import { wholeMixControls } from '../../core/effectControls';
+import { effectPicture } from '../../core/effectPictures';
+import { DEFAULT_EFFECTS, withCompressionAmount } from '../../core/effects';
+import type { TermId } from '../../core/termHelp';
+import { wholeMixOf, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { PanelBody, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { space, useColors } from '../theme';
-import { StereoWidthEffect } from './Effects';
-import { Effect, Level, percent, strengthReadout, Toggle, typedPercent } from './EffectParts';
-import { EqControls } from './EqPanel';
+import { ControlsCard } from './EffectCard';
+import { Toggle } from './EffectParts';
+import { EqCard } from './EqCard';
 import type { PluginPlayback } from './Plugins';
 import { WholeMixPlugins } from './WholeMixPlugins';
 
@@ -47,35 +51,40 @@ export function WholeMixPanel({
   onDone: () => void;
 }) {
   const m = wholeMixOf(song);
-  const set = <K extends keyof WholeMix>(key: K, changes: Partial<WholeMix[K]>) =>
-    change((s) => {
-      const now = wholeMixOf(s);
-      return editSong(s, { wholeMix: { ...now, [key]: { ...now[key], ...changes } } }, new Date());
-    });
+  const put = <K extends keyof WholeMix>(key: K, to: WholeMix[K]) => change((s) => editSong(s, { wholeMix: { ...wholeMixOf(s), [key]: to } }, new Date()));
+  const card = (title: string, key: 'saturation' | 'glue' | 'width') => (
+    <ControlsCard
+      title={title}
+      help={key satisfies TermId}
+      on={m[key].on}
+      onToggle={(on) => put(key, { ...m[key], on })}
+      saved={m}
+      controlsOf={(mix) => wholeMixControls(mix, key)}
+      onChange={(next) => put(key, next[key])}
+      picture={(mix, w, h) => wholeMixPicture(mix, key, w, h)}
+      place={{ shape: 'sheet' }}
+    />
+  );
   const help = useTermHelp('wholeMix');
   return (
     <PanelBody>
       <PanelHeader kind="Whole mix" mark={help.button} onClose={onDone} />
       {help.panel}
-      <Effect title="EQ" help="eq" on={m.eq.on} onToggle={(on) => set('eq', { on })}>
-        <EqControls eq={m.eq} onChange={(eq) => set('eq', eq)} spectrum={{ kind: 'mix', live: playing }} />
-      </Effect>
-      <Effect title="Saturation" help="saturation" on={m.saturation.on} onToggle={(on) => set('saturation', { on })}>
-        <Level typed={typedPercent} label="Amount" value={m.saturation.amount} shown={percent} resetTo={DEFAULT_WHOLE_MIX.saturation.amount} onDone={(amount) => set('saturation', { amount })} />
-      </Effect>
-      <Effect title="Glue" help="glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
-        <Level label="Amount" value={m.glue.amount} shown={strengthReadout} resetTo={DEFAULT_WHOLE_MIX.glue.amount} onDone={(amount) => set('glue', { amount })} />
-      </Effect>
-      <StereoWidthEffect
-        width={m.width}
-        pan={0}
-        onChange={(changes) => set('width', changes)}
-      />
+      <EqCard eq={m.eq} onChange={(eq) => put('eq', eq)} spectrum={{ kind: 'mix', live: playing }} place={{ shape: 'sheet' }} />
+      {card('Saturation', 'saturation')}
+      {card('Glue', 'glue')}
+      {card('Stereo width', 'width')}
       <WholeMixPlugins song={song} storage={storage} change={change} playback={playback} />
       <HearInMono on={mono} onToggle={onMono} />
       <MatchLoudness on={matched} onToggle={onMatched} />
     </PanelBody>
   );
+}
+
+/** The same pictures a track's effects have: Glue is a compressor, so it's drawn as one that strong. */
+function wholeMixPicture(m: WholeMix, key: 'saturation' | 'glue' | 'width', w: number, h: number) {
+  if (key === 'glue') return effectPicture({ ...DEFAULT_EFFECTS, compression: withCompressionAmount(DEFAULT_EFFECTS.compression, m.glue.amount) }, 'compression', w, h);
+  return effectPicture({ ...DEFAULT_EFFECTS, [key]: m[key] }, key, w, h);
 }
 
 /** Hear in mono: for listening only, so it's the transport's (`Transport.mono`), not the song's. */

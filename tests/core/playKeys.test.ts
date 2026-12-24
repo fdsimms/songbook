@@ -10,8 +10,8 @@ import {
   keyAt,
   keyboardLayout,
   moveFingers,
-  octaveLabel,
   shiftOctave,
+  whiteKeyName,
   whiteKeysFor,
   LOUDEST_TOUCH,
   SOFTEST_TOUCH,
@@ -35,7 +35,7 @@ describe('keyboardLayout', () => {
     expect(upright.high).toBeGreaterThanOrEqual(60);
   });
 
-  it('puts the black keys between the white ones, and labels each C', () => {
+  it('puts the black keys between the white ones, and names each white key', () => {
     const layout = keyboardLayout(8 * W, 48);
     expect(layout.low).toBe(48);
     expect(layout.high).toBe(60);
@@ -44,7 +44,8 @@ describe('keyboardLayout', () => {
     expect(whites.map((k) => k.pitch)).toEqual([48, 50, 52, 53, 55, 57, 59, 60]);
     expect(blacks.map((k) => k.pitch)).toEqual([49, 51, 54, 56, 58]);
     expect(blacks.every((k) => isBlackKey(k.pitch))).toBe(true);
-    expect(whites.map((k) => k.label).filter(Boolean)).toEqual(['C3', 'C4']);
+    expect(whites.map((k) => k.label)).toEqual(['C3', 'D3', 'E3', 'F3', 'G3', 'A3', 'B3', 'C4']);
+    expect(blacks.every((k) => k.label === null)).toBe(true);
     // C sharp sits on the line between C and D.
     expect(blacks[0].x + blacks[0].w / 2).toBeCloseTo(W);
   });
@@ -66,8 +67,8 @@ describe('keyboardLayout', () => {
   });
 
   it('names the octaves the way middle C is C4', () => {
-    expect(octaveLabel(60)).toBe('C4');
-    expect(octaveLabel(48)).toBe('C3');
+    expect(whiteKeyName(60)).toBe('C4');
+    expect(whiteKeyName(48)).toBe('C3');
   });
 });
 

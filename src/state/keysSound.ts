@@ -27,17 +27,16 @@ export function keysHeard(): boolean {
  * Opens the synth on `trackId`, with `sound`. With nothing playing, the song is loaded first (as Play
  * loads it), so the track's effects are there to play through; while something plays, the engine is left
  * as it is and the keys go through the track if what's loaded has it. The track is heard either way, muted
- * or not (`heardWithKeys`; the transport hears it the same way while the keyboard is open).
+ * or not (`heardWithKeys`; the transport hears it the same way while the keyboard is open), unless `asMixed`: then its
+ * mute and solo are left as they are, and while they silence it the keys go straight to the output, so a tap is still heard.
  *
  * An instrument that can't be opened here leaves the keys on the track's Tinpan sound, and why is noted for
  * the screens to say (`usePluginFailure`). True when the keys play what was asked for.
  *
  * A Drums track (`voice` null) has no Tinpan sound here: with no instrument, or one that can't be opened, the live
- * keys are closed and its pads play Tinpan's kit (src/state/drumAudio.ts). Its mute and solo are left as they are,
- * since its card is open the whole time it's being mixed, and while they silence it the pads go straight to the
- * output, so a tap is still heard.
+ * keys are closed and its pads play Tinpan's kit (src/state/drumAudio.ts).
  */
-export async function openKeys(song: Song, storage: Storage | null, trackId: string, { voice, instrument }: KeysSound): Promise<boolean> {
+export async function openKeys(song: Song, storage: Storage | null, trackId: string, { voice, instrument }: KeysSound, asMixed: boolean): Promise<boolean> {
   const engine = SongAudio;
   if (!engine) return false;
   if (voice === null && !instrument) {
@@ -46,7 +45,7 @@ export async function openKeys(song: Song, storage: Storage | null, trackId: str
   }
   if (!engine.isRunning()) {
     try {
-      const heard = voice === null ? song : heardWithKeys(song, trackId);
+      const heard = asMixed ? song : heardWithKeys(song, trackId);
       // Something started while a file was being fetched: loading now would cut it off.
       const onlyWhileIdle = () => {
         if (engine.isRunning()) throw new EngineTakenError();
@@ -57,12 +56,13 @@ export async function openKeys(song: Song, storage: Storage | null, trackId: str
       // The keys still sound, without the track's effects, until the song is next played.
     }
   }
+  const through = asMixed && silent(song, trackId) ? '' : trackId;
   if (instrument && storage) {
     try {
       const native = enginePlugin(song.id, instrument, storage);
       // Settings the other device saved may not be here yet; without them it opens as it starts.
       if (native.state) await storage.ensureDownloaded(native.state).catch(() => undefined);
-      await engine.armKeys(voice === null && silent(song, trackId) ? '' : trackId, voice === null ? 0 : SYNTH_VOICES.indexOf(voice), native);
+      await engine.armKeys(through, voice === null ? 0 : SYNTH_VOICES.indexOf(voice), native);
       notePluginFailure(trackId, instrument.id, null);
       return true;
     } catch (e) {
@@ -73,7 +73,7 @@ export async function openKeys(song: Song, storage: Storage | null, trackId: str
     await engine.disarmKeys();
     return false;
   }
-  await engine.armKeys(trackId, SYNTH_VOICES.indexOf(voice), null);
+  await engine.armKeys(through, SYNTH_VOICES.indexOf(voice), null);
   return !instrument;
 }
 

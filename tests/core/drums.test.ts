@@ -122,11 +122,11 @@ describe('steps', () => {
     expect(stepsPerBar({ beatsPerBar: 5, beatUnit: 16 })).toBe(5);
   });
 
-  it('cycles a step through a hit, a louder hit and off', () => {
+  it('cycles a step through a loud hit, a plain one and off', () => {
     let steps = cycleStep({}, 'snare', 4, 16);
-    expect(rowOf(steps, 'snare', 16)[4]).toBe(1);
-    steps = cycleStep(steps, 'snare', 4, 16);
     expect(rowOf(steps, 'snare', 16)[4]).toBe(2);
+    steps = cycleStep(steps, 'snare', 4, 16);
+    expect(rowOf(steps, 'snare', 16)[4]).toBe(1);
     steps = cycleStep(steps, 'snare', 4, 16);
     // A row with no hits left isn't kept.
     expect(steps.snare).toBeUndefined();
@@ -453,7 +453,7 @@ describe('editing a beat', () => {
     let { s, track } = withDrums(song());
     s = editBeat(s, track.id, 'chorus', (b) => ({ ...b, steps: cycleStep(b.steps, 'clap', 4, 16) }), NOW);
     const drums = s.tracks.find((t) => t.id === track.id)!.drums!;
-    expect(rowOf(drums.beats.chorus.steps, 'clap', 16)[4]).toBe(1);
+    expect(rowOf(drums.beats.chorus.steps, 'clap', 16)[4]).toBe(2);
     expect(rowOf(drums.beats.chorus.steps, 'kick', 16)).toEqual(rowOf(drums.beats[OTHER_BARS].steps, 'kick', 16));
   });
 
@@ -589,9 +589,9 @@ describe('rolls', () => {
     expect(setRoll(steps, 'hat', 1, 1, 3).hat).toEqual([1, 2, 0]);
   });
   it('keeps the roll while a tap changes the level, and loses it when the hit goes', () => {
-    let steps = setRoll({ hat: [1] }, 'hat', 0, 3, 16);
+    let steps = setRoll({ hat: [2] }, 'hat', 0, 3, 16);
     steps = cycleStep(steps, 'hat', 0, 16);
-    expect(rowOf(steps, 'hat', 16)[0]).toBe(2);
+    expect(rowOf(steps, 'hat', 16)[0]).toBe(1);
     expect(rollsOf(steps, 'hat', 16)[0]).toBe(3);
     steps = cycleStep(steps, 'hat', 0, 16);
     expect(steps.hat).toBeUndefined();
@@ -787,7 +787,8 @@ describe("a hit's own loudness", () => {
   it('is cleared by the taps that clear any hit, and read back from a file', () => {
     let steps = setVelocity({ kick: [1, 0, 0, 0] }, 'kick', 0, 50, 4);
     expect(parseDrums({ beats: { other: { steps, swing: 0 } } })!.beats.other.steps.kick![0]).toBe(steps.kick![0]);
-    for (let i = 0; i < 2; i++) steps = cycleStep(steps, 'kick', 0, 4);
+    // 50 is nearest a plain hit, which the next tap takes off.
+    steps = cycleStep(steps, 'kick', 0, 4);
     expect(steps.kick?.[0] ?? 0).toBe(0);
   });
 

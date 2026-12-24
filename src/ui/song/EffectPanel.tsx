@@ -13,11 +13,11 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Button, PanelBody, PanelHeader } from '../kit';
 import { space } from '../theme';
-import { TrackEffect } from './Effects';
+import { EffectCard } from './EffectCard';
 
 /**
  * One of a track's effects alone, in the panel under the timeline: what Spotlight opens for "compress"
- * (src/core/effectSearch.ts). It is the same card the track's panel lists the effect with (`TrackEffect`),
+ * (src/core/effectSearch.ts). It is the same card the track's effects are listed as (`EffectCard`), open,
  * so the timeline, the meters and the transport stay in view while it's changed. Picking another track
  * on the Tracks tab moves it to that track's same effect (LayersPane.tsx). With a keyboard, Shift-Left and
  * Shift-Right move its Amount and Shift-Return switches it on or off; the plain arrows and Return stay
@@ -78,16 +78,8 @@ export function EffectPanel({
   );
   return (
     <PanelBody>
-      <PanelHeader kind={name} title={label} onClose={onDone} />
-      <TrackEffect
-        track={track}
-        effect={effect}
-        bpm={song.bpm}
-        beatsPerBar={song.beatsPerBar}
-        beatUnit={beatUnitOf(song)}
-        onChange={setEffects}
-        spectrum={{ kind: 'track', song, track, storage, live: playing }}
-      />
+      <PanelHeader kind="Effect" title={name} onClose={onDone} />
+      <EffectCard track={track} effect={effect} times={{ bpm: song.bpm, beatsPerBar: song.beatsPerBar, beatUnit: beatUnitOf(song) }} onChange={setEffects} spectrum={{ kind: 'track', song, track, storage, live: playing }} place={{ shape: 'sheet' }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Back to search" icon="magnifyingglass" small onPress={onSearch} />
         <Button title={`Open ${name}`} icon="slider.horizontal.3" small onPress={onOpenTrack} />

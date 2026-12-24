@@ -1,14 +1,15 @@
 import type { SFSymbol } from 'expo-symbols';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { Icon } from '../kit';
-import { dim, radius, size, space, useColors, useRoomy, weight } from '../theme';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { mixerButtonsInPairs } from '../../core/mixerLayout';
+import { useTextScale } from '../AppFont';
+import { Button } from '../kit';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
-interface MixerButton {
+export interface MixerButton {
   kind: string;
   title: string;
   icon: SFSymbol;
-  fallback: string;
   /** How it stands now ("None saved"). Cut short where there's no room; VoiceOver reads all of it. */
   detail: string;
   /** Its panel is open, or, for a switch, it's on. */
@@ -18,12 +19,15 @@ interface MixerButton {
 }
 
 /**
- * What acts on the whole mix, above the mixer's strips (Mixer.tsx): four in a row where they fit, and on a
- * phone or between a roomy window's panels two by two (`pairs`, src/core/mixerLayout.ts), one line each, so every name is whole.
+ * What acts on the whole mix (Mixer.tsx `useMixerButtons`): over a phone's strips, four in a row where they fit and two
+ * by two where they don't (src/core/mixerLayout.ts), so every name is whole. In the drawer's top row (`layout="bar"`)
+ * they're small buttons, and VoiceOver reads how each stands.
  */
-export function MixerButtons({ buttons, pairs }: { buttons: MixerButton[]; pairs: boolean }) {
+export function MixerButtons({ buttons, layout }: { buttons: MixerButton[]; layout?: 'bar' }) {
   const c = useColors();
-  const roomy = useRoomy();
+  const { width } = useWindowDimensions();
+  const pairs = mixerButtonsInPairs(width, useTextScale());
+  if (layout === 'bar') return <>{buttons.map((b) => <Button key={b.kind} title={b.title} icon={b.icon} small on={b.on} accessibilityLabel={`${b.title}, ${b.detail}`} onPress={b.onPress} />)}</>;
   const button = (b: MixerButton) => (
     <Pressable
       key={b.kind}
@@ -33,7 +37,6 @@ export function MixerButtons({ buttons, pairs }: { buttons: MixerButton[]; pairs
       onPress={b.onPress}
       style={({ pressed }) => ({
         flex: 1,
-        maxWidth: roomy && !pairs ? 240 : undefined,
         paddingVertical: pairs ? space.sm : space.xsm,
         paddingHorizontal: pairs ? space.smd : space.sm,
         borderRadius: radius.sm,
@@ -45,10 +48,8 @@ export function MixerButtons({ buttons, pairs }: { buttons: MixerButton[]; pairs
         ...(pairs ? { flexDirection: 'row', alignItems: 'baseline' } : null),
       })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: pairs ? 0 : 1, maxWidth: '100%' }}>
-        {/* A phone has room for the words only. */}
-        {roomy ? <Icon name={b.icon} size={12} color={c.accent} fallback={b.fallback} /> : null}
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <View style={{ flexShrink: pairs ? 0 : 1, maxWidth: '100%' }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {b.title}
         </Text>
       </View>

@@ -3,7 +3,7 @@ import { barStart } from './grid';
 import type { Drums, Song } from './types';
 
 /**
- * Which bars go round when the Loop button of the Drums card or the notes editor is on. The loop itself is
+ * Which bars go round when an editor's Loop (a beat's or the notes') is on. The loop itself is
  * the Tracks tab's loop range (src/core/loopRange.ts): these only say where it goes, so the button, the
  * line under it and the playback all use the same bars.
  */

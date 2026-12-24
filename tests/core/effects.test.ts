@@ -6,12 +6,10 @@ import { cycleAt } from '../../src/core/modulation';
 import { tuneStart } from '../../src/core/tune';
 import {
   autoMakeup,
-  compressionReadout,
   repeatsReadout,
   strengthReadout,
   toneReadout,
   compressionMakeup,
-  compressionSummary,
   compressionThreshold,
   makeupLabel,
   thresholdLabel,
@@ -399,12 +397,6 @@ describe('echo repeats', () => {
 describe('compression set by hand', () => {
   const c = DEFAULT_EFFECTS.compression;
 
-  it("says how strong Amount is and where it starts, a hand's start until Amount moves", () => {
-    expect(compressionReadout(c, c.amount)).toBe('Medium, starts at −18 dB');
-    expect(compressionReadout({ ...c, threshold: -30 }, c.amount)).toBe('Medium, starts at −30 dB');
-    expect(compressionReadout({ ...c, threshold: -30 }, 0.9)).toBe(`Strong, starts at ${thresholdLabel(compressionThreshold({ amount: 0.9 }))}`);
-  });
-
   it('starts and turns back up where Amount puts it, until a hand sets either', () => {
     expect(compressionThreshold(c)).toBe(-18);
     expect(compressionMakeup(c)).toBe(autoMakeup(-18));
@@ -428,14 +420,6 @@ describe('compression set by hand', () => {
   it('reads a hand setting back only when the file has one, within range', () => {
     expect(parseEffects({ compression: { on: true } }).compression).not.toHaveProperty('threshold');
     expect(parseEffects({ compression: { threshold: -90, makeup: 50 } }).compression).toMatchObject({ threshold: -40, makeup: 20 });
-  });
-
-  it('says what each setting is and who set it', () => {
-    expect(thresholdLabel(-24)).toBe('−24 dB');
-    expect(makeupLabel(5.06)).toBe('+5.1 dB');
-    expect(makeupLabel(0)).toBe('0 dB');
-    expect(compressionSummary(c)).toBe('Starts at −18 dB, set by Amount. Turned back up by what it took off. Attack: Medium. Release: Medium.');
-    expect(compressionSummary({ ...c, threshold: -24, makeup: 3 })).toBe('Starts at −24 dB, set by hand. Turned back up by +3.0 dB, set by hand. Attack: Medium. Release: Medium.');
   });
 });
 

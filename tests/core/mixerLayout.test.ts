@@ -3,12 +3,12 @@ import { FADER_H, mixerButtonsInPairs, mixerParts, stripWidth } from '../../src/
 
 describe('mixerParts', () => {
   it('is the usual size at the default text size', () => {
-    expect(mixerParts(1, false, 800, 3)).toEqual({ name: 50, chip: 23, effects: 77, buttons: 28, fader: FADER_H });
+    expect(mixerParts(1, null)).toEqual({ name: 50, chip: 23, chips: 3, effects: 77, buttons: 28, fader: FADER_H });
   });
 
   it('has room for every line at each text size', () => {
     for (const scale of [1, 1.15, 1.3, 1.5, 1.8]) {
-      const p = mixerParts(scale, false, 800, 3);
+      const p = mixerParts(scale, null);
       expect(p.name).toBeGreaterThanOrEqual(Math.floor(42 * scale));
       expect(p.chip).toBeGreaterThanOrEqual(13 * scale + 2);
       expect(p.buttons).toBeGreaterThanOrEqual(14 * scale);
@@ -17,13 +17,22 @@ describe('mixerParts', () => {
     }
   });
 
-  it('gives a roomy window tall faders, less what larger text took', () => {
-    const usual = mixerParts(1, true, 900, 4);
-    const large = mixerParts(1.8, true, 900, 4);
-    expect(usual.fader).toBe(300);
-    expect(large.fader).toBeLessThan(usual.fader);
-    expect(large.fader).toBeGreaterThanOrEqual(FADER_H);
-    expect(mixerParts(1, true, 2000, 4).fader).toBe(340);
+  it('fills the height it has with effects and then the fader, and fits in it', () => {
+    const height = (p: ReturnType<typeof mixerParts>, scale: number) => p.name + p.effects + p.buttons + p.fader + Math.ceil(13 * scale) + 20 + 4 * 8;
+    for (const scale of [1, 1.2, 1.5]) {
+      for (const room of [440, 480, 560]) {
+        const p = mixerParts(scale, room);
+        if (p.chips > 1) expect(height(p, scale)).toBeLessThanOrEqual(room);
+      }
+    }
+    expect(mixerParts(1, 380).chips).toBe(1);
+    expect(mixerParts(1, 480).chips).toBe(4);
+    expect(mixerParts(1, 560).fader).toBeGreaterThan(mixerParts(1, 480).fader);
+    expect(mixerParts(1, 2000).fader).toBe(340);
+  });
+
+  it('keeps the fader and knobs whole in a room too short for them', () => {
+    expect(mixerParts(1, 100)).toMatchObject({ chips: 1, fader: FADER_H });
   });
 });
 
@@ -45,9 +54,4 @@ it('pairs the buttons on a phone upright, and at large text sideways', () => {
   expect(mixerButtonsInPairs(390, 1)).toBe(true);
   expect(mixerButtonsInPairs(844, 1)).toBe(false);
   expect(mixerButtonsInPairs(844, 1.5)).toBe(true);
-});
-
-it('pairs the buttons between the lyrics and the inspector in a roomy window', () => {
-  expect(mixerButtonsInPairs(560, 1)).toBe(true);
-  expect(mixerButtonsInPairs(940, 1.15)).toBe(false);
 });

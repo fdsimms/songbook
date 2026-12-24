@@ -162,7 +162,7 @@ export function demoSong(now: Date): Song {
           { id: 'p2', type: 'aufx', subtype: 'sprt', manufacturer: 'Moss', name: 'Spring Tank', maker: 'Moss Pedals', on: true },
         ],
         // Some saturation for warmth (src/core/saturation.ts).
-        // Started from the Acoustic guitar sound in its panel's Effects section (src/core/sounds.ts), with a little saturation added.
+        // Started from the Acoustic guitar sound in its effects' Sound menu (src/core/sounds.ts), with a little saturation added.
         // And a tremolo in eighth notes, in time with the song (src/core/modulation.ts), and a little more snap on each strum (src/core/transientShaper.ts).
         effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), transientShaper: { on: true, attack: 0.3, sustain: -0.2 }, saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
@@ -468,7 +468,7 @@ export function demoScraps(now: Date, songId: string): Scrap[] {
   ];
 }
 
-/** The Vocal track's effects saved as a sound of the owner's own (src/core/savedSounds.ts), so its Sound row shows it picked under Yours. */
+/** The Vocal track's effects saved as a sound of the owner's own (src/core/savedSounds.ts), so its Sound menu shows it picked under Yours. */
 export function demoSavedSound(song: Song, now: Date): SavedSound | null {
   const vocal = song.tracks.find((t) => t.name === 'Vocal');
   return vocal ? soundFromTrack(vocal, 'demo-sound', 'Porch vocal', now).sound : null;

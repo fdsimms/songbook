@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { followLetters, letterLabels, NOTE_LETTERS } from '../../core/keysInput';
 import { instrumentOf, keysSoundOf, liveInstrumentNotice } from '../../core/instruments';
 import { voiceOf } from '../../core/noteTrack';
 import { pluginStatus } from '../../core/plugins';
 import { SYNTH_VOICE_LABEL } from '../../core/synth';
-import { LANDSCAPE_BELOW } from '../../core/layout';
-import { BLACK_DEPTH, DEFAULT_LOW, canShift, touchVelocity, keyAt, keyboardLayout, moveFingers, shiftOctave, whiteKeysFor } from '../../core/playKeys';
+import { BLACK_DEPTH, DEFAULT_LOW, canShift, touchVelocity, keyAt, keyboardLayout, moveFingers, shiftOctave, whiteKeyName, whiteKeysFor } from '../../core/playKeys';
 import type { Song, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import { deviceName, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
@@ -16,67 +15,67 @@ import { usePlayKeys } from '../../state/usePlayKeys';
 import { playedSurface } from '../../state/useTapToUndo';
 import { useRecordKeys, type KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
-import { Body, Button, IconButton, Label } from '../kit';
+import { Body, Button, IconButton } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
-import { TrackSoundButton } from './TrackSound';
+
+/** The keyboard and what goes with it, for the editor to lay out: the keys, the buttons over them, and a line that says what's going on. */
+export interface KeysParts {
+  /** Records what's played as notes. With its word where there's room, and a round red button where there isn't. */
+  record: (word: boolean) => React.ReactNode;
+  lower: React.ReactNode;
+  higher: React.ReactNode;
+  /** Which keys are shown: "C3 to E4". */
+  range: string;
+  keep: React.ReactNode;
+  status: React.ReactNode;
+  /** Fills the room it's given. */
+  keys: React.ReactNode;
+}
 
 /**
  * A keyboard a Keys track is played on live (src/core/playKeys.ts lays it out, src/state/keysSound.ts makes
  * the sound): a key sounds while it's held, through the track's effects, and fingers can hold a chord or
  * slide along the keys. As many keys as fit the width, so a phone turned sideways, an iPad or the Mac gets
- * more of them. Shown in the note editor's Play view (NoteEntry.tsx) and under the Tracks tab
- * (LayersPane.tsx). Record plays the song and writes down what's played as the track's notes
+ * more of them. It's the notes' Play view (NoteEntryPanel.tsx on a phone, NoteEntryTab.tsx in a wide window). Record
+ * plays the song and writes down what's played as the track's notes
  * (src/state/useRecordKeys.ts), and with Record off, Keep adds what was just played as if it had been on.
  * A computer's letters and a MIDI keyboard play it too, while it's the one on
- * top (src/state/useKeysInput.ts): the letters are printed on the keys they play, under a line in the song's
- * color, and the keys follow them when Z and X move them out of view.
+ * top (src/state/useKeysInput.ts): the letters are printed on the keys they play, under a line in the track's
+ * color, and the keys follow them when Z and X move them out of view. A key the song is playing lights up as well.
  */
-export function PlayKeys({
-  song,
-  storage,
-  track,
-  change,
-  title,
-  onClose,
-  height,
-  hint,
-  playback,
-  frame,
-}: {
+export function PlayKeys({ song, storage, track, change, playback, color, sounding, onRecording, children }: {
   song: Song;
   storage: Storage | null;
   track: Track;
   change: Change;
-  /** A name over the keys, beside their buttons (the Tracks tab's); none in the note editor, whose header names the track. */
-  title?: string;
-  /** Hides the keyboard (the Tracks tab's); none in the note editor. */
-  onClose?: () => void;
-  /** The keys' height in points; without it they fill the height they're given. */
-  height?: number;
-  /** Says how to play under the keys, where there's room (not in a short window). */
-  hint?: boolean;
-  /** The song's playback, to record along with; none where the song can't be played from here. */
-  playback: KeysPlayback | null;
-  /**
-   * Lays out the keyboard inside the screen that has a bar under it, and hands that bar the Record button (the
-   * note editor's Play view). Null in a short window, where Record stays beside the keys so they keep the height.
-   */
-  frame?: (keys: React.ReactElement, record: React.ReactNode) => React.ReactElement;
+  /** The song's playback, to record along with. */
+  playback: KeysPlayback;
+  /** The track's color, which a key held down takes. */
+  color: string;
+  /** The pitches the song is playing now. */
+  sounding: readonly number[];
+  /** Whether it's recording, when the sound can't be changed. */
+  onRecording: (recording: boolean) => void;
+  children: (parts: KeysParts) => React.ReactElement;
 }) {
   const c = useColors();
-  const win = useWindowDimensions();
-  // A phone turned sideways: the buttons go beside the keys, so the keys keep the height.
-  const short = shortWindow(win);
-  const active = usePlayKeys(song, storage, track.id, keysSoundOf(track));
+  const active = usePlayKeys(song, storage, track.id, keysSoundOf(track), 'always');
   const instead = useInstead(track);
   const rec = useRecordKeys(playback, track.id, change);
   const input = useKeysInput(active, rec);
+  const { recording } = rec;
+  useEffect(() => {
+    onRecording(recording);
+    return () => onRecording(false);
+    // Only the recording starting or stopping matters, not the callback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording]);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [low, setLow] = useState(DEFAULT_LOW);
   const whites = whiteKeysFor(box.w);
   const layout = keyboardLayout(box.w, low);
   const [touched, setHeld] = useState<ReadonlySet<number>>(new Set());
-  const held = new Set([...touched, ...input.held]);
+  const held = new Set([...touched, ...input.held, ...sounding]);
   const letters = active && input.typing ? letterLabels(input.base) : null;
   // The letters' line over the white keys they reach, as far as they're in view.
   const lettered = letters ? layout.keys.filter((k) => !k.black && k.pitch >= input.base && k.pitch < input.base + NOTE_LETTERS.length) : [];
@@ -151,139 +150,85 @@ export function PlayKeys({
 
   const lower = <Button title="Lower" small disabled={!canShift(layout.low, -1, whites)} onPress={() => move(-1)} accessibilityLabel="Show the octave below" />;
   const higher = <Button title="Higher" small disabled={!canShift(layout.low, 1, whites)} onPress={() => move(1)} accessibilityLabel="Show the octave above" />;
-  const sound = <TrackSoundButton song={song} storage={storage} track={track} change={change} disabled={rec.recording} />;
-  const hide = onClose && !rec.recording ? <Button title="Hide" icon="xmark" kind="ghost" small accessibilityLabel="Hide the keyboard" onPress={onClose} /> : null;
-  const recordLabel = rec.recording ? 'Stop recording' : 'Record what you play as notes';
-  const onRecord = rec.recording ? rec.stop : rec.start;
-  const recordOff = !rec.recording && !playback?.available;
-  // A round button beside the keys in a short window; otherwise red with its word, big where a bar takes it (`frame`).
-  const barred = !!frame && !short;
-  const record = playback ? (
-    short ? (
-      <IconButton icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} label={recordLabel} color={rec.recording ? c.onAccent : c.record} background={rec.recording ? c.record : c.fill} diameter={34} disabled={recordOff} onPress={onRecord} fallback={rec.recording ? '■' : '●'} />
+  const recordLabel = recording ? 'Stop recording' : 'Record what you play as notes';
+  const recordOff = !recording && !playback.available;
+  const onRecord = recording ? rec.stop : rec.start;
+  const record = (word: boolean) =>
+    word ? (
+      // It says what it stops, since the song's own Play reads Pause meanwhile.
+      <Button title={recording ? 'Stop recording' : 'Record'} icon={recording ? 'stop.fill' : 'record.circle.fill'} kind="record" small accessibilityLabel={recordLabel} disabled={recordOff} onPress={onRecord} />
     ) : (
-      // The bar's says what it stops, since Play beside it reads Stop while the song plays.
-      <Button title={!rec.recording ? 'Record' : barred ? 'Stop recording' : 'Stop'} icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} kind="record" small={!barred} style={barred ? { minHeight: 52 } : undefined} accessibilityLabel={recordLabel} disabled={recordOff} onPress={onRecord} />
-    )
-  ) : null;
+      <IconButton icon={recording ? 'stop.fill' : 'record.circle.fill'} label={recordLabel} color={recording ? c.onRecord : c.record} background={recording ? c.record : c.fill} diameter={36} disabled={recordOff} onPress={onRecord} fallback={recording ? '■' : '●'} />
+    );
   // Keep: the last run played with Record off, added as if Record had been on (src/core/keysCapture.ts).
   const keepLabel = rec.keepable === 0 ? 'Keep what you just played' : rec.keepable === 1 ? 'Keep the note you just played' : `Keep the ${rec.keepable} notes you just played`;
-  const keepOff = rec.keepable === 0;
-  const keep = rec.recording ? null : short ? (
-    <IconButton icon="square.and.arrow.down" label={keepLabel} color={c.ink} background={c.fill} diameter={34} disabled={keepOff} onPress={rec.keep} fallback="↓" />
-  ) : (
-    <Button title="Keep" icon="square.and.arrow.down" small accessibilityLabel={keepLabel} disabled={keepOff} onPress={rec.keep} />
-  );
-  // Beside the keys, two rows of two and no name, so they take no more height than the keys.
-  const controls = short ? (
-    <View style={{ gap: space.sm, justifyContent: 'center' }}>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {record}
-        {keep}
-        {lower}
-        {higher}
-      </View>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {sound}
-        {hide}
-      </View>
-    </View>
-  ) : (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-      {title ? <Label style={{ flexGrow: 1 }}>{title}</Label> : null}
-      {barred ? null : record}
-      {keep}
-      {lower}
-      {higher}
-      {sound}
-      {hide}
-    </View>
-  );
-  const notes = (
-    <>
+  const keep = <Button title="Keep" small accessibilityLabel={keepLabel} disabled={recording || rec.keepable === 0} onPress={rec.keep} />;
+
+  // One line that's always there, so the keys never move under the fingers.
+  const line = recording
+    ? { text: "Recording. Stop adds what you played to the track.", color: c.record }
+    : rec.told && rec.keepable === 0
+      ? { text: rec.told, color: c.ink }
+      : { text: letters ? "Your keyboard's letters play the keys. Z and X change the octave." : 'Touch nearer the bottom of a key to play it louder.', color: c.inkSoft };
+  const status = (
+    <View style={{ gap: space.xs }}>
       {keysHeard() ? null : <Body soft style={{ fontSize: size.small }}>Keys can't be heard on this device.</Body>}
       {instead ? <Body soft style={{ fontSize: size.small }}>{instead}</Body> : null}
-      {rec.recording ? <Body style={{ fontSize: size.small, color: c.record }}>Recording. What you play is added to the track's notes when you stop.</Body> : null}
-      {rec.recording || rec.keepable > 0 || !rec.told ? null : <Body soft style={{ fontSize: size.small }}>{rec.told}</Body>}
-    </>
-  );
-  // Over the keys: the MIDI keyboard playing them, and how the letters play them where there's room.
-  const playedFrom = (
-    <>
       {input.midi ? <Body style={{ fontSize: size.small, fontWeight: weight.semibold }}>{input.midi}</Body> : null}
-      {letters && !short ? <Body soft style={{ fontSize: size.small }}>Your keyboard's letters play the keys. Z and X change the octave.</Body> : null}
-      {short ? null : <Body soft style={{ fontSize: size.small }}>Touch nearer the bottom of a key to play it louder.</Body>}
-    </>
+      <Body style={{ fontSize: size.caption, color: line.color }}>{line.text}</Body>
+    </View>
   );
 
   const keys = (
-    <View style={{ gap: space.sm, flex: height === undefined ? 1 : undefined }}>
-      {short ? null : controls}
-      {notes}
-      <View style={{ flexDirection: 'row', gap: space.sm, flex: height === undefined ? 1 : undefined }}>
-      {short ? controls : null}
-      <View style={{ flex: 1, gap: space.xs }}>
-      {playedFrom}
-      <View
-        onLayout={onLayout}
-        accessibilityLabel="Keyboard"
-        {...playedSurface}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={(e) => touch(e, false)}
-        onResponderStart={(e) => touch(e, false)}
-        onResponderMove={(e) => touch(e, false)}
-        onResponderEnd={(e) => touch(e, true)}
-        onResponderRelease={lift}
-        onResponderTerminate={lift}
-        style={{ height, flex: height === undefined ? 1 : undefined, minHeight: 100, borderRadius: radius.sm, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.keyWhite }}
-      >
-        {box.w > 0
-          ? layout.keys.map((k) => {
-              const down = held.has(k.pitch);
-              const letter = letters?.get(k.pitch);
-              return (
-                <View
-                  key={k.pitch}
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    left: k.x,
-                    width: k.w,
-                    top: 0,
-                    height: k.black ? `${BLACK_DEPTH * 100}%` : '100%',
-                    backgroundColor: down ? c.accent : k.black ? c.keyBlack : c.keyWhite,
-                    borderRightWidth: k.black ? 0 : 1,
-                    borderRightColor: c.border,
-                    borderBottomLeftRadius: k.black ? 5 : 0,
-                    borderBottomRightRadius: k.black ? 5 : 0,
-                    zIndex: k.black ? 1 : 0,
-                    alignItems: 'center',
-                    justifyContent: 'flex-end',
-                    paddingBottom: space.sm,
-                  }}
-                >
-                  {letter ? (
-                    <Text selectable={false} style={{ color: down ? c.onAccent : k.black ? c.keyWhite : c.ink, opacity: down ? 1 : 0.8, fontSize: size.tiny, fontWeight: weight.bold, marginBottom: k.label ? 2 : 0 }}>
-                      {letter}
-                    </Text>
-                  ) : null}
-                  {k.label ? <Text selectable={false} style={{ color: down ? c.onAccent : c.keyLabel, fontSize: size.tiny, fontWeight: weight.semibold }}>{k.label}</Text> : null}
-                  {/* The C labels' row kept on every lettered white key, so the letters line up. */}
-                  {letter && !k.black && !k.label ? <Text selectable={false} style={{ fontSize: size.tiny, opacity: 0 }}>C</Text> : null}
-                </View>
-              );
-            })
-          : null}
-        {reach ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: reach.x, width: reach.w, height: 3, backgroundColor: c.accent, zIndex: 2 }} /> : null}
-      </View>
-      </View>
-      </View>
-      {hint && !short ? <Body soft style={{ fontSize: size.small }}>Touch a key to hear it. Hold it to hold the note.</Body> : null}
+    <View
+      onLayout={onLayout}
+      accessibilityLabel="Keyboard"
+      {...playedSurface}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => touch(e, false)}
+      onResponderStart={(e) => touch(e, false)}
+      onResponderMove={(e) => touch(e, false)}
+      onResponderEnd={(e) => touch(e, true)}
+      onResponderRelease={lift}
+      onResponderTerminate={lift}
+      style={{ flex: 1, minHeight: 80, overflow: 'hidden', backgroundColor: c.keyBlack }}
+    >
+      {box.w > 0
+        ? layout.keys.map((k) => {
+            const down = held.has(k.pitch);
+            const letter = letters?.get(k.pitch);
+            return (
+              <View
+                key={k.pitch}
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  // A sliver of the dark behind shows between two white keys.
+                  left: k.black ? k.x : k.x + 0.5,
+                  width: k.black ? k.w : k.w - 1,
+                  top: 0,
+                  height: k.black ? `${BLACK_DEPTH * 100}%` : '100%',
+                  backgroundColor: down ? color : k.black ? c.keyBlack : c.keyWhite,
+                  borderBottomLeftRadius: k.black ? radius.xs : radius.sm,
+                  borderBottomRightRadius: k.black ? radius.xs : radius.sm,
+                  zIndex: k.black ? 1 : 0,
+                  alignItems: 'center',
+                  justifyContent: 'flex-end',
+                  paddingBottom: space.sm,
+                }}
+              >
+                {letter ? <Text selectable={false} style={{ color: down ? c.onTrack : k.black ? c.keyWhite : c.keyLabel, fontSize: size.tiny, fontWeight: weight.bold, marginBottom: space.xxs }}>{letter}</Text> : null}
+                {k.label ? <Text selectable={false} style={{ color: down ? c.onTrack : c.keyBlack, fontSize: size.tiny, fontWeight: weight.semibold }}>{k.label}</Text> : null}
+              </View>
+            );
+          })
+        : null}
+      {reach ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: reach.x, width: reach.w, height: 3, backgroundColor: color, zIndex: 2 }} /> : null}
     </View>
   );
-  return frame ? frame(keys, barred ? record : null) : keys;
+  return children({ record, lower, higher, range: `${whiteKeyName(layout.low)} to ${whiteKeyName(layout.high)}`, keep, status, keys });
 }
 
 /** Says which of Tinpan's sounds the keys play while the track's instrument can't be opened here; null when they play what it's on. */
@@ -292,26 +237,4 @@ function useInstead(track: Track): string | null {
   const installed = useInstalledPlugins(!!instrument);
   const failure = usePluginFailure(track.id, instrument?.id ?? '');
   return instrument ? liveInstrumentNotice(instrument, pluginStatus(instrument, installed, failure, false), SYNTH_VOICE_LABEL[voiceOf(track)], deviceName()) : null;
-}
-
-/** A phone turned sideways (src/core/layout.ts `LANDSCAPE_BELOW`), where height is what's short. */
-function shortWindow(win: { width: number; height: number }): boolean {
-  return win.width > win.height && win.height < LANDSCAPE_BELOW;
-}
-
-/**
- * The keyboard under the Tracks tab, in place of a Keys track's panel (below it, in a roomy window's inspector), so the lanes stay in view above it
- * while playing along. Its keys take a third of the window's height, within reason, so a phone turned
- * sideways keeps room for the lanes. It runs the whole width, under the timeline and its panel or inspector,
- * so every window gets as many keys as it has room for.
- */
-export function KeysPanel({ song, storage, track, change, onClose, playback }: { song: Song; storage: Storage | null; track: Track; change: Change; onClose: () => void; playback: KeysPlayback | null }) {
-  const c = useColors();
-  const win = useWindowDimensions();
-  const height = shortWindow(win) ? 100 : Math.round(Math.min(260, Math.max(120, win.height * 0.28)));
-  return (
-    <View style={{ paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
-      <PlayKeys song={song} storage={storage} track={track} change={change} title={track.name} onClose={onClose} height={height} playback={playback} />
-    </View>
-  );
 }

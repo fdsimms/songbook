@@ -1,0 +1,38 @@
+import React from 'react';
+import { ActivityIndicator, Pressable, Text } from 'react-native';
+import { Icon, pressDim } from './kit';
+import { MoreMenu } from './MoreMenu';
+import type { MoreMenuProps } from './menu';
+import { dim, radius, size, space, useColors, weight } from './theme';
+
+/** A pill that says what's picked, with a chevron: a tap opens a menu, or a sheet with the choices. */
+export function PickPill({ text, label, disabled, busy, onPress }: { text: string; label: string; disabled?: boolean; /** What was picked is still being opened. */ busy?: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={pressDim({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xsm, minHeight: 34, maxWidth: 220, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: c.fill, opacity: disabled ? dim.disabled : 1, cursor: 'pointer' })}>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>
+      {busy ? <ActivityIndicator size="small" color={c.ink} style={{ width: 11, height: 11 }} /> : <Icon name="chevron.down" size={11} color={c.ink} fallback="▾" />}
+    </Pressable>
+  );
+}
+
+/** `PickPill` with its choices in a menu. */
+export function MenuPill({ text, ...menu }: { text: string } & Pick<MoreMenuProps, 'items' | 'label' | 'title' | 'message' | 'disabled'>) {
+  return <MoreMenu {...menu} trigger={(show) => <PickPill text={text} label={menu.label} disabled={menu.disabled} onPress={show} />} />;
+}
+
+/** What an editor is on, as its title with a chevron: a tap picks another from a menu. */
+export function TitleMenu({ text, ...menu }: { text: string } & Pick<MoreMenuProps, 'items' | 'label' | 'title'>) {
+  const c = useColors();
+  return (
+    <MoreMenu
+      {...menu}
+      trigger={(show) => (
+        <Pressable accessibilityRole="button" accessibilityLabel={menu.label} onPress={show} style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 28, cursor: 'pointer' })}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>{text}</Text>
+          <Icon name="chevron.down" size={13} color={c.ink} fallback="▾" />
+        </Pressable>
+      )}
+    />
+  );
+}

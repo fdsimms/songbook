@@ -23,7 +23,7 @@ import type { SnapValue } from './grid';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
-import type { DeskWidths, PanelSize } from './layout';
+import type { DeskWidths, DrawerSizes, DrawerTab, PanelSize } from './layout';
 import type { WahDirection } from './autoWah';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
@@ -534,7 +534,7 @@ export interface TrackEffects {
   eq: Eq;
   /**
    * `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go.
-   * `threshold` (dB) and `makeup` (dB) are set by hand under More controls; left out, Amount sets them
+   * `threshold` (dB) and `makeup` (dB) are set by hand; left out, Amount sets them
    * (src/core/effects.ts `compressionThreshold`, `compressionMakeup`). Moving Amount takes both out again.
    */
   compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease; threshold?: number; makeup?: number };
@@ -919,6 +919,12 @@ export interface Settings {
   deskInspector: boolean;
   /** Where the dividers beside the lyrics sidebar and the inspector left their widths; null is the usual width (`deskPanes`, src/core/layout.ts). */
   deskWidths: DeskWidths;
+  /** In a roomy window, the drawer shown along the bottom of Tracks, with the mixer, the picked track's effects and its beat or notes. */
+  deskDrawer: boolean;
+  /** Which of those it's on. `'part'` on a track with no beat or notes shows its effects. */
+  drawerTab: DrawerTab;
+  /** How tall its edge was dragged; null is the usual height (`drawerPane`, src/core/layout.ts). */
+  drawerSizes: DrawerSizes;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
@@ -963,7 +969,7 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** Which section of a track's panel on Layers is open, as it was last left; null when all are shut (src/core/trackPanel.ts). */
   trackPanel: TrackPanelSection | null;
-  /** What the Tracks tab shows, as it was last left: the timeline, or the mixer (src/core/mixer.ts). */
+  /** What the Tracks tab shows on a phone, as it was last left: the timeline, or the mixer (src/core/mixer.ts). A roomy window has the mixer in its drawer. */
   tracksView: 'timeline' | 'mixer';
   /** Where the handle of a panel on Tracks (a track's, a clip's) left it, under the timeline and beside it (src/core/layout.ts `sheetPlacement`). */
   panelSize: PanelSize;
@@ -997,7 +1003,7 @@ export interface Settings {
   panels: Record<string, { x: number; y: number; width: number; height: number }>;
 }
 
-/** The sections of a track's panel that fold shut, below the controls that are always shown. */
-export type TrackPanelSection = 'routing' | 'fix' | 'tab' | 'effects' | 'lines';
+/** The sections of a track's panel that fold shut, below the controls that are always shown, and on a phone its effects and a Keys track's notes, which have the whole panel. */
+export type TrackPanelSection = 'routing' | 'fix' | 'tab' | 'effects' | 'notes' | 'lines';
 
 export type SongSort = 'edited' | 'title' | 'status';

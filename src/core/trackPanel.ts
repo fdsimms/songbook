@@ -29,14 +29,14 @@ import { widthName } from './width';
 
 /**
  * What a track's panel on Layers shows. Volume, left and right and the two sends are always there, so
- * they stay in reach while anything below is open. Under them four sections fold shut, one open at a
- * time (`Settings.trackPanel` keeps which): Routing, Fix the recording, Effects and Change over the
- * song. Each says what's switched on in it while it's shut (`routingSummary`, `fixSummary`,
- * `effectsSummary`, `overTheSongSummary`). The effects are listed in the order they play
- * (`stripSteps`), each one line that says what it's set to (`effectSummary`) until it's opened, and
+ * they stay in reach while anything below is open. Under them Routing, Fix the recording and Change over
+ * the song fold shut, one open at a time (`Settings.trackPanel` keeps which), and Effects goes to a place
+ * of its own: a panel on a phone, the drawer in a wide window. Each says what's switched on in it
+ * (`routingSummary`, `fixSummary`, `effectsSummary`, `overTheSongSummary`). The effects are cards in the
+ * order they play (`stripSteps`), each read by VoiceOver with what it's set to (`effectSummary`), and
  * Add an effect has the rest (`addableEffects`).
  */
-export const TRACK_PANEL_SECTIONS: readonly TrackPanelSection[] = ['routing', 'fix', 'tab', 'effects', 'lines'];
+export const TRACK_PANEL_SECTIONS: readonly TrackPanelSection[] = ['routing', 'fix', 'tab', 'effects', 'notes', 'lines'];
 
 type EffectKey = keyof TrackEffects;
 
@@ -100,6 +100,19 @@ export function stripSteps(track: Paneled, kept: ReadonlySet<string>): StripStep
 export function addableEffects(track: Paneled, kept: ReadonlySet<string>): EffectKey[] {
   const shown = new Set(stripSteps(track, kept).map((s) => s.step));
   return ADD_EFFECTS.filter((k) => !shown.has(k));
+}
+
+/** How many of its effects and plugins are on, for the top of the Effects panel. */
+export function effectsOnText(track: Paneled): string {
+  const on = stripSteps(track, new Set()).filter((s) => s.on).length;
+  return on === 0 ? 'No effects on' : `${on} ${on === 1 ? 'effect' : 'effects'} on`;
+}
+
+/** The track's effects and plugins with each of `steps` switched on or off, and the rest as they are: All off, and turning the same ones back on. */
+export function withStepsOn(track: Paneled, steps: readonly string[], on: boolean): Pick<Track, 'effects' | 'plugins'> {
+  const effects = { ...effectsOf(track) };
+  for (const key of EFFECT_STEPS) if (steps.includes(key)) Object.assign(effects, { [key]: { ...effects[key], on } });
+  return { effects, ...(track.plugins ? { plugins: track.plugins.map((p) => (steps.includes(pluginStep(p.id)) ? { ...p, on } : p)) } : {}) };
 }
 
 /** What the song's tempo and meter make of the effects' times. */
@@ -198,10 +211,10 @@ export function overTheSongSummary(track: Track): string {
   return on.length > 0 ? `Changing: ${listed(on)}` : 'Volume, left and right, and sends at different points';
 }
 
-/** The effects the Sound row sets (src/core/sounds.ts): a built-in sound turns each on as it has it, and off where it doesn't use it. */
+/** The effects the Sound menu sets (src/core/sounds.ts): a built-in sound turns each on as it has it, and off where it doesn't use it. */
 export const SOUND_ROW_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'saturation', 'distortion', 'reverb'];
 
-/** Whether the Effects section offers starting sounds: on a track of recordings, not a group, Drums, a note track or a reference. */
+/** Whether a track's effects have starting sounds: on a track of recordings, not a group, Drums, a note track or a reference. */
 export function hasSoundRow(track: Pick<Track, 'isGroup' | 'drums' | 'notes' | 'reference'>): boolean {
   return !track.isGroup && !track.drums && !track.notes && !track.reference;
 }
@@ -224,7 +237,7 @@ export function fixSummary(track: Pick<Track, 'clean' | 'tune'>, songKey: string
   return lines.length > 0 ? lines.join('\n') : 'Nothing switched on';
 }
 
-/** What the Effects section says while it's shut: the effects and plugins that are on, in the order they play. */
+/** What the panel's Effects row says: the effects and plugins that are on, in the order they play. */
 export function effectsSummary(track: Paneled): string {
   const names = stripSteps(track, new Set()).filter((s) => s.on).map((s) => s.name);
   return names.length > 0 ? listed(names) : 'Nothing switched on';

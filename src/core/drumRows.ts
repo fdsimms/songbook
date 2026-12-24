@@ -151,12 +151,12 @@ export function levelOfVelocity(velocity: number): 1 | 2 {
   return velocity >= (HIT_VELOCITY[1] + HIT_VELOCITY[2]) / 2 ? 2 : 1;
 }
 
-/** How strongly a hit's step is filled in the grid, 0 to 1: half for a plain hit, all of it for a louder one. */
-export function hitShade(velocity: number): number {
+/** How much of its square a hit takes in the grid, across and down, 0 to 1: all of it for a loud hit, about half for a plain one, and less the softer it is. */
+export function hitSize(velocity: number): number {
   const v = clampVelocity(velocity);
   if (v >= HIT_VELOCITY[2]) return 1;
-  if (v <= HIT_VELOCITY[1]) return 0.2 + 0.3 * (v / HIT_VELOCITY[1]);
-  return 0.5 + (0.5 * (v - HIT_VELOCITY[1])) / (HIT_VELOCITY[2] - HIT_VELOCITY[1]);
+  if (v <= HIT_VELOCITY[1]) return 0.3 + 0.22 * (v / HIT_VELOCITY[1]);
+  return 0.52 + (0.48 * (v - HIT_VELOCITY[1])) / (HIT_VELOCITY[2] - HIT_VELOCITY[1]);
 }
 
 // ==== Kept in the song ====

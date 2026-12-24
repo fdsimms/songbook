@@ -237,6 +237,12 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ deskLyrics: 'no', deskInspector: 0 }))).toMatchObject({ deskLyrics: true, deskInspector: true });
   });
 
+  it('shows the drawer in a roomy window until turned off, on the tab and at the height it was left', () => {
+    expect(parseSettings(JSON.stringify({}))).toMatchObject({ deskDrawer: true, drawerTab: 'effects', drawerSizes: { mixer: null, panel: null } });
+    expect(parseSettings(JSON.stringify({ deskDrawer: false, drawerTab: 'part', drawerSizes: { mixer: 500, panel: 'tall' } }))).toMatchObject({ deskDrawer: false, drawerTab: 'part', drawerSizes: { mixer: 500, panel: null } });
+    expect(parseSettings(JSON.stringify({ drawerTab: 'lyrics' })).drawerTab).toBe('effects');
+  });
+
   it('keeps where floating panels were left, and drops what is not a panel', () => {
     expect(DEFAULT_SETTINGS.panels).toEqual({});
     const notes = { x: 10, y: 20, width: 500, height: 600 };
@@ -259,10 +265,10 @@ describe('parseSettings', () => {
   it("keeps the size a panel's handle left it at, and starts at its usual size", () => {
     expect(parseSettings(JSON.stringify({})).deskWidths).toEqual({ lyrics: null, inspector: null });
     expect(parseSettings(JSON.stringify({ deskWidths: { lyrics: 400 } })).deskWidths).toEqual({ lyrics: 400, inspector: null });
-    expect(parseSettings(JSON.stringify({})).panelSize).toEqual({ bottom: null, right: null });
-    expect(parseSettings(JSON.stringify({ panelSize: { bottom: 0.6, right: null } })).panelSize).toEqual({ bottom: 0.6, right: null });
-    expect(parseSettings(JSON.stringify({ tallPanel: true })).panelSize).toEqual({ bottom: 1, right: null });
-    expect(parseSettings(JSON.stringify({ tallPanel: 'yes' })).panelSize).toEqual({ bottom: null, right: null });
+    expect(parseSettings(JSON.stringify({})).panelSize).toEqual({ bottom: null, right: null, editor: null });
+    expect(parseSettings(JSON.stringify({ panelSize: { bottom: 0.6, right: null } })).panelSize).toEqual({ bottom: 0.6, right: null, editor: null });
+    expect(parseSettings(JSON.stringify({ tallPanel: true })).panelSize).toEqual({ bottom: 1, right: null, editor: null });
+    expect(parseSettings(JSON.stringify({ tallPanel: 'yes' })).panelSize).toEqual({ bottom: null, right: null, editor: null });
   });
 
   it('snaps to the grid unless turned off', () => {

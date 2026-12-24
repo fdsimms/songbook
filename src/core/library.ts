@@ -35,7 +35,7 @@ import { RECENT_LIMIT } from './spotlight';
 import { parsePanels } from './floatingPanel';
 import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
-import { parseDeskWidths, parsePanelSize } from './layout';
+import { parseDeskWidths, parseDrawerSizes, parsePanelSize } from './layout';
 import { TRACK_PANEL_SECTIONS } from './trackPanel';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
@@ -158,6 +158,9 @@ export const DEFAULT_SETTINGS: Settings = {
   deskLyrics: true,
   deskInspector: true,
   deskWidths: { lyrics: null, inspector: null },
+  deskDrawer: true,
+  drawerTab: 'effects',
+  drawerSizes: { mixer: null, panel: null },
   clickVolume: 1,
   monitor: false,
   input: null,
@@ -181,7 +184,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: DEFAULT_APPEARANCE,
   trackPanel: null,
   tracksView: 'timeline',
-  panelSize: { bottom: null, right: null },
+  panelSize: { bottom: null, right: null, editor: null },
   appleMusic: false,
   findPlugins: false,
   shakeToUndo: true,
@@ -230,6 +233,9 @@ export function parseSettings(text: string | null): Settings {
       deskLyrics: typeof raw.deskLyrics === 'boolean' ? raw.deskLyrics : DEFAULT_SETTINGS.deskLyrics,
       deskInspector: typeof raw.deskInspector === 'boolean' ? raw.deskInspector : DEFAULT_SETTINGS.deskInspector,
       deskWidths: parseDeskWidths(raw),
+      deskDrawer: typeof raw.deskDrawer === 'boolean' ? raw.deskDrawer : DEFAULT_SETTINGS.deskDrawer,
+      drawerTab: raw.drawerTab === 'mixer' || raw.drawerTab === 'part' ? raw.drawerTab : DEFAULT_SETTINGS.drawerTab,
+      drawerSizes: parseDrawerSizes(raw),
       clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
       input: typeof raw.input === 'string' && raw.input !== '' ? raw.input : DEFAULT_SETTINGS.input,

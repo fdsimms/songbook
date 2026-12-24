@@ -18,7 +18,7 @@ export function keysHeard(): boolean {
   return typeof AudioContext !== 'undefined';
 }
 
-export async function openKeys(_song: Song, _storage: Storage | null, _trackId: string, { voice, instrument }: KeysSound): Promise<boolean> {
+export async function openKeys(_song: Song, _storage: Storage | null, _trackId: string, { voice, instrument }: KeysSound, _asMixed: boolean): Promise<boolean> {
   // A Drums track's app isn't here, and its pads play Tinpan's kit themselves (drumAudio.web.ts).
   if (voice === null) return !instrument;
   if (!keysHeard()) return false;

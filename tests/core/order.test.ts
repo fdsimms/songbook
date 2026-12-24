@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropIndex, liveSongs, mergeOrder, moveItem } from '../../src/core/order';
+import { cardsAcross, cardSpans, dropIndex, liveSongs, mergeOrder, moveItem, nearestPlace } from '../../src/core/order';
 import type { SongSummary } from '../../src/core/types';
 
 describe('moveItem', () => {
@@ -48,4 +48,47 @@ describe('mergeOrder', () => {
     expect(mergeOrder(['a'], ['a', 'b'], ['a', 'b'])).toEqual(['a', 'b']);
     expect(mergeOrder(['a', 'x', 'a'], ['a', 'x', 'a'], ['a', 'x'])).toEqual(['a', 'x']);
   });
+});
+
+describe('nearestPlace', () => {
+  // Two across: 0 1 / 2 3, then a wide one under them.
+  const boxes = [{ x: 0, y: 0, w: 100, h: 80 }, { x: 110, y: 0, w: 100, h: 80 }, { x: 0, y: 90, w: 100, h: 80 }, { x: 110, y: 90, w: 100, h: 80 }, { x: 0, y: 180, w: 210, h: 200 }];
+  it('stays put until its middle is over another card', () => {
+    expect(nearestPlace(boxes, 0, 0, 0)).toBe(0);
+    expect(nearestPlace(boxes, 0, 40, 0)).toBe(0);
+    expect(nearestPlace(boxes, 0, 70, 0)).toBe(1);
+  });
+  it('lands across, down and on a wide card, and on the nearest one past the edge', () => {
+    expect(nearestPlace(boxes, 0, 110, 90)).toBe(3);
+    expect(nearestPlace(boxes, 3, -110, -90)).toBe(0);
+    expect(nearestPlace(boxes, 1, 0, 200)).toBe(4);
+    expect(nearestPlace(boxes, 1, 0, 2000)).toBe(4);
+  });
+  it('stays where it is for a card that is not there', () => expect(nearestPlace(boxes, 9, 10, 10)).toBe(9));
+});
+
+describe('cardsAcross', () => {
+  it('is two on a phone, and more in a wide panel', () => {
+    expect(cardsAcross(358, 10, 1)).toBe(2);
+    expect(cardsAcross(343, 10, 1)).toBe(2);
+    expect(cardsAcross(802, 10, 1)).toBe(3);
+  });
+
+  it("is one where a card half as wide would break an effect's name: the narrowest phone, or larger text", () => {
+    expect(cardsAcross(288, 10, 1)).toBe(1);
+    expect(cardsAcross(358, 10, 1.3)).toBe(1);
+  });
+});
+
+describe('cardSpans', () => {
+  it('gives every card one column, and the open one two', () => {
+    expect(cardSpans(4, -1, 2)).toEqual([1, 1, 1, 1]);
+    expect(cardSpans(4, 0, 2)).toEqual([2, 1, 1, 1]);
+    expect(cardSpans(4, 1, 3)).toEqual([1, 2, 1, 1]);
+  });
+  it('widens the card before the open one when it would leave a hole beside it', () => {
+    expect(cardSpans(4, 1, 2)).toEqual([2, 2, 1, 1]);
+    expect(cardSpans(5, 2, 3)).toEqual([1, 2, 2, 1, 1]);
+  });
+  it('leaves the last row as it falls', () => expect(cardSpans(3, -1, 2)).toEqual([1, 1, 1]));
 });

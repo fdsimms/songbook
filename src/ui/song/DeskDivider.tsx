@@ -22,6 +22,7 @@ const GRIP_MARK = 40;
 export function DeskDivider({
   pane,
   width,
+  bottom = 0,
   range,
   onResize,
   onReset,
@@ -29,6 +30,8 @@ export function DeskDivider({
   pane: 'lyrics' | 'inspector';
   /** The pane's width now. */
   width: number;
+  /** Where it stops: the drawer goes under the inspector. */
+  bottom?: number;
   range: DockRange;
   /** The width the drag left it at. */
   onResize: (width: number) => void;
@@ -111,7 +114,7 @@ export function DeskDivider({
       accessibilityLabel={`Change the width of the ${name}. Swipe up or down to change it, or double tap to put it back.`}
       accessibilityActions={[{ name: 'increment', label: `Make the ${name} wider` }, { name: 'decrement', label: `Make the ${name} narrower` }, { name: 'activate', label: `Put the ${name} back to its usual width` }]}
       onAccessibilityAction={(e) => onAction(e.nativeEvent.actionName)}
-      style={[{ position: 'absolute', top: 0, bottom: 0, width: GRIP_W, alignItems: 'center', zIndex: 2, cursor: 'col-resize' } as object, edge, { transform: [{ translateX: pane === 'lyrics' ? shift : Animated.multiply(shift, -1) }] }]}
+      style={[{ position: 'absolute', top: 0, bottom, width: GRIP_W, alignItems: 'center', zIndex: 2, cursor: 'col-resize' } as object, edge, { transform: [{ translateX: pane === 'lyrics' ? shift : Animated.multiply(shift, -1) }] }]}
     >
       {/* The whole strip is watched for the pointer, not only the 3 point line, which a pointer rarely lands on. */}
       <View ref={hover.props.ref} collapsable={false} style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>

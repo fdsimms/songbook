@@ -34,7 +34,7 @@ export type LineKind = 'volume' | 'pan' | 'send' | 'echoSend' | EffectLineKind;
 /** The lines of the mix itself, which every track but a reference has. */
 const MIX_KINDS: readonly LineKind[] = ['volume', 'pan', 'send', 'echoSend'];
 
-/** The effects a line can move, in the order their panels come (src/ui/song/Effects.tsx). */
+/** The effects a line can move, in the order their panels come (`EFFECT_STEPS`, src/core/effectOrder.ts). */
 export const EFFECT_LINE_KINDS: readonly EffectLineKind[] = ['reverb', 'echo', 'distortion', 'saturation', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter'];
 
 /** What the screens call each line. */

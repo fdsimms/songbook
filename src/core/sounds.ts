@@ -5,7 +5,7 @@ import type { CompressionAttack, CompressionRelease, DistortionKind, EqBand, Rev
 
 /**
  * Starting sounds: the effects that suit a kind of track, for someone who doesn't know where to set
- * them. Each sets the Sound row's five effects (`SOUND_ROW_EFFECTS`: EQ, compression, saturation,
+ * them. Each sets the Sound menu's five effects (`SOUND_ROW_EFFECTS`: EQ, compression, saturation,
  * distortion and the track's reverb): on with its settings where the sound uses one, off where it
  * doesn't, so switching from one sound to another never leaves the first one's reverb behind. Picking
  * one is one edit, so Undo takes it back, and every setting can be changed afterward. They are
@@ -130,7 +130,7 @@ const SOUND: Record<StartingSound, Sound> = {
 };
 
 /**
- * The track's effects with a starting sound picked: each of the Sound row's effects on and set as the
+ * The track's effects with a starting sound picked: each of the Sound menu's effects on and set as the
  * sound has it, or off (its settings kept) where the sound doesn't use it. Null is "As recorded": all
  * five off, their settings left as they were. Every other effect is untouched.
  */
@@ -177,7 +177,7 @@ function isSound(effects: TrackEffects, sound: StartingSound): boolean {
 }
 
 /**
- * Which starting sound the track's effects are set to: null when all of the Sound row's effects are
+ * Which starting sound the track's effects are set to: null when all of the Sound menu's effects are
  * off ("As recorded"), and undefined when any is on with settings of the owner's own, so no choice is
  * marked.
  */
@@ -194,10 +194,10 @@ export function soundEffectNames(sound: StartingSound): string {
   return listed(on.map((key) => EFFECT_NAME[key]));
 }
 
-/** Where a track's effects are changed from the Sound row: the Sound row is at the top of the Effects section, so they're right under it. */
+/** Where a track's effects are changed from the Sound menu: it's at the top of the effects, so they're right under it. */
 export const CHANGE_THEM = 'Change them below.';
 
-/** What the Sound row says under its choices. */
+/** What the Sound menu says under its choices. */
 export function soundHint(sound: StartingSound | null | undefined): string {
   const all = listed(SOUND_ROW_EFFECTS.map((key) => EFFECT_NAME[key]));
   if (sound === undefined) return `These effects have settings of your own. Picking a sound here sets ${all} again.`;

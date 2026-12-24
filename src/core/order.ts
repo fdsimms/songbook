@@ -30,6 +30,32 @@ export function dropIndex(heights: readonly number[], from: number, dy: number):
   return middles.filter((m, i) => i !== from && m < at).length;
 }
 
+/** Where a card sits among others, in points. */
+export interface PlacedBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Where a card lifted from `from` and dragged by `dx`, `dy` lands among cards laid out in rows (`boxes`, in
+ * order): the place of the card its own middle is over, or nearest to.
+ */
+export function nearestPlace(boxes: readonly PlacedBox[], from: number, dx: number, dy: number): number {
+  const me = boxes[from];
+  if (!me) return from;
+  const x = me.x + me.w / 2 + dx;
+  const y = me.y + me.h / 2 + dy;
+  // How far a point is outside a box, so a big card is as easy to land on as a small one.
+  const away = (b: PlacedBox) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+  let best = from;
+  boxes.forEach((b, i) => {
+    if (away(b) < away(boxes[best])) best = i;
+  });
+  return best;
+}
+
 /** The songs still there, in order, each with its position in `ids`. A song deleted since is skipped. */
 export function liveSongs(ids: readonly string[], songs: readonly SongSummary[]): { index: number; song: SongSummary }[] {
   const byId = new Map(songs.map((s) => [s.id, s]));
@@ -76,4 +102,34 @@ export function mergeOrder(base: readonly string[], ours: readonly string[], the
     }
   }
   return ids;
+}
+
+/** The least an effect's card is wide for its name to fit on it unbroken, and the least it's wide where there are three or more across. */
+const CARD_LEAST = 165;
+const CARD_ROOMY = 200;
+
+/** How many effect cards a phone's grid `width` wide shows side by side, `gap` apart, with the text drawn at `scale`: two, more in a wide panel, or one where a name wouldn't fit on half of it. */
+export function cardsAcross(width: number, gap: number, scale: number): number {
+  const fit = (least: number) => Math.floor((width + gap) / (least * scale + gap));
+  return Math.max(1, Math.min(2, fit(CARD_LEAST)), fit(CARD_ROOMY));
+}
+
+/**
+ * How many columns each of `count` cards takes in rows of `across`, with the one at `open` (or -1) two wide. A card that
+ * would leave a hole at the end of its row, because the open one doesn't fit there, takes the rest of the row.
+ */
+export function cardSpans(count: number, open: number, across: number): number[] {
+  const spans: number[] = [];
+  let used = 0;
+  for (let i = 0; i < count; i += 1) {
+    const span = i === open ? Math.min(2, across) : 1;
+    if (used + span > across) {
+      if (used < across) spans[i - 1]! += across - used;
+      used = 0;
+    }
+    spans.push(span);
+    used += span;
+    if (used === across) used = 0;
+  }
+  return spans;
 }

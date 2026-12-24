@@ -68,6 +68,8 @@ const light = {
   onTrack: '#1C1420',
   /** A label's pill on one of those colors. */
   onTrackSoft: 'rgba(28, 20, 32, 0.12)',
+  /** Over a drum pad's top half, which hits louder, and over the whole pad as it's hit. */
+  padLoud: 'rgba(255, 255, 255, 0.28)',
   /** Where a recording went over full volume, among the dark bars of its clip. Red, which says so everywhere else, vanishes on the coral track. */
   onTrackHot: '#FFFFFF',
   /** A group's color: it only holds other tracks, so it has none of theirs. */
@@ -138,6 +140,7 @@ const dark: typeof light = {
   capEdge: '#FFFFFF',
   onTrack: '#1C1420',
   onTrackSoft: 'rgba(28, 20, 32, 0.12)',
+  padLoud: 'rgba(255, 255, 255, 0.28)',
   onTrackHot: '#FFFFFF',
   group: '#BDB5C6',
   scrim: 'rgba(0, 0, 0, 0.6)',

@@ -27,7 +27,7 @@ import { dim, radius, size, space, stroke, tabular, useColors, useContentMax, us
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { PanelDock } from './PanelDock';
-import { useDrumInspector, useReportInspectorShown } from './DrumInspector';
+import { useReportInspectorShown } from './DeskReports';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { NameField } from '../NameField';
@@ -87,8 +87,7 @@ export function TakesPane({
   const [pane, setPane] = useState({ width: 0, height: 0 });
   // Takes has a panel only as the inspector at the right, which has no height to drag taller.
   const win = useWindowDimensions();
-  const drumInspector = useDrumInspector();
-  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths, drumInspector).inspector.size);
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size, null);
   const inspector = split && dock.edge === 'right';
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   const { added, addToTrack } = useAddToTrack(change);

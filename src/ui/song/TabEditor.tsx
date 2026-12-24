@@ -90,7 +90,7 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
   const [high, setHigh] = useState(false);
   const [width, setWidth] = useState(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  usePlayKeys(song, storage, track.id, SOUND);
+  usePlayKeys(song, storage, track.id, SOUND, 'always');
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   /** Changes this track's tab as an undo step, on the song as it is when it's applied. */

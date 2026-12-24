@@ -206,11 +206,11 @@ export function tidySteps(steps: DrumSteps, n: number): DrumSteps {
   return out;
 }
 
-/** A tap on a step: off to a hit, a hit to a louder hit, a louder hit to off. One set to a loudness of its own goes on from the one it's nearest to. */
+/** A tap on a step: off to a loud hit, a loud hit to a plain one, a plain one to off. One set to a loudness of its own goes on from the one it's nearest to. */
 export function cycleStep(steps: DrumSteps, sound: DrumSound, step: number, n: number): DrumSteps {
   if (step < 0 || step >= n) return steps;
   const row = rowValues(steps, sound, n);
-  const next = (levelOf(row[step]) + 1) % 3;
+  const next = (levelOf(row[step]) + 2) % 3;
   // A roll stays through the levels and goes when the hit does.
   row[step] = next === 0 ? 0 : hitValue(next as 1 | 2, rollOf(row[step]));
   return tidySteps({ ...steps, [sound]: row }, n);
@@ -256,9 +256,9 @@ export function clampSwing(swing: number): number {
   return Number.isFinite(swing) ? Math.min(MOST_SWING, Math.max(0, swing)) : 0;
 }
 
-/** How a swing reads on a slider: None, or how late every second note is, as a share of a step. */
+/** How a swing reads: Straight, or how late every second note is, as a share of a step. */
 export function swingLabel(swing: number): string {
-  return swing < 0.025 ? 'None' : `${Math.round(swing * 100)}%`;
+  return swing < 0.025 ? 'Straight' : `${Math.round(swing * 100)}%`;
 }
 
 /** The beat a new Drums track starts with, for every bar. */

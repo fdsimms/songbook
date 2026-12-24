@@ -76,7 +76,7 @@ function playedNotes(song: Song, track: Track): readonly Note[] {
 
 /** Keeps the live keys open on the track while it's rendered, and says when they are. */
 function HeldKeys({ song, storage, track, onOpen }: { song: Song; storage: Storage | null; track: Track; onOpen: () => void }) {
-  usePlayKeys(song, storage, track.id, keysSoundOf(track));
+  usePlayKeys(song, storage, track.id, keysSoundOf(track), track.drums ? 'asMixed' : 'always');
   // After `usePlayKeys`, whose own effect has asked for the keys by the time this waits for them.
   useEffect(() => {
     void keysReady().then(onOpen);

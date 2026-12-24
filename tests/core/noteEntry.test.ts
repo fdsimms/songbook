@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAtTap,
-  bubbleSpot,
-  NOTE_BUBBLE,
   applyDrag,
   cellState,
   draggedNote,
@@ -17,26 +15,27 @@ import {
   hitTest,
   isBlackKey,
   keysName,
-  lengthLabel,
   mostBars,
-  nextLength,
   noteAtTap,
   noteRect,
   notesAtCell,
   pitchToY,
   playheadStep,
+  rollBars,
   rollGeometry,
-  rollLow,
   rollPps,
+  rollScrollY,
   shiftOctave,
   stepColumns,
-  stepX,
   snapTime,
   startBottom,
   stepSeconds,
   snapSeconds,
   DEFAULT_SNAP,
+  stepBlocks,
+  stepRowsIn,
   stepTime,
+  tapLonger,
   toggleCell,
   xToTime,
   yToPitch,
@@ -109,14 +108,14 @@ describe('rows', () => {
 
   it('lists the scale from the bottom up, highest first', () => {
     // C major from C3: C D E F G A B C.
-    expect(gridRows({ tonic: 0, scale: 'major' }, 48, [])).toEqual([60, 59, 57, 55, 53, 52, 50, 48]);
-    expect(gridRows({ tonic: 7, scale: 'major' }, 48, [])).toEqual([60, 59, 57, 55, 54, 52, 50, 48]);
+    expect(gridRows({ tonic: 0, scale: 'major' }, 48, [], 8)).toEqual([60, 59, 57, 55, 53, 52, 50, 48]);
+    expect(gridRows({ tonic: 7, scale: 'major' }, 48, [], 8)).toEqual([60, 59, 57, 55, 54, 52, 50, 48]);
   });
 
   it('keeps a pitch outside the scale that a note has, between the rows', () => {
-    const rows = gridRows({ tonic: 0, scale: 'major' }, 48, [note('a', 61, 0), note('b', 30, 0)]);
+    const rows = gridRows({ tonic: 0, scale: 'major' }, 48, [note('a', 61, 0), note('b', 30, 0)], 8);
     expect(rows).toEqual([60, 59, 57, 55, 53, 52, 50, 48]);
-    expect(gridRows({ tonic: 0, scale: 'major' }, 48, [note('a', 54, 0)])).toContain(54);
+    expect(gridRows({ tonic: 0, scale: 'major' }, 48, [note('a', 54, 0)], 8)).toContain(54);
   });
 
   it('moves an octave at a time and stops at the ends', () => {
@@ -133,20 +132,19 @@ describe('rows', () => {
 });
 
 describe('the step grid', () => {
-  it('turns a square on with the chosen length and off again', () => {
-    const on = toggleCell([], song, { bar: 1, step: 4, pitch: 55 }, 2, NOW);
-    expect(on.added).toMatchObject({ pitch: 55, start: 2.5, length: 0.25 });
+  it('turns a square on and off again', () => {
+    const on = toggleCell([], song, { bar: 1, step: 4, pitch: 55 }, NOW);
+    expect(on.added).toMatchObject({ pitch: 55, start: 2.5, length: 0.125 });
     expect(cellState(on.notes, song, 1, 4, 55)).toBe('start');
-    expect(cellState(on.notes, song, 1, 5, 55)).toBe('held');
-    expect(cellState(on.notes, song, 1, 6, 55)).toBe('off');
+    expect(cellState(on.notes, song, 1, 5, 55)).toBe('off');
     expect(cellState(on.notes, song, 1, 4, 57)).toBe('off');
-    const off = toggleCell(on.notes, song, { bar: 1, step: 4, pitch: 55 }, 2, NOW);
-    expect(off).toEqual({ notes: [], added: null });
+    expect(toggleCell(on.notes, song, { bar: 1, step: 4, pitch: 55 }, NOW)).toEqual({ notes: [], added: null });
   });
 
   it('turns a note off from a square it carries on into', () => {
-    const on = toggleCell([], song, { bar: 0, step: 0, pitch: 60 }, 4, NOW);
-    expect(toggleCell(on.notes, song, { bar: 0, step: 3, pitch: 60 }, 1, NOW).notes).toEqual([]);
+    const notes = [note('a', 60, 0, 0.5)];
+    expect(cellState(notes, song, 0, 3, 60)).toBe('held');
+    expect(toggleCell(notes, song, { bar: 0, step: 3, pitch: 60 }, NOW).notes).toEqual([]);
   });
 
   it('shows a note that is slightly off the grid on the nearest step', () => {
@@ -165,15 +163,65 @@ describe('the step grid', () => {
   });
 
   it('adds nothing without a tempo', () => {
-    expect(toggleCell([], { bpm: null, beatsPerBar: 4, beatUnit: 4 }, { bar: 0, step: 0, pitch: 60 }, 1, NOW).added).toBeNull();
+    expect(toggleCell([], { bpm: null, beatsPerBar: 4, beatUnit: 4 }, { bar: 0, step: 0, pitch: 60 }, NOW).added).toBeNull();
   });
 
-  it('goes through the lengths and round again', () => {
-    expect(nextLength(1)).toBe(2);
-    expect(nextLength(16)).toBe(1);
-    expect(nextLength(5)).toBe(1);
-    expect(lengthLabel(1)).toBe('1 square');
-    expect(lengthLabel(4)).toBe('4 squares');
+  it('fits as many rows as the height has room for, never fewer than the scale has', () => {
+    expect(stepRowsIn(300, 30, 40)).toEqual({ count: 10, rowH: 30 });
+    expect(stepRowsIn(320, 30, 40)).toEqual({ count: 10, rowH: 32 });
+    expect(stepRowsIn(100, 30, 40)).toEqual({ count: 7, rowH: 30 });
+    expect(stepRowsIn(0, 30, 40)).toEqual({ count: 7, rowH: 30 });
+  });
+
+  it('draws a note as one block over the squares it covers, cut off at the bar lines', () => {
+    const notes = [note('a', 60, 0.5, 0.5), note('b', 64, 1.75, 0.5)];
+    expect(stepBlocks(notes, song, 0)).toEqual([
+      { id: 'a', pitch: 60, first: 4, last: 7, starts: true, ends: true },
+      { id: 'b', pitch: 64, first: 14, last: 15, starts: true, ends: false },
+    ]);
+    expect(stepBlocks(notes, song, 1)).toEqual([{ id: 'b', pitch: 64, first: 0, last: 1, starts: false, ends: true }]);
+    expect(stepBlocks(notes, song, 2)).toEqual([]);
+  });
+});
+
+describe('Longer notes', () => {
+  const at = (step: number, pitch = 60, bar = 0) => ({ bar, step, pitch });
+
+  it('starts a note with one tap and ends it with the next', () => {
+    const one = tapLonger([], song, null, at(4), NOW);
+    expect(one.added).toMatchObject({ pitch: 60, start: 0.5, length: 0.125 });
+    expect(one.waiting).toBe(one.added!.id);
+    const two = tapLonger(one.notes, song, one.waiting, at(7), NOW);
+    expect(two).toMatchObject({ waiting: null, added: null });
+    expect(two.notes).toEqual([{ ...one.added!, length: 0.5 }]);
+  });
+
+  it('ends a note in a later bar', () => {
+    const one = tapLonger([], song, null, at(8), NOW);
+    expect(tapLonger(one.notes, song, one.waiting, at(3, 60, 1), NOW).notes[0].length).toBeCloseTo(1.5);
+  });
+
+  it('takes hold of a note already there, to make it longer or shorter', () => {
+    const notes = [note('a', 60, 0, 1)];
+    const held = tapLonger(notes, song, null, at(2), NOW);
+    expect(held).toEqual({ notes, waiting: 'a', added: null });
+    expect(tapLonger(notes, song, 'a', at(1), NOW).notes[0].length).toBeCloseTo(0.25);
+    expect(tapLonger(notes, song, 'a', at(15), NOW).notes[0].length).toBeCloseTo(2);
+  });
+
+  it('starts over with a tap in another row or before the note', () => {
+    const notes = [note('a', 60, 1, 0.125)];
+    const row = tapLonger(notes, song, 'a', at(9, 62), NOW);
+    expect(row.waiting).toBe(row.added!.id);
+    expect(row.notes).toHaveLength(2);
+    expect(tapLonger(notes, song, 'a', at(2), NOW).added).toMatchObject({ pitch: 60, start: 0.25 });
+    // The note was taken out by Undo while it waited.
+    expect(tapLonger([], song, 'a', at(9), NOW).added).toMatchObject({ start: 1.125 });
+  });
+
+  it('waits for nothing without a tempo or before the song starts', () => {
+    expect(tapLonger([], { bpm: null, beatsPerBar: 4, beatUnit: 4 }, null, at(0), NOW)).toEqual({ notes: [], waiting: null, added: null });
+    expect(tapLonger([], { ...song, barOne: 1.5 }, null, at(2, 60, -1), NOW)).toEqual({ notes: [], waiting: null, added: null });
   });
 });
 
@@ -199,10 +247,10 @@ describe('a pickup before bar 1 in the step grid', () => {
   });
 
   it('adds a note in the pickup bar where it was tapped, and none before the song starts', () => {
-    const made = toggleCell([], pickup, { bar: -1, step: 12, pitch: 60 }, 2, NOW);
+    const made = toggleCell([], pickup, { bar: -1, step: 12, pitch: 60 }, NOW);
     expect(made.added?.start).toBeCloseTo(1);
-    expect(toggleCell(made.notes, pickup, { bar: -1, step: 12, pitch: 60 }, 2, NOW).notes).toEqual([]);
-    expect(toggleCell([], pickup, { bar: -1, step: 2, pitch: 60 }, 2, NOW)).toEqual({ notes: [], added: null });
+    expect(toggleCell(made.notes, pickup, { bar: -1, step: 12, pitch: 60 }, NOW).notes).toEqual([]);
+    expect(toggleCell([], pickup, { bar: -1, step: 2, pitch: 60 }, NOW)).toEqual({ notes: [], added: null });
     expect(playheadStep(pickup, 1, -1)).toBeCloseTo(12);
   });
 });
@@ -224,28 +272,42 @@ describe('the step grid layout', () => {
     expect(cols.x).toHaveLength(14);
     expect(cols.x[13] + cols.w).toBeCloseTo(200);
   });
-
-  it('draws the playhead part of the way across a square, and holds at the ends', () => {
-    const cols = stepColumns([4, 4, 4, 4], 300, 2, 8);
-    expect(stepX(cols, 0)).toBe(0);
-    expect(stepX(cols, 2.5)).toBeCloseTo(cols.x[2] + cols.w / 2);
-    expect(stepX(cols, -1)).toBe(0);
-  });
 });
 
 describe('the piano roll', () => {
-  // Two octaves from C3 to B4, 100 points a second, 16 points a row.
-  const g = rollGeometry(48, 100, 16);
+  // C3 to B4, 100 points a second, 16 points a row.
+  const g = { pps: 100, rowH: 16, top: 71, rows: 24 };
 
-  it('draws two octaves from the octave the bottom is in', () => {
-    expect(rollLow(g)).toBe(48);
-    expect(g.top).toBe(71);
-    expect(rollLow(rollGeometry(55, 100, 16))).toBe(48);
+  it('scrolls from C1 to B7, and as far as a note past either', () => {
+    const all = rollGeometry([note('a', 60, 0)], 100, 16);
+    expect(all.top - all.rows + 1).toBe(24);
+    expect(all.top).toBe(107);
+    const low = rollGeometry([note('a', 14, 0)], 100, 16);
+    expect(low.top - low.rows + 1).toBe(12);
+    expect(rollGeometry([note('a', 126, 0)], 100, 16).top).toBe(127);
     expect(isBlackKey(61)).toBe(true);
     expect(isBlackKey(60)).toBe(false);
   });
 
-  it('fits two bars across the window', () => {
+  it('opens with the notes it shows in the middle', () => {
+    // Two octaves are 384 tall. C4 and G4 are 12 to 4 rows down: their middle is 8 rows, 128 points.
+    const notes = [note('a', 60, 0), note('b', 67, 0), note('far', 48, 60)];
+    expect(rollScrollY(g, notes, 0, 4, 160)).toBe(Math.round((4 * 16 + 12 * 16) / 2 - 80));
+    // Nothing in the bars it opens on: all of them, C3 to G4, fit in 320.
+    expect(rollScrollY(g, notes, 10, 4, 320)).toBe(Math.round((4 * 16 + 24 * 16) / 2 - 160));
+    // Too far apart to fit: around the middle one.
+    expect(rollScrollY(g, notes, 10, 4, 160)).toBe(11 * 16 + 8 - 80);
+    // None at all: around the middle of C3 to C4, and never past the end.
+    expect(rollScrollY(g, [], 0, 4, 160)).toBe(17 * 16 + 8 - 80);
+    expect(rollScrollY(g, [], 0, 4, 230)).toBe(24 * 16 - 230);
+  });
+
+  it('has more bars at once in a wide window', () => {
+    expect(rollBars(327)).toBe(2);
+    expect(rollBars(1120)).toBe(4);
+  });
+
+  it('fits two bars across a phone', () => {
     // A 2 s bar: 400 points is 100 a second.
     expect(rollPps(song, 400)).toBe(100);
     expect(rollPps({ bpm: null, beatsPerBar: 4 }, 400)).toBe(100);
@@ -351,37 +413,5 @@ describe('the piano roll', () => {
       expect(draggedNote(notes, { kind: 'move', id: 'zzz', dx: 5, dy: 5 }, g, song, 0.25)).toBeNull();
       expect(applyDrag(notes, { kind: 'move', id: 'zzz', dx: 5, dy: 5 }, g, song, 0.25)).toEqual(notes);
     });
-  });
-});
-
-describe('the bubble over a picked note', () => {
-  // Two octaves from C3 to B4, 100 points a second, 16 points a row, 400 points wide.
-  const g = rollGeometry(48, 100, 16);
-
-  it('sits centered above the note', () => {
-    const spot = bubbleSpot(g, note('a', 60, 1.5, 1), 0, 400);
-    // The note is 100 points wide from x 150, so its middle is 200.
-    expect(spot).toEqual({ left: 200 - NOTE_BUBBLE.w / 2, top: pitchToY(g, 60) - NOTE_BUBBLE.h - 6 });
-  });
-
-  it('stays inside the sides of the roll', () => {
-    expect(bubbleSpot(g, note('a', 60, 0, 0.1), 0, 400)?.left).toBe(4);
-    expect(bubbleSpot(g, note('a', 60, 3.9, 0.1), 0, 400)?.left).toBe(400 - NOTE_BUBBLE.w - 4);
-  });
-
-  it('follows the scroll and goes when the note is scrolled out of view', () => {
-    expect(bubbleSpot(g, note('a', 60, 5, 1), 300, 400)?.left).toBe(150);
-    expect(bubbleSpot(g, note('a', 60, 0, 1), 200, 400)).toBeNull();
-    expect(bubbleSpot(g, note('a', 60, 8, 1), 200, 400)).toBeNull();
-  });
-
-  it('goes below a note in the top rows, where there is no room above', () => {
-    const r = noteRect(g, note('a', 71, 1));
-    expect(bubbleSpot(g, note('a', 71, 1), 0, 400)?.top).toBe(r.y + r.h + 6);
-  });
-
-  it('is not shown for a pitch the roll does not draw', () => {
-    expect(bubbleSpot(g, note('a', 40, 1), 0, 400)).toBeNull();
-    expect(bubbleSpot(g, note('a', 80, 1), 0, 400)).toBeNull();
   });
 });

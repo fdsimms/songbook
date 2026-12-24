@@ -1,9 +1,9 @@
 import React, { useContext, useMemo, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { EffectStep } from '../../core/effectOrder';
 import { lineIsOn } from '../../core/lines';
 import { mixVersionsSummary } from '../../core/mixVersions';
-import { CHIP_GAP, mixerButtonsInPairs, mixerParts, stripWidth, type MixerParts } from '../../core/mixerLayout';
+import { CHIP_GAP, mixerParts, stripWidth, type MixerParts } from '../../core/mixerLayout';
 import { mixerStrips, type ReturnStrip, type TrackStrip, type WholeMixStrip } from '../../core/mixer';
 import { compareSummary, type Comparing } from '../../core/reference';
 import { rawSummary } from '../../core/hearRaw';
@@ -16,10 +16,11 @@ import { typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
 import { returnFaderOf, returnOfFader, volumeLabel } from '../../core/volume';
 import { useMixCheck } from '../../state/mixCheck';
 import type { Change } from '../../state/useSong';
+import type { Transport } from '../../state/useTransport';
 import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
 import { useTextScale } from '../AppFont';
 import { pressDim } from '../kit';
-import { MixerButtons } from './MixerButtons';
+import { MixerButtons, type MixerButton } from './MixerButtons';
 import { TypedReadout } from '../TypedValue';
 import { typedReturnDb } from './ReturnVolume';
 import { dim, radius, size, space, tabular, useColors, useRoomy, weight } from '../theme';
@@ -34,12 +35,12 @@ import { Tile, TrackTile } from './TrackTile';
 import { useTrackColor } from './trackColor';
 
 /**
- * The mixer on the Tracks tab (Timeline | Mixer, `Settings.tracksView`): a strip per track side by side,
- * scrolling sideways, then the song reverb, the song echo and the whole mix (src/core/mixer.ts says which
- * and in what order). A strip's fader, knobs, mute and solo are the track header's own (TrackFader.tsx,
- * Knob.tsx, LaneToggle.tsx) and make the same edits. A tap on a strip's name or effect opens the same panel the
- * timeline does, so LayersPane keeps one selection for both views. Compare, Mix versions and Check the mix,
- * which act on the whole mix rather than one strip, are buttons above the strips.
+ * The mixer: a strip per track side by side, scrolling sideways, then the song reverb, the song echo and the whole
+ * mix (src/core/mixer.ts says which and in what order). On a phone it takes the timeline's place on the Tracks tab
+ * (`Settings.tracksView`); a roomy window has it in its drawer (DeskDrawer.tsx). A strip's fader, knobs, mute and solo
+ * are the track header's own (TrackFader.tsx, Knob.tsx, LaneToggle.tsx) and make the same edits. A tap on a strip's
+ * name or effect opens the same panel the timeline does, so LayersPane keeps one selection for both. Compare, Mix
+ * versions and Check the mix, which act on the whole mix rather than one strip, are buttons (`useMixerButtons`).
  */
 
 /** What a tap in the mixer opens. `trackEffects` is the track's panel showing its effects, for a plugin or pitch correction. */
@@ -62,63 +63,46 @@ export function Mixer({
   change,
   selected,
   onOpen,
-  comparing,
   mono,
   onMono,
-  raw,
-  onRaw,
+  room = null,
 }: {
   song: Song;
   change: Change;
   selected: MixerSelected | null;
   onOpen: (open: MixerOpen) => void;
-  comparing: Comparing | null;
   /** Hear in mono, the transport's (not saved with the song). */
   mono: boolean;
   onMono: (on: boolean) => void;
-  /** Hear raw (src/core/hearRaw.ts), the transport's (not saved with the song). */
-  raw: boolean;
-  onRaw: (on: boolean) => void;
+  /** How tall the strips may be, in the drawer; null on a phone, whose page scrolls. */
+  room?: number | null;
 }) {
   const c = useColors();
   const roomy = useRoomy();
   const strips = mixerStrips(song);
-  const check = useMixCheck(song.id);
   // The strips scroll sideways inside the page, so a fader or pan drag holds them as it holds the timeline.
   const outer = useContext(ScrollHoldContext);
   const held = useHoldFlag();
   const holds = useMemo(() => ({ down: outer.down, across: held.set }), [outer, held]);
-  const win = useWindowDimensions();
   const scale = useTextScale();
   const [rowW, setRowW] = useState(0);
   const width = stripWidth(scale, roomy, rowW, strips.length);
   // As many effect chips as fit, the last of them "N more" when there are more.
-  const chips = roomy ? 4 : 3;
-  const parts = mixerParts(scale, roomy, win.height, chips);
-  const isOpen = (kind: string) => selected?.kind === kind;
-  const busesOn = { reverb: songReverbOf(song).on, echo: songEchoOf(song).on };
+  const parts = mixerParts(scale, room === null ? null : room - 2 * space.sm);
   // A track's name lifts and drags onto the song reverb or song echo (SendDrag.tsx).
   const hint = useSendDragHint(strips.some((s) => s.kind === 'track' && !s.track.reference));
+  const isOpen = (kind: string) => selected?.kind === kind;
+  const busesOn = { reverb: songReverbOf(song).on, echo: songEchoOf(song).on };
   const sendDrag = useSendDrag({ song, change, kinds: strips.map((s) => s.kind), width, onSent: hint.dismiss });
   return (
     <View style={{ gap: space.sm }}>
-      <MixerButtons
-        pairs={mixerButtonsInPairs(rowW || win.width, scale)}
-        buttons={[
-          { kind: 'compare', title: 'Compare', icon: 'arrow.left.arrow.right', fallback: '⇄', detail: compareSummary(song, comparing), on: isOpen('compare'), onPress: () => onOpen({ kind: 'compare' }) },
-          // A switch, not a panel: it changes how the song is heard and opens nothing.
-          { kind: 'raw', title: 'Hear raw', icon: 'waveform', fallback: '≈', detail: rawSummary(raw), on: raw, isSwitch: true, onPress: () => onRaw(!raw) },
-          { kind: 'mixVersions', title: 'Mix versions', icon: 'square.on.square', fallback: '◧', detail: mixVersionsSummary(song), on: isOpen('mixVersions'), onPress: () => onOpen({ kind: 'mixVersions' }) },
-          { kind: 'mixCheck', title: 'Check the mix', icon: 'checklist', fallback: '✓', detail: mixCheckSummary(check, song), on: isOpen('mixCheck'), onPress: () => onOpen({ kind: 'mixCheck' }) },
-        ]}
-      />
-      {hint.show ? <SendDragHint onDismiss={hint.dismiss} /> : null}
+      {room === null && hint.show ? <SendDragHint onDismiss={hint.dismiss} /> : null}
       <ScrollHoldContext.Provider value={holds}>
         <View ref={sendDrag.frameRef} collapsable={false}>
-        <HeldScrollView ref={sendDrag.scrollRef} onScroll={sendDrag.onScroll} scrollEventThrottle={16} flag={held} horizontal showsHorizontalScrollIndicator onLayout={(e) => setRowW(e.nativeEvent.layout.width)} style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }} contentContainerStyle={{ paddingVertical: space.sm }}>
+        <HeldScrollView ref={sendDrag.scrollRef} onScroll={sendDrag.onScroll} scrollEventThrottle={16} flag={held} horizontal showsHorizontalScrollIndicator onLayout={(e) => setRowW(e.nativeEvent.layout.width)} style={room === null ? { borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border } : null} contentContainerStyle={{ paddingVertical: space.sm }}>
           {strips.map((strip) =>
             strip.kind === 'track' ? (
-              <TrackColumn key={strip.track.id} song={song} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} parts={parts} chips={chips} busesOn={busesOn} sendDrag={sendDrag} />
+              <TrackColumn key={strip.track.id} song={song} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} parts={parts} busesOn={busesOn} sendDrag={sendDrag} />
             ) : strip.kind === 'wholeMix' ? (
               <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} parts={parts} mono={mono} onMono={onMono} />
             ) : (
@@ -131,6 +115,30 @@ export function Mixer({
       </ScrollHoldContext.Provider>
     </View>
   );
+}
+
+/** The mixer in the timeline's place on a phone: the buttons for the whole mix over the strips. */
+export function PhoneMixer({ song, change, transport, selected, onOpen }: { song: Song; change: Change; transport: Transport; selected: MixerSelected | null; onOpen: (open: MixerOpen) => void }) {
+  const buttons = useMixerButtons({ song, selected, onOpen, comparing: transport.comparing, raw: transport.raw, onRaw: transport.setRaw });
+  return (
+    <View style={{ gap: space.sm }}>
+      <MixerButtons buttons={buttons} />
+      <Mixer song={song} change={change} selected={selected} onOpen={onOpen} mono={transport.mono} onMono={transport.setMono} />
+    </View>
+  );
+}
+
+/** What acts on the whole mix: Compare, Hear raw, Mix versions and Check the mix, above a phone's strips and in the drawer's top row. */
+export function useMixerButtons({ song, selected, onOpen, comparing, raw, onRaw }: { song: Song; selected: MixerSelected | null; onOpen: (open: MixerOpen) => void; comparing: Comparing | null; /** Hear raw (src/core/hearRaw.ts), the transport's (not saved with the song). */ raw: boolean; onRaw: (on: boolean) => void }): MixerButton[] {
+  const check = useMixCheck(song.id);
+  const panel = (kind: 'compare' | 'mixVersions' | 'mixCheck') => ({ kind, on: selected?.kind === kind, onPress: () => onOpen({ kind }) });
+  return [
+    { ...panel('compare'), title: 'Compare', icon: 'arrow.left.arrow.right', detail: compareSummary(song, comparing) },
+    // A switch, not a panel: it changes how the song is heard and opens nothing.
+    { kind: 'raw', title: 'Hear raw', icon: 'waveform', detail: rawSummary(raw), on: raw, isSwitch: true, onPress: () => onRaw(!raw) },
+    { ...panel('mixVersions'), title: 'Mix versions', icon: 'square.on.square', detail: mixVersionsSummary(song) },
+    { ...panel('mixCheck'), title: 'Check the mix', icon: 'checklist', detail: mixCheckSummary(check, song) },
+  ];
 }
 
 /** Around each strip, so they read as separate pieces, and inside one. */
@@ -263,7 +271,6 @@ function TrackColumn({
   onOpen,
   width,
   parts,
-  chips,
   busesOn,
   sendDrag,
 }: {
@@ -274,14 +281,15 @@ function TrackColumn({
   onOpen: (open: MixerOpen) => void;
   width: number;
   parts: MixerParts;
-  chips: number;
   /** Whether the song reverb and song echo are on, so a send to one that's off reads as not heard. */
   busesOn: { reverb: boolean; echo: boolean };
   sendDrag: SendDrag;
 }) {
   const c = useColors();
   const { track, group, effects } = strip;
-  const shown = effects.length > chips ? effects.slice(0, chips - 1) : effects;
+  const shown = effects.length > parts.chips ? effects.slice(0, parts.chips - 1) : effects;
+  const rest = effects.length - shown.length;
+  const more = shown.length === 0 ? `${rest} effects` : `${rest} more`;
   const color = useTrackColor()(song, track).block;
   const open = (selected?.kind === 'track' && selected.id === track.id) || (selected?.kind === 'effect' && selected.track === track.id);
   const edit = (changes: { volume?: number; pan?: number; muted?: boolean; solo?: boolean; songReverbSend?: number; songEchoSend?: number }) => change((s) => editTrack(s, track.id, changes, new Date()));
@@ -321,8 +329,8 @@ function TrackColumn({
             onPress={() => onOpen(e.effect ? { kind: 'effect', track: track.id, effect: e.effect } : { kind: 'trackEffects', id: track.id })}
           />
         ))}
-        {effects.length > shown.length ? (
-          <EffectChip height={parts.chip} name={`${effects.length - shown.length} more`} open={false} label={`${effects.length - shown.length} more effects on ${track.name}, show them`} onPress={() => onOpen({ kind: 'trackEffects', id: track.id })} />
+        {rest > 0 ? (
+          <EffectChip height={parts.chip} name={more} open={false} label={`${shown.length === 0 ? more : `${rest} more effects`} on ${track.name}, show them`} onPress={() => onOpen({ kind: 'trackEffects', id: track.id })} />
         ) : null}
         {effects.length === 0 ? (
           <Pressable
