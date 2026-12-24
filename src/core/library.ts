@@ -16,6 +16,7 @@ import { DEFAULT_A4, tunerA4 } from './tuner';
 import { INSTALLED_PLUGINS_FOLDER, installedPluginsFile, parseSavedInstalledPlugins, samePlugins, type SavedInstalledPlugins } from './installedPlugins';
 import { MIX_CHECK_FILE, parseSavedMixCheck, type SavedMixCheck } from './mixCheck';
 import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
+import { parseNewTrackSound } from './newTrackSound';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
 import { mergeScrap, parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
@@ -191,6 +192,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rawInput: false,
   inputGains: {},
   armedInputs: {},
+  newTrackSound: null,
   syllables: false,
   stresses: false,
   rhymeScheme: false,
@@ -267,6 +269,7 @@ export function parseSettings(text: string | null): Settings {
       rawInput: typeof raw.rawInput === 'boolean' ? raw.rawInput : DEFAULT_SETTINGS.rawInput,
       inputGains: parseInputGains(raw.inputGains),
       armedInputs: parseArmedInputs(raw.armedInputs),
+      newTrackSound: parseNewTrackSound(raw.newTrackSound),
       syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
       stresses: typeof raw.stresses === 'boolean' ? raw.stresses : DEFAULT_SETTINGS.stresses,
       rhymeScheme: typeof raw.rhymeScheme === 'boolean' ? raw.rhymeScheme : DEFAULT_SETTINGS.rhymeScheme,

@@ -10,7 +10,7 @@ import { newId } from '../core/id';
 import { heardLevel, startLoudWatch } from '../core/levels';
 import { addMark, markTime, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopAfterMove, loopLength, loopTime, passClip, passName, sameLoop, splitPasses, type Loop } from '../core/loop';
-import { landed, type Landing } from '../core/landing';
+import { landed, newTracksFor, type Landing } from '../core/landing';
 import { addTake, nextTakeName } from '../core/song';
 import { carriesOn, isSongsPlayback, latestTakeFile, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
@@ -19,7 +19,7 @@ import { countInBarsOf, takeCountInCut } from '../core/countIn';
 import { heardPosition, outputLag } from '../core/heard';
 import { clickGridOf } from '../core/grid';
 import { heardRaw } from '../core/hearRaw';
-import { heardAlone, heardWithKeys } from '../core/volume';
+import { heardAlone, heardWithKeys, recordingTracks } from '../core/volume';
 import { mixOf, placeRecording, playbackEnd, practiceClicks, recordingDelay, scheduleOf, shouldMonitor } from '../core/timeline';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
 import { punchDb, punchTail, punchedClip, type PunchRange } from '../core/punch';
@@ -31,7 +31,7 @@ import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
 import type { Comparing } from '../core/reference';
 import { useLoudnessMatch, type LoudnessMatch } from './loudnessMatch';
-import type { Section, Settings, Song, Take } from '../core/types';
+import type { Section, Settings, Song, Take, Track } from '../core/types';
 import { engineRuns } from './engineLoad';
 import { useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
@@ -40,7 +40,8 @@ import { EngineTakenError, letGoOfEngine, onEngineTaken, ownsEngine, stillOwned,
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { applyMaster } from './matchLoudness';
 import { keepInScraps, loadClips, seekOne, setClipGains, setSpeedFor, startingFresh, startOne, startSong, type OneRecording } from './playback';
-import { changeRun, loopOf, noteRun, planRun, queueRun, seekSong } from './runs';
+import { newTrackStart } from './newTrackStart';
+import { changeRun, loopOf, noteRun, planRun, queueRun, seekSong, wireNewTracks } from './runs';
 import { soundOf as engineSound, type PlaybackSetup } from './songSound';
 import { useLiveEdits } from './useLiveEdits';
 import type { Storage } from './storage';
@@ -69,14 +70,21 @@ export type Mode = 'stopped' | 'playing' | 'recording';
  * stretch of a track (src/core/punch.ts), or a beatbox over a looping part, kept as one take for a
  * Drums track's beat to be made from (src/core/beatbox.ts). A take on its own keeps where the song's
  * playhead was (`from`), since the clock that runs while it records is the take's, not the song's, and
- * where the engine started (`startAt`, before 0 by its count-in, which is cut off the take).
+ * where the engine started (`startAt`, before 0 by its count-in, which is cut off the take). `start` is the new
+ * track a recording with no `trackId` is making (`newTrackStart`).
  */
 type Target =
   | { kind: 'take'; from: number; startAt: number }
-  | { kind: 'layer'; trackId: string | null; from: number }
-  | { kind: 'loop'; trackId: string | null; section: Section }
+  | { kind: 'layer'; trackId: string | null; from: number; start?: Track }
+  | { kind: 'loop'; trackId: string | null; section: Section; start?: Track }
   | { kind: 'beatbox'; trackId: string; key: string; section: Section }
   | { kind: 'punch'; trackId: string; range: PunchRange; stopAt: number };
+
+/** `s` as it's heard while `t` is recorded (`recordingTracks`), or as it is when that goes on no track. */
+function heardRecording(s: Song, t: Target | null): Song {
+  if (t?.kind !== 'layer' && t?.kind !== 'loop' && t?.kind !== 'punch') return s;
+  return { ...s, tracks: recordingTracks(s.tracks, t.trackId, 'start' in t ? (t.start ?? null) : null) };
+}
 
 /** The take playing turned up by `db` (`Take.db`, kept to a tenth and left off at 0). */
 function withDb(take: Take, db: number): Take {
@@ -280,12 +288,12 @@ export function useTransport(args: {
   const keysTrack = useKeysTrack();
   const keysOpen = useRef(keysTrack);
   keysOpen.current = keysTrack;
-  /** The song as it's heard: with only `alone`'s track when one plays on its own, with an open keyboard's track, and without its processing while Hear raw is on. */
-  const heard = (s: Song): Song => heardRaw(heardAlone(heardWithKeys(s, keysOpen.current), alone.current), latest.current.raw);
+  /** The song as it's heard: with only `alone`'s track when one plays on its own, with an open keyboard's track, with the track being recorded (`t`), and without its processing while Hear raw is on. */
+  const heard = (s: Song, t = target.current): Song => heardRaw(heardRecording(heardAlone(heardWithKeys(s, keysOpen.current), alone.current), t), latest.current.raw);
   /** `s` as it plays, with everything besides the song that says how. */
-  const setupOf = (s: Song): PlaybackSetup => {
+  const setupOf = (s: Song, t = target.current): PlaybackSetup => {
     const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
-    return { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp };
+    return { song: heard(s, t), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp };
   };
   /** What the engine plays or records over now, as it is this moment, or null when that isn't the song. */
   const setupNow = (): PlaybackSetup | null => {
@@ -520,7 +528,11 @@ export function useTransport(args: {
         }
       } finally {
         const now = new Date();
-        if (landings.length > 0) latest.current.change((cur) => landed(cur, landings, () => newId(now), now), { now: true });
+        const starts = t.kind === 'layer' || t.kind === 'loop' ? (t.start ? [t.start] : []) : [];
+        // An interface's inputs can each make a track: every one gets the sound, with plugin settings of its own.
+        const made = song && starts.length > 0 ? newTracksFor(song, landings) : 0;
+        while (song && starts.length < made) starts.push((await newTrackStart(latest.current.settings.newTrackSound, song, st)).track);
+        if (landings.length > 0) latest.current.change((cur) => landed(cur, landings, starts, () => newId(now), now), { now: true });
       }
     },
     [settleOne],
@@ -806,6 +818,16 @@ export function useTransport(args: {
     }
   }), [begin, engine, halt, speedFor]);
 
+  /** `t` with the new track it's making, when it goes on one, and what went wrong with the sound picked for it. */
+  const withStart = async (t: Target, s: Song, set: Settings): Promise<{ target: Target; problem: string | null }> => {
+    if ((t.kind !== 'layer' && t.kind !== 'loop') || t.trackId !== null) return { target: t, problem: null };
+    const { track, problem } = await newTrackStart(set.newTrackSound, s, latest.current.storage);
+    return { target: { ...t, start: track }, problem };
+  };
+
+  /** The track whose effects the microphone is heard through while `t` is recorded; none for a take on its own or a beatbox. */
+  const monitorTrackOf = (t: Target): string => (t.kind === 'take' || t.kind === 'beatbox' ? '' : (t.trackId ?? ('start' in t ? t.start?.id : undefined) ?? ''));
+
   /**
    * Starts recording over `run` of the song, headed for `t`, once anything running has stopped: `plan` is given
    * the song as the stop left it, since a layer it just saved plays under this one, and the playhead is back
@@ -819,10 +841,11 @@ export function useTransport(args: {
     const set = latest.current.settings;
     const planned = s && plan(s, set);
     if (!s || !planned) return;
-    const { run, target: t, loop = null } = planned;
-    const track = t.kind === 'take' || t.kind === 'beatbox' ? null : t.trackId;
+    const { run, target: aimed, loop = null } = planned;
+    const { target: t, problem } = await withStart(aimed, s, set);
+    if (gone()) return;
     beginOther();
-    const { song: heardSong, storage: st, comparing: cmp } = setupOf(s);
+    const { song: heardSong, storage: st, comparing: cmp } = setupOf(s, t);
     const under = await planRun(run, { song: heardSong, storage: st, comparing: cmp });
     const started = await startingFresh(engine, owner, async () => {
       await loadClips(engine, () => stillOwned(owner), s, st, under.schedule, under.sound.mix, under.sound.songReverb, under.sound.wholeMix);
@@ -836,12 +859,13 @@ export function useTransport(args: {
       if (loop) await engine.setSweepLoop(loop.start, loopLength(loop));
       const queue = await queueRun(under, set.metronome);
       const inputsSet = t.kind === 'take' || t.kind === 'beatbox' ? { ...set, armedInputs: {} } : set;
-      const recording = await startRecord(inputsSet, queue.startAt, queue.clicks, shouldMonitor(set.monitor, engine.route().output), queue.segments, track ?? '');
+      const recording = await startRecord(inputsSet, queue.startAt, queue.clicks, shouldMonitor(set.monitor, engine.route().output), queue.segments, monitorTrackOf(t));
       noteRun(under, queue, st);
       return recording;
     });
     if (!started) return;
     begun(started, s.id);
+    if (problem) setMessage(problem);
     if (gone()) return void (await halt());
     showRecording(t, loop, 0);
   };
@@ -886,8 +910,12 @@ export function useTransport(args: {
     if (!(await ensureMicrophone()) || gone()) return true;
     const s = songNow();
     if (!s) return false;
+    const onto = await withStart(what.loop ? { kind: 'loop', trackId, section: what.loop } : { kind: 'layer', trackId, from: 0 }, s, set);
+    if (gone()) return true;
+    // Reached its end meanwhile: recorded from the same place, like any song that isn't playing.
+    if (playing.current !== what) return false;
     const from = Math.max(0, placeOf(what, heardNow(engine.position())));
-    const t: Target = what.loop ? { kind: 'loop', trackId, section: what.loop } : { kind: 'layer', trackId, from };
+    const t: Target = onto.target.kind === 'layer' ? { ...onto.target, from } : onto.target;
     let started: StartedRecording;
     try {
       const asked = await inputsToRecord(engine, set);
@@ -895,7 +923,8 @@ export function useTransport(args: {
       // Before it starts, so a call that stops the engine from here on finds where the recording goes.
       target.current = t;
       pendingMarks.current = [];
-      started = startedInputs(asked, await engine.recordLive(shouldMonitor(set.monitor, engine.route().output), trackId ?? '', asked));
+      if (trackId === null) wireNewTracks(engine, soundOf(heard(s)).mix);
+      started = startedInputs(asked, await engine.recordLive(shouldMonitor(set.monitor, engine.route().output), monitorTrackOf(t), asked));
     } catch (e) {
       if (e instanceof EngineTakenError) throw e;
       if (playing.current === what) target.current = null;
@@ -904,6 +933,7 @@ export function useTransport(args: {
     paused.current = null;
     clearNowPlaying(owner);
     begun(started, s.id);
+    if (onto.problem) setMessage(onto.problem);
     // If this fails the recording goes on all the same, over what the track had.
     if (!gone()) await changeRun(engine, owner, setupNow, (run) => ({ kind: 'layer', trackId, from, loop: runLoop(run), countInBars: 0 }));
     if (gone()) {

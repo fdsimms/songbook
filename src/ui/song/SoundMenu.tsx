@@ -3,9 +3,9 @@ import { Alert, View } from 'react-native';
 import { effectsOf } from '../../core/effects';
 import { errorDetail, failureText, unreadFilesText } from '../../core/failure';
 import { newId } from '../../core/id';
-import { savedSoundHint, savedSoundOf, soundFromTrack, soundNameProblem, withSavedSound } from '../../core/savedSounds';
+import { savedSoundHint, savedSoundOf, soundFromTrack, soundNameProblem, withSavedSound, type SavedSound } from '../../core/savedSounds';
 import { editTrack } from '../../core/song';
-import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound } from '../../core/sounds';
+import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound, type StartingSound } from '../../core/sounds';
 import { hasSoundRow } from '../../core/trackPanel';
 import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
@@ -13,7 +13,17 @@ import { useSavedSounds } from '../../state/useSavedSounds';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Field, Notice } from '../kit';
 import { MenuPill } from '../MenuPill';
+import type { MenuItem } from '../menu';
 import { radius, space, useColors } from '../theme';
+
+/** The sounds a Sound menu offers: as recorded, the ones that come with Tinpan, then the owner's own. `saved` is the id of the owner's own that's picked. */
+export function soundItems({ sounds, sound, saved, disabled, onPick, onSaved }: { sounds: readonly SavedSound[]; sound: StartingSound | null | undefined; saved: string | null; disabled: boolean; onPick: (sound: StartingSound | null) => void; onSaved: (id: string) => void }): MenuItem[] {
+  return [
+    { title: 'As recorded', checked: saved === null && sound === null, onPress: () => onPick(null) },
+    ...STARTING_SOUNDS.map((s) => ({ title: SOUND_NAME[s], checked: saved === null && sound === s, onPress: () => onPick(s) })),
+    ...sounds.map((s, i) => ({ title: s.name, checked: saved === s.id, group: i === 0, disabled, onPress: () => onSaved(s.id) })),
+  ];
+}
 
 /**
  * The Sound menu at the top of a track's effects (EffectChain.tsx): the starting sounds that come with Tinpan
@@ -108,9 +118,7 @@ export function useSoundMenu({ song, track, storage, change }: { song: Song; tra
       message={[saved ? savedSoundHint(saved) : soundHint(sound), ...(unreadable > 0 ? [unreadFilesText(unreadable, 'saved sound')] : [])].join(' ')}
       disabled={busy}
       items={[
-        { title: 'As recorded', checked: !saved && sound === null, onPress: () => edit({ effects: withSound(effects, null) }) },
-        ...STARTING_SOUNDS.map((s) => ({ title: SOUND_NAME[s], checked: !saved && sound === s, onPress: () => edit({ effects: withSound(effects, s) }) })),
-        ...sounds.map((s, i) => ({ title: s.name, checked: saved?.id === s.id, group: i === 0, disabled: !storage, onPress: () => void pickSaved(s.id) })),
+        ...soundItems({ sounds, sound, saved: saved?.id ?? null, disabled: !storage, onPick: (s) => edit({ effects: withSound(effects, s) }), onSaved: (id) => void pickSaved(id) }),
         ...(saved
           ? [
               { title: `Rename ${saved.name}`, icon: 'pencil' as const, group: true, disabled: !storage, onPress: () => open('renaming') },

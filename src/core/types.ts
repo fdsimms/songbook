@@ -13,6 +13,7 @@
  */
 
 import type { HintId } from './hints';
+import type { NewTrackSound } from './newTrackSound';
 import type { AppearanceSettings, FontId } from './appearance';
 import type { SongColorKey } from './songColor';
 import type { RecentControl } from './effectSearch';
@@ -993,6 +994,8 @@ export interface Settings {
   inputGains: Record<string, number>;
   /** The inputs of each audio interface recorded together, by its id, each onto its own track (src/core/recordingInput.ts `InputGroup`). None listed records the one input the phone gives. */
   armedInputs: Record<string, number[][]>;
+  /** The sound a track recorded onto New track starts with, and is heard through as it records; null as recorded (src/core/newTrackSound.ts). */
+  newTrackSound: NewTrackSound | null;
   /** Show how many syllables each line of lyrics has (src/core/words.ts). */
   syllables: boolean;
   /** Show which syllables of each line are stressed (src/core/words.ts `lineStresses`). */

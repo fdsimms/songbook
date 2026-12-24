@@ -23,6 +23,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** One saved sound, for a recording about to start with it: from the list held, or read from the folder when it isn't there yet. Null when it's gone. */
+export async function savedSound(storage: Storage, id: string): Promise<SavedSound | null> {
+  if (!held.sounds.some((s) => s.id === id)) await load(storage);
+  return held.sounds.find((s) => s.id === id) ?? null;
+}
+
 async function load(storage: Storage) {
   try {
     const read = await storage.library.listSounds();

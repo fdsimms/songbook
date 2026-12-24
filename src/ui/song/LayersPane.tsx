@@ -87,6 +87,7 @@ import { MadeClip } from './MadeClip';
 import { useTrackColor } from './trackColor';
 import { TrackAccent } from './TrackAccent';
 import { TrackDock } from './TrackDock';
+import { NewTrackSlot } from './NewTrackSlot';
 import { HEADER_W, NEW_ROW_H, NewTrackHeader, TrackHeader } from './TrackHeader';
 import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, movePlayhead, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LANE_H, LaneHeaders, LaneRows } from './TakeLanes';
@@ -1217,7 +1218,6 @@ export function LayersPane({
                   }}
                   style={{ height: track ? rowH : NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border }}
                 >
-                  {track ? null : <NewTrackHint armed={armed === 'new'} />}
                   {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} /> : null}
                   {track
                     ? track.clips.map((clip) => (
@@ -1316,6 +1316,14 @@ export function LayersPane({
               ) : null}
             </View>
           </HeldScrollView>
+          <NewTrackSlot
+            armed={armed === 'new'}
+            growing={recording && transport.recordingTrack === 'new'}
+            disabled={recording}
+            settings={settings}
+            storage={storage}
+            onPick={(newTrackSound) => void updateSettings({ newTrackSound })}
+          />
           </View>
         </View>
         )}
@@ -1391,21 +1399,6 @@ export function LayersPane({
     </View>
     </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>
-  );
-}
-
-/** The New track row's lane: a gray slot saying what recording there does. */
-function NewTrackHint({ armed }: { armed: boolean }) {
-  const c = useColors();
-  return (
-    <View
-      pointerEvents="none"
-      style={{ position: 'absolute', top: space.xsm, bottom: space.xsm, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
-    >
-      <Text numberOfLines={1} style={{ color: c.inkFaint, fontSize: size.tiny }}>
-        {armed ? 'Recording goes on a new track' : 'Record on a new track'}
-      </Text>
-    </View>
   );
 }
 

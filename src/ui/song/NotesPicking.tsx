@@ -49,7 +49,7 @@ function PasteNotes({ entry: e, words }: { entry: NoteEntry; words: boolean }) {
 /** What to do in Select with nothing picked. */
 function hint(e: NoteEntry): string {
   if (e.copiedCount > 0) return 'Tap the bar numbers to choose where the notes go, then tap Paste.';
-  return pointerOnly() ? 'Click notes to pick them, or drag a box around them.' : 'Tap notes to pick them, or hold an empty spot and drag a box around them.';
+  return pointerOnly() ? 'Click notes to pick them, or drag a box around them.' : 'Tap notes to pick them, or hold, then drag a box.';
 }
 
 /** The picked notes' settings in Select: in a row under a phone's roll, two rows in a column beside it (`stacked`), or down a card in a wide window. */
