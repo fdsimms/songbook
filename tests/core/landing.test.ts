@@ -20,7 +20,7 @@ const on = (trackId: string | null, takeId: string, start: number, length: numbe
 /** A recording as the transport saves it: its take outside undo, then where it landed as a step. */
 function recorded(before: Song, t: Take, landings: Landing[]) {
   const withTake = addTake(before, t, NOW);
-  const after = landed(withTake, landings, newId, LATER);
+  const after = landed(withTake, landings, [], newId, LATER);
   return { after, history: recordEdit(EMPTY_HISTORY, withTake, after, 0) };
 }
 
@@ -54,10 +54,10 @@ describe('undoing a recording', () => {
 describe('landed', () => {
   it("goes on an input's own track when the song has one", () => {
     const s = song([track('t', []), track('Input 2', [])], [take('b')]);
-    expect(landed(s, [on('t', 'b', 0, 5, 'Input 2')], newId, NOW).tracks.map((t) => t.clips.length)).toEqual([0, 1]);
+    expect(landed(s, [on('t', 'b', 0, 5, 'Input 2')], [], newId, NOW).tracks.map((t) => t.clips.length)).toEqual([0, 1]);
   });
 
   it('makes a track when the one recorded on is gone', () => {
-    expect(landed(song([], [take('b')]), [on('gone', 'b', 0, 5)], newId, NOW).tracks[0].clips).toHaveLength(1);
+    expect(landed(song([], [take('b')]), [on('gone', 'b', 0, 5)], [], newId, NOW).tracks[0].clips).toHaveLength(1);
   });
 });

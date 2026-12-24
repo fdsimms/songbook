@@ -302,7 +302,7 @@ export function useScrapAudio(
             await engine.setSpeed(1, 0);
             if (gone()) return null;
             details.current = ask;
-            return engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+            return engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '', false);
           });
           if (temp === null) {
             details.current = null;

@@ -4,10 +4,12 @@ import { useTextScale } from '../AppFont';
 import { IconButton, Body } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 import { size, space, useColors, weight } from '../theme';
+import { CopiedNote } from './ClipPicking';
 import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, SnapPill, ViewSwitch, type StageSize } from './NoteEntryParts';
+import { NotesStrip } from './NotesPicking';
 import { PlayKeys } from './PlayKeys';
 import { TrackSoundButton } from './TrackSound';
-import { useNoteEntry, type NoteEntryProps } from './useNoteEntry';
+import { useNoteEntry, type NoteEntry, type NoteEntryProps } from './useNoteEntry';
 
 const PHONE: StageSize = { keysW: 48, rowH: 22, loudness: false, squares: { least: 30, most: 40 }, tabH: 38 };
 /** Shorter than this (a small phone) and what's round the notes is closer together, so they keep room. */
@@ -41,8 +43,8 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
       {/* The switch under it says as much where there's no room for the word. */}
       <View style={{ flex: wide ? undefined : 1 }}>{width >= TITLED_FROM ? <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>Notes</Text> : null}</View>
       {wide ? (
-        <View style={{ flex: 1, alignItems: 'flex-start', paddingLeft: space.sm }}>
-          <ViewSwitch entry={e} compact disabled={playing} />
+        <View style={{ flex: 1, paddingLeft: space.sm }}>
+          <Views entry={e} compact disabled={playing} />
         </View>
       ) : null}
       <TrackSoundButton song={e.song} storage={e.storage} track={e.track} change={e.change} quiet={e.recording} disabled={playing} />
@@ -62,7 +64,7 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
       {header}
       {width === 0 || wide ? null : (
         <View style={inset}>
-          <ViewSwitch entry={e} disabled={playing} />
+          <Views entry={e} disabled={playing} />
         </View>
       )}
       {width === 0 ? null : e.view === 'play' ? (
@@ -108,6 +110,24 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
           </View>
         </View>
       )}
+      <CopiedNote copied={e.copied} />
+    </View>
+  );
+}
+
+/** The switch between the views, and in its place, while notes are picked, what can be done with them. It keeps its room, so nothing under it moves. */
+function Views({ entry: e, compact, disabled }: { entry: NoteEntry; compact?: boolean; disabled: boolean }) {
+  const away = e.picking;
+  return (
+    <View style={{ justifyContent: 'center' }}>
+      <View pointerEvents={away ? 'none' : 'auto'} accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'} style={{ alignItems: compact ? 'flex-start' : undefined, opacity: away ? 0 : 1 }}>
+        <ViewSwitch entry={e} compact={compact} disabled={disabled} />
+      </View>
+      {away ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+          <NotesStrip entry={e} />
+        </View>
+      ) : null}
     </View>
   );
 }

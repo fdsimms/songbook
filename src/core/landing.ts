@@ -1,7 +1,7 @@
 import { landRecording } from './comp';
 import { trackForInput } from './recordingInput';
 import { addTrack, newTrack, nextTrackName } from './song';
-import type { Clip, Song } from './types';
+import type { Clip, Song, Track } from './types';
 
 /**
  * Putting finished recordings on the timeline, once their takes are in the song (src/state/useTransport.ts).
@@ -22,13 +22,30 @@ export interface Landing {
   whole: Omit<Clip, 'id'>;
 }
 
-/** The song with each recording landed on its track. */
-export function landed(song: Song, landings: readonly Landing[], newId: () => string, now: Date): Song {
+/** The track each recording goes on, or null for a new one. */
+function trackOf(song: Song, { trackId, input }: Landing): string | null {
+  return input !== null ? trackForInput(song.tracks, input) : song.tracks.some((t) => t.id === trackId) ? trackId : null;
+}
+
+/** How many new tracks `landings` make at most. */
+export function newTracksFor(song: Song, landings: readonly Landing[]): number {
+  return landings.filter((l) => trackOf(song, l) === null).length;
+}
+
+/**
+ * The song with each recording landed on its track. `starts` are the new tracks made for the recording, each with
+ * the sound picked for it (src/core/newTrackSound.ts), used in turn; past them a new track starts with no effects.
+ */
+export function landed(song: Song, landings: readonly Landing[], starts: readonly Track[], newId: () => string, now: Date): Song {
   let out = song;
-  for (const { trackId, input, playing, whole } of landings) {
-    let on = input !== null ? trackForInput(out.tracks, input) : out.tracks.some((t) => t.id === trackId) ? trackId : null;
+  const ready = [...starts];
+  for (const landing of landings) {
+    const { input, playing, whole } = landing;
+    let on = trackOf(out, landing);
     if (on === null) {
-      const track = newTrack(input ?? nextTrackName(out), now);
+      const name = input ?? nextTrackName(out);
+      const start = ready.shift();
+      const track = start ? { ...start, name } : newTrack(name, now);
       out = addTrack(out, track, now);
       on = track.id;
     }

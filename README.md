@@ -85,7 +85,9 @@ synth.
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
   moments and adds warmth, like tape or a tube amp), distortion (all 22 of Apple's distortion sounds, in six kinds: drums, broken speakers, lo-fi, fuzz, echo and voice), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
-  they're heard in playback, Share mix and wired headphones while recording onto the track.
+  they're heard in playback, Share mix and wired headphones while recording onto the track. The Sound button on the
+  New track row gives a recording onto a new track one of the same sounds, or one of yours, before you record it: you hear yourself
+  through it in wired headphones, and the track starts with it.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
   and its recordings over the whole song when it's stopped. A pitch that stands out all through the
   recordings shows as "Rings out at 420 Hz", with Cut it to add a narrow cut there.
@@ -141,7 +143,9 @@ synth.
   note of the song's key and a square for each sixteenth note, tapped on and off, with arrows for the
   octave and Longer notes to tap where a note starts, then where it ends. A wide window opens a piano roll: tap to add a note, drag
   to move it, drag its right end to change its length, with a snap to the beat, a loudness for the note picked
-  (in a wide window, a bar for every note's loudness too), and copy, octave and remove. A switch at the top changes between the two. A tapped note is heard at once.
+  (in a wide window, a bar for every note's loudness too), and copy, octave and remove. Select picks several notes, tapped
+  one by one or with a box drawn around them (hold an empty spot, then drag; a mouse just drags), to move, turn up or down, shift an
+  octave, put on the beat, duplicate or delete together, or to copy and paste at another bar, on another Keys track or in another song. A switch at the top changes between the two. A tapped note is heard at once.
   Play, the switch's third choice, is a keyboard to play the track live, in its sound and through its
   effects, while the song plays or not; Play the keys on the track opens it too. It fits as many keys as the window is wide (three octaves or more on a phone turned
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
@@ -324,7 +328,11 @@ synth.
 - **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu. It shows the
   song's guitar tuning as six strings to tune to, the one being played marked, and its reference pitch
   can be set from A4 = 430 to 450 Hz.
-- **Hear yourself** in wired headphones while recording, when that's on in Settings.
+- **Hear yourself** in wired headphones while recording, when that's on in Settings, even onto a track that's muted or silenced by a solo.
+- **Record without headphones**: over the iPhone's speaker the microphone hears the song as well as you. When you stop, the song
+  is taken out of the recording, on the phone, and the version without it plays on the track ("Take 7, song taken out").
+  The recording stays in Takes as the microphone heard it, and Undo puts it back on the track. Settings, Recording
+  turns it off. It takes out what the speaker played, clicks included; a voice stays as it was sung.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
   to a recent song right there (done when you next open Tinpan), and open Tinpan.

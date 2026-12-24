@@ -287,6 +287,18 @@ export function heardWithKeys<S extends { tracks: Track[] }>(song: S, trackId: s
   return trackId ? { ...song, tracks: keysTracks(song.tracks, trackId) } : song;
 }
 
+/**
+ * The tracks as they're heard while a recording goes on one: `trackId`'s, or `start`, the new track it's making
+ * (src/core/newTrackSound.ts). That track is heard whatever is muted or soloed (`keysTracks`), since the microphone goes to
+ * wired headphones through it and the singer would otherwise not hear themselves. What was silent stays silent: a track
+ * this unmutes plays none of what it already has.
+ */
+export function recordingTracks(tracks: readonly Track[], trackId: string | null, start: Track | null): Track[] {
+  if (trackId === null) return start ? [...tracks, { ...start, solo: tracks.some((t) => t.solo) }] : [...tracks];
+  const heard = keysTracks(tracks, trackId);
+  return heard.map((t, i) => (isSilenced(tracks[i], tracks) && !isSilenced(t, heard) ? { ...t, clips: [] } : t));
+}
+
 function soloed(track: Track, group: Track | null, tracks: readonly Track[]): boolean {
   if (track.solo || group?.solo) return true;
   return !!track.isGroup && tracks.some((t) => t.solo && groupOf(tracks, t)?.id === track.id);

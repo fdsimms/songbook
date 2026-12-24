@@ -334,8 +334,8 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'soundRow',
     name: 'Sound menu',
-    where: `${EFFECTS}: the button at the top that says Sound, or the name of the sound picked. Under Yours are sounds saved from other tracks; Save this track's sound keeps this one's. Not on a Drums, Keys or group track.`,
-    does: "A starting point for a kind of track: picking one sets the track's EQ, Compression, Saturation, Distortion and Reverb in one go, gently. As recorded turns those off. A saved sound sets every effect, their order and the plugins, in any song. Every setting can be changed afterward, and Undo takes it back.",
+    where: `${EFFECTS}: the button at the top that says Sound, or the name of the sound picked. Under Yours are sounds saved from other tracks; Save this track's sound keeps this one's. Not on a Drums, Keys or group track. The New track row under the tracks on the Tracks tab has the same button, for the next recording that goes on a new track.`,
+    does: "A starting point for a kind of track: picking one sets the track's EQ, Compression, Saturation, Distortion and Reverb in one go, gently. As recorded turns those off. A saved sound sets every effect, their order and the plugins, in any song. Every setting can be changed afterward, and Undo takes it back. Picked on the New track row, it's heard in wired headphones while recording (with Hear yourself while recording on in Settings) and the new track starts with it; the recording itself is kept as it was sung.",
     shown: [S('Sound', 'ui/song/SoundMenu.tsx'), S('As recorded', 'ui/song/SoundMenu.tsx'), S("Save this track's sound", 'ui/song/SoundMenu.tsx')],
   },
   {

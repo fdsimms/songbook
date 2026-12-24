@@ -1,4 +1,4 @@
-import type { SongAudio } from '../../modules/song-audio';
+import type { NativeMix, SongAudio } from '../../modules/song-audio';
 import { fadeInAt, loopEntry, loopLength, SEEK_FADE, withFades, type Loop, type Segment } from '../core/loop';
 import { changeAt, clickChange, onward, rearranged, runClicks, runLoop, runSchedule, runSegments, shifted, sinceAfter, type Run } from '../core/run';
 import { NO_SONG_REVERB } from '../core/songReverb';
@@ -168,6 +168,19 @@ async function change(engine: Engine, owner: object, setup: () => PlaybackSetup 
     }
   }
   return 'failed';
+}
+
+/**
+ * Has the engine make the effects of the tracks in `mix` it hasn't got, for a recording about to go on one while the
+ * song plays. Not waited for: a track can be recorded through as soon as this is called, and its plugins join in as
+ * they open, so nothing sung meanwhile is missed.
+ */
+export function wireNewTracks(engine: Engine, mix: NativeMix[]): void {
+  const had = engineRun();
+  const added = mix.filter((m) => had && !had.tracks.includes(m.trackId));
+  if (!had || added.length === 0) return;
+  void engine.addTracks(mix).catch(() => {});
+  engineRuns({ ...had, tracks: [...had.tracks, ...added.map((m) => m.trackId)] });
 }
 
 /** While a recording runs for `owner`: only its clicks follow the metronome and the song's tempo, since what plays under a recording stays put. */

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isWithoutSong } from '../../core/speakerTakes';
 import type { Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { announce } from '../announce';
@@ -18,7 +19,7 @@ export function useSaidRecording(song: Song | null, mode: Transport['mode']): vo
       return;
     }
     if (!before.current) return;
-    const added = takes.filter((t) => !before.current!.has(t.id) && !t.made && !t.reference);
+    const added = takes.filter((t) => !before.current!.has(t.id) && !t.made && !t.reference && !isWithoutSong(t));
     if (added.length === 0) return;
     before.current = null;
     announce(added.length === 1 ? `Saved ${added[0].name}` : `Saved ${added.length} takes`);

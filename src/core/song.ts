@@ -29,6 +29,7 @@ import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
 import { fastestBpm, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
 import { storedTakeDb } from './boost';
+import { isWithoutSong } from './speakerTakes';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWords } from './transcript';
@@ -205,7 +206,7 @@ export function nextTakeName(song: Song): string {
     const m = /^Take (\d+)$/.exec(t.name);
     if (m) highest = Math.max(highest, Number(m[1]));
   }
-  return `Take ${Math.max(highest, song.takes.filter((t) => !t.made).length) + 1}`;
+  return `Take ${Math.max(highest, song.takes.filter((t) => !t.made && !isWithoutSong(t)).length) + 1}`;
 }
 
 export function addTake(song: Song, take: Take, now: Date): Song {

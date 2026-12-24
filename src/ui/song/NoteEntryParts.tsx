@@ -3,13 +3,13 @@ import { Text, View } from 'react-native';
 import { keysSoundOf } from '../../core/instruments';
 import { DEFAULT_ENTRY_BPM, ROLL_SNAPS } from '../../core/noteEntry';
 import { loudnessControls } from '../../core/noteView';
-import type { Note } from '../../core/types';
 import { usePlayKeys } from '../../state/usePlayKeys';
 import { Body, Button, IconButton, Segmented } from '../kit';
 import { MenuPill } from '../MenuPill';
 import { size, space, useColors, useWideScale, weight } from '../theme';
 import { Dial, PlainInk, useCardControls } from './EffectCardParts';
 import { NotePianoRoll } from './NotePianoRoll';
+import { PickedNotes } from './NotesPicking';
 import { BarTabs, NoteStepGrid } from './NoteStepGrid';
 import { SetTempo } from './SetTempo';
 import type { NoteEntry, RollMode } from './useNoteEntry';
@@ -112,20 +112,18 @@ export function OctaveRows({ entry: e, diameter }: { entry: NoteEntry; diameter?
   );
 }
 
-function OctaveButton({ by, label, diameter = 36, onPress }: { by: 1 | -1; label: string; diameter?: number; onPress: (() => void) | null }) {
+export function OctaveButton({ by, label, diameter = 36, onPress }: { by: 1 | -1; label: string; diameter?: number; onPress: (() => void) | null }) {
   const c = useColors();
   return <IconButton icon={by > 0 ? 'chevron.up' : 'chevron.down'} label={label} color={c.ink} background={c.fill} diameter={diameter} square disabled={!onPress} fallback={by > 0 ? '▴' : '▾'} onPress={() => onPress?.()} />;
 }
 
-const MODE_HINT: Record<RollMode, string> = {
+const MODE_HINT: Record<Exclude<RollMode, 'select'>, string> = {
   draw: 'Tap an empty square to add a note. Drag a note to move it, or drag its right end to change its length.',
-  select: 'Tap a note to pick it. Drag it to move it, or drag its right end to change its length.',
   erase: 'Tap a note to delete it. Switch to Draw to add notes.',
 };
 
-/** What a tap does now: on the grid, or on the roll with nothing picked. */
+/** What a tap on the grid does now. */
 export function hintOf(e: NoteEntry): string {
-  if (e.view === 'roll') return MODE_HINT[e.mode];
   if (!e.longer) return 'Tap a square to turn a note on or off.';
   return e.waiting ? 'Tap where the note should end.' : 'Tap where the note should start.';
 }
@@ -134,16 +132,17 @@ export function hintOf(e: NoteEntry): string {
 const PICKED_KNOB = 52;
 const PICKED_KNOB_SHORT = 40;
 
-/** The picked note's name, loudness and octave, and Remove: in a row on a phone, two rows in a column beside the roll (`stacked`), or down a card in a wide window. */
+/** The picked note's name, loudness and octave, and Remove (in Select, what's picked and can be done with it, NotesPicking.tsx): in a row on a phone, two rows in a column beside the roll (`stacked`), or down a card in a wide window. */
 export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntry; card?: boolean; stacked?: boolean; /** The panel is short, so the row is too. */ short?: boolean }) {
   const c = useColors();
   const scale = useWideScale();
   const { pick } = e;
   const knob = short ? PICKED_KNOB_SHORT : PICKED_KNOB;
+  if (e.mode === 'select') return <PickedNotes entry={e} knob={knob} card={card} stacked={stacked} />;
   if (!pick)
     return (
       <View style={{ minHeight: card ? undefined : knob, justifyContent: 'center' }}>
-        <Body soft style={{ fontSize: size.caption }}>{hintOf(e)}</Body>
+        <Body soft style={{ fontSize: size.caption }}>{MODE_HINT[e.mode]}</Body>
       </View>
     );
   const name = (
@@ -157,7 +156,7 @@ export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntr
           <Button title="Remove" small onPress={e.remove} />
         </View>
         <View style={{ flexDirection: 'row' }}>
-          <Loudness key={pick.id} entry={e} note={pick} diameter={Math.round(72 * scale)} />
+          <LoudnessDial key={pick.id} value={pick.velocity} of={`${e.nameOf(pick.pitch)} note`} color={e.color} diameter={Math.round(72 * scale)} onChange={e.turnPicks} />
         </View>
         <View style={{ gap: space.sm }}>
           <Button title="Octave up" small disabled={pick.pitch > 115} onPress={() => e.octave(1)} />
@@ -167,7 +166,7 @@ export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntr
     );
   const loudness = (
     <View style={{ flex: 1 }}>
-      <Loudness key={pick.id} entry={e} note={pick} diameter={knob} beside />
+      <LoudnessDial key={pick.id} value={pick.velocity} of={`${e.nameOf(pick.pitch)} note`} color={e.color} diameter={knob} beside onChange={e.turnPicks} />
     </View>
   );
   const octaves = (
@@ -201,11 +200,12 @@ export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntr
   );
 }
 
-function Loudness({ entry: e, note, diameter, beside }: { entry: NoteEntry; note: Note; diameter: number; beside?: boolean }) {
-  const turns = useCardControls(note.velocity, loudnessControls, (v) => e.setLoudness(note.id, v));
+/** The loudness of the picked notes as a knob (what they average, when there's more than one). */
+export function LoudnessDial({ value, of, color, diameter, beside, onChange }: { value: number; /** The notes it's for, read before its name. */ of: string; color: string; diameter: number; beside?: boolean; onChange: (loudness: number) => void }) {
+  const turns = useCardControls(value, loudnessControls, onChange);
   return (
-    <PlainInk tone={e.color}>
-      <Dial knob={turns.controls.knobs[0]!} of={`${e.nameOf(note.pitch)} note`} turns={turns} diameter={diameter} beside={beside} />
+    <PlainInk tone={color}>
+      <Dial knob={turns.controls.knobs[0]!} of={of} turns={turns} diameter={diameter} beside={beside} />
     </PlainInk>
   );
 }

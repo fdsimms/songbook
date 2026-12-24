@@ -11,7 +11,8 @@ import { size, space, useColors } from './theme';
 
 /**
  * Settings' Recording group: the microphone (chosen on its own screen, src/ui/screens/MicrophoneSettings.tsx),
- * its input level, the phone's processing for speech, and hearing yourself in wired headphones.
+ * its input level, the phone's processing for speech, hearing yourself in wired headphones, and taking the song out of
+ * what's recorded without any.
  */
 export function RecordingGroup() {
   const c = useColors();
@@ -74,6 +75,9 @@ export function RecordingGroup() {
       </Row>
       <Row title="Hear yourself while recording" subtitle="Wired headphones or a USB audio interface.">
         <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear yourself while recording" />
+      </Row>
+      <Row title="Take the song out of speaker recordings" subtitle="Without headphones, the microphone hears the song too.">
+        <Switch value={settings.songOut} onValueChange={(songOut) => void updateSettings({ songOut })} accessibilityLabel="Take the song out of speaker recordings" />
       </Row>
     </Group>
   );

@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { Body, Button } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 import { radius, size, space, useColors, useWideScale, weight } from '../theme';
+import { CopiedNote } from './ClipPicking';
 import { DrawerBar } from './DeskDrawer';
 import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, SnapPill, ViewSwitch } from './NoteEntryParts';
 import { PlayKeys, type KeysParts } from './PlayKeys';
@@ -91,6 +92,7 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
           </View>
         </>
       )}
+      <CopiedNote copied={e.copied} />
     </View>
   );
 }

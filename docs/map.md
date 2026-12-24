@@ -49,7 +49,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the song's tempo and beat as plugins are told them (songBeat.ts; PluginClock.swift in song-audio answers a plugin)
 - instruments from other apps a Keys track plays on: which are offered, the MIDI sent to one, its notices (instruments.ts)
 - the synth a Keys track is played on live (liveSynth.ts, mirrored by Synth.swift)
-- its notes entered by hand on the step grid and the piano roll (noteEntry.ts), and the chords, keys and loudness drawn around them (noteView.ts)
+- its notes entered by hand on the step grid and the piano roll (noteEntry.ts), several picked to move, copy or turn up together (notePicking.ts), and the chords, keys and loudness drawn around them (noteView.ts)
 - the keyboard it's played on (playKeys.ts)
 - played from a computer's letters and a MIDI keyboard (keysInput.ts)
 - what's played on it recorded as notes, sustain pedal included (keysRecording.ts), or kept afterward with Record off (keysCapture.ts)
@@ -58,6 +58,8 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - notes put on strings and frets (tabFinger.ts)
 - the tab as text and read back from pasted text (tabText.ts)
 - a track's effects saved as a sound of your own (savedSounds.ts)
+- the sound picked for the next new track, heard while it's recorded (newTrackSound.ts)
+- taking the song out of a recording made over the speaker: when, and the version without it put in its place (speakerTakes.ts), and how (songRemoval.ts, mirrored by SongRemoval.swift)
 - a plugin's settings saved as a preset of your own, kept beside the songs (pluginPresets.ts)
 - effects copied from another track (copyEffects.ts)
 - a track's effects (effects.ts) and the order they play in (effectOrder.ts)
@@ -192,7 +194,7 @@ Pure TypeScript, tested.
 
 - storage and settings (storage.ts, AppState.tsx)
 - a song bound to its file (useSong.ts)
-- the clips copied on the Tracks tab (clipboard.ts)
+- the clips copied on the Tracks tab, or the notes copied in the piano roll (clipboard.ts)
 - the transport bound to the engine (useTransport.ts)
 - starting a song or a take on it (playback.ts), and what the engine is given of a song (songSound.ts) and holds now (engineLoad.ts)
 - a run planned, queued, moved in and changed while it plays (runs.ts), and the song's edits followed as they're made (useLiveEdits.ts)
@@ -221,6 +223,8 @@ Pure TypeScript, tested.
 - recording what's played, or keeping it afterward (useRecordKeys.ts)
 - listening to a beatbox take (beatbox.ts)
 - cleaning a track or a take and finding its hum (useClean.ts, clean.ts)
+- the new track a recording is about to make, with its sound's plugin settings copied in (newTrackStart.ts)
+- taking the song out of a recording made over the speaker, after Stop (songRemoval.ts)
 - tuning a track or a take (useTune.ts, tune.ts; statusStore.ts holds what they report)
 - making a harmony (harmony.ts)
 - suggesting a comp (compSuggest.ts)
@@ -314,8 +318,8 @@ Pure TypeScript, tested.
   - HarmonyForm (Harmony, under Make a new version on a take)
   - NotesEditor
   - NoteLoop and NotesLane (a track's notes one at a time, looping and hearing one, and their row under it)
-  - useNoteEntry.ts (a Keys track's notes being entered: what's shown, picked and changed), NoteEntryPanel (on a phone, under the tracks) and NoteEntryTab (in the drawer of a wide window)
-  - NoteEntryParts (what both are built from: the view and mode switches, Snap, Longer notes, the picked note's settings), NotePianoRoll and NoteStepGrid
+  - useNoteEntry.ts (a Keys track's notes being entered: what's shown, picked and changed), NoteEntryPanel (on a phone, under the tracks) and NoteEntryTab (in the drawer of a wide window), and useNoteKeys.ts (the piano roll's keys)
+  - NoteEntryParts (what both are built from: the view and mode switches, Snap, Longer notes, the picked note's settings), NotesPicking (several picked notes: the bar over them and their settings), NotePianoRoll and NoteStepGrid
   - TabLane, TabEditor, TabSection and TabPaste (a track's tab as a row under it, the bar-by-bar editor it opens, the Tab section of its panel, and Paste tab)
   - PlayKeys (the keyboard a Keys track is played on and recorded from, in the notes' Play view)
   - VoicePicker (the list a sound is picked from, as a row and as a button named after the sound)
@@ -355,6 +359,8 @@ Pure TypeScript, tested.
   - BarsPanel (inserting and deleting bars)
   - SectionArrange (playing a section twice or moving it)
   - SoundMenu (the Sound button over a track's effects, saved sounds included)
+  - TakenOutToast (that the song was taken out of a recording made over the speaker, with Undo)
+  - NewTrackSlot (the New track row beside its header, with the Sound button for the next recording onto a new track)
   - PluginPresets (Yours under a plugin's presets, and saving one)
   - CopyEffects (Copy effects from another track)
   - LineSung (which take sang a lyric line)
@@ -400,6 +406,7 @@ Pure TypeScript, tested.
 - theme.ts (every color and size)
 - motion.ts (how things move: a panel, a fold, a message, alike everywhere and still with Reduce Motion)
 - announce.ts (what VoiceOver says when something changes by itself: `announce`, `useAnnounced`)
+- pointer.ts (whether everything here is a mouse or trackpad, never a finger: `pointerOnly`)
 - SongsAway.tsx (on each list, when the songs are in iCloud Drive and it can't be reached)
 - Toast.tsx (a message floating over the bottom of a screen: Undo, Copied, background work)
 - AppKeys.tsx (the Mac's shortcuts everywhere: Command-1 to Command-4 for the sections, Command-comma for Settings, Command-[ for Back)
@@ -443,7 +450,7 @@ Pure TypeScript, tested.
 
 ## modules/
 
-- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), a track's echo, reverb and distortion, which are Apple's mixed in by the app (BlendedEffect.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), effect plugins and instruments (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
+- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), a track's echo, reverb and distortion, which are Apple's mixed in by the app (BlendedEffect.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), what plays kept while the microphone records over the speaker and taken out of the recording after (SongRemovalFile.swift, with SongRemoval.swift), effect plugins and instruments (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)

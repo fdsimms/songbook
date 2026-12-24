@@ -93,11 +93,11 @@ export function PasteButton({ song, storage, board, onto, at, change, lines, onP
 /** How long "3 clips copied" stays up (ms). */
 const COPIED_MS = 2500;
 
-/** Says what Copy put on the clipboard ("3 clips copied"), along the bottom of the Tracks tab. `n` is new for each copy, so copying again restarts it. */
-export function CopiedNote({ copied }: { copied: { count: number; n: number } | null }) {
+/** Says what Copy put on the clipboard ("3 clips copied", "4 notes copied"), along the bottom of the Tracks tab or the piano roll. `n` is new for each copy, so copying again restarts it. */
+export function CopiedNote({ copied }: { copied: { text: string; n: number } | null }) {
   const c = useColors();
   const [shown] = useShownFor(copied?.n, COPIED_MS);
-  const text = copied ? (copied.count === 1 ? '1 clip copied' : `${copied.count} clips copied`) : null;
+  const text = copied?.text ?? null;
   useAnnounced(text, copied?.n);
   if (!shown) return null;
   return (

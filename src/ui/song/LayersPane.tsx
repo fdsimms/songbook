@@ -87,6 +87,7 @@ import { MadeClip } from './MadeClip';
 import { useTrackColor } from './trackColor';
 import { TrackAccent } from './TrackAccent';
 import { TrackDock } from './TrackDock';
+import { NewTrackSlot } from './NewTrackSlot';
 import { HEADER_W, NEW_ROW_H, NewTrackHeader, TrackHeader } from './TrackHeader';
 import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, movePlayhead, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LANE_H, LaneHeaders, LaneRows } from './TakeLanes';
@@ -412,10 +413,10 @@ export function LayersPane({
   // The clipboard (src/core/clipboard.ts): Copy puts clips on it and says how many ("3 clips copied"), and Paste
   // puts them at the playhead, on the tapped track, the open clip's, or the picked clips' when they're on one.
   const board = useClipBoard();
-  const [copied, setCopied] = useState<{ count: number; n: number } | null>(null);
+  const [copied, setCopied] = useState<{ text: string; n: number } | null>(null);
   const copy = (ids: readonly string[]) => {
     const count = copyToBoard(song, ids);
-    if (count > 0) setCopied((p) => ({ count, n: (p?.n ?? 0) + 1 }));
+    if (count > 0) setCopied((p) => ({ text: count === 1 ? '1 clip copied' : `${count} clips copied`, n: (p?.n ?? 0) + 1 }));
     return count;
   };
   const pickedTracks = picking ? song.tracks.filter((t) => t.clips.some((cl) => picking.includes(cl.id))) : [];
@@ -692,7 +693,8 @@ export function LayersPane({
         },
       },
     ],
-    { priority: 1, active: useIsFocused() },
+    // Over the piano roll's keys (useNoteKeys.ts) while it's clips that are picked.
+    { priority: picking ? 3 : 1, active: useIsFocused() },
   );
 
   function addSectionAtPlayhead() {
@@ -1216,7 +1218,6 @@ export function LayersPane({
                   }}
                   style={{ height: track ? rowH : NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border }}
                 >
-                  {track ? null : <NewTrackHint armed={armed === 'new'} />}
                   {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} /> : null}
                   {track
                     ? track.clips.map((clip) => (
@@ -1315,6 +1316,14 @@ export function LayersPane({
               ) : null}
             </View>
           </HeldScrollView>
+          <NewTrackSlot
+            armed={armed === 'new'}
+            growing={recording && transport.recordingTrack === 'new'}
+            disabled={recording}
+            settings={settings}
+            storage={storage}
+            onPick={(newTrackSound) => void updateSettings({ newTrackSound })}
+          />
           </View>
         </View>
         )}
@@ -1390,21 +1399,6 @@ export function LayersPane({
     </View>
     </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>
-  );
-}
-
-/** The New track row's lane: a gray slot saying what recording there does. */
-function NewTrackHint({ armed }: { armed: boolean }) {
-  const c = useColors();
-  return (
-    <View
-      pointerEvents="none"
-      style={{ position: 'absolute', top: space.xsm, bottom: space.xsm, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
-    >
-      <Text numberOfLines={1} style={{ color: c.inkFaint, fontSize: size.tiny }}>
-        {armed ? 'Recording goes on a new track' : 'Record on a new track'}
-      </Text>
-    </View>
   );
 }
 

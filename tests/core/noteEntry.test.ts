@@ -3,7 +3,7 @@ import {
   addAtTap,
   applyDrag,
   cellState,
-  draggedNote,
+  draggedNotes,
   entryBars,
   firstEntryBar,
   stepInSong,
@@ -388,30 +388,45 @@ describe('the piano roll', () => {
     const notes = [note('a', 60, 1, 0.5)];
     it('moves a note in time and pitch, on the snap', () => {
       // 26 points right is 0.26 s: nearest sixteenth is 1.25. Two rows up is two semitones.
-      const drag = { kind: 'move' as const, id: 'a', dx: 26, dy: -32 };
-      expect(draggedNote(notes, drag, g, song, 0.25)).toMatchObject({ pitch: 62, start: 1.25, length: 0.5 });
+      const drag = { kind: 'move' as const, id: 'a', ids: ['a'], dx: 26, dy: -32 };
+      expect(draggedNotes(notes, drag, g, song, 0.25).get('a')).toMatchObject({ pitch: 62, start: 1.25, length: 0.5 });
       expect(applyDrag(notes, drag, g, song, 0.25)).toEqual([{ ...notes[0], pitch: 62, start: 1.25 }]);
     });
 
     it('moves freely with no snap', () => {
-      const r = applyDrag(notes, { kind: 'move', id: 'a', dx: 7, dy: 0 }, g, song, 0);
+      const r = applyDrag(notes, { kind: 'move', id: 'a', ids: ['a'], dx: 7, dy: 0 }, g, song, 0);
       expect(r[0].start).toBeCloseTo(1.07);
     });
 
+    it('moves every picked note as far as the one held, stopping together', () => {
+      const three = [note('b', 55, 0.5), note('a', 60, 1), note('c', 64, 1.3)];
+      const by = { kind: 'move' as const, id: 'a', ids: ['a', 'b'], dx: 26, dy: -32 };
+      expect(applyDrag(three, by, g, song, 0.25).map((n) => [n.id, n.pitch, n.start])).toEqual([['b', 57, 0.75], ['a', 62, 1.25], ['c', 64, 1.3]]);
+      expect([...draggedNotes(three, by, g, song, 0.25).keys()].sort()).toEqual(['a', 'b']);
+      expect(applyDrag(three, { ...by, dx: -500, dy: 0 }, g, song, 0.25).map((n) => n.start)).toEqual([0, 0.5, 1.3]);
+    });
+
+    it('leaves the time of notes played off the grid alone when they only go up or down', () => {
+      const played = [note('a', 60, 1.03), note('b', 64, 1.31)];
+      const up = { kind: 'move' as const, id: 'a', ids: ['a', 'b'], dx: 3, dy: -16 };
+      expect(applyDrag(played, up, g, song, 0.25).map((n) => [n.pitch, n.start])).toEqual([[61, 1.03], [65, 1.31]]);
+      expect(applyDrag(played, { ...up, dx: 12 }, g, song, 0.25)[0].start).toBeCloseTo(1.125);
+    });
+
     it('does not take a note before the start or off the keyboard', () => {
-      expect(applyDrag(notes, { kind: 'move', id: 'a', dx: -500, dy: 0 }, g, song, 0.25)[0].start).toBe(0);
-      expect(applyDrag([note('a', 127, 1)], { kind: 'move', id: 'a', dx: 0, dy: -160 }, g, song, 0.25)[0].pitch).toBe(127);
+      expect(applyDrag(notes, { kind: 'move', id: 'a', ids: ['a'], dx: -500, dy: 0 }, g, song, 0.25)[0].start).toBe(0);
+      expect(applyDrag([note('a', 127, 1)], { kind: 'move', id: 'a', ids: ['a'], dx: 0, dy: -160 }, g, song, 0.25)[0].pitch).toBe(127);
     });
 
     it('stretches a note to a grid point and no shorter than one snap', () => {
-      expect(applyDrag(notes, { kind: 'resize', id: 'a', dx: 30, dy: 0 }, g, song, 0.25)[0].length).toBeCloseTo(0.75);
-      expect(applyDrag(notes, { kind: 'resize', id: 'a', dx: -80, dy: 0 }, g, song, 0.25)[0].length).toBeCloseTo(0.125);
-      expect(applyDrag(notes, { kind: 'resize', id: 'a', dx: -80, dy: 0 }, g, song, 0)[0].length).toBeCloseTo(0.02);
+      expect(applyDrag(notes, { kind: 'resize', id: 'a', ids: ['a'], dx: 30, dy: 0 }, g, song, 0.25)[0].length).toBeCloseTo(0.75);
+      expect(applyDrag(notes, { kind: 'resize', id: 'a', ids: ['a'], dx: -80, dy: 0 }, g, song, 0.25)[0].length).toBeCloseTo(0.125);
+      expect(applyDrag(notes, { kind: 'resize', id: 'a', ids: ['a'], dx: -80, dy: 0 }, g, song, 0)[0].length).toBeCloseTo(0.02);
     });
 
     it('changes nothing for a note that is gone', () => {
-      expect(draggedNote(notes, { kind: 'move', id: 'zzz', dx: 5, dy: 5 }, g, song, 0.25)).toBeNull();
-      expect(applyDrag(notes, { kind: 'move', id: 'zzz', dx: 5, dy: 5 }, g, song, 0.25)).toEqual(notes);
+      expect(draggedNotes(notes, { kind: 'move', id: 'zzz', ids: ['zzz'], dx: 5, dy: 5 }, g, song, 0.25).size).toBe(0);
+      expect(applyDrag(notes, { kind: 'move', id: 'zzz', ids: ['zzz'], dx: 5, dy: 5 }, g, song, 0.25)).toEqual(notes);
     });
   });
 });
