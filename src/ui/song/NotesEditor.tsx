@@ -35,7 +35,7 @@ import { useNotePitch } from '../../state/useNotePitch';
 import { useTuneStatus } from '../../state/useTune';
 import type { Change } from '../../state/useSong';
 import { PanelSheet } from '../FloatingPanel';
-import { Body, Button, Chips, NudgeRow } from '../kit';
+import { Body, Button, Chips, NudgeRow, tap } from '../kit';
 import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 import { DraggableNote } from './DraggableNote';
 import { StepLevel } from './EffectParts';
@@ -312,6 +312,8 @@ function NoteRoll({
   // The sideways scroll is held still while a note is held, and the note dragged is drawn where it'll land.
   const [held, setHeld] = useState(false);
   const [drag, setDrag] = useState<{ index: number; to: number; move: number } | null>(null);
+  // The note the one held was last dragged to.
+  const dragNoteAt = useRef<number | null>(null);
   const top = Math.max(...notes.map((n, i) => Math.max(targets[i], Math.ceil(n.centre)))) + ROOM;
   const bottom = Math.min(...notes.map((n, i) => Math.min(targets[i], Math.floor(n.centre)))) - ROOM;
   const count = top - bottom + 1;
@@ -353,11 +355,17 @@ function NoteRoll({
               picked={isPicked}
               onHold={(h) => {
                 setHeld(h);
-                if (h) pick.current(n);
+                if (h) {
+                  pick.current(n);
+                  dragNoteAt.current = targets[i];
+                }
               }}
               onTap={() => pick.current(n)}
               onDrag={(dx, dy) => {
                 const to = dragged(i, dx, dy);
+                // A tick as it goes on to another note, not as it slides in time.
+                if (to.to !== dragNoteAt.current) tap();
+                dragNoteAt.current = to.to;
                 setDrag((d) => (d && d.index === i && d.to === to.to && d.move === to.move ? d : { index: i, ...to }));
               }}
               onDrop={(dx, dy) => {

@@ -3,7 +3,8 @@ import { PanResponder, Text, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { crossedDetent } from '../../core/detents';
 import { eqCurve, spectrumBars } from '../../core/effectPictures';
-import { EQ_HIGHEST, EQ_LOWEST, EQ_RANGE, sliderToPitch, pitchToSlider } from '../../core/eq';
+import { mayTick } from '../../core/faderTouch';
+import { EQ_HIGHEST, EQ_LOWEST, EQ_RANGE, sliderToPitch, pitchToSlider, startingPitch } from '../../core/eq';
 import type { Ringing, Spectrum } from '../../core/spectrum';
 import type { Eq, EqBand } from '../../core/types';
 import { tap } from '../kit';
@@ -45,6 +46,7 @@ export function EqGraph({ eq, spectrum, height, dots }: { eq: Eq; spectrum: Spec
   const latest = useRef({ eq, w, h, dots });
   latest.current = { eq, w, h, dots };
   const grabbed = useRef<{ index: number; x: number; y: number } | null>(null);
+  const lastTick = useRef(0);
 
   const holdPage = useScrollHold('down');
   const holdRow = useScrollHold('across');
@@ -89,7 +91,13 @@ export function EqGraph({ eq, spectrum, height, dots }: { eq: Eq; spectrum: Spec
         const at = Math.min(EQ_HIGHEST, Math.max(EQ_LOWEST, sliderToPitch((held.x + g.dx) / width)));
         const raw = dbOf(held.y + g.dy) * (band.kind === 'bell' ? 1 : 2);
         const db = Math.min(EQ_RANGE, Math.max(-EQ_RANGE, Math.round(raw)));
-        if (crossedDetent(band.db, db, [0])) tap();
+        // As its boost passes 0 dB, and as its pitch passes where a band of its kind starts out.
+        const home = startingPitch(band.kind);
+        const now = Date.now();
+        if ((crossedDetent(band.db, db, [0]) || crossedDetent(band.at, at, [home])) && mayTick(lastTick.current, now)) {
+          lastTick.current = now;
+          tap();
+        }
         on?.onDrag(held.index, { at, db });
       },
       onPanResponderRelease: end,

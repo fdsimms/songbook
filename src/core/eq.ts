@@ -39,6 +39,11 @@ export const STARTING_BANDS: readonly EqBand[] = [
   { kind: 'high', on: true, at: 5000, db: 0, width: 1 },
 ];
 
+/** Where a band of `kind` starts out, in Hz. */
+export function startingPitch(kind: EqBandKind): number {
+  return STARTING_BANDS.find((b) => b.kind === kind)!.at;
+}
+
 /**
  * A new EQ: off, flat, and without the low cut, so turning it on for one small move changes only that
  * move. A low cut on the whole mix or a kick or bass track takes out what it's there for.
