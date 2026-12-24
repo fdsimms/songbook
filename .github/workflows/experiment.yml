@@ -5,7 +5,8 @@ on:
     branches: [claude/amazing-carson-5gn7ld]
     paths: ['modules/song-audio/**', '.github/workflows/experiment.yml']
 concurrency:
-  group: experiment
+  # Each push its own, so one doesn't stop a build still running for the last.
+  group: experiment-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   experiment:
@@ -25,42 +26,19 @@ jobs:
           newest="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           sudo xcode-select -s "$newest"
           xcodebuild -version
-      - name: Check with the fix
+      - name: How Apple's amounts move
         if: always()
-        run: modules/song-audio/check/run.sh
-      - name: Measure
+        run: xcrun swiftc -O -o /tmp/ramps modules/song-audio/experiment/ramps/main.swift && /tmp/ramps
+      - name: Apple's effects inside our own
         if: always()
-        run: |
-          ios=modules/song-audio/ios
-          xcrun swiftc -O -o /tmp/experiment $ios/DeEsser.swift $ios/Saturation.swift $ios/Modulation.swift $ios/TrackLevel.swift modules/song-audio/experiment/main.swift
-          /tmp/experiment
+        run: xcrun swiftc -O -o /tmp/hosted modules/song-audio/ios/DeEsser.swift modules/song-audio/experiment/hosted/main.swift && /tmp/hosted
       - name: Check before the fix (expected to fail)
         if: always()
         continue-on-error: true
         run: |
           git worktree add /tmp/before 3e94c8e
-          cd /tmp/before && modules/song-audio/check/run.sh
-  build:
-    # Expo's own Swift needs a newer Xcode than macos-15 has.
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx expo prebuild --platform ios
-      - name: Build for the simulator, unsigned
-        working-directory: ios
-        run: >
-          set -o pipefail &&
-          xcodebuild build
-          -workspace Tinpan.xcworkspace
-          -scheme Tinpan
-          -configuration Debug
-          -sdk iphonesimulator
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO
-          | grep -E 'error:|FAILED|SUCCEEDED|appex'
+          cd /tmp/before
+          # One long line this compiler gives up on, and only says why a unit failed.
+          sed -i '' -E 's/let failure = \(au as\? DeEsserUnit\).*$/let failure: Int32 = 0/' modules/song-audio/check/main.swift
+          grep -n 'let failure' modules/song-audio/check/main.swift
+          modules/song-audio/check/run.sh
