@@ -86,6 +86,12 @@ export function timeOfDay(iso: string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString(style.locale, timeStyle());
 }
 
+/** The day and the time, "Today, 3:46 PM", "Yesterday, 8:15 PM" or "Dec 12, 8:15 PM", for a row with no heading over it. Null for an unreadable date. */
+export function dayAndTime(iso: string | null | undefined, now: Date): string | null {
+  const day = dayHeading(iso, now);
+  return day && `${day}, ${timeOfDay(iso)}`;
+}
+
 /**
  * For a list of dated rows in the order shown, the day heading to put above each one that starts a new
  * day (the first row, and each whose day differs from the row above), null for the rest.

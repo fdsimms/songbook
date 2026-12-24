@@ -36,7 +36,7 @@ import { whereDeletedGo } from '../../core/deleted';
 import { errorDetail } from '../../core/failure';
 import { songColorOf } from '../../core/songColor';
 import { artworkAt } from '../../core/original';
-import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
+import { HeaderButton, HeaderMenu, SongHeader, SongTabs } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { PanelLayer, PanelsProvider } from '../FloatingPanel';
@@ -235,18 +235,17 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const actions = song ? (
     <>
       {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
-      <HeaderButton icon="magnifyingglass" label="Search" onBand disabled={locked} onPress={openSpotlight} fallback="⌕" />
-      <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={locked || !canUndo} onPress={undo} fallback="↶" />
-      <HeaderButton icon="arrow.uturn.forward" label="Redo" onBand disabled={locked || !canRedo} onPress={redo} fallback="↷" />
-      <HeaderMenu label="More" onBand items={moreItems} />
+      <HeaderButton icon="magnifyingglass" label="Search" disabled={locked} onPress={openSpotlight} fallback="⌕" />
+      <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={locked || !canUndo} onPress={undo} fallback="↶" />
+      <HeaderButton icon="arrow.uturn.forward" label="Redo" disabled={locked || !canRedo} onPress={redo} fallback="↷" />
+      <HeaderMenu label="More" items={moreItems} />
     </>
   ) : null;
-  // The tracks have colors of their own, so the band there is plain, as the desk's toolbar is. On a phone it's folded there too, giving the timeline the height of the big title (src/core/layout.ts).
-  const plainBand = tab === 'layers';
+  // Folded on the Tracks tab on a phone, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand plain={plainBand} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
+    <SongHeader song={song} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
-    </ColorBand>
+    </SongHeader>
   );
 
   // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
@@ -399,7 +398,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       <View style={{ flex: 1 }} {...tapUndo} onMagicTap={playOrStop}>
         {lock}
         {band(
-          <BandTabs
+          <SongTabs
             options={[
               { value: 'lyrics', label: 'Lyrics' },
               { value: 'takes', label: 'Takes' },

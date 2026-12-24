@@ -170,7 +170,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - which layout the song screen takes for a window (layout.ts)
 - the sections a roomy window's sidebar lists (sidebar.ts)
 - the roomy song list's table: its columns' widths, and which fit beside the title at a width (songTable.ts)
-- the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts), and the take the main Play plays when no track has a clip
+- the Takes tab grouped by track, its open and closed groups, which takes are bright and its search, and choosing which of a track's takes plays (takeGroups.ts), and the take the main Play plays when no track has a clip
 - where a floating panel sits and how it moves and resizes (floatingPanel.ts)
 
 Pure TypeScript, tested.
@@ -245,7 +245,9 @@ Pure TypeScript, tested.
 - album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album and AlbumLeftOut, the songs mute and solo leave a track out of, the mastering labels)
 - ear/ (its drills)
 - song/:
-  - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
+  - the Lyrics, Takes and Layers panes (TrackTakes, a track's takes to choose from in its panel)
+  - TakeGroups (a track's header on the Takes tab), TakeBlock (a take, a block in its track's color), TakeDetails (what can be done with an open one, under it or in the inspector) and RecordBar (the wide Record button, and the time, level and marks while it records)
+  - Meter (the microphone's level while recording, and the line that says it's too loud)
   - DeskTransport (a roomy window's toolbar and status bar)
   - useMetronomeButton.ts (the metronome button on both transports: the switch, or adding a tempo when the song has none)
   - useSaidRecording.ts (VoiceOver told the name a take was saved under)
@@ -253,6 +255,7 @@ Pure TypeScript, tested.
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
   - DrumInspector (whether the inspector holds a Drums track's beats, so the song screen opens it wider)
   - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
+  - ColorPicker (the song's color in Song details, as tiles in the colors the song list shows)
   - SetTempo (the tempo field and Tap tempo under a message that Bars, Tighten, Drums or Keys notes need a tempo, so it's set where it's needed)
   - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
   - Sections
@@ -347,7 +350,7 @@ Pure TypeScript, tested.
   - MadeClip (a Drums or Keys clip's beats or notes) and LaneLine (a track's line over its clips)
   - WordsLane (the words and chords over the tracks) and Playhead (the line that moves over the timeline, with the ball)
   - TransportButtons (Play and Record, on both transports)
-  - TakeMarks
+  - TakeMarks (a take's marks: pills on its closed block, rows to edit in its details)
   - WriteDown
   - SynthVersion
   - TakeVersions (the row of versions to make from a take: Synth, Pad, Tuned, Harmony, Louder, Cleaned and Notes)
@@ -371,7 +374,7 @@ Pure TypeScript, tested.
 - SongsAway.tsx (on each list, when the songs are in iCloud Drive and it can't be reached)
 - Toast.tsx (a message floating over the bottom of a screen: Undo, Copied, background work)
 - AppKeys.tsx (the Mac's shortcuts everywhere: Command-1 to Command-4 for the sections, Command-comma for Settings, Command-[ for Back)
-- ScreenHeader.tsx (the back button, big title and a song's colored band)
+- ScreenHeader.tsx (the back button and big title, and a song's own header: its tile, title and tabs)
 - NavigationColors.tsx (the app's colors as the navigation's theme, so nothing behind a screen is its default light gray)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx

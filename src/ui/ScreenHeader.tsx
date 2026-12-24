@@ -2,6 +2,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { useNavigation, usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Modal, Pressable, Text, View, type TextStyle } from 'react-native';
+import type { Song } from '../core/types';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, IconButton, Segmented } from './kit';
@@ -10,29 +11,30 @@ import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
-import { dim, PlainBandContext, radius, shadow, size, SongColorContext, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
+import { OpenSongTile } from './SongTile';
+import { dim, radius, shadow, size, SongColorContext, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
 import { openSpotlight } from './Spotlight';
 
 /**
  * The top of every screen, drawn by the app rather than the navigation bar: a round back button, the
  * screen's buttons at the right, and its title large underneath. The song screens and the performance
- * view use `ColorBand` instead, in the song's color. Swiping back from the edge still works.
+ * view use `SongHeader` instead, with the song's tile. Swiping back from the edge still works.
  */
 
-/** A round button at the top of a screen. `onBand` draws it for the song's colored band. */
 /**
- * The band is slim (a phone turned sideways, `ColorBand`'s `slim`): its round buttons and tabs are smaller, so the
- * band is 44 points tall and the Tracks timeline keeps the height.
+ * The header is slim (a phone turned sideways, `SongHeader`'s `slim`): its round buttons and tabs are smaller, so it's
+ * 44 points tall and the Tracks timeline keeps the height.
  */
-const SlimBand = React.createContext(false);
-/** A round button's width on the band: smaller on the slim one. */
-function useBandDiameter(onBand?: boolean): number {
-  return React.useContext(SlimBand) && onBand ? 36 : 40;
+const SlimHeader = React.createContext(false);
+/** A round button's width at the top of a screen: smaller on the slim header. */
+function useHeaderDiameter(): number {
+  return React.useContext(SlimHeader) ? 36 : 40;
 }
 
-export function HeaderButton({ icon, label, text, onPress, disabled, fallback, onBand, badge, badgeWord = 'new' }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** What the count is of, for VoiceOver: "2 new", "2 left". */ badgeWord?: string; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
+/** A round button at the top of a screen. */
+export function HeaderButton({ icon, label, text, onPress, disabled, fallback, badge, badgeWord = 'new' }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** What the count is of, for VoiceOver: "2 new", "2 left". */ badgeWord?: string; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string }) {
   const c = useColors();
-  const diameter = useBandDiameter(onBand);
+  const diameter = useHeaderDiameter();
   const dot = badge ? (
     <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: space.xs, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: c.onRecord, fontSize: size.micro, fontWeight: weight.bold }}>{badge > 9 ? '9+' : badge}</Text>
@@ -55,8 +57,8 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, o
         disabled={disabled}
         fallback={fallback}
         diameter={diameter}
-        color={onBand ? c.onSong : c.ink}
-        background={onBand ? c.onSongSoft : c.fill}
+        color={c.ink}
+        background={c.fill}
       />
       {dot}
     </View>
@@ -88,12 +90,11 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
 }
 
 /** A round button at the top of a screen that opens a short list of actions; with `text`, an icon and a word. */
-export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; text?: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
+export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '⋯' }: { items: MenuItem[]; label: string; text?: string; icon?: SFSymbol; fallback?: string }) {
   const c = useColors();
-  const diameter = useBandDiameter(onBand);
+  const diameter = useHeaderDiameter();
   if (text) return <MoreMenu items={items} label={label} trigger={(open) => <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={open} />} />;
-  const round = { icon, fallback, diameter, color: onBand ? c.onSong : c.ink, background: onBand ? c.onSongSoft : c.fill };
-  return <MoreMenu items={items} label={label} {...round} />;
+  return <MoreMenu items={items} label={label} icon={icon} fallback={fallback} diameter={diameter} color={c.ink} background={c.fill} />;
 }
 
 /** Whether this screen has a back button: not on a tab, nor beside the sidebar that is the way back. */
@@ -114,24 +115,24 @@ function useBackShown(): boolean {
   return !(sidebar && (!below || below.name === '(tabs)'));
 }
 
-function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
+function BackButton({ hidden }: { hidden?: boolean }) {
   const router = useRouter();
   const canGoBack = router.canGoBack();
   if (!useBackShown()) return null;
   // Kept in place while hidden, so the title doesn't jump when it comes back.
   return (
     <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>
-      <HeaderButton icon="chevron.left" label="Back" fallback="‹" onBand={onBand} onPress={() => (canGoBack ? router.back() : router.replace('/'))} />
+      <HeaderButton icon="chevron.left" label="Back" fallback="‹" onPress={() => (canGoBack ? router.back() : router.replace('/'))} />
     </View>
   );
 }
 
-/** A screen's title, large. */
+/** A screen's title, large. Shrunk to one line it's cut to its line's height, so that line has room for the tail of a g. */
 export function BigTitle({ children, fit }: { children: string; /** One line, shrunk to fit: a title beside buttons (the song list on a phone). */ fit?: boolean }) {
   const c = useColors();
   const s = size.display;
   return (
-    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: tracking.display }}>
+    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * (fit ? 1.2 : 1.08), fontWeight: weight.bold, letterSpacing: tracking.display }}>
       {children}
     </Text>
   );
@@ -193,31 +194,52 @@ export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { 
 }
 
 /**
- * The top of a song's screens, in the song's color: back, the screen's buttons, the title, then
- * `children` (the Lyrics, Takes and Layers tabs). `compact` puts the title beside the back button (the
+ * The top of a song's screens: back, the screen's buttons, the title beside the song's tile, then
+ * `children` (the Lyrics, Takes and Tracks tabs). It's the page's own color, so the song's shows on its tile and the
+ * picked tab, and the takes and tracks under it have their own. `compact` puts the title beside the back button (the
  * performance view, which needs the room for the words), and `slim` also puts the tabs in that row.
  * `folded` is the song screen scrolled down: the title shrinks into the button row, the tabs stay.
- * `lockBack` hides the back button (recording). `plain` takes the song's color off it, down to a mark by the title,
- * where the tracks under it have colors of their own (the Tracks tab).
+ * `lockBack` hides the back button (recording).
  */
-export function ColorBand({ plain, ...props }: BandProps & { plain?: boolean }) {
-  return (
-    <PlainBandContext.Provider value={!!plain}>
-      <Band {...props} />
-    </PlainBandContext.Provider>
-  );
-}
-
-type BandProps = { title: string; /** The title is a prompt (Name this song), and this is what tapping it does. */ onTitle?: () => void; /** A line under the title (a cover's artist); not shown in the compact, slim or folded band. */ subtitle?: string; /** The album art of a cover's original (src/core/original.ts), beside the title; not shown in the compact, slim or folded band. */ art?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; /** One row: back, title, `children`, then the buttons. For a phone turned sideways, where height is scarce. */ slim?: boolean; /** Scrolled down: the title sits in the button row at a smaller size. */ folded?: boolean; lockBack?: boolean };
-
-function Band({ title, onTitle, subtitle, art, actions, children, compact, slim, folded, lockBack }: BandProps) {
+export function SongHeader({
+  song,
+  title,
+  onTitle,
+  subtitle,
+  art,
+  actions,
+  children,
+  compact,
+  slim,
+  folded,
+  lockBack,
+}: {
+  /** For its tile; null until it's read. */
+  song: Song | null;
+  title: string;
+  /** The title is a prompt (Name this song), and this is what tapping it does. */
+  onTitle?: () => void;
+  /** A line under the title (a cover's artist); not shown in the compact, slim or folded header. */
+  subtitle?: string;
+  /** The album art of a cover's original (src/core/original.ts), beside the title; not shown in the compact, slim or folded header. */
+  art?: string;
+  actions?: React.ReactNode;
+  children?: React.ReactNode;
+  compact?: boolean;
+  /** One row: back, title, `children`, then the buttons. For a phone turned sideways, where height is scarce. */
+  slim?: boolean;
+  /** Scrolled down: the title sits in the button row at a smaller size. */
+  folded?: boolean;
+  lockBack?: boolean;
+}) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const small = compact || slim;
-  const titleStyle = (fontSize: number) => ({ color: c.onSong, fontSize, lineHeight: fontSize * 1.1, fontWeight: weight.bold as '700', letterSpacing: tracking.title });
+  // Tall enough for the tail of a g: a name on one line is cut to its line's height.
+  const titleStyle = (fontSize: number) => ({ color: c.ink, fontSize, lineHeight: fontSize * 1.25, fontWeight: weight.bold as '700', letterSpacing: tracking.title });
   const prompt = onTitle ? ({ opacity: 0.75, cursor: 'pointer' } as TextStyle) : null;
-  // 0 is the full band, 1 the folded one. The big title's height and the small one's opacity follow it
-  // together, so the pane under the band moves with it on every frame instead of snapping first.
+  // 0 is the full header, 1 the folded one. The big title's height and the small one's opacity follow it
+  // together, so the pane under the header moves with it on every frame instead of snapping first.
   const fold = useSharedValue(folded ? 1 : 0);
   const fullHeight = useSharedValue(-1);
   React.useEffect(() => {
@@ -229,50 +251,38 @@ function Band({ title, onTitle, subtitle, art, actions, children, compact, slim,
     return { height: fullHeight.value * (1 - p), marginBottom: -space.md * p, opacity: 1 - p };
   });
   const rowTitleStyle = useAnimatedStyle(() => ({ opacity: fold.value }));
-  // Into and out of the song's color as it folds, not in one frame.
-  const tint = useSharedValue(c.song);
-  React.useEffect(() => {
-    tint.value = withTiming(c.song, { duration: 200 });
-  }, [c.song, tint]);
-  const bandStyle = useAnimatedStyle(() => ({ backgroundColor: tint.value }));
-  const songColor = React.useContext(SongColorContext);
-  // The song's color as a mark where the band isn't in it, as on the desk's toolbar.
-  const mark = React.useContext(PlainBandContext) && songColor ? <View style={{ width: 12, height: 12, borderRadius: radius.xxs, backgroundColor: songColor.dark }} /> : null;
   // The folded title is two lines at most, so a longer name is read in full on a card opened by tapping it.
   const [fullTitle, setFullTitle] = React.useState(false);
   React.useEffect(() => {
     if (!folded) setFullTitle(false);
   }, [folded]);
   return (
-    <Animated.View
-      style={[{
-        // Above the pane under it, so content slides beneath the band rather than over its tabs.
+    <View
+      style={{
+        // Above the pane under it, so content slides beneath the header rather than over its tabs.
         zIndex: 1,
+        backgroundColor: c.bg,
         paddingTop: insets.top + (slim ? space.xs : space.sm),
-        // Turned sideways, the screen is inset clear of the notch (src/app/_layout.tsx): the band reaches back out to the
-        // edges, and what's on it stays in.
-        marginLeft: -insets.left,
-        marginRight: -insets.right,
-        paddingLeft: insets.left + space.md,
-        paddingRight: insets.right + space.md,
+        paddingHorizontal: space.md,
         paddingBottom: slim ? space.xs : space.md,
-        borderBottomLeftRadius: slim ? 20 : 26,
-        borderBottomRightRadius: slim ? 20 : 26,
         gap: space.md,
-      }, bandStyle]}
+      }}
     >
-      <SlimBand.Provider value={!!slim}>
+      <SlimHeader.Provider value={!!slim}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.smd : space.xsm, minHeight: slim ? 36 : 44 }}>
-        <BackButton onBand hidden={lockBack} />
-        {folded || small ? mark : null}
+        <BackButton hidden={lockBack} />
         {small ? (
-          <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={1} style={[titleStyle(slim ? 22 : size.title), prompt, { flex: 1 }]}>
-            {title}
-          </Text>
+          <>
+            <OpenSongTile song={song} side={slim ? 28 : 36} />
+            <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={1} style={[titleStyle(slim ? size.clock : size.title), prompt, { flex: 1 }]}>
+              {title}
+            </Text>
+          </>
         ) : (
-          <Animated.View style={[{ flex: 1 }, rowTitleStyle]} pointerEvents={folded ? 'auto' : 'none'} accessibilityElementsHidden={!folded} importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}>
-            <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={onTitle ? undefined : 'Shows the full title'} disabled={!folded || !title} onPress={onTitle ?? (() => setFullTitle(true))}>
-              <Text numberOfLines={2} style={[titleStyle(16), prompt]}>
+          <Animated.View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }, rowTitleStyle]} pointerEvents={folded ? 'auto' : 'none'} accessibilityElementsHidden={!folded} importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}>
+            <OpenSongTile song={song} side={24} />
+            <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={onTitle ? undefined : 'Shows the full title'} disabled={!folded || !title} onPress={onTitle ?? (() => setFullTitle(true))} style={{ flex: 1 }}>
+              <Text numberOfLines={2} style={[titleStyle(size.body), prompt]}>
                 {title}
               </Text>
             </Pressable>
@@ -283,24 +293,25 @@ function Band({ title, onTitle, subtitle, art, actions, children, compact, slim,
       </View>
       {small ? null : (
         <Animated.View style={[{ overflow: 'hidden' }, bigStyle]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={!!folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
-          {/* Measured folded or not: a title that arrives while the band is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. The minimum keeps an empty title from measuring 0. */}
-          <View onLayout={(e) => { fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md, minHeight: 38 * 1.1 }}>
-            <View style={{ flex: 1, gap: space.md }}>
-              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(38), prompt, { paddingHorizontal: space.xs }]}>
+          {/* Measured folded or not: a title that arrives while the header is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. The tile keeps an empty title from measuring 0. */}
+          <View onLayout={(e) => { fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs }}>
+            <OpenSongTile song={song} side={44} />
+            <View style={{ flex: 1, gap: space.xxs }}>
+              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(BIG_TITLE), prompt]}>
                 {title}
               </Text>
               {subtitle ? (
-                <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.lead, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
+                <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.lead, fontWeight: weight.medium }}>
                   {subtitle}
                 </Text>
               ) : null}
             </View>
-            {art ? <OriginalArt uri={art} side={76} /> : null}
+            {art ? <OriginalArt uri={art} side={64} /> : null}
           </View>
         </Animated.View>
       )}
       {slim ? null : children}
-      </SlimBand.Provider>
+      </SlimHeader.Provider>
       <Modal visible={fullTitle} transparent animationType="fade" onRequestClose={() => setFullTitle(false)}>
         <Pressable style={{ flex: 1 }} onPress={() => setFullTitle(false)} accessibilityLabel="Close the title">
           <View
@@ -321,12 +332,17 @@ function Band({ title, onTitle, subtitle, art, actions, children, compact, slim,
           </View>
         </Pressable>
       </Modal>
-    </Animated.View>
+    </View>
   );
 }
 
-/** Tabs on the song's band: kit's segmented control in the band's tone, the picked tab in the screen's background. */
-export function BandTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
-  const slim = React.useContext(SlimBand);
-  return <Segmented options={options} value={value} onChange={onChange} disabled={disabled} tone="band" height={slim ? 28 : 32} />;
+/** A song's title at the top of its screen: a step down from `size.display`, since the tile takes some of its row. */
+const BIG_TITLE = 34;
+
+/** The song's tabs: kit's segmented control, larger, with the picked tab in the song's color, as bright as its tile. */
+export function SongTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
+  const c = useColors();
+  const slim = React.useContext(SlimHeader);
+  const song = React.useContext(SongColorContext);
+  return <Segmented options={options} value={value} onChange={onChange} disabled={disabled} tabs height={slim ? 28 : 34} inks={song ? { track: c.fill, piece: song.dark, on: c.onTrack, off: c.inkSoft } : undefined} />;
 }

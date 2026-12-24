@@ -1,5 +1,5 @@
 /**
- * When the song's colored band folds its title into the button row (src/ui/ScreenHeader.tsx) while a
+ * When a song's header (`SongHeader`) folds its title into the button row (src/ui/ScreenHeader.tsx) while a
  * pane scrolls. The two thresholds differ so the band doesn't flicker at the edge, and folding needs
  * room left to scroll: folding gives the pane `BAND_SAVES` more height, and a pane that then fits
  * entirely would snap back to the top, unfold, and start again.

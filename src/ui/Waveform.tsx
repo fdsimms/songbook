@@ -12,7 +12,7 @@ const BAR_W = 3;
  * A recording's waveform: a row of rounded bars, as on the app's icon, each the loudest moment in its slice, drawn centered.
  * Draws the part of the take from `offset` for `length` seconds, quieter over a clip's fades as it will
  * sound (`fadeGain`). A flat line until the peaks are read. `marks` (seconds into the take, src/core/marks.ts)
- * are drawn as lines across it, and `playhead` as a stronger one. With `clipColor`, a bar covering a
+ * are drawn as lines across it. With `clipColor`, a bar covering a
  * moment the recording was too loud (src/core/levels.ts `tooLoud`, judged on the recording, not the fades
  * or `gain`) is drawn in that color.
  */
@@ -29,8 +29,6 @@ export function Waveform({
   gain = 1,
   marks,
   markColor,
-  playhead,
-  playheadColor,
   clipColor,
 }: {
   peaks: number[] | null;
@@ -46,9 +44,6 @@ export function Waveform({
   gain?: number;
   marks?: readonly number[];
   markColor?: string;
-  playhead?: number | null;
-  /** The playhead's own color, drawn solid. Without it the playhead is `markColor` (or `color`) at 60%, which on a quiet waveform reads as part of it. */
-  playheadColor?: string;
   clipColor?: string;
 }) {
   const { d, hot } = useMemo(() => {
@@ -84,7 +79,6 @@ export function Waveform({
       {(marks ?? []).filter(inside).map((t, i) => (
         <Rect key={i} x={Math.min(width - 2, Math.max(0, x(t) - 1))} y={0} width={2} height={height} fill={markColor ?? color} />
       ))}
-      {playhead != null && inside(playhead) ? <Rect x={Math.min(width - 2, Math.max(0, x(playhead) - 1))} y={0} width={2} height={height} fill={playheadColor ?? markColor ?? color} opacity={playheadColor ? 1 : 0.6} /> : null}
     </Svg>
   );
 }

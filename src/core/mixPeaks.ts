@@ -1,4 +1,5 @@
 import { LEVEL_BUCKET, type Levels } from './duck';
+import { latestTake } from './song';
 import { scheduleOf, songLength } from './timeline';
 import type { Song } from './types';
 import { trackGain } from './volume';
@@ -24,6 +25,20 @@ export function mixPeaks(song: Song, levels: Levels, bucket: number = LEVEL_BUCK
     }
   }
   return out.map((power) => Math.min(1, Math.sqrt(power)));
+}
+
+/** The recordings a song's picture is drawn from: every one its mix plays, or its latest take when it has no mix, the same choice its play button makes. Empty with nothing recorded. */
+export function pictureFiles(song: Song): string[] {
+  const mixed = scheduleOf(song).map((c) => c.file);
+  if (mixed.length > 0) return [...new Set(mixed)];
+  const take = latestTake(song);
+  return take ? [take.file] : [];
+}
+
+/** The picture itself, from the levels of `pictureFiles`. */
+export function songPicture(song: Song, levels: Levels): readonly number[] {
+  if (scheduleOf(song).length > 0) return mixPeaks(song, levels);
+  return levels[latestTake(song)?.file ?? ''] ?? [];
 }
 
 /**

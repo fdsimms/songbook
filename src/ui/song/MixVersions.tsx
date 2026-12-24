@@ -125,7 +125,7 @@ function VersionRow({
           <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{v.name}</Text>
           {saved ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{`Saved ${saved}`}</Text> : null}
           {noTune ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Doesn't keep pitch correction</Text> : null}
-          {playing ? <Text style={{ color: c.song, fontSize: size.small, fontWeight: weight.semibold }}>Playing now</Text> : null}
+          {playing ? <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold }}>Playing now</Text> : null}
           {changed ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Changed since saved</Text> : null}
         </Pressable>
         {!playing ? (

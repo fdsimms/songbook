@@ -1,19 +1,31 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { mix } from '../../core/songColor';
-import { dayBreaks } from '../../core/dates';
-import type { Take } from '../../core/types';
+import { REFERENCE_GROUP } from '../../core/takeGroups';
+import type { Track } from '../../core/types';
 import { Icon, pressedRow } from '../kit';
-import { Badge } from '../StatusBadge';
-import { dim, radius, size, space, useColors, useIsDark, weight } from '../theme';
+import { dim, radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
+import { Tile, TrackTile } from './TrackTile';
+
+const TILE = 36;
+
+/** A group's tile: its track's, or for the two groups that aren't a track a picture of what they hold. `color` is the group's (TakesPane.tsx `colorOf`). */
+export function GroupTile({ group, track, color }: { /** `TakeGroup.id`. */ group: string; track: Track | null; color: string }) {
+  const c = useColors();
+  const side = Math.round(TILE * useWideScale());
+  if (track) return <TrackTile track={track} color={color} side={side} />;
+  if (group === REFERENCE_GROUP) return <TrackTile track={REFERENCE} color={color} side={side} />;
+  return <Tile name="tray.fill" fallback="▤" color={color} ink={c.onTrack} side={side} />;
+}
+/** Enough of a track for the picture a reference has on the Tracks tab. */
+const REFERENCE = { reference: true, name: '' } as const;
 
 /**
- * A group's header on the Takes tab (src/core/takeGroups.ts): the track's name and how many takes it has,
- * under it the take that plays, tinted in the track's color with a bar down its left edge. Tapping it opens
- * or closes the group. It is a direct child of the list's ScrollView, which keeps it at the top while its
- * takes scroll under it, so its wrapper is opaque and runs across the list's side padding.
+ * A group's header on the Takes tab (src/core/takeGroups.ts): the track's tile, its name with the take that plays under
+ * it, and how many takes it has. Tapping it opens or closes the group. It is a direct child of the list's ScrollView,
+ * which keeps it at the top while its takes scroll under it, so its wrapper is opaque and runs across the list's side padding.
  */
 export function GroupHeader({
+  tile,
   name,
   note,
   count,
@@ -22,46 +34,30 @@ export function GroupHeader({
   open,
   onToggle,
 }: {
+  tile: React.ReactNode;
   name: string;
   /** Under the name: which take plays, or what the group is. */
   note: string | null;
   count: number;
   /** The song's latest take is in this group: its pill shows here while the group is closed. */
   hasLatest: boolean;
-  /** The track's color, or null for the group of recordings on no track. */
-  color: string | null;
+  /** The group's color, for that pill. */
+  color: string;
   open: boolean;
   onToggle: () => void;
 }) {
   const c = useColors();
-  const dark = useIsDark();
-  const bar = color ?? c.inkFaint;
   return (
-    <View style={{ backgroundColor: c.bg, marginHorizontal: -space.lg, paddingHorizontal: space.lg, paddingVertical: space.xxs }}>
+    <View style={{ backgroundColor: c.bg, marginHorizontal: -space.lg, paddingHorizontal: space.lg }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${count === 1 ? '1 take' : `${count} takes`}`}
         accessibilityHint={open ? 'Hides these takes' : 'Shows these takes'}
         accessibilityState={{ expanded: open }}
-        onPress={() => {
-          onToggle();
-        }}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.md,
-          minHeight: 56,
-          paddingVertical: space.sm,
-          paddingLeft: space.lg,
-          paddingRight: space.md,
-          borderRadius: radius.md,
-          overflow: 'hidden',
-          backgroundColor: mix(bar, c.bg, dark ? 0.24 : 0.14),
-          opacity: pressed ? dim.pressed : 1,
-        })}
+        onPress={onToggle}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.xs, cursor: 'pointer', opacity: pressed ? dim.pressed : 1 })}
       >
-        <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: bar }} />
-        <Icon name={open ? 'chevron.down' : 'chevron.right'} color={c.inkSoft} size={12} fallback={open ? '▾' : '▸'} />
+        {tile}
         <View style={{ flex: 1, gap: 1 }}>
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.bold }}>
             {name}
@@ -72,16 +68,23 @@ export function GroupHeader({
             </Text>
           ) : null}
         </View>
-        {hasLatest && !open ? <LatestBadge /> : null}
-<Badge text={String(count)} />
+        {hasLatest && !open ? <LatestPill back={color} ink={c.onTrack} /> : null}
+        <View style={{ minWidth: 26, minHeight: 26, paddingHorizontal: space.xsm, borderRadius: radius.pill, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: c.ink, fontSize: size.caption, fontWeight: weight.semibold, ...tabular }}>{count}</Text>
+        </View>
+        <Icon name={open ? 'chevron.down' : 'chevron.right'} color={c.inkSoft} size={14} fallback={open ? '⌄' : '›'} />
       </Pressable>
     </View>
   );
 }
 
-/** Marks the song's most recently recorded take. */
-export function LatestBadge() {
-  return <Badge text="Latest" tone="accent" />;
+/** Marks the song's most recently recorded take, on its block or on its closed group's header. */
+export function LatestPill({ back, ink }: { back: string; ink: string }) {
+  return (
+    <View style={{ backgroundColor: back, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: space.xxs }}>
+      <Text style={{ color: ink, fontSize: size.tiny, fontWeight: weight.semibold }}>Latest</Text>
+    </View>
+  );
 }
 
 /** The row at the end of a group that opens the takes it left out ("Show 10 more"). */
@@ -90,28 +93,10 @@ export function ShowMore({ hidden, onPress }: { hidden: number; onPress: () => v
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => {
-        onPress();
-      }}
-      style={({ pressed }) => ({ paddingVertical: space.md, paddingHorizontal: space.lg, backgroundColor: pressedRow(c, pressed) })}
+      onPress={onPress}
+      style={({ pressed }) => ({ paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: radius.md, cursor: 'pointer', backgroundColor: pressedRow(c, pressed) })}
     >
-      <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold }}>{`Show ${hidden} more`}</Text>
+      <Text style={{ color: c.accent, fontSize: size.callout, fontWeight: weight.semibold }}>{`Show ${hidden} more`}</Text>
     </Pressable>
-  );
-}
-
-/** Each take with the day heading to show above it (`dayBreaks`): on the first take of each day, null on the rest. */
-export function withDays(takes: readonly Take[]): { take: Take; day: string | null }[] {
-  const days = dayBreaks(takes.map((t) => t.recordedAt), new Date());
-  return takes.map((take, i) => ({ take, day: days[i] }));
-}
-
-/** The day over its takes ("Today", "Dec 12"), so each row needs only its time. */
-export function DayLine({ day }: { day: string }) {
-  const c = useColors();
-  return (
-    <Text accessibilityRole="header" style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.lg, paddingTop: space.smd }}>
-      {day}
-    </Text>
   );
 }

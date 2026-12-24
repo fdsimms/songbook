@@ -50,7 +50,6 @@ function Screens() {
   const c = useColors();
   const dark = useIsDark();
   // Turned sideways, the notch and the rounded corners sit inside the window: every screen keeps clear of them.
-  // A song's color band reaches back out to the edges itself (`ColorBand`).
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarVisible();
   const roomy = useRoomy();

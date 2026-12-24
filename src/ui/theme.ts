@@ -90,17 +90,8 @@ const light = {
   onReference: '#FFFFFF',
   /** How loud the mix is while the song plays (the transport's level bar, the mix meter). Not the song's color, so it doesn't read as the scrubber's progress. */
   level: '#2E9E5B',
-  /** The song's own color, for the band at the top of its screen: dark enough for `onSong` in light and dark alike. */
-  song: '#C9501D',
-  onSong: '#FFFFFF',
-  /** What sits on a song's own color (its tile or card): white in light and dark alike. On a track's color it's `onTrack`. */
+  /** What sits on `onTrack` where that's a control on a track's color (an effect card's picked choice, a switch's thumb): white in light and dark alike. */
   onColor: '#FFFFFF',
-  /** A pale wash of white on the song's color: a button on the band. */
-  onSongSoft: 'rgba(255, 255, 255, 0.2)',
-  /** The track of a segmented control on the song's band: a dark wash of the song's color. */
-  bandTrack: 'rgba(0, 0, 0, 0.16)',
-  /** The picked tab on the band. */
-  bandPicked: '#FFFFFF',
 };
 
 const dark: typeof light = {
@@ -153,13 +144,7 @@ const dark: typeof light = {
   reference: '#6FA3D2',
   onReference: '#0E1A24',
   level: '#4CC585',
-  song: '#C9501D',
-  onSong: '#FFFFFF',
   onColor: '#FFFFFF',
-  onSongSoft: 'rgba(255, 255, 255, 0.2)',
-  /** The track of a segmented control on the song's band: a dark wash of the song's color. */
-  bandTrack: 'rgba(0, 0, 0, 0.16)',
-  bandPicked: '#141216',
 };
 
 export type Colors = typeof light;
@@ -174,10 +159,6 @@ export const SchemeContext = createContext<'light' | 'dark' | null>(null);
 export type AccentColor = { key: string; light: string; dark: string };
 /** The song whose screen this is, which colors the accent (the song screen, the performance view). */
 export const SongColorContext = createContext<AccentColor | null>(null);
-/** The band at the top of a song without its color (`ColorBand`'s `plain`): what's drawn for the band is drawn for the page. */
-export const PlainBandContext = createContext(false);
-/** The plain band's colors, from the palette around it. */
-const plainBand = (c: Colors): Partial<Colors> => ({ song: c.bg, onSong: c.ink, onSongSoft: c.fill, bandTrack: c.fill, bandPicked: c.raised });
 
 export function useIsDark(): boolean {
   const chosen = useContext(SchemeContext);
@@ -195,8 +176,6 @@ export function songPalette(base: Colors, color: AccentColor, isDark: boolean): 
     accentSoft: mix(color.light, base.bg, isDark ? 0.22 : 0.1),
     chord: accent,
     switchOn: color.light,
-    // A step deeper on a dark screen, so the band at the top sits back with the dark around it instead of glowing.
-    song: isDark ? mix(color.light, '#000000', 0.82) : color.light,
   };
 }
 
@@ -207,26 +186,24 @@ export function useColors(): Colors {
   const song = useContext(SongColorContext);
   const base = isDark ? dark : light;
   const lifted = useContext(PaneContext) && isDark;
-  const plain = useContext(PlainBandContext);
-  if (!song && !lifted && !plain) return base;
-  const key = `${song?.key}:${isDark}:${lifted}:${plain}`;
+  if (!song && !lifted) return base;
+  const key = `${song?.key}:${isDark}:${lifted}`;
   let colors = songCache.get(key);
   if (!colors) {
     colors = song ? songPalette(base, song, isDark) : base;
     if (lifted) colors = { ...colors, ...darkPane };
-    if (plain) colors = { ...colors, ...plainBand(colors) };
     songCache.set(key, colors);
   }
   return colors;
 }
 
-/** One color per rhyme group in a song's scheme, repeating after five (src/core/rhymeScheme.ts): light and dark. */
 /**
  * Behind the selections a text box can't show itself (the other matches ⌘D picked), drawn over it: the accent,
  * see-through, the way the box draws its own selection in `selectionColor` accent. Every accent is a #RRGGBB.
  */
 export const selectionWash = (c: Colors) => `${c.accent}47`;
 
+/** One color per rhyme group in a song's scheme, repeating after five (src/core/rhymeScheme.ts): light and dark. */
 export const rhymeColors = {
   light: ['#B8650F', '#2D6296', '#3C8A37', '#A5388A', '#8C7A00'],
   dark: ['#E8A04A', '#6FA3D2', '#8FCB8A', '#D58BC0', '#E5D36B'],
@@ -245,6 +222,11 @@ export const trackColors = {
     dark: ['#FFA647', '#A285FF', '#FFA3C4', '#6AA0FF', '#FF7059', '#EE8BFF'],
   },
 };
+
+/** How much of a block's color is in its pale version, on a light and a dark screen. */
+const PALE = { light: 0.24, dark: 0.2 };
+/** A pale version of a track's or a song's block, mixed into the page: a take no track plays (src/ui/song/TakeBlock.tsx). Page ink goes on it (`ink`, `inkSoft`), not `onTrack`. */
+export const paleBlock = (block: string, c: Colors, isDark: boolean): string => mix(block, c.bg, isDark ? PALE.dark : PALE.light);
 
 /** The bars over the timeline that name a section (src/core/sectionColor.ts picks one, the same for every Chorus): pale, so the clips under them stay brighter, and none of the knobs' three. Ink on them is `onTrack`. */
 export const sectionColors = ['#FFD3B0', '#D9CCFF', '#FFC9D8', '#CBD9FF', '#E9DCD0', '#F3C8F7'];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mixPeaks, tileBars } from '../../src/core/mixPeaks';
+import { mixPeaks, pictureFiles, songPicture, tileBars } from '../../src/core/mixPeaks';
 import { addClip, addTake, addTrack, editTrack, newSong, newTrack } from '../../src/core/song';
 import type { Song, Take } from '../../src/core/types';
 
@@ -71,5 +71,25 @@ describe('tileBars', () => {
 
   it('gives each bar at least one value when there are fewer peaks than bars', () => {
     expect(tileBars([0.5, 1], 4)).toHaveLength(4);
+  });
+});
+
+describe("a song's picture", () => {
+  it('is its mix, from each recording once', () => {
+    const s = songOf({ takeId: 'a', start: 0, length: 0.5 }, { takeId: 'b', start: 0.5, length: 0.5 });
+    expect(pictureFiles(s)).toEqual(['audio/a.m4a', 'audio/b.m4a']);
+    const twice = songOf({ takeId: 'a', start: 0, length: 0.5 }, { takeId: 'a', start: 0.5, length: 0.5 });
+    expect(pictureFiles(twice)).toEqual(['audio/a.m4a']);
+    const levels = { 'audio/a.m4a': new Array<number>(40).fill(0.4), 'audio/b.m4a': new Array<number>(40).fill(0.8) };
+    expect(songPicture(s, levels)).toEqual(mixPeaks(s, levels));
+  });
+
+  it('is the latest take before any track plays one, and nothing with nothing recorded', () => {
+    const s = addTake(addTake(newSong('Song', NOW), take('a'), NOW), take('b'), NOW);
+    expect(pictureFiles(s)).toEqual(['audio/b.m4a']);
+    expect(songPicture(s, { 'audio/b.m4a': [0.1, 0.2] })).toEqual([0.1, 0.2]);
+    expect(songPicture(s, {})).toEqual([]);
+    expect(pictureFiles(newSong('Song', NOW))).toEqual([]);
+    expect(songPicture(newSong('Song', NOW), {})).toEqual([]);
   });
 });

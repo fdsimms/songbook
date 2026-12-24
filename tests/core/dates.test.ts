@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { dateOfDayKey, dateStyleFor, dayBreaks, dayDate, dayHeading, dayKeyOf, editedLabel, setDateStyle, longDay, relativeDay, shortDateTime, timeOfDay } from '../../src/core/dates';
+import { dateOfDayKey, dateStyleFor, dayAndTime, dayBreaks, dayDate, dayHeading, dayKeyOf, editedLabel, setDateStyle, longDay, relativeDay, shortDateTime, timeOfDay } from '../../src/core/dates';
 
 // Local times, so the suite means the same in every zone.
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
@@ -82,6 +82,13 @@ describe('day headings for takes', () => {
 
   it('gives the time alone', () => {
     expect(timeOfDay(new Date(2026, 11, 17, 15, 46).toISOString())).toBe('3:46 PM');
+  });
+
+  it('gives the day and the time together, for a row with no heading over it', () => {
+    expect(dayAndTime(new Date(2026, 11, 17, 2, 7).toISOString(), now)).toBe('Today, 2:07 AM');
+    expect(dayAndTime(new Date(2026, 11, 16, 20, 15).toISOString(), now)).toBe('Yesterday, 8:15 PM');
+    expect(dayAndTime(new Date(2025, 11, 12, 20, 15).toISOString(), now)).toBe('Dec 12, 2025, 8:15 PM');
+    expect(dayAndTime('nonsense', now)).toBeNull();
   });
 
   it('puts a heading over the first row of each day', () => {

@@ -65,7 +65,7 @@ export function demoSong(now: Date): Song {
   // The sample song's id (src/core/sampleSong.ts), so the preview shows its badge and its Try it notes.
   const song = { ...newSong(SAMPLE_TITLE, now), id: SAMPLE_SONG_ID };
   const at = now.toISOString();
-  // `daysAgo` spreads the first takes over the past days, so the Takes tab shows its day headings. Keep them
+  // `daysAgo` spreads the first takes over the past days, so the takes show different days. Keep them
   // oldest first, as recording adds them: the list reads the order as newest first.
   const take = (id: string, name: string, duration: number, starred = false, daysAgo = 0) => ({
     id,

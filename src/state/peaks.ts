@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
-import { LEVEL_BUCKET } from '../core/duck';
-import { mixPeaks } from '../core/mixPeaks';
-import { scheduleOf } from '../core/timeline';
-import type { SongSummary } from '../core/types';
+import { LEVEL_BUCKET, type Levels } from '../core/duck';
+import { mixPeaks, pictureFiles, songPicture } from '../core/mixPeaks';
+import type { Song, SongSummary } from '../core/types';
 import { previewPeaks } from './previewPeaks';
 import type { Storage } from './storage';
 
@@ -61,6 +60,19 @@ export function usePeaks(path: string | null, ensureDownloaded: (path: string) =
   return peaks;
 }
 
+/** The levels of a song's recordings, by file. One that can't be read yet is left out. */
+async function levelsOf(songId: string, files: readonly string[], storage: Storage): Promise<Levels> {
+  const read = await Promise.all(
+    files.map((file) =>
+      drawnPeaks(storage.library.path(songId, file), storage.ensureDownloaded).then(
+        (levels) => [file, levels] as const,
+        () => null,
+      ),
+    ),
+  );
+  return Object.fromEntries(read.filter((r): r is readonly [string, number[]] => r !== null));
+}
+
 /**
  * The song list's picture of a song's mix (src/core/mixPeaks.ts): loads the song, reads the levels of
  * every recording it plays through the same cache as the waveforms, and mixes them. Null until read, for
@@ -76,16 +88,8 @@ export function useMixPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix'>,
     void (async () => {
       const loaded = await storage.library.loadSong(song.id);
       if (!loaded) return;
-      const files = [...new Set(scheduleOf(loaded).map((c) => c.file))];
-      const read = await Promise.all(
-        files.map((file) =>
-          drawnPeaks(storage.library.path(song.id, file), storage.ensureDownloaded).then(
-            (levels) => [file, levels] as const,
-            () => null,
-          ),
-        ),
-      );
-      if (live) setPeaks(mixPeaks(loaded, Object.fromEntries(read.filter((r): r is readonly [string, number[]] => r !== null))));
+      const levels = await levelsOf(song.id, pictureFiles(loaded), storage);
+      if (live) setPeaks(mixPeaks(loaded, levels));
     })().catch(() => undefined);
     return () => {
       live = false;
@@ -108,4 +112,28 @@ export function useSongPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix' 
   const takePeaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
   const mixPeaks = useMixPeaks(song, storage);
   return song.mix ? mixPeaks : takePeaks;
+}
+
+/**
+ * The same picture of the song that's open (the tile at the top of its screens), drawn from the song as it is on the
+ * screen, so it follows an edit without waiting for the save, and keeps the last one while a new recording is read. Null until the
+ * first read; undefined for a song with nothing recorded, or where there's nothing to read levels with.
+ */
+export function useOpenSongPeaks(song: Song | null, storage: Storage | null): readonly number[] | null | undefined {
+  const [levels, setLevels] = useState<Levels | null>(null);
+  const files = useMemo(() => (song ? pictureFiles(song) : []), [song?.tracks, song?.takes]);
+  const id = song?.id;
+  useEffect(() => {
+    if (!canReadPeaks || !storage || !id || files.length === 0) return;
+    let live = true;
+    void levelsOf(id, files, storage).then((read) => live && setLevels(read));
+    return () => {
+      live = false;
+    };
+    // By what's in it: the list is made again with every change to a track.
+  }, [id, files.join('\n'), storage]);
+  return useMemo(() => {
+    if (!canReadPeaks || !song || files.length === 0) return undefined;
+    return levels && songPicture(song, levels);
+  }, [song?.tracks, song?.takes, files, levels]);
 }

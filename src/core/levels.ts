@@ -54,3 +54,19 @@ export function heardLevel(watch: LoudWatch, level: number, now: number): { watc
   const next = loud ? { ...watch, lastLoudAt: now } : watch;
   return { watch: next, warn: next.lastLoudAt !== null && now - next.lastLoudAt < LOUD_HOLD };
 }
+
+/** One moving bar of the microphone's level: which tenth of a second it is, and the loudest that tenth has been. */
+export type LevelBar = { tenth: number; level: number };
+
+/**
+ * The newest `count` bars of the microphone's level once `level` is heard at `at` seconds into the recording: a bar a
+ * tenth of a second, so the bars move at one speed however often the engine reports.
+ */
+export function levelBars(was: readonly LevelBar[], at: number, level: number, count: number): LevelBar[] {
+  const tenth = Math.floor(at * 10);
+  const last = was[was.length - 1];
+  // Behind the last bar: another recording has started.
+  if (last && tenth < last.tenth) return [{ tenth, level }];
+  if (last?.tenth === tenth) return level > last.level ? [...was.slice(0, -1), { tenth, level }] : [...was];
+  return [...was, { tenth, level }].slice(-Math.max(1, count));
+}

@@ -11,7 +11,8 @@ import { tempoLabel, tempoRangeText, typedTempo } from '../../core/timeline';
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
-import { Button, Field, Icon, Label, Segmented } from '../kit';
+import { Button, Field, Label, Segmented } from '../kit';
+import { ColorPicker } from './ColorPicker';
 import { TimeSignature } from './TimeSignature';
 import { CountInRow } from './CountInRow';
 import { BarOneRow } from './BarOneRow';
@@ -21,8 +22,8 @@ import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, 
 import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { useTempoEntry } from './useTempoEntry';
 import { STATUS_LABEL } from '../StatusBadge';
-import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
-import { dim, radius, size, space, stroke, useColors, useContentMax, useIsDark, weight } from '../theme';
+import { songColorOf } from '../../core/songColor';
+import { dim, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 import type { Change } from '../../state/useSong';
 import { SheetHeader } from '../SheetHeader';
@@ -225,48 +226,6 @@ export function SongSummary({ song, bare }: { song: Song; /** A song being start
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
         </Pressable>
       ))}
-    </View>
-  );
-}
-
-/**
- * The song's color, as a row of swatches: it colors the song's band, its tile in the lists and the
- * performance view. A song starts with one picked from its id (src/core/songColor.ts).
- */
-function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (color: SongColorKey) => void }) {
-  const dark = useIsDark();
-  return (
-    <View style={{ gap: space.xs }}>
-      <Label>Color</Label>
-      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {SONG_COLORS.map((color) => {
-          const on = color.key === value;
-          return (
-            <Pressable
-              key={color.key}
-              accessibilityRole="radio"
-              accessibilityLabel={color.name}
-              accessibilityState={{ checked: on }}
-              hitSlop={4}
-              onPress={() => onChange(color.key)}
-              style={({ pressed }) => ({
-                width: 36,
-                height: 36,
-                borderRadius: radius.pill,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderWidth: stroke.ring,
-                borderColor: on ? (dark ? color.dark : color.light) : 'transparent',
-                opacity: pressed ? dim.pressed : 1,
-              })}
-            >
-              <View style={{ width: 28, height: 28, borderRadius: radius.pill, backgroundColor: color.light, alignItems: 'center', justifyContent: 'center' }}>
-                {on ? <Icon name="checkmark" color="#FFFFFF" size={14} fallback="✓" /> : null}
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
     </View>
   );
 }

@@ -6,7 +6,6 @@ import { NoTextScale } from '../AppFont';
 import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
 import { NAME_THIS_SONG, needsName, UNTITLED } from '../../core/song';
-import { songColorOf } from '../../core/songColor';
 import { barBeat, formatTenths, tempoText } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
@@ -16,13 +15,13 @@ import { Icon, IconButton, Segmented, tap } from '../kit';
 import { SongDetailsContext } from './SongDetails';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
-import { songTileColor } from '../SongTile';
+import { OpenSongTile } from '../SongTile';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
 import { backToStart, backToStartDisabled, PlayheadSteps } from './LayerTransport';
 import { PlayStopButton, RecordButton } from './TransportButtons';
 import { MixMeter } from './LayerMeters';
-import { Meter } from './TakesPane';
+import { Meter } from './Meter';
 import { useMetronomeButton } from './useMetronomeButton';
 
 /**
@@ -30,7 +29,7 @@ import { useMetronomeButton } from './useMetronomeButton';
  * laid out the way a desktop DAW is: one slim row at the top with the transport and a readout of the
  * time, tempo, time signature and key in the middle, and a status bar along the bottom with what a
  * recording goes onto, the loop, the meters and the playhead's steps. On a phone the same controls are
- * the band (`ColorBand`) and the bar under the pane (`LayerTransport`, the Takes tab's record button).
+ * the header (`SongHeader`) and the bar under the pane (`LayerTransport`, the Takes tab's record button).
  */
 
 /**
@@ -42,6 +41,8 @@ export const DESK_TOOLBAR_H = 52;
 /** The status bar's least height, which `DeskFrame` holds while the song loads. */
 const DESK_STATUS_MIN_H = 34;
 const BUTTON = 32;
+/** The song's tile beside its name. */
+const TILE = 28;
 
 /** A square button in the toolbar: an icon, tinted and washed when it's on. */
 function ToolButton({ icon, fallback, label, onPress, disabled, on, color, background }: { icon: SFSymbol; fallback: string; label: string; onPress: () => void; disabled?: boolean; /** A toggle that's on: the accent on its pale wash. */ on?: boolean; color?: string; background?: string }) {
@@ -175,9 +176,9 @@ export function DeskToolbar({
   const [actionsW, setActionsW] = useState(0);
   const [songReadoutW, setSongReadoutW] = useState(0);
   const [songReadout, setSongReadout] = useState(true);
-  // Back and the song's color stay while the readout is whole; the name gives up its room first. Once the readout is
-  // cut down, the color goes too, which leaves room for the A/B button in the narrowest window.
-  const songMin = Math.round(BUTTON * wide) + space.sm + 12;
+  // Back and the song's tile stay while the readout is whole; the name gives up its room first. Once the readout is
+  // cut down, the tile goes too, which leaves room for the A/B button in the narrowest window.
+  const songMin = Math.round(BUTTON * wide) + space.sm + Math.round(TILE * wide);
   const room = toolbarW - 2 * space.smd * space.md - songMin;
   const fits = deskShowsSongReadout({ room, center: centerW, actions: actionsW, songReadout: songReadoutW, showing: songReadout });
   if (toolbarW > 0 && actionsW > 0 && centerW > 0 && fits !== songReadout) setSongReadout(fits);
@@ -200,12 +201,16 @@ export function DeskToolbar({
   const artist = isCover(song) ? song.artist?.trim() : '';
   return (
     <View onLayout={(e) => setToolbarW(e.nativeEvent.layout.width)} style={{ height: Math.round(DESK_TOOLBAR_H * wide), flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      {/* The song: back, its color and its name. Takes the room the right-hand side doesn't, so the transport stays centered while it can. */}
+      {/* The song: back, its tile and its name. Takes the room the right-hand side doesn't, so the transport stays centered while it can. */}
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: songReadout ? songMin : Math.round(BUTTON * wide) }}>
         <View style={{ opacity: lockBack ? 0 : 1 }} pointerEvents={lockBack ? 'none' : 'auto'}>
           <ToolButton icon="chevron.left" fallback="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
-        {songReadout ? <View style={[{ width: 12, height: 12, borderRadius: radius.xxs, backgroundColor: songTileColor(songColorOf(song).key) }, hold]} /> : null}
+        {songReadout ? (
+          <View style={hold}>
+            <OpenSongTile song={song} side={TILE} />
+          </View>
+        ) : null}
         <View style={[{ flexShrink: 1, minWidth: 0 }, hold]}>
           <Text accessibilityRole={naming ? 'button' : 'header'} onPress={naming ? () => openDetails?.('title') : undefined} numberOfLines={1} style={{ color: naming ? c.inkSoft : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
             {title}

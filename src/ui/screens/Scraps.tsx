@@ -15,7 +15,7 @@ import { canPickAudioFiles, importAsScraps, pickAudioFiles } from '../../state/p
 import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Notice, SearchField, TagFilter } from '../kit';
 import { SongsAway } from '../SongsAway';
-import { Meter } from '../song/TakesPane';
+import { Meter } from '../song/Meter';
 import { ScrapView } from '../ScrapView';
 import { ScrapKindFilter } from '../ScrapKindFilter';
 import { ScrapPlay } from '../ScrapPlay';

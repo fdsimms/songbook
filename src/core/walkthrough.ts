@@ -55,7 +55,7 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     id: 'take',
     title: 'Record a take',
     button: 'Record',
-    where: 'On the Takes tab, the round button at the bottom',
+    where: 'On the Takes tab, the red button at the bottom',
     text: 'Every recording for the song is kept as a take, so you can record it again and compare. Star the one you like best.',
     icon: 'waveform',
     fallback: '∿',

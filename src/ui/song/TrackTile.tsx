@@ -1,7 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
 import { trackPictureOf, type TrackPicture } from '../../core/trackKind';
-import type { Track } from '../../core/types';
 import { Icon } from '../kit';
 import { useColors } from '../theme';
 
@@ -18,7 +17,7 @@ const PICTURES: Record<TrackPicture, { name: React.ComponentProps<typeof Icon>['
 };
 
 /** A track's tile: its color, the same as its clips', with a picture of what it is (src/core/trackKind.ts). Beside its name, which is what a screen reader reads. */
-export function TrackTile({ track, color, side }: { track: Track; color: string; side: number }) {
+export function TrackTile({ track, color, side }: { track: Parameters<typeof trackPictureOf>[0]; color: string; side: number }) {
   const c = useColors();
   return <Tile {...PICTURES[trackPictureOf(track)]} color={color} ink={c.onTrack} side={side} />;
 }
