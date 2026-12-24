@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 import { canClean, cleanOf } from '../../core/clean';
 import type { LineKind } from '../../core/lines';
+import { newId } from '../../core/id';
 import { editTrack, removeTrack } from '../../core/song';
 import { songReverbOf } from '../../core/songReverb';
 import { songEchoOf } from '../../core/songEcho';
 import { soundNameOf } from '../../core/instruments';
 import { cleanSummary, effectsSummary, fixSummary, overTheSongSummary, routingSummary, tuneSummary } from '../../core/trackPanel';
+import { canMoveTrack, duplicateTrack, moveTrack } from '../../core/trackOrder';
 import { canTune, tuneOf } from '../../core/tune';
 import type { Song, Take, Track, TrackPanelSection } from '../../core/types';
 import type { Storage } from '../../state/storage';
@@ -41,6 +43,20 @@ export function confirmDeleteTrack(track: Track, change: Change, onDone: () => v
   ]);
 }
 
+/** Puts a copy of the track or group under it, and shows it: the panel's Duplicate button and Spotlight's. */
+export function duplicateTrackNow(track: Track, change: Change, onDuplicated: (id: string) => void): void {
+  let made: string | null = null;
+  change(
+    (s) => {
+      const { song, id } = duplicateTrack(s, track.id, newId, new Date());
+      made = id;
+      return song;
+    },
+    { now: true },
+  );
+  if (made) onDuplicated(made);
+}
+
 /**
  * A track's (or a group's) panel on Layers, laid out like a channel strip. Volume, left and right and
  * the two sends are always shown, so they stay in reach while anything below is open. Under them,
@@ -56,6 +72,7 @@ export function TrackPanel({
   change,
   onDone,
   onMerge,
+  onDuplicated,
   disabled,
   playing,
   position,
@@ -78,6 +95,8 @@ export function TrackPanel({
   change: Change;
   onDone: () => void;
   onMerge?: () => void;
+  /** Shows the copy Duplicate made, by its id. */
+  onDuplicated: (id: string) => void;
   disabled: boolean;
   /** Whether the song is playing, for the EQ's spectrum. */
   playing: boolean;
@@ -109,8 +128,11 @@ export function TrackPanel({
   const rowOf = (key: string, summary: string) => ({ summary, open: openRow === key, onOpen: (o: boolean) => setOpenRow(o ? key : null) });
   const fold = (key: TrackPanelSection) => ({ open: section === key, onOpen: (o: boolean) => onSection(o ? key : null) });
 
-  // Merge and Delete, out of the way of the controls: Spotlight has both too (TrackCommands.ts).
+  // Out of the way of the controls: Spotlight has these too (TrackCommands.ts).
   const actions: MenuItem[] = [
+    { title: track.isGroup ? 'Duplicate group' : 'Duplicate track', icon: 'plus.square.on.square', disabled, onPress: () => duplicateTrackNow(track, change, onDuplicated) },
+    { title: 'Move up', icon: 'arrow.up', disabled: disabled || !canMoveTrack(song.tracks, track, -1), onPress: () => change((s) => moveTrack(s, track.id, -1, new Date()), { now: true }) },
+    { title: 'Move down', icon: 'arrow.down', disabled: disabled || !canMoveTrack(song.tracks, track, 1), onPress: () => change((s) => moveTrack(s, track.id, 1, new Date()), { now: true }) },
     ...(onMerge && !track.isGroup ? [{ title: 'Merge with other tracks', icon: 'arrow.triangle.merge' as const, disabled, onPress: onMerge }] : []),
     { title: track.isGroup ? 'Delete group' : 'Delete track', destructive: true, disabled, onPress: () => confirmDeleteTrack(track, change, onDone) },
   ];
@@ -140,7 +162,7 @@ export function TrackPanel({
 
       <Fold title="Routing" summary={routingSummary(song, track)} {...fold('routing')}>
         <View style={{ gap: space.md }}>
-          <TrackGroupPicker song={song} track={track} change={change} running={disabled} />
+          <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
           <DuckControls song={song} track={track} edit={edit} />
         </View>
       </Fold>

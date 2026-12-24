@@ -53,6 +53,6 @@ export const TAKE_CLICK_SECONDS = 600;
  * The count-in and clicks for a take recorded on its own (Record a take), the same as a layer from the
  * song's start gets: the song's count-in, and the metronome while it's on. None for a song with no tempo.
  */
-export function takeClicks(song: Pick<Song, 'countInBars'> & Parameters<typeof clickGridOf>[0], settings: Pick<Settings, 'countInBars' | 'metronome'>): { startAt: number; clicks: Click[] } {
-  return clicksFor({ grid: clickGridOf(song), from: 0, until: TAKE_CLICK_SECONDS, countInBars: countInBarsOf(song, settings), metronome: settings.metronome });
+export function takeClicks(song: Parameters<typeof clickGridOf>[0], countInBars: number, metronome: boolean): { startAt: number; clicks: Click[] } {
+  return clicksFor({ grid: clickGridOf(song), from: 0, until: TAKE_CLICK_SECONDS, countInBars, metronome });
 }

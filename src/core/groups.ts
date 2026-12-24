@@ -142,25 +142,6 @@ export function groupTracks(song: Song, trackIds: readonly string[], name: strin
   return trackIds.reduce((s, id) => setGroup(s, id, group.id, now), added);
 }
 
-/**
- * Where a track dragged in Layers ends up when it's let go over row `overId` (a track's id, or null for
- * the New track row): into that group when the row is a group or one of its tracks, out of its own
- * group when the row is a track that isn't in one (or New track), and nothing when that wouldn't
- * change anything. The row decides, never the song's order, so what the drag shows and what the drop
- * does can't disagree.
- */
-export type GroupDrop = { kind: 'join'; group: Track } | { kind: 'leave'; from: Track };
-
-export function groupDrop(tracks: readonly Track[], draggedId: string, overId: string | null): GroupDrop | null {
-  const dragged = tracks.find((t) => t.id === draggedId);
-  if (!dragged || !canJoinGroup(dragged) || overId === draggedId) return null;
-  const own = groupOf(tracks, dragged);
-  const over = overId === null ? undefined : tracks.find((t) => t.id === overId);
-  const target = over ? (over.isGroup ? over : groupOf(tracks, over)) : null;
-  if (target) return target.id === own?.id ? null : { kind: 'join', group: target };
-  return own ? { kind: 'leave', from: own } : null;
-}
-
 /** A stretch of the timeline where a group has sound, and which of its tracks have it. */
 export interface GroupSpan {
   start: number;

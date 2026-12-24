@@ -12,7 +12,7 @@ import type { PluginPlayback } from './Plugins';
  * Hearing the picked note in the Notes editor (NotesEditor.tsx): going round it on a loop, alone or with
  * the other tracks and with as much of the song on each side as the song's `noteLoop` asks
  * (src/core/notes.ts `noteLoop`), and a plain tone at the pitch it's tuned to. A note changed while it
- * loops is tuned again (useTune.ts) and swapped in at the top of the next pass (`swapMadeTakes`).
+ * loops is tuned again (useTune.ts) and swapped in at the top of the next pass (`followEdits`).
  */
 
 /**

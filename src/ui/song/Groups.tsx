@@ -18,7 +18,7 @@ import { useTrackColor } from './trackColor';
 const NEW = '+new';
 
 /** A track's group, in its panel: None, each group, or a new one with this track in it. */
-export function TrackGroupPicker({ song, track, change, running }: { song: Song; track: Track; change: Change; running: boolean }) {
+export function TrackGroupPicker({ song, track, change, disabled }: { song: Song; track: Track; change: Change; /** While recording, when a new group's effects can't be wired in. */ disabled: boolean }) {
   if (!canJoinGroup(track)) return null;
   const group = groupOf(song.tracks, track);
   const pick = (id: string) => {
@@ -30,8 +30,7 @@ export function TrackGroupPicker({ song, track, change, running }: { song: Song;
     <View style={{ gap: space.xsm }}>
       <Label>Group</Label>
       <Chips
-        // Moving into a group that exists is heard while playing; a new group is only wired in at the next Play, so it isn't offered then.
-        options={[{ value: '', title: 'None' }, ...groupsOf(song.tracks).map((g) => ({ value: g.id, title: g.name })), ...(running ? [] : [{ value: NEW, title: 'New group' }])]}
+        options={[{ value: '', title: 'None' }, ...groupsOf(song.tracks).map((g) => ({ value: g.id, title: g.name })), ...(disabled ? [] : [{ value: NEW, title: 'New group' }])]}
         value={group?.id ?? ''}
         onPick={pick}
         label={(name) => (name === 'None' ? 'In no group' : name === 'New group' ? 'Put in a new group' : `Put in ${name}`)}

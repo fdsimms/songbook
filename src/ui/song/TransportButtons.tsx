@@ -15,7 +15,7 @@ export function PlayStopButton({ playing, label, disabled, diameter, wide, onPre
 }
 
 /** Record: a dot in a red circle, and a square, to stop, while it records. */
-export function RecordButton({ recording, label, disabled, diameter, onPress }: { recording: boolean; label: string; disabled: boolean; diameter: number; onPress: () => void }) {
+export function RecordButton({ recording, label, disabled, diameter, onPress }: { recording: boolean; label: string; disabled?: boolean; diameter: number; onPress: () => void }) {
   const c = useColors();
   return (
     <IconButton label={label} background={c.record} diameter={diameter} disabled={disabled} onPress={onPress}>

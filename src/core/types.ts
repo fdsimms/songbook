@@ -177,6 +177,8 @@ export interface Track {
   isGroup?: true;
   /** The id of the group this track plays through (src/core/groups.ts `groupOf`). Absent is none: it plays straight into the mix. */
   group?: string;
+  /** Which of the palette's colors it has, counted from 0 and round again past the last (src/core/trackOrder.ts `trackColorIndexes`). Absent is by its place in the song, until the tracks are first put in another order. */
+  color?: number;
 }
 
 /** Turning a track down under another: `under` is that track's id, `db` how far down (src/core/duck.ts). */

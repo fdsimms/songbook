@@ -33,7 +33,7 @@ export function useSongCommands({
   change: Change;
   /** The song screen is on top and nothing is being recorded or saved. */
   active: boolean;
-  /** Playing or recording: Play becomes Stop, and Record a take isn't offered (its key stops instead). */
+  /** Playing: Play becomes Stop. Record a take stops what plays first, as its button does. */
   playing: boolean;
   playOrStop: () => void;
   recordTake: () => void;
@@ -55,13 +55,13 @@ export function useSongCommands({
     const name = section.name.trim() || 'section';
     return [
       { id: `section-loop:${section.id}`, title: `Loop the ${name}`, subtitle: 'Plays it over and over', keywords: ['loop', 'repeat', 'practice', 'section'], run: () => open({ tab: 'layers', open: { kind: 'section', id: section.id, loop: true } }) },
-      ...(playing ? [] : [{ id: `section-play:${section.id}`, title: `Play from the ${name}`, keywords: ['play', 'start', 'section'], run: () => playFrom(section.start) }]),
+      { id: `section-play:${section.id}`, title: `Play from the ${name}`, keywords: ['play', 'start', 'section'], run: () => playFrom(section.start) },
     ];
   });
   useCommands(
     [
       { id: 'song-play', title: playing ? 'Stop' : 'Play the song', keywords: ['play', 'listen', 'start', 'stop', 'pause'], key: { input: ' ', title: 'Play or stop' }, run: playOrStop },
-      ...(playing ? [] : [{ id: 'song-record', title: 'Record a take', keywords: ['record', 'sing', 'take', 'new take'], key: { input: 'r', modifiers: ['command' as const], title: 'Record a take' }, run: recordTake }]),
+      { id: 'song-record', title: 'Record a take', keywords: ['record', 'sing', 'take', 'new take'], key: { input: 'r', modifiers: ['command'], title: 'Record a take' }, run: recordTake },
       { id: 'song-practice', title: 'Speed and key', subtitle: 'Practice it slower or in another key', keywords: ['slow', 'slower', 'faster', 'transpose', 'pitch', 'practice'], run: openPractice },
       { id: 'song-tuner', title: 'Tuner', keywords: ['tune', 'guitar', 'pitch'], run: openTuner },
       { id: 'song-perform', title: 'Perform', keywords: ['stage', 'live', 'gig', 'teleprompter', 'full screen'], run: perform },

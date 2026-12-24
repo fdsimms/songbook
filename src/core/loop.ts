@@ -291,6 +291,17 @@ export function loopEntry(loop: Loop, from: number, resume: boolean): number {
   return resume && from >= loop.start && from < loop.end ? from : loop.start;
 }
 
+/** Whether two loops go round the same stretch, whatever they're called. */
+export function sameLoop(a: Loop | null, b: Loop | null): boolean {
+  if (!a || !b) return a === b;
+  return Math.abs(a.start - b.start) < 1e-6 && Math.abs(a.end - b.end) < 1e-6;
+}
+
+/** What the song goes round once the playhead is put at `to`: the same loop inside it, and nothing outside it, where it plays straight on. */
+export function loopAfterMove<L extends Loop>(loop: L | null, to: number): L | null {
+  return loop && to >= loop.start && to < loop.end ? loop : null;
+}
+
 /**
  * The segments for looping: whatever plays before the loop (heard during the count-in), then the
  * part of every clip inside the loop, once per pass. Each clip's segments come in time order and never

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { clickGridOf, snapGridOf } from '../../src/core/grid';
 import {
+  loopAfterMove,
+  sameLoop,
   addSection,
   chosenPass,
   dragSectionEdge,
@@ -58,6 +60,25 @@ describe('loopEntry', () => {
   it('starts at the loop start when the playhead is outside it', () => {
     expect(loopEntry(loop, 4, true)).toBe(10);
     expect(loopEntry(loop, 20, true)).toBe(10);
+  });
+});
+
+describe('moving the playhead while a loop plays', () => {
+  const verse = { start: 8, end: 16 };
+
+  it('stays in the loop from anywhere inside it, and leaves it from outside', () => {
+    expect(loopAfterMove(verse, 8)).toBe(verse);
+    expect(loopAfterMove(verse, 15.9)).toBe(verse);
+    expect(loopAfterMove(verse, 16)).toBeNull();
+    expect(loopAfterMove(verse, 2)).toBeNull();
+    expect(loopAfterMove(null, 2)).toBeNull();
+  });
+
+  it('knows a loop of the same stretch by where it goes, not what it is called', () => {
+    expect(sameLoop({ ...verse }, verse)).toBe(true);
+    expect(sameLoop({ start: 8, end: 15 }, verse)).toBe(false);
+    expect(sameLoop(null, verse)).toBe(false);
+    expect(sameLoop(null, null)).toBe(true);
   });
 });
 

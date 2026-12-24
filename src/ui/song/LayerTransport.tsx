@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
+import { loopAfterMove } from '../../core/loop';
 import { barBeat, formatTenths, stepPlayhead } from '../../core/timeline';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
@@ -34,27 +35,32 @@ export function songIsPlaying(transport: Transport): boolean {
   return transport.mode === 'playing' && transport.playingTakeId === null && !transport.clicking;
 }
 
-/**
- * Whether the playhead can be stepped a beat or a bar now: while stopped, or while the song plays (not round
- * a loop, which a jump would let go), where it goes on from there. The bar here and a roomy window's status bar both ask.
- */
-export function canStepPlayhead(transport: Transport): boolean {
-  return transport.mode === 'stopped' || (songIsPlaying(transport) && !transport.looping);
+/** Whether the playhead can be moved now: while stopped, or while the song plays, where it goes on from there. */
+export function canMovePlayhead(transport: Transport): boolean {
+  return transport.mode === 'stopped' || songIsPlaying(transport);
 }
 
-/** Moves the playhead a beat or a bar along the grid, playing on from there while the song plays (`canStepPlayhead`). */
+/**
+ * Puts the playhead at `to`, playing on from there while the song plays. Going round a loop it goes on round it
+ * from inside, and outside it plays straight on (`loopAfterMove`), which turns Loop off (useLoopRange.ts).
+ */
+export function movePlayhead(transport: Transport, to: number): Promise<void> {
+  if (songIsPlaying(transport)) return transport.playSong(to, loopAfterMove(transport.looping, to), undefined, transport.playingAlone, true);
+  if (transport.mode === 'stopped') transport.setPosition(to);
+  return Promise.resolve();
+}
+
+/** Moves the playhead a beat or a bar along the grid (`movePlayhead`). */
 export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | -1, unit: 'beat' | 'bar'): void {
-  const to = stepPlayhead(transport.position, song, direction, unit);
-  if (songIsPlaying(transport) && !transport.looping) void transport.playSong(to);
-  else if (transport.mode === 'stopped') transport.setPosition(to);
+  void movePlayhead(transport, stepPlayhead(transport.position, song, direction, unit));
 }
 
 /**
  * The buttons that move the playhead a bar or a beat (`stepPlayheadBy`), for the toolbar above the timeline on
- * Layers (a phone's is in the ruler's corner) and a roomy window's status bar. Nothing without a tempo or while `canStepPlayhead` is false.
+ * Layers (a phone's is in the ruler's corner) and a roomy window's status bar. Nothing without a tempo or while `canMovePlayhead` is false.
  */
 export function PlayheadSteps({ song, transport, ruler, beatsOnly }: { song: Song; transport: Transport; /** Short buttons that fit the ruler's corner on a phone, where the toolbar has no room for them. */ ruler?: boolean; /** Leaves out the bar steps, for the corner of Narrow track controls. */ beatsOnly?: boolean }) {
-  if (!song.bpm || !canStepPlayhead(transport)) return null;
+  if (!song.bpm || !canMovePlayhead(transport)) return null;
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
     <Stepper
@@ -220,7 +226,6 @@ export function LayerTransport({
           recording={recording}
           label={recording ? 'Stop recording' : `Record on ${armedName}`}
           diameter={big}
-          disabled={running && !recording}
           onPress={() => (recording ? void transport.stop() : onRecord())}
         />
       </View>

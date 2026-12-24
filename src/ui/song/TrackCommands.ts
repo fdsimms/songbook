@@ -2,16 +2,17 @@ import { useEffect } from 'react';
 import { canClean } from '../../core/clean';
 import type { LayersTarget } from '../../core/songSearch';
 import { editTrack } from '../../core/song';
+import { canMoveTrack, moveTrack } from '../../core/trackOrder';
 import { CLEAN_ABOUT } from '../../core/trackPanel';
 import type { Section, Song, Track } from '../../core/types';
 import { useCommands, type Command } from '../../state/commands';
 import type { Change } from '../../state/useSong';
-import { confirmDeleteTrack } from './TrackPanel';
+import { confirmDeleteTrack, duplicateTrackNow } from './TrackPanel';
 
 /**
  * Spotlight on the Tracks tab (src/ui/Spotlight.tsx). With a track picked, its commands come first, under
  * its name, as soon as the sheet opens: the same mute, solo and record toggles as its lane (they change
- * it in place, so the sheet stays), Clean up, Merge and Delete as its panel has them, and "volume -6"
+ * it in place, so the sheet stays), Clean up, Duplicate, Move up and down, Merge and Delete as its panel has them, and "volume -6"
  * (`trackOffers`, src/core/commands.ts).
  */
 export function useTrackCommands({
@@ -21,9 +22,11 @@ export function useTrackCommands({
   armed,
   setArmed,
   onMerge,
+  onDuplicated,
   onDone,
   active,
   running,
+  recording,
 }: {
   song: Song;
   track: Track | null;
@@ -31,10 +34,14 @@ export function useTrackCommands({
   armed: string | 'new';
   setArmed: (id: string | 'new') => void;
   onMerge: (track: Track) => void;
+  /** Shows the copy Duplicate made, by its id. */
+  onDuplicated: (id: string) => void;
   /** Closes the track's panel, once it's deleted. */
   onDone: () => void;
   active: boolean;
+  /** Anything playing or recording: merging renders the song, so it waits. */
   running: boolean;
+  recording: boolean;
 }): void {
   const commands: Command[] = [];
   if (track) {
@@ -45,7 +52,7 @@ export function useTrackCommands({
       { id: 'track-mute', title: track.muted ? `Unmute ${name}` : `Mute ${name}`, keywords: ['mute', 'silence', 'quiet'], context: name, stays: true, run: () => edit({ muted: !track.muted }) },
       { id: 'track-solo', title: track.solo ? `Stop playing ${name} alone` : `Play only ${name}`, keywords: ['solo', 'alone', 'only'], context: name, stays: true, run: () => edit({ solo: !track.solo }) },
     );
-    if (!track.reference && !track.drums && !track.notes && !track.isGroup && !running) {
+    if (!track.reference && !track.drums && !track.notes && !track.isGroup && !recording) {
       const on = armed === track.id;
       commands.push({ id: 'track-arm', title: on ? `Recording goes on ${name}` : `Record on ${name}`, subtitle: on ? 'Tap to record on a new track instead' : 'The record button records on this track', keywords: ['record', 'arm', 'take'], context: name, stays: true, run: () => setArmed(on ? 'new' : track.id) });
     }
@@ -58,8 +65,13 @@ export function useTrackCommands({
           : { id: 'track-clean', title: `Clean up ${name}`, subtitle: 'Turn it on in the track\'s panel', keywords: ['clean', 'hiss', 'hum', 'noise'], context: name, run: () => undefined },
       );
     }
+    if (!recording) {
+      commands.push({ id: 'track-duplicate', title: track.isGroup ? 'Duplicate group' : 'Duplicate track', keywords: ['duplicate', 'copy', 'double'], context: name, run: () => duplicateTrackNow(track, change, onDuplicated) });
+      if (canMoveTrack(song.tracks, track, -1)) commands.push({ id: 'track-up', title: 'Move up', keywords: ['move', 'reorder', 'order', 'up'], context: name, stays: true, run: () => change((s) => moveTrack(s, track.id, -1, new Date()), { now: true }) });
+      if (canMoveTrack(song.tracks, track, 1)) commands.push({ id: 'track-down', title: 'Move down', keywords: ['move', 'reorder', 'order', 'down'], context: name, stays: true, run: () => change((s) => moveTrack(s, track.id, 1, new Date()), { now: true }) });
+    }
     if (!running && !track.isGroup && song.tracks.length > 1) commands.push({ id: 'track-merge', title: 'Merge with other tracks', keywords: ['merge', 'combine', 'bounce'], context: name, run: () => onMerge(track) });
-    if (!running) commands.push({ id: 'track-delete', title: track.isGroup ? 'Delete group' : 'Delete track', keywords: ['delete', 'remove', 'trash'], context: name, run: () => confirmDeleteTrack(track, change, onDone) });
+    if (!recording) commands.push({ id: 'track-delete', title: track.isGroup ? 'Delete group' : 'Delete track', keywords: ['delete', 'remove', 'trash'], context: name, run: () => confirmDeleteTrack(track, change, onDone) });
   }
   useCommands(commands, { active: active && !!track, track: track?.id ?? null });
 }

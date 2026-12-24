@@ -61,7 +61,7 @@ describe('a take recorded on its own', () => {
   const song = { bpm: 120, beatsPerBar: 4, beatUnit: 4, grouping: undefined, countInBars: undefined };
 
   it('counts in and clicks along, like a layer from the start of the song', () => {
-    const { startAt, clicks } = takeClicks(song as never, { countInBars: 1, metronome: true });
+    const { startAt, clicks } = takeClicks(song as never, 1, true);
     expect(startAt).toBeCloseTo(-2);
     expect(clicks[0].time).toBeCloseTo(-2);
     expect(clicks.some((c) => Math.abs(c.time) < 1e-9)).toBe(true);
@@ -69,10 +69,10 @@ describe('a take recorded on its own', () => {
   });
 
   it("counts in without clicking along with the metronome off, and doesn't click at all without a tempo", () => {
-    const off = takeClicks(song as never, { countInBars: 1, metronome: false });
+    const off = takeClicks(song as never, 1, false);
     expect(off.startAt).toBeCloseTo(-2);
     expect(off.clicks.every((c) => c.time < 0)).toBe(true);
-    expect(takeClicks({ ...song, bpm: null } as never, { countInBars: 1, metronome: true })).toEqual({ startAt: 0, clicks: [] });
+    expect(takeClicks({ ...song, bpm: null } as never, 1, true)).toEqual({ startAt: 0, clicks: [] });
   });
 
   it('cuts the count-in off, so the take starts on the first beat', () => {

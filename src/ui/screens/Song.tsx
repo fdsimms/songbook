@@ -133,7 +133,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const [armed, setArmed] = useState<string | 'new'>('new');
   const recordFrom = useRef(0);
   // The section Play and Record go round on Tracks (src/core/loop.ts): kept here, so a roomy window's toolbar plays it too.
-  const [loopRange, setLoopRange] = useLoopRange(song);
+  const [loopRange, setLoopRange] = useLoopRange(song, transport);
   // Tracks' own Record and Back to the start, for the toolbar of a roomy window (`LayerControls`).
   const layerControls = useRef<LayerControls | null>(null);
   // Whether the Tracks timeline is scrolled to its start, for the desk toolbar's Back to the start (LayersPane reports it).
@@ -165,14 +165,20 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const tapUndo = useTapToUndo(settings.tapToUndo && focused && !!song && !locked && transport.mode !== 'recording', { canUndo, canRedo, onUndo: undo, onRedo: redo });
 
   const playOrStop = () => void (transport.mode === 'stopped' && !transport.stream.playing ? transport.playSong() : transport.stop());
-  const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
-  // The Layers pane registers its own Space and ⌘R (looping, the armed track), which win while it shows.
+  const recordTake = () => void (transport.mode === 'recording' ? transport.stop() : transport.recordTake());
+  const switchMetronome = () => void updateSettings({ metronome: !settings.metronome });
+  // Its key does what its button does (`useMetronomeButton`): with no tempo there's nothing to click, so it asks for one.
+  const toggleMetronome = () => (song && !song.bpm ? openDetails('tempo') : switchMetronome());
+  // The Layers pane registers its own Space, R and ⌘R (looping, the armed track), which win while it shows.
   useKeyCommands(
     [
       { input: ' ', title: 'Play or stop', unlessTyping: true, run: playOrStop },
       { input: 'r', modifiers: ['command'], title: 'Record a take', run: recordTake },
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
-      { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
+      { input: 'r', title: 'Record a take', unlessTyping: true, run: recordTake },
+      { input: 'k', title: 'Metronome on or off', unlessTyping: true, run: toggleMetronome },
+      // F for the flag it puts there: M mutes on the Tracks tab (src/ui/song/useTrackKeys.ts).
+      { input: 'f', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
       // While typing, the text field's own undo answers instead.
       { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !locked && undo() },
       { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !locked && redo() },
@@ -358,7 +364,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
               lockBack={locked}
               loop={loop}
               metronome={settings.metronome}
-              onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
+              onMetronome={switchMetronome}
               onRecord={() => {
                 if (side === 'takes') return void transport.recordTake();
                 if (layerControls.current) return layerControls.current.record();
@@ -434,7 +440,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             onBackToStart={() => undefined}
             timelineAtStart
             metronome={settings.metronome}
-            onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
+            onMetronome={switchMetronome}
             onRecord={() => {
               recordFrom.current = transport.position;
               void transport.recordLayer(armedTrack ? armedTrack.id : null, null);

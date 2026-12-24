@@ -631,6 +631,7 @@ export function parseSong(text: string): Song {
             .filter((c) => c.id && takeIds.has(c.takeId)),
       ...(t.isGroup === true ? { isGroup: true as const } : {}),
       ...(t.isGroup !== true && str(t.group) ? { group: str(t.group) } : {}),
+      ...(Number.isInteger(t.color) && (t.color as number) >= 0 ? { color: t.color as number } : {}),
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
       ...parseSend(t.songReverbSend),

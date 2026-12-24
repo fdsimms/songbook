@@ -160,6 +160,21 @@ export interface FinishedRecording extends RouteReport {
   inputs?: RecordedInput[];
 }
 
+/** Another arrangement for what's playing to turn into (src/core/run.ts `rearranged`). */
+export interface NativeRearrange {
+  /** Every clip of it, as `load` takes them. */
+  clips: NativeClip[];
+  /** For each, the clip loaded now that goes on playing it as it is, or -1 for one that starts afresh at `at`. */
+  kept: number[];
+  /** What the clips that start afresh play. */
+  segments: NativeSegment[];
+  /** When it changes over, in the new run's time, `shift` seconds on from the one playing. */
+  at: number;
+  shift: number;
+  /** How long the clips that aren't kept take to fall silent from `at`; 0 for silent just before it. */
+  fade: number;
+}
+
 /** What `recordInputs` started: the files being written, and which inputs went to each. */
 export interface StartedRecording {
   /** The first file, the one a note of where the recording is headed is kept beside. */
@@ -185,13 +200,20 @@ export interface SongAudioNative {
   setClipGains(clips: NativeClip[]): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
-   * While playing: puts `clip` in place of loaded clip `index` from timeline time `at` on, with no gap.
-   * `segments` is the whole list `play` was given for the new arrangement (only those for `index` are
-   * used). Rejects when it can't (nothing playing, `at` too soon): play again from the top then.
+   * Makes the chains of tracks in `mix` that aren't loaded yet, while the rest plays on. Resolves once their
+   * plugins have been opened, or have failed to, so their delay can be asked for before `rearrange`.
    */
-  replaceClip(index: number, clip: NativeClip, segments: NativeSegment[], at: number): Promise<void>;
+  addTracks(mix: NativeMix[]): Promise<void>;
   /**
-   * While playing (not recording, not round a loop): moves the playhead to `startAt` with no stop. The
+   * While playing: turns what plays into another arrangement a moment ahead, without stopping (src/core/run.ts
+   * `rearranged`). Rejects when it can't (nothing playing, a track not loaded, the moment too close): play again
+   * from there then.
+   */
+  rearrange(plan: NativeRearrange): Promise<void>;
+  /** While playing or recording: `clicks` in place of those still to come, from `at` on (src/core/run.ts `clickChange`). Rejects when it's too close. */
+  setClicks(clicks: NativeClick[], at: number): Promise<void>;
+  /**
+   * While playing (not recording): moves the playhead to `startAt` with no stop. The
    * music fades out, the loaded clips are queued again from `startAt` with these `segments` and `clicks`
    * (as `play` takes them), and play on a moment later. Rejects when it can't: play again from there then.
    */
@@ -213,6 +235,13 @@ export interface SongAudioNative {
    * `monitor` hears the interface's first two inputs.
    */
   recordInputs(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string, inputs: InputGroup[]): Promise<StartedRecording>;
+  /**
+   * Starts recording while the song goes on playing, which isn't touched: a `rearrange` then silences what the
+   * recording replaces. Takes what `recordInputs` does (no `inputs` for the one the phone gives) and resolves
+   * with the same once the first sample has arrived. Rejects, leaving the song playing and nothing behind,
+   * when the microphone can't be started like this: stop and record from there then.
+   */
+  recordLive(monitor: boolean, monitorTrack: string, inputs: InputGroup[]): Promise<StartedRecording>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
   /** The section the next play or record loops round (start and length in seconds), so filter sweeps follow song time; 0 long for none. */

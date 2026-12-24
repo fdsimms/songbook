@@ -3,12 +3,13 @@ import type { Song } from '../../core/types';
 import { formatTime, songLength } from '../../core/timeline';
 import type { Transport } from '../../state/useTransport';
 import { Slider } from '../kit';
+import { movePlayhead } from './LayerTransport';
 
 /**
  * The transport bar's scrubber: where the playhead is along the song, and a drag or a tap moves it. While
- * the song plays it jumps there and goes on playing; while stopped it moves where playback will start.
- * Not offered while recording, over a looping section or during the count-in, where moving the playhead
- * would cut the take or the loop short.
+ * the song plays it jumps there and goes on playing, round the loop when it's put inside it (`movePlayhead`);
+ * while stopped it moves where playback will start. Not offered while recording or during the count-in,
+ * where moving the playhead would cut the take short.
  */
 export function Scrubber({ song, transport }: { song: Song; transport: Transport }) {
   const length = songLength(song);
@@ -19,7 +20,7 @@ export function Scrubber({ song, transport }: { song: Song; transport: Transport
   // the song still is, then jumps forward again.
   const [landing, setLanding] = useState<number | null>(null);
   const drops = useRef(0);
-  const disabled = transport.mode === 'recording' || !!transport.looping || transport.countingIn || length <= 0;
+  const disabled = transport.mode === 'recording' || transport.countingIn || length <= 0;
   const shown = Math.min(length, Math.max(0, dragging ?? landing ?? transport.position));
   return (
     <Slider
@@ -34,7 +35,7 @@ export function Scrubber({ song, transport }: { song: Song; transport: Transport
         if (transport.mode === 'playing') {
           const mine = ++drops.current;
           setLanding(t);
-          void transport.playSong(t).finally(() => {
+          void movePlayhead(transport, t).finally(() => {
             if (drops.current === mine) setLanding(null);
           });
         } else transport.setPosition(t);

@@ -258,7 +258,7 @@ export function DeskToolbar({
             recording={recording}
             diameter={BUTTON}
             label={recording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
-            disabled={(running && !recording) || !transport.available}
+            disabled={!transport.available}
             onPress={() => (recording ? void transport.stop() : onRecord())}
           />
           <ToolButton
@@ -318,7 +318,7 @@ export function DeskToolbar({
 
 /**
  * The status bar along the bottom: what a recording goes onto and the loop, with the steps that move the
- * playhead a beat or a bar (`canStepPlayhead`); the level meter while recording, the mix's while playing.
+ * playhead a beat or a bar (`canMovePlayhead`); the level meter while recording, the mix's while playing.
  */
 export function DeskStatus({ song, change, transport, view, armedName }: { song: Song; change: Change; transport: Transport; view: 'takes' | 'layers'; armedName: string }) {
   const c = useColors();

@@ -62,7 +62,8 @@ import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
 import { NEW_ROW, TrackDragLayer, useTrackDrag } from './TrackDrag';
 import { useGroupTracks } from './GroupTracksSheet';
-import { groupOf, layerRows, membersOf, setGroup } from '../../core/groups';
+import { groupOf, layerRows, membersOf } from '../../core/groups';
+import { dropTrack } from '../../core/trackOrder';
 import { TightenClip } from './Tighten';
 import { ClipMakes } from './ClipMakes';
 import { ClipStrip, deleteClip, splitClipAt } from './ClipStrip';
@@ -87,13 +88,14 @@ import { useTrackColor } from './trackColor';
 import { TrackAccent } from './TrackAccent';
 import { TrackDock } from './TrackDock';
 import { HEADER_W, NEW_ROW_H, NewTrackHeader, TrackHeader } from './TrackHeader';
-import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, PlayheadSteps, songIsPlaying } from './LayerTransport';
+import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, movePlayhead, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LANE_H, LaneHeaders, LaneRows } from './TakeLanes';
 import { HeldScrollView, ScrollHoldContext, TimelineScrollContext, useHoldFlag, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
 import type { LayersTarget } from '../../core/songSearch';
 import { useLayersFocus, useTrackCommands } from './TrackCommands';
+import { useTrackKeys } from './useTrackKeys';
 import { DeskDrawer, useDrawer } from './DeskDrawer';
 import type { NoteView } from './useNoteEntry';
 import { EffectPanel } from './EffectPanel';
@@ -288,6 +290,8 @@ export function LayersPane({
     [],
   );
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
+  // Where the red over the armed lane starts: where recording did, and the loop's start from its second pass on.
+  const recordedFrom = transport.looping && transport.pass > 1 ? transport.looping.start : recordFrom.current;
   const loopSection = rangeLoop(loopRange);
   const loopRangeNow = useRef(loopRange);
   loopRangeNow.current = loopRange;
@@ -302,6 +306,13 @@ export function LayersPane({
   // The section the range is exactly over, which its row in the section lane shows as looping.
   const loopedSection = loopRange ? song.sections.find((s) => rangeIsOn(loopRange, s.start, s.end)) ?? null : null;
   const loopOff = () => setLoop(loopRange ? { ...loopRange, on: false } : null);
+  // The Loop button over the timeline and its key: the range kept, or the whole mix when there is none.
+  const canLoop = !loopLocked && (!!loopRange || !!mixLoop(song));
+  const toggleLoop = () => {
+    const mix = mixLoop(song);
+    if (loopRange) setLoop({ ...loopRange, on: !loopRange.on });
+    else if (mix) loopOver(mix.start, mix.end);
+  };
   // Record over a stretch of the armed track, a section or the loop range, replacing just that part of it (src/core/punch.ts).
   const punch = (range: { start: number; end: number }) => {
     if (!armedTrack) return;
@@ -431,7 +442,7 @@ export function LayersPane({
   // Spotlight: what it picked opens here, and a picked track's commands are offered there.
   useLayersFocus(focus, song, { select: open, loop: (section) => {
     setLoopRange(rangeOver(section.start, section.end));
-    void transport.stop().then(() => transport.playSong(undefined, section));
+    void transport.playSong(section.start, section);
   } });
   // A clip opened from a lyric line (Show on Tracks) is scrolled into view where the line is, a moment
   // later, so a tab just switched to has its width.
@@ -444,7 +455,7 @@ export function LayersPane({
     }, 100);
     return () => clearTimeout(timer);
   }, [focus?.n]);
-  useTrackCommands({ song, track: selectedTrack ?? effectTrack, change, armed, setArmed, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDone: () => setSelection(null), active: useIsFocused(), running });
+  useTrackCommands({ song, track: selectedTrack ?? effectTrack, change, armed, setArmed, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDuplicated: (id) => setSelection({ kind: 'track', id }), onDone: () => setSelection(null), active: useIsFocused(), running, recording });
 
   // Zooms around the playhead while it's in view, otherwise around the middle, so what you were looking at stays put.
   function zoomBy(factor: number) {
@@ -553,7 +564,8 @@ export function LayersPane({
   }
 
   function startRecording() {
-    recordFrom.current = loopSection ? loopSection.start : transport.position;
+    // While the song plays, recording joins in where it is.
+    recordFrom.current = loopSection && !songPlaying ? loopSection.start : transport.position;
     setSelection(null);
     void transport.recordLayer(armedTrack ? armedTrack.id : null, loopSection);
   }
@@ -563,10 +575,10 @@ export function LayersPane({
   });
   useEffect(() => () => void (controls.current = null), [controls]);
 
-  // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on. While the
-  // song plays (not a loop, which would be let go), the playhead follows the finger and playback goes on from
-  // where it's let go, like the scrubber, so a drag doesn't restart playback at every point it passes.
-  const jumps = songIsPlaying(transport) && !transport.looping;
+  // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on. While the song
+  // plays, the playhead follows the finger and playback goes on from where it's let go (`movePlayhead`), like the
+  // scrubber, so a drag doesn't restart playback at every point it passes.
+  const jumps = songIsPlaying(transport);
   const seek = (t: number, done = true) => {
     if (!Number.isFinite(t)) return;
     const at = playheadAt(t, snapGrid);
@@ -578,7 +590,7 @@ export function LayersPane({
     }
     transport.scrubEnd();
     setScrubbing(null);
-    void transport.playSong(at);
+    void movePlayhead(transport, at);
   };
   // The finger is let go of the ruler: playback goes on from there.
   const seekDone = () => {
@@ -586,7 +598,7 @@ export function LayersPane({
     transport.scrubEnd();
     if (at === null) return;
     setScrubbing(null);
-    if (jumps) void transport.playSong(at);
+    if (jumps) void movePlayhead(transport, at);
   };
   // Playback stopped mid-drag: the rest of the drag moves the playhead itself, as while stopped.
   useEffect(() => {
@@ -598,13 +610,17 @@ export function LayersPane({
   // A beat or a bar along the grid; while the song plays, it goes on from there.
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song, direction, unit));
 
+  const recordOrStop = () => (recording ? void transport.stop() : startRecording());
   useKeyCommands(
     [
       { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running || transport.stream.playing ? transport.stop() : transport.playSong(undefined, loopSection)) },
-      { input: 'r', modifiers: ['command'], title: 'Record a track', run: () => (recording ? void transport.stop() : running ? undefined : startRecording()) },
+      { input: 'r', modifiers: ['command'], title: 'Record a track', run: recordOrStop },
     ],
     { priority: 1, active: useIsFocused() },
   );
+
+  // Mute and solo go to what's picked, and with nothing picked to the track recording goes on.
+  useTrackKeys({ track: selectedTrack ?? effectTrack ?? clipTrack ?? armedTrack, change, onRecord: recordOrStop, onLoop: canLoop ? toggleLoop : null, active: useIsFocused() });
 
   // The editing keys of a DAW, on the clip that's open.
   useKeyCommands(
@@ -624,14 +640,14 @@ export function LayersPane({
         input: 's',
         title: 'Split the open clip at the playhead',
         unlessTyping: true,
-        run: () => !running && selectedClip && splitClipAt(change, selectedClip, transport.position),
+        run: () => !recording && selectedClip && splitClipAt(change, selectedClip, transport.position),
       },
       {
         input: 'd',
         modifiers: ['command'],
         title: picking ? 'Duplicate the picked clips' : 'Duplicate the open clip',
         run: () => {
-          if (running) return;
+          if (recording) return;
           if (picking) return duplicatePicked(change, picking, settings.linesFollowClips, setPicked);
           if (selectedClip && clipTrack && isMadeTrack(clipTrack)) return;
           if (selectedClip) setSelection({ kind: 'clip', id: duplicateOneClip(change, selectedClip, settings.linesFollowClips) });
@@ -650,7 +666,7 @@ export function LayersPane({
         title: picking ? 'Cut the picked clips' : 'Cut the open clip',
         unlessTyping: true,
         run: () => {
-          if (running || !copyable || copy(copyable) === 0) return;
+          if (recording || !copyable || copy(copyable) === 0) return;
           deletePicked(change, copyable, () => setSelection(null));
         },
       },
@@ -659,14 +675,14 @@ export function LayersPane({
         modifiers: ['command'],
         title: 'Paste the copied clips at the playhead',
         unlessTyping: true,
-        run: () => void (!running && board && pasteFromBoard(change, storage, song, board, transport.position, pasteOnto, settings.linesFollowClips, setPicked)),
+        run: () => void (!recording && board && pasteFromBoard(change, storage, song, board, transport.position, pasteOnto, settings.linesFollowClips, setPicked)),
       },
       {
         input: 'delete',
         title: picking ? 'Delete the picked clips' : 'Delete the open clip',
         unlessTyping: true,
         run: () => {
-          if (running) return;
+          if (recording) return;
           if (picking) return deletePicked(change, picking, setPicked);
           if (!selectedClip) return;
           // A Drums or note track keeps one clip: it's what plays its beats or notes.
@@ -703,12 +719,14 @@ export function LayersPane({
   }));
   const latestRows = useRef(rows);
   latestRows.current = rows;
-  // Touch and hold a track's name and drag it onto a group (src/ui/song/TrackDrag.tsx).
+  // Touch and hold a track's name and drag it to another place, or onto a group (src/ui/song/TrackDrag.tsx).
   const trackDrag = useTrackDrag({
     tracks: song.tracks,
+    shown: lanes.map(({ track }) => track?.id ?? NEW_ROW),
+    folded,
     enabled: !recording,
     hold: holds.down,
-    onDrop: (id, drop) => change((s) => setGroup(s, id, drop.kind === 'join' ? drop.group.id : null, new Date()), { now: true }),
+    onDrop: (id, drop) => change((s) => dropTrack(s, id, drop, new Date()), { now: true }),
   });
 
   // A phone shows a track's effects in a panel of their own, in place of its settings.
@@ -776,7 +794,7 @@ export function LayersPane({
             </TrackAccent>
           ) : selectedClip && !showTrack ? (
             <TrackAccent song={song} track={clipTrack}>
-              <ClipPanel song={song} lines={settings.linesFollowClips} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={running} />
+              <ClipPanel song={song} lines={settings.linesFollowClips} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={recording} />
             </TrackAccent>
           ) : showTrack && effectsShown ? (
             <TrackAccent song={song} track={showTrack}>
@@ -804,17 +822,18 @@ export function LayersPane({
                 onClose={() => setSelection(null)}
               />
             ) : null}
-            {showTrack.notes ? <NoteVoice song={song} storage={storage} track={showTrack} change={change} disabled={running} onEdit={() => openPart(showTrack.id, noteView === 'play' ? usualNotes : noteView)} onPlay={() => openPart(showTrack.id, 'play')} /> : null}
+            {showTrack.notes ? <NoteVoice song={song} storage={storage} track={showTrack} change={change} disabled={recording} onEdit={() => openPart(showTrack.id, noteView === 'play' ? usualNotes : noteView)} onPlay={() => openPart(showTrack.id, 'play')} /> : null}
             <TrackPanel
               key={showTrack.id}
               song={song}
               storage={storage}
               track={showTrack}
+              onDuplicated={(id) => setSelection({ kind: 'track', id })}
               songKey={song.key}
               change={change}
               onDone={() => setSelection(null)}
               onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: showTrack.id }) : undefined}
-              disabled={running}
+              disabled={recording}
               playing={songPlaying}
               position={transport.position}
               lineKind={lineKind}
@@ -846,7 +865,7 @@ export function LayersPane({
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'bars' ? (
-            <BarsPanel song={song} position={transport.position} change={change} disabled={running} onDone={() => setSelection(null)} />
+            <BarsPanel song={song} position={transport.position} change={change} disabled={recording} onDone={() => setSelection(null)} />
           ) : selectedSection && sectionPanel ? (
             <SectionPanel
               song={song}
@@ -857,7 +876,7 @@ export function LayersPane({
               onLoop={(on) => (on ? loopOver(selectedSection.start, selectedSection.end) : loopOff())}
               loopDisabled={loopLocked}
               onDone={() => setSelection(null)}
-              disabled={running}
+              disabled={recording}
               punchTrack={armedTrack ? armedTrack.name : null}
               onPunch={() => punch({ start: selectedSection.start, end: selectedSection.end })}
             />
@@ -892,7 +911,7 @@ export function LayersPane({
               change={change}
               lines={settings.linesFollowClips}
               onOpen={(id) => setSelection(id ? { kind: 'clip', id } : null)}
-              disabled={running}
+              disabled={recording}
               looping={rangeIsOn(loopRange, selectedClip.start, selectedClip.start + selectedClip.length)}
               onLoop={(on) => (on ? loopOver(selectedClip.start, selectedClip.start + selectedClip.length) : loopOff())}
               loopDisabled={loopLocked}
@@ -907,8 +926,8 @@ export function LayersPane({
               {trailing}
             </ClipStrip>
           ) : picking ? (
-            <ClipsStrip ids={picking} change={change} lines={settings.linesFollowClips} onPicked={setPicked} onDone={() => setSelection(null)} onCopy={() => void copy(picking)} disabled={running} iconsOnly={!words}>
-              <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={running} />
+            <ClipsStrip ids={picking} change={change} lines={settings.linesFollowClips} onPicked={setPicked} onDone={() => setSelection(null)} onCopy={() => void copy(picking)} disabled={recording} iconsOnly={!words}>
+              <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={recording} />
             </ClipsStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
@@ -939,31 +958,30 @@ export function LayersPane({
                 label="Add an audio track, synth track, drums or files"
                 title="Add"
                 items={[
-                  { title: 'Add audio track', icon: 'waveform' as const, disabled: running, onPress: addPlainTrack },
-                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
-                  { title: 'Add synth track', icon: 'pianokeys' as const, disabled: running, onPress: addKeys },
-                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', icon: 'square.grid.3x3.fill' as const, disabled: running, onPress: addDrums }]),
-                  ...(grouping.offered ? [{ title: 'Group tracks', icon: 'rectangle.stack' as const, group: true, disabled: running, onPress: grouping.open }] : []),
+                  { title: 'Add audio track', icon: 'waveform' as const, disabled: recording, onPress: addPlainTrack },
+                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: recording || fromFiles.busy, onPress: fromFiles.pick }] : []),
+                  { title: 'Add synth track', icon: 'pianokeys' as const, disabled: recording, onPress: addKeys },
+                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', icon: 'square.grid.3x3.fill' as const, disabled: recording, onPress: addDrums }]),
+                  ...(grouping.offered ? [{ title: 'Group tracks', icon: 'rectangle.stack' as const, group: true, disabled: recording, onPress: grouping.open }] : []),
                 ]}
-                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={running} onPress={open} />}
+                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={recording} onPress={open} />}
               />
             ) : (
-              <Button title="Add audio track" icon="plus" small disabled={running} onPress={addPlainTrack} />
+              <Button title="Add audio track" icon="plus" small disabled={recording} onPress={addPlainTrack} />
             )}
-            {/* Not while playing: a new group is only wired in at the next Play. */}
-            {chrome.oneRowToolbar || !grouping.offered ? null : <Button title="Group tracks" icon="square.stack.3d.up" small disabled={running} onPress={grouping.open} />}
-            {mixing ? null : <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={running} />}
+            {chrome.oneRowToolbar || !grouping.offered ? null : <Button title="Group tracks" icon="square.stack.3d.up" small disabled={recording} onPress={grouping.open} />}
+            {mixing ? null : <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={recording} />}
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
                 icon="square.grid.3x3.fill"
                 small
-                disabled={running}
+                disabled={recording}
                 onPress={addDrums}
               />
             )}
-            {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={running} onPress={addKeys} />}
-            {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
+            {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={recording} onPress={addKeys} />}
+            {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={recording} onPress={fromFiles.pick} />}
             {mixing ? null : <SnapButton tempo={!!song.bpm} settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} />}
             {chrome.oneRowToolbar || mixing ? null : (
               <Button
@@ -971,7 +989,7 @@ export function LayersPane({
                 icon="rectangle.split.3x1"
                 small
                 on={selection?.kind === 'bars'}
-                disabled={running || song.tracks.length === 0}
+                disabled={recording || song.tracks.length === 0}
                 accessibilityLabel="Insert or delete bars at the playhead"
                 onPress={toggleBars}
               />
@@ -989,7 +1007,7 @@ export function LayersPane({
                 ...(selectedSection ? [{ title: 'Loop this section', icon: 'repeat' as const, onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
                 ...(mixLoop(song) ? [{ title: 'Loop the whole mix', icon: 'repeat' as const, onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
                 // Punching in over the range replaces just that part of the armed track, as a section's Record over this does.
-                ...(loopRange && armedTrack && !running ? [{ title: `Record over the range on ${armedTrack.name}`, icon: 'record.circle' as const, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
+                ...(loopRange && armedTrack && !recording ? [{ title: `Record over the range on ${armedTrack.name}`, icon: 'record.circle' as const, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
                 ...(loopRange ? [{ title: 'Clear the range', icon: 'xmark' as const, group: true, destructive: true, onPress: () => setLoop(null) }] : []),
               ]}
               trigger={(openMenu) => (
@@ -999,13 +1017,9 @@ export function LayersPane({
                   // On: washed in the accent, like every button that turns something on. Press and hold for the menu that fills the range in.
                   icon="repeat"
                   on={!!loopSection}
-                  disabled={loopLocked || (!loopRange && !mixLoop(song))}
+                  disabled={!canLoop}
                   accessibilityLabel={loopSection ? 'Loop is on. Turn it off.' : loopRange ? 'Loop is off. Turn it on.' : 'Play the whole mix on a loop'}
-                  onPress={() => {
-                    const mix = mixLoop(song);
-                    if (loopRange) setLoop({ ...loopRange, on: !loopRange.on });
-                    else if (mix) loopOver(mix.start, mix.end);
-                  }}
+                  onPress={toggleLoop}
                   onLongPress={loopLocked ? undefined : openMenu}
                 />
               )}
@@ -1020,7 +1034,7 @@ export function LayersPane({
                 background={c.fill}
                 diameter={34}
                 items={[
-                  ...(mixing ? [] : [{ title: 'Insert or delete bars', icon: 'plus.forwardslash.minus' as const, disabled: running || song.tracks.length === 0, onPress: toggleBars }]),
+                  ...(mixing ? [] : [{ title: 'Insert or delete bars', icon: 'plus.forwardslash.minus' as const, disabled: recording || song.tracks.length === 0, onPress: toggleBars }]),
                   // The Snap button's own menu, also on touch and hold, which isn't something a person finds by looking.
                   ...(song.bpm && !mixing ? [{ title: `Snap to: ${snapValueOf(settings).title}`, icon: 'square.grid.3x3' as const, onPress: () => {}, items: snapMenuItems(settings, (changes) => void updateSettings(changes)) }] : []),
                   ...(mixing || song.bpm ? [] : [linesMenuItem(settings, (changes) => void updateSettings(changes))]),
@@ -1080,9 +1094,9 @@ export function LayersPane({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Add a section at the playhead"
-                disabled={running}
+                disabled={recording}
                 onPress={addSectionAtPlayhead}
-                style={pressDim({ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: running ? dim.disabled : 1 })}
+                style={pressDim({ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: recording ? dim.disabled : 1 })}
               >
                 <Icon name="plus" size={14} color={c.accent} fallback="+" />
                 <Text numberOfLines={1} style={{ flexShrink: 1, color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>{column === 'tiles' ? '' : 'Section'}</Text>
@@ -1180,7 +1194,7 @@ export function LayersPane({
                 selectedId={selectedSection?.id ?? null}
                 loopId={loopedSection?.id ?? null}
                 snap={snapGrid}
-                locked={running}
+                locked={recording}
                 onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
                 onEdit={(id, changes) => change((s) => editSection(s, id, changes, new Date()))}
                 onMove={(id, at) => change((s) => moveSectionTo(s, id, at, newId, new Date()), { now: true })}
@@ -1227,8 +1241,7 @@ export function LayersPane({
                           }}
                           // A double tap opens the clip's panel, as the Settings button does.
                           onSettings={recording ? undefined : () => setClipPanel(true)}
-                          // Not moved or trimmed while playing: the engine only hears the change at the next Play.
-                          locked={running}
+                          locked={recording}
                           snap={snapGrid}
                           onDrag={picking ? (by) => setGroupDrag(by === null ? null : groupShift(pickedClips(song, picking), by)) : undefined}
                           onMove={(by) => {
@@ -1270,8 +1283,8 @@ export function LayersPane({
                         position: 'absolute',
                         top: 4,
                         bottom: 4,
-                        left: recordFrom.current * pps,
-                        width: Math.max(2, (transport.position - recordFrom.current) * pps),
+                        left: recordedFrom * pps,
+                        width: Math.max(2, (transport.position - recordedFrom) * pps),
                         borderRadius: radius.md,
                         backgroundColor: c.record,
                         opacity: 0.35,
@@ -1280,7 +1293,7 @@ export function LayersPane({
                   ) : null}
                 </Pressable>
                 {track && lanesOpen === track.id && lanesOf(song, track).length > 1 ? (
-                  <LaneRows song={song} track={track} color={trackColor(song, track)} pps={pps} width={width} storage={storage} change={change} locked={running} />
+                  <LaneRows song={song} track={track} color={trackColor(song, track)} pps={pps} width={width} storage={storage} change={change} locked={recording} />
                 ) : null}
                 {track && showsNotes(track) ? <NotesLaneRow song={song} track={track} color={trackColor(song, track).line} pps={pps} width={width} storage={storage} change={change} playback={playback} playing={songPlaying} /> : null}
                 {track && showsTab(track) ? <TabLaneRow song={song} track={track} color={trackColor(song, track).line} pps={pps} width={width} storage={storage} change={change} /> : null}
@@ -1294,7 +1307,7 @@ export function LayersPane({
                   pps={pps}
                   width={width}
                   looping={rangeIsOn(loopRange, selectedSection.start, selectedSection.end)}
-                  disabled={running}
+                  disabled={loopLocked}
                   onLoop={(on) => (on ? loopOver(selectedSection.start, selectedSection.end) : loopOff())}
                   onMore={() => setSectionPanel(true)}
                 />
