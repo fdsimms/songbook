@@ -711,13 +711,13 @@ func effectAmounts() throws {
     let buzz = above4k(try heard(moving, frames: 96000, sound: low) { done in BlendedEffectUnit.setMix(moving, 30 + 25 * sin(4 * Double.pi * Double(done) / rate)) }, rate: rate)
     say(buzz < max(-90, quiet + 6), "\(pair.name), its amount moving twice a second under a 220 Hz tone: \(text(buzz)) dB above 4 kHz, should be under -90 or what it makes held still (\(text(quiet)))")
   }
-  for (pair, name) in [(pairs[0], "echo"), (pairs[1], "reverb"), (pairs[2], "distortion")] {
-    // Set from a fifth to four fifths at once, on a steady sound once the effect has settled.
+  for (pair, name) in [(pairs[0], "echo"), (pairs[1], "reverb"), (pairs[3], "distortion")] {
+    // Set from a fifth to four fifths at once, on a steady sound once the effect has settled. Not the squared distortion, which makes nothing of a steady sound.
     let unit = pair.ours()
     BlendedEffectUnit.set(unit, on: true)
     let out = try heard(unit, frames: 96000, sound: { _ in 0.25 }) { done in BlendedEffectUnit.setMix(unit, done < 72000 ? 20 : 80) }
     let step = largestStep(Array(out[71000..<74000])), apart = abs(out[74000] - out[71999])
-    say(step < 0.002, "\(name) from 20% to 80% at once: the largest step between samples is \(String(format: "%.6f", step)), should be under 0.002, moving \(String(format: "%.4f", apart)) in all")
+    say(step < 0.002 && apart > 0.01, "\(name) from 20% to 80% at once: the largest step between samples is \(String(format: "%.6f", step)), should be under 0.002, moving \(String(format: "%.4f", apart)) in all, should be over 0.01")
   }
 }
 do { try effectAmounts() } catch {
