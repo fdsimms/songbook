@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
-import { HUM_READ_RATE, cleanRefusal, cleanSamples, cleanedAs, learnNoise, cleanedTakeName, cleanedTakeNote, cleansAnything, findHum, nothingToCleanText, quietMoments, type QuietMoment } from '../core/clean';
+import { HUM_READ_RATE, cleanRefusal, cleanSamples, cleanedAs, learnNoise, cleanedTakeName, cleanedTakeNote, cleansAnything, findHum, noiseReads, nothingToCleanText, quietMoments, type QuietMoment } from '../core/clean';
 import { energyOf, fadedExcerpt, loudestStretch, PREVIEW_SECONDS, type Energy, type Stretch } from '../core/cleanPreview';
-import { readMono } from './samples';
-import type { CleanSettings, HumAt, Song, Take } from '../core/types';
+import { asLong, madeInParts, partFrames } from '../core/takeParts';
+import { readMono, writeAudio, writeParts } from './samples';
+import type { CleanSettings, HumAt, Song, Take, TakePart } from '../core/types';
 import type { Storage } from './storage';
 import { drive, failed, readTake, saveAsTake, type MakeResult, type Progress, type TakeAudio } from './synth';
 
@@ -31,6 +32,33 @@ export async function renderCleaned(path: string, settings: CleanSettings, stora
   return { channels: await drive(cleanSamples(full.channels, full.rate, settings, quiet), progress, 0.05, 0.95), rate: full.rate };
 }
 
+/**
+ * A track's copy of a take, cleaned as `renderCleaned` cleans it, in a temporary file whose path it
+ * returns. With `parts`, only those parts of the take, one after another, each held on its own and
+ * cleaned by the hiss of the whole take.
+ */
+export async function writeCleaned(path: string, parts: readonly TakePart[] | null, settings: CleanSettings, storage: Storage, progress: Progress): Promise<string> {
+  if (!parts) {
+    const out = await renderCleaned(path, settings, storage, progress);
+    return writeAudio(out.channels, out.rate);
+  }
+  if (!SongAudio) throw new Error(cleanUnavailable()!);
+  await storage.ensureDownloaded(path);
+  const quiet = settings.hiss > 0 ? (await listen(path, storage)).quiet : [];
+  const noise = quiet.length > 0 ? await learnedNoise(path, settings.hum, storage) : null;
+  const read = (p: TakePart) => readTake(path, p.from, p.to - p.from);
+  let first: TakeAudio | null = await read(parts[0]);
+  const { rate } = first;
+  const frames = partFrames(parts, rate);
+  const share = 0.9 / parts.length;
+  return writeParts(rate, first.channels.length, parts.length, async (i) => {
+    const full = first ?? (await read(parts[i]));
+    first = null;
+    const channels = full.channels.map((c) => asLong(c, frames[i]));
+    return drive(cleanSamples(channels, rate, settings, quiet, noise), progress, 0.05 + share * i, 0.05 + share * (i + 1));
+  });
+}
+
 /** The loudest few seconds of the file at `path` that lie in `within` (all of it when null), at the file's own rate, one array per channel, faded at both ends; null when the file is silent. */
 export async function readPreview(path: string, within: readonly Stretch[] | null, storage: Storage): Promise<TakeAudio | null> {
   const engine = SongAudio;
@@ -39,6 +67,17 @@ export async function readPreview(path: string, within: readonly Stretch[] | nul
   if (!loud) return null;
   const got = await readTake(path, loud.from, loud.to - loud.from);
   return { channels: fadedExcerpt(got.channels, got.rate), rate: got.rate };
+}
+
+/** `pieces` one after another. */
+function joined(pieces: readonly Float32Array[]): Float32Array {
+  const out = new Float32Array(pieces.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of pieces) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 /** The hiss of the whole file at `path` (with `hum` taken out first), at the file's own rate, by file and hum: it is learned once, as the real clean learns it. */
@@ -51,9 +90,17 @@ function learnedNoise(path: string, hum: HumAt | null, storage: Storage): Promis
     noise = (async () => {
       const engine = SongAudio;
       if (!engine) throw new Error(cleanUnavailable()!);
-      const { quiet } = await listen(path, storage);
-      const full = await readTake(path, 0, 0);
-      return drive(learnNoise(full.channels, full.rate, hum, quiet), { onProgress: () => undefined, cancelled: () => false }, 0, 1);
+      const { quiet, energy } = await listen(path, storage);
+      const learn = (from: TakeAudio, at: readonly QuietMoment[]) => drive(learnNoise(from.channels, from.rate, hum, at), { onProgress: () => undefined, cancelled: () => false }, 0, 1);
+      if (!madeInParts({ duration: energy.frame * energy.frames.length })) return learn(await readTake(path, 0, 0), quiet);
+      if (quiet.length === 0) return null;
+      // Too long to hold: pieces of its quiet from all through it, joined.
+      const some = noiseReads(quiet);
+      const got: TakeAudio[] = [];
+      for (const r of some.reads) got.push(await readTake(path, r.from, r.to - r.from));
+      const { rate } = got[0];
+      const frames = partFrames(some.reads, rate);
+      return learn({ channels: got[0].channels.map((_, c) => joined(got.map((g, i) => asLong(g.channels[c], frames[i])))), rate }, some.quiet);
     })();
     learned.set(key, noise);
     noise.catch(() => learned.delete(key));

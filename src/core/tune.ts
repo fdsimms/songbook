@@ -2,8 +2,9 @@ import { keyMode, keySpelling, keyTonic, transposeChord } from './chords';
 import { cleanedSource } from './clean';
 import { hash } from './drums';
 import { applyNoteEdits, findNotes, notesKeyPart, parseTakeNotes, placeNotes, takeTimeReader } from './notes';
+import { LONGEST_HELD, clipTooLong, clipTooLongText, madeCopyFile, parseMadeCopies, partReads, partsKeyPart, playedParts, type PartRead } from './takeParts';
 import { detectPitch } from './tuner';
-import type { Song, TakeNotes, Take, Track, TrackTune, TuneScale, TuneSettings } from './types';
+import type { MadeCopy, Song, TakeNotes, Take, TakePart, Track, TrackTune, TuneScale, TuneSettings } from './types';
 
 /**
  * Pitch correction: each sung note pulled toward the nearest note of a scale, for a whole track (made
@@ -205,8 +206,8 @@ export const TUNE_ANALYSIS_RATE = 11025;
 export const TUNE_WINDOW = 512;
 /** Samples between frames (20 ms). */
 export const TUNE_HOP = 220;
-/** The longest take that can be tuned, in seconds: its samples are all held at once. */
-export const MAX_TUNE_SECONDS = 300;
+/** The longest take, or clip of a longer one, that can be tuned, in seconds. */
+export const MAX_TUNE_SECONDS = LONGEST_HELD;
 
 /** Frames of the same note shorter than this (60 ms) are taken as a glitch, not a note. */
 const SHORTEST_NOTE = 3;
@@ -481,19 +482,22 @@ export function* part<T>(work: Generator<number, T>, from: number, to: number): 
  * A take tuned: its pitch, already followed in the recording read at `lowRate` (`trackPitch`), moved in
  * each of `full`'s channels (at `rate`), with any notes changed by hand (`noteCorrections`). Every channel is moved the same way at the same moments, since where
  * `shiftPitch` lays each slice depends only on the pitch, so a stereo recording keeps its left and
- * right. Yields how far along it is.
+ * right. Yields how far along it is. With `within`, `full` is one part of a take that long
+ * (src/core/takeParts.ts), starting on one of the frames of `pitch`, which is the whole take's.
  */
-export function* tuneWithPitch(pitch: Float32Array, lowRate: number, full: readonly Float32Array[], rate: number, s: TuneSettings, notes?: TakeNotes): Generator<number, Float32Array[]> {
+export function* tuneWithPitch(pitch: Float32Array, lowRate: number, full: readonly Float32Array[], rate: number, s: TuneSettings, notes?: TakeNotes, within?: { from: number; duration: number }): Generator<number, Float32Array[]> {
   const frameSeconds = TUNE_HOP / lowRate;
   const shift = noteCorrections(pitch, s, notes, frameSeconds);
-  const duration = (full[0]?.length ?? 0) / rate;
+  const duration = within?.duration ?? (full[0]?.length ?? 0) / rate;
+  const first = Math.round((within?.from ?? 0) / frameSeconds);
+  const from = first * frameSeconds;
   const { map } = notes?.edits.some((e) => e.move || e.lengthen) ? placeNotes(findNotes(pitch, frameSeconds, notes.splits), notes, duration) : { map: null };
   const share = 1 / Math.max(1, full.length);
   const out: Float32Array[] = [];
   for (const [i, channel] of full.entries()) {
     const read = map ? takeTimeReader(map) : null;
-    const takeFrom = read ? (sample: number) => read(sample / rate) * rate : undefined;
-    out.push(yield* part(shiftPitch(channel, rate, pitch, shift, frameSeconds, takeFrom), share * i, share * (i + 1)));
+    const takeFrom = read ? (sample: number) => (read(sample / rate + from) - from) * rate : undefined;
+    out.push(yield* part(shiftPitch(channel, rate, pitch.subarray(first), shift.subarray(first), frameSeconds, takeFrom), share * i, share * (i + 1)));
   }
   return out;
 }
@@ -506,56 +510,80 @@ const TUNE_VERSION = 2;
 /**
  * What a tuned copy is made from, as a file name: the same recording pulled to the same notes the same
  * way, with the same notes changed by hand, makes the same key. A key and its relative minor have the
- * same notes, so they share a file.
+ * same notes, so they share a file. `parts` are the parts of a long take it holds.
  */
-export function tuneKey(take: Pick<Take, 'file'>, s: TuneSettings, notes?: TakeNotes): string {
-  const text = `v${TUNE_VERSION};${take.file};${[...scaleNotes(s.tonic, s.scale)].sort((a, b) => a - b).join('.')};${step(s.speed)};${step(s.amount)}${notesKeyPart(notes)}`;
+export function tuneKey(take: Pick<Take, 'file'>, s: TuneSettings, notes?: TakeNotes, parts: readonly TakePart[] | null = null): string {
+  const text = `v${TUNE_VERSION};${take.file};${[...scaleNotes(s.tonic, s.scale)].sort((a, b) => a - b).join('.')};${step(s.speed)};${step(s.amount)}${notesKeyPart(notes)}${partsKeyPart(parts)}`;
   return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
 }
 
 /** Where a tuned copy made from `key` goes in the song's folder. */
-export function tunedFile(key: string, ext: string): string {
-  return `tuned/${key}.${ext}`;
+export function tunedFile(key: string, ext: string, parts: readonly TakePart[] | null = null): string {
+  return madeCopyFile('tuned', key, ext, parts);
 }
 
-/** Why a take can't be tuned, or null when it can. */
-export function tuneRefusal(take: Pick<Take, 'name' | 'duration'>): string | null {
+/** Why a take can't be tuned, or null when it can: whole, or on `track` only where its clips play it. */
+export function tuneRefusal(take: Pick<Take, 'id' | 'name' | 'duration'>, track?: Pick<Track, 'name' | 'clips'>): string | null {
+  if (track) return clipTooLong(take, track.clips) ? clipTooLongText(track.name, take.name, 'the most pitch correction can tune') : null;
   return take.duration > MAX_TUNE_SECONDS ? `${take.name} is longer than ${MAX_TUNE_SECONDS / 60} minutes, the longest take pitch correction can tune.` : null;
+}
+
+/** Where a take's notes are heard: the file, and for a take too long to follow whole, the parts of it to follow and where each is in that file. */
+export interface TakeToHear {
+  file: string;
+  reads: PartRead[] | null;
+}
+
+/** What a track's pitch correction listens to of `take`, and tunes: its cleaned copy while Clean up is on, only where the track's clips play a long one. Null while that's still being cleaned. */
+export function takeToHear(track: Track, take: Take): TakeToHear | null {
+  const source = cleanedSource(track, take);
+  if (!source) return null;
+  const parts = playedParts(take, track.clips);
+  const reads = parts && partReads(parts, source.parts ?? null);
+  return parts && !reads ? null : { file: source.file, reads };
+}
+
+/** What a track's notes are drawn and read from: what pitch correction tunes, or the recording itself while that's still being cleaned. */
+export function notesToHear(track: Track, take: Take): TakeToHear {
+  const parts = playedParts(take, track.clips);
+  return takeToHear(track, take) ?? { file: take.file, reads: parts && partReads(parts, null) };
 }
 
 /**
  * The tuned copies a track with pitch correction on should play: one for each take its clips play, with
  * the file it's tuned from (the cleaned copy while Clean up is on, `cleanedSource`) and the key it'd be
- * made from. A take still being cleaned isn't listed until it's been cleaned.
+ * made from. A take still being cleaned isn't listed until it's been cleaned. For a take too long to
+ * tune whole, `reads` are the parts of it to tune and where they are in that file, which the copy then
+ * holds one after another (src/core/takeParts.ts).
  */
-export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take; file: string; key: string }[] {
+export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take; file: string; key: string; reads: PartRead[] | null }[] {
   if (!track.tune?.on || !canTune(track)) return [];
   const ids = [...new Set(track.clips.map((c) => c.takeId))];
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
-    const file = take && !take.made ? cleanedSource(track, take) : null;
-    return take && file ? [{ take, file, key: tuneKey({ file }, track.tune!, track.tune!.notes?.[id]) }] : [];
+    const hear = take && !take.made ? takeToHear(track, take) : null;
+    return take && hear ? [{ take, ...hear, key: tuneKey(hear, track.tune!, track.tune!.notes?.[id], hear.reads) }] : [];
   });
 }
 
 /**
- * The song with `file` as the tuned copy of `takeId` on the track, and copies of takes its clips no
+ * The song with `made` as the tuned copy of `takeId` on the track, and copies of takes its clips no
  * longer play let go. Unchanged when the track's gone or no longer tuned.
  */
-export function placeTuned(song: Song, trackId: string, takeId: string, key: string, file: string, now: Date): Song {
+export function placeTuned(song: Song, trackId: string, takeId: string, made: MadeCopy, now: Date): Song {
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track || !track.tune?.on) return song;
   const playing = new Set(track.clips.map((c) => c.takeId));
   const tuned: NonNullable<Track['tuned']> = {};
-  for (const [id, made] of Object.entries(track.tuned ?? {})) if (playing.has(id)) tuned[id] = made;
-  if (playing.has(takeId)) tuned[takeId] = { key, file };
+  for (const [id, was] of Object.entries(track.tuned ?? {})) if (playing.has(id)) tuned[id] = was;
+  if (playing.has(takeId)) tuned[takeId] = made;
   return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, tuned } : t)), updatedAt: now.toISOString() };
 }
 
 /**
  * Why a mix or a merge of `trackIds` (every track when absent) should wait, or null when it needn't: a
  * track with pitch correction on whose takes aren't all tuned as it's set yet would go out as sung.
- * A take too long to tune never will be, so it doesn't hold anything up.
+ * A clip too long to tune never will be, so it doesn't hold anything up.
  */
 export function stillTuning(song: Pick<Song, 'takes' | 'tracks'>, trackIds?: readonly string[]): string | null {
   const first = tracksTuning(song).find((t) => !trackIds || trackIds.includes(t.id));
@@ -564,11 +592,11 @@ export function stillTuning(song: Pick<Song, 'takes' | 'tracks'>, trackIds?: rea
 
 /**
  * The tracks with pitch correction on that don't play as they're set yet: a take they play isn't tuned
- * that way yet, so it plays its older tuned copy or as sung meanwhile. A take too long to tune never
+ * that way yet, so it plays its older tuned copy or as sung meanwhile. A clip too long to tune never
  * will be, so it doesn't count.
  */
 export function tracksTuning(song: Pick<Song, 'takes' | 'tracks'>): Track[] {
-  return song.tracks.filter((t) => tuneWork(song, t).some(({ take, key }) => t.tuned?.[take.id]?.key !== key && !tuneRefusal(take)));
+  return song.tracks.filter((t) => tuneWork(song, t).some(({ take, key }) => t.tuned?.[take.id]?.key !== key && !tuneRefusal(take, t)));
 }
 
 // ==== A tuned version of a take ====
@@ -613,12 +641,7 @@ export function parseTune(raw: unknown): TrackTune | null {
   };
 }
 
-/** A track's tuned copies as read from a song file: only well-formed ones in the tuned folder; null when none. */
+/** A track's tuned copies as read from a song file: only well-formed ones in the tuned folders; null when none. */
 export function parseTuned(raw: unknown): Track['tuned'] | null {
-  const out: NonNullable<Track['tuned']> = {};
-  for (const [id, v] of Object.entries(obj(raw))) {
-    const x = obj(v);
-    if (typeof x.key === 'string' && x.key && typeof x.file === 'string' && x.file.startsWith('tuned/') && !x.file.includes('..')) out[id] = { key: x.key, file: x.file };
-  }
-  return Object.keys(out).length > 0 ? out : null;
+  return parseMadeCopies(raw, 'tuned');
 }

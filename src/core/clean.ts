@@ -1,7 +1,8 @@
 import { hash } from './drums';
 import { mixChannels } from './pcm';
 import { fft, hann } from './synth';
-import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from './types';
+import { LONGEST_HELD, clipTooLong, clipTooLongText, madeCopyFile, parseMadeCopies, partsKeyPart, playedParts } from './takeParts';
+import type { CleanSettings, HumAt, MadeCopy, Song, Take, TakePart, Track, TrackClean } from './types';
 
 /**
  * Clean up: a recording's steady background hiss and mains hum taken out, for a whole track (made
@@ -535,8 +536,8 @@ function* gateHiss(channels: readonly Float32Array[], mix: Float32Array, noise: 
 
 // ==== Cleaning ====
 
-/** The longest take that can be cleaned, in seconds: its samples are all held at once. */
-export const MAX_CLEAN_SECONDS = 300;
+/** The longest take, or clip of a longer one, that can be cleaned, in seconds. */
+export const MAX_CLEAN_SECONDS = LONGEST_HELD;
 
 /** `channels` with the hum notched out (the same arrays when there is no hum to take out). */
 function* humRemoved(channels: readonly Float32Array[], rate: number, hum: HumAt | null): Generator<number, Float32Array[]> {
@@ -562,6 +563,40 @@ function* mixOf(out: readonly Float32Array[]): Generator<number, Float32Array> {
 export function* learnNoise(channels: readonly Float32Array[], rate: number, hum: HumAt | null, quiet: readonly QuietMoment[]): Generator<number, Float64Array | null> {
   const out = yield* humRemoved(channels, rate, hum);
   return yield* part(noiseProfileSteps(yield* mixOf(out), rate, quiet), 0.3, 1);
+}
+
+/** Seconds of a long take's quiet its hiss is learned from: what `MOST_NOISE_FRAMES` cover, near enough. */
+const NOISE_SECONDS = 12;
+/** The longest piece of one quiet moment read, so what's learned from comes from all through the take. */
+const NOISE_PIECE = 1;
+/** Seconds read before each piece, for the hum's filters to settle in. */
+const NOISE_LEAD = 0.5;
+
+/**
+ * What to read of a take too long to hold whole (src/core/takeParts.ts), to learn its hiss as
+ * `learnNoise` learns a whole take's: short pieces of its quiet moments spread through it (`reads`),
+ * and where the quiet is once they're joined in that order (`quiet`).
+ */
+export function noiseReads(moments: readonly QuietMoment[]): { reads: QuietMoment[]; quiet: QuietMoment[] } {
+  const pieces: QuietMoment[] = [];
+  for (const m of moments) {
+    const count = Math.max(1, Math.ceil((m.to - m.from) / NOISE_PIECE - 1e-6));
+    const size = (m.to - m.from) / count;
+    for (let i = 0; i < count; i++) pieces.push({ from: m.from + i * size, to: m.from + (i + 1) * size });
+  }
+  const total = pieces.reduce((sum, p) => sum + p.to - p.from, 0);
+  const most = total > NOISE_SECONDS ? Math.max(1, Math.floor((pieces.length * NOISE_SECONDS) / total)) : pieces.length;
+  const picked = most < pieces.length ? Array.from({ length: most }, (_, i) => pieces[Math.floor((i * pieces.length) / most)]) : pieces;
+  const reads: QuietMoment[] = [];
+  const quiet: QuietMoment[] = [];
+  let at = 0;
+  for (const p of picked) {
+    const lead = Math.min(NOISE_LEAD, p.from);
+    reads.push({ from: p.from - lead, to: p.to });
+    quiet.push({ from: at + lead, to: at + lead + p.to - p.from });
+    at += lead + p.to - p.from;
+  }
+  return { reads, quiet };
 }
 
 /**
@@ -592,19 +627,20 @@ export function* cleanSamples(
 /** Raised when what `cleanSamples` makes changes, so every cleaned file is made again. */
 const CLEAN_VERSION = 2;
 
-/** What a cleaned copy is made from, as a file name: the same recording cleaned the same way makes the same key. */
-export function cleanKey(take: Pick<Take, 'file'>, s: CleanSettings): string {
-  const text = `v${CLEAN_VERSION};${take.file};${hissStep(s.hiss)};${s.hum ?? 0}`;
+/** What a cleaned copy is made from, as a file name: the same recording cleaned the same way makes the same key. `parts` are the parts of a long take it holds. */
+export function cleanKey(take: Pick<Take, 'file'>, s: CleanSettings, parts: readonly TakePart[] | null = null): string {
+  const text = `v${CLEAN_VERSION};${take.file};${hissStep(s.hiss)};${s.hum ?? 0}${partsKeyPart(parts)}`;
   return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
 }
 
 /** Where a cleaned copy made from `key` goes in the song's folder. */
-export function cleanedFile(key: string, ext: string): string {
-  return `cleaned/${key}.${ext}`;
+export function cleanedFile(key: string, ext: string, parts: readonly TakePart[] | null = null): string {
+  return madeCopyFile('cleaned', key, ext, parts);
 }
 
-/** Why a take can't be cleaned, or null when it can. */
-export function cleanRefusal(take: Pick<Take, 'name' | 'duration'>): string | null {
+/** Why a take can't be cleaned, or null when it can: whole, or on `track` only where its clips play it. */
+export function cleanRefusal(take: Pick<Take, 'id' | 'name' | 'duration'>, track?: Pick<Track, 'name' | 'clips'>): string | null {
+  if (track) return clipTooLong(take, track.clips) ? clipTooLongText(track.name, take.name, 'the most Clean up can clean') : null;
   return take.duration > MAX_CLEAN_SECONDS ? `${take.name} is longer than ${MAX_CLEAN_SECONDS / 60} minutes, the longest take Clean up can clean.` : null;
 }
 
@@ -613,38 +649,47 @@ export function cleanActive(track: Pick<Track, 'clean' | 'drums' | 'reference'>)
   return !!track.clean?.on && cleansAnything(track.clean) && canClean(track);
 }
 
-/** The cleaned copies a track with Clean up on should play: one for each take its clips play, with the key it'd be made from. */
-export function cleanWork(song: Pick<Song, 'takes'>, track: Track): { take: Take; key: string }[] {
+/**
+ * The cleaned copies a track with Clean up on should play: one for each take its clips play, with the
+ * key it'd be made from and, for a take too long to clean whole, the parts of it to clean (src/core/takeParts.ts).
+ */
+export function cleanWork(song: Pick<Song, 'takes'>, track: Track): { take: Take; key: string; parts: TakePart[] | null }[] {
   if (!cleanActive(track)) return [];
   const ids = [...new Set(track.clips.map((c) => c.takeId))];
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
-    return take && !take.made ? [{ take, key: cleanKey(take, track.clean!) }] : [];
+    if (!take || take.made) return [];
+    const parts = playedParts(take, track.clips);
+    return [{ take, key: cleanKey(take, track.clean!, parts), parts }];
   });
 }
 
 /**
- * The file a track's later steps (pitch correction) start from for a take: the take's own when Clean
- * up is off, its cleaned copy as the track's set now when it's on, or null while that's still being made
- * (a take too long to clean never will be, so it goes on as recorded).
+ * The file a track's later steps (pitch correction) start from for a take, and the parts of the take
+ * it holds when it isn't the whole of it: the take's own when Clean up is off, its cleaned copy as the
+ * track's set now when it's on, or null while that's still being made (a clip too long to clean never
+ * will be, so it goes on as recorded).
  */
-export function cleanedSource(track: Pick<Track, 'clean' | 'cleaned' | 'drums' | 'reference'>, take: Pick<Take, 'id' | 'file' | 'name' | 'duration'>): string | null {
-  if (!cleanActive(track) || cleanRefusal(take)) return take.file;
+export function cleanedSource(
+  track: Pick<Track, 'name' | 'clips' | 'clean' | 'cleaned' | 'drums' | 'reference'>,
+  take: Pick<Take, 'id' | 'file' | 'name' | 'duration'>,
+): Pick<MadeCopy, 'file' | 'parts'> | null {
+  if (!cleanActive(track) || cleanRefusal(take, track)) return { file: take.file };
   const made = track.cleaned?.[take.id];
-  return made && made.key === cleanKey(take, track.clean!) ? made.file : null;
+  return made && made.key === cleanKey(take, track.clean!, playedParts(take, track.clips)) ? made : null;
 }
 
 /**
- * The song with `file` as the cleaned copy of `takeId` on the track, and copies of takes its clips no
+ * The song with `made` as the cleaned copy of `takeId` on the track, and copies of takes its clips no
  * longer play let go. Unchanged when the track's gone or no longer cleaned.
  */
-export function placeCleaned(song: Song, trackId: string, takeId: string, key: string, file: string, now: Date): Song {
+export function placeCleaned(song: Song, trackId: string, takeId: string, made: MadeCopy, now: Date): Song {
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track || !cleanActive(track)) return song;
   const playing = new Set(track.clips.map((c) => c.takeId));
   const cleaned: NonNullable<Track['cleaned']> = {};
-  for (const [id, made] of Object.entries(track.cleaned ?? {})) if (playing.has(id)) cleaned[id] = made;
-  if (playing.has(takeId)) cleaned[takeId] = { key, file };
+  for (const [id, was] of Object.entries(track.cleaned ?? {})) if (playing.has(id)) cleaned[id] = was;
+  if (playing.has(takeId)) cleaned[takeId] = made;
   return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, cleaned } : t)), updatedAt: now.toISOString() };
 }
 
@@ -655,7 +700,7 @@ export function placeCleaned(song: Song, trackId: string, takeId: string, key: s
 export function stillCleaning(song: Pick<Song, 'takes' | 'tracks'>, trackIds?: readonly string[]): string | null {
   for (const t of song.tracks) {
     if (trackIds && !trackIds.includes(t.id)) continue;
-    if (cleanWork(song, t).some(({ take, key }) => t.cleaned?.[take.id]?.key !== key && !cleanRefusal(take))) return `${t.name} is still being cleaned. Try again when it's done.`;
+    if (cleanWork(song, t).some(({ take, key }) => t.cleaned?.[take.id]?.key !== key && !cleanRefusal(take, t))) return `${t.name} is still being cleaned. Try again when it's done.`;
   }
   return null;
 }
@@ -693,12 +738,7 @@ export function parseClean(raw: unknown): TrackClean | null {
   };
 }
 
-/** A track's cleaned copies as read from a song file: only well-formed ones in the cleaned folder; null when none. */
+/** A track's cleaned copies as read from a song file: only well-formed ones in the cleaned folders; null when none. */
 export function parseCleaned(raw: unknown): Track['cleaned'] | null {
-  const out: NonNullable<Track['cleaned']> = {};
-  for (const [id, v] of Object.entries(obj(raw))) {
-    const x = obj(v);
-    if (typeof x.key === 'string' && x.key && typeof x.file === 'string' && x.file.startsWith('cleaned/') && !x.file.includes('..')) out[id] = { key: x.key, file: x.file };
-  }
-  return Object.keys(out).length > 0 ? out : null;
+  return parseMadeCopies(raw, 'cleaned');
 }

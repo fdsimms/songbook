@@ -1,5 +1,6 @@
 import { TUNE_ANALYSIS_RATE, TUNE_HOP } from '../core/tune';
 import { hash } from '../core/drums';
+import type { PartRead } from '../core/takeParts';
 
 /**
  * The web preview's pitch for a recording (src/state/notePitch.ts is the app's). There's no engine to
@@ -13,7 +14,7 @@ const cache = new Map<string, Float32Array>();
 /** A major scale's notes from G3, two octaves. */
 const MELODY_NOTES = [55, 57, 59, 60, 62, 64, 66, 67, 69, 71, 72];
 
-export function readPitch(path: string, duration: number, _ensureDownloaded: (path: string) => Promise<void>, onProgress?: (done: number) => void): Promise<Float32Array> {
+export function readPitch(path: string, duration: number, _ensureDownloaded: (path: string) => Promise<void>, onProgress?: (done: number) => void, _reads?: readonly PartRead[] | null): Promise<Float32Array> {
   let pitch = cache.get(path);
   if (!pitch) {
     pitch = madeUpMelody(path, duration);

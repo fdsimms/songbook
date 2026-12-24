@@ -123,34 +123,34 @@ describe('Library', () => {
   it('keeps tuned takes in their own folder, finds them by key and clears out ones no track plays', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);
-    expect(await lib.findTuned(song.id, 'abc')).toBeNull();
+    expect(await lib.findTuned(song.id, 'abc', null)).toBeNull();
     await files.writeText('/tmp/tuned-1.m4a', 'tuned');
-    const old = await lib.importTuned(song.id, '/tmp/tuned-1.m4a', 'abc');
+    const old = await lib.importTuned(song.id, '/tmp/tuned-1.m4a', 'abc', null);
     expect(old).toBe('tuned/abc.m4a');
-    expect(await lib.findTuned(song.id, 'abc')).toBe('tuned/abc.m4a');
+    expect(await lib.findTuned(song.id, 'abc', null)).toBe('tuned/abc.m4a');
     await files.writeText('/tmp/tuned-2.caf', 'tuned again');
-    const kept = await lib.importTuned(song.id, '/tmp/tuned-2.caf', 'def');
+    const kept = await lib.importTuned(song.id, '/tmp/tuned-2.caf', 'def', null);
     expect(await lib.strayRecordings(song)).toEqual([]);
     const track = { ...newTrack('Vocal', NOW), tuned: { t1: { key: 'def', file: kept } } };
     await lib.cleanTuned(addTrack(song, track, NOW));
-    expect(await lib.findTuned(song.id, 'abc')).toBeNull();
-    expect(await lib.findTuned(song.id, 'def')).toBe('tuned/def.caf');
+    expect(await lib.findTuned(song.id, 'abc', null)).toBeNull();
+    expect(await lib.findTuned(song.id, 'def', null)).toBe('tuned/def.caf');
   });
 
   it('keeps cleaned takes in their own folder, finds them by key and clears out ones no track plays', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);
-    expect(await lib.findCleaned(song.id, 'abc')).toBeNull();
+    expect(await lib.findCleaned(song.id, 'abc', null)).toBeNull();
     await files.writeText('/tmp/cleaned-1.m4a', 'cleaned');
-    expect(await lib.importCleaned(song.id, '/tmp/cleaned-1.m4a', 'abc')).toBe('cleaned/abc.m4a');
-    expect(await lib.findCleaned(song.id, 'abc')).toBe('cleaned/abc.m4a');
+    expect(await lib.importCleaned(song.id, '/tmp/cleaned-1.m4a', 'abc', null)).toBe('cleaned/abc.m4a');
+    expect(await lib.findCleaned(song.id, 'abc', null)).toBe('cleaned/abc.m4a');
     await files.writeText('/tmp/cleaned-2.caf', 'cleaned again');
-    const kept = await lib.importCleaned(song.id, '/tmp/cleaned-2.caf', 'def');
+    const kept = await lib.importCleaned(song.id, '/tmp/cleaned-2.caf', 'def', null);
     expect(await lib.strayRecordings(song)).toEqual([]);
     const track = { ...newTrack('Vocal', NOW), cleaned: { t1: { key: 'def', file: kept } } };
     await lib.clearOldCleaned(addTrack(song, track, NOW));
-    expect(await lib.findCleaned(song.id, 'abc')).toBeNull();
-    expect(await lib.findCleaned(song.id, 'def')).toBe('cleaned/def.caf');
+    expect(await lib.findCleaned(song.id, 'abc', null)).toBeNull();
+    expect(await lib.findCleaned(song.id, 'def', null)).toBe('cleaned/def.caf');
   });
 
   it('keeps plugin settings in their own folder and clears out ones no track uses', async () => {

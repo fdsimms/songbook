@@ -22,7 +22,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { type Colors, dim, PaneContext, radius, shadow, size, space, stroke, tabular, tracking, useColors, useWideScale, weight } from './theme';
+import { crossedDetent } from '../core/detents';
 import { fixedInSettingsApp } from '../core/failure';
+import { mayTick } from '../core/faderTouch';
 import { useAnnounced } from './announce';
 import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
@@ -681,6 +683,9 @@ export function Slider({
   // What it was set to before this touch, and whether the touch has moved it yet.
   const before = useRef(value);
   const sliding = useRef(false);
+  // Where the slide last had it, and when it last ticked, for a tick as it passes `resetTo`.
+  const at = useRef(value);
+  const lastTick = useRef(0);
   const latest = useRef({ value, width, onChange, onDone, min, max, resetTo });
   latest.current = { value, width, onChange, onDone, min, max, resetTo };
   // Once a touch has become a slide, the page (and a timeline or mixer around it) is held still, so a
@@ -706,6 +711,7 @@ export function Slider({
         const { width: w, min: lo, max: hi, value: now } = latest.current;
         startValue.current = clampFor(lo + (e.nativeEvent.locationX / w) * (hi - lo));
         before.current = now;
+        at.current = now;
         sliding.current = false;
       },
       onPanResponderMove: (_e, g) => {
@@ -715,7 +721,15 @@ export function Slider({
           sliding.current = true;
           holdScroll(true);
         }
-        latest.current.onChange(clampFor(startValue.current + (g.dx / w) * (hi - lo)));
+        const v = clampFor(startValue.current + (g.dx / w) * (hi - lo));
+        const { resetTo: home } = latest.current;
+        const now = Date.now();
+        if (home !== undefined && crossedDetent(at.current, v, [home]) && mayTick(lastTick.current, now)) {
+          lastTick.current = now;
+          tap();
+        }
+        at.current = v;
+        latest.current.onChange(v);
       },
       onPanResponderRelease: (_e, g) => {
         const { width: w, min: lo, max: hi } = latest.current;
@@ -733,6 +747,7 @@ export function Slider({
           const now = Date.now();
           if (now - lastTap.current < 300) {
             lastTap.current = 0;
+            tap();
             v = clampFor(home);
           } else lastTap.current = now;
         }

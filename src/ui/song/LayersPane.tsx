@@ -1187,7 +1187,7 @@ export function LayersPane({
             style={{ flexGrow: 0 }}
           >
             <View style={{ width, backgroundColor: c.surface }}>
-              <Ruler width={width} pps={pps} grid={song} range={loopRange} rangeLocked={loopLocked} onRange={setLoopRange} onRangeToggle={() => loopRange && setLoop({ ...loopRange, on: !loopRange.on })} onRangeDone={rangeDone} snap={rangeSnap} rangeMinLength={rangeMinLength} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
+              <Ruler width={width} pps={pps} grid={song} range={loopRange} rangeLocked={loopLocked} onRange={setLoopRange} onRangeToggle={() => loopRange && setLoop({ ...loopRange, on: !loopRange.on })} onRangeDone={rangeDone} snap={rangeSnap} snapping={!!snapGrid} rangeMinLength={rangeMinLength} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
               <SectionLane
                 song={song}
                 pps={pps}
@@ -1433,6 +1433,7 @@ function Ruler({
   onRangeToggle,
   onRangeDone,
   snap,
+  snapping,
   rangeMinLength,
   onSeek,
   onSeekDone,
@@ -1452,6 +1453,8 @@ function Ruler({
   /** A drag along the strip is let go. */
   onRangeDone: () => void;
   snap: (t: number) => number;
+  /** Whether Snap is on, so `snap` moves on to steps. */
+  snapping: boolean;
   rangeMinLength: number;
   onSeek: (t: number) => void;
   /** The finger is let go: while the song plays, it goes on from there. */
@@ -1499,9 +1502,9 @@ function Ruler({
   );
   // The loop strip: a drag from an end resizes the range, from its middle moves it, from anywhere else makes a new one, and a tap on it
   // switches it on or off. The strip is its own responder, so the ruler below keeps moving the playhead.
-  const latestRange = useRef({ pps, range, rangeLocked, onRange, onRangeToggle, onRangeDone, snap, rangeMinLength });
-  latestRange.current = { pps, range, rangeLocked, onRange, onRangeToggle, onRangeDone, snap, rangeMinLength };
-  const drag = useRef<{ grab: RangeGrab; t0: number; from: LoopRange | null; moved: boolean }>({ grab: 'new', t0: 0, from: null, moved: false });
+  const latestRange = useRef({ pps, range, rangeLocked, onRange, onRangeToggle, onRangeDone, snap, snapping, rangeMinLength });
+  latestRange.current = { pps, range, rangeLocked, onRange, onRangeToggle, onRangeDone, snap, snapping, rangeMinLength };
+  const drag = useRef<{ grab: RangeGrab; t0: number; from: LoopRange | null; moved: boolean; /** Where it was at the last move. */ at?: LoopRange }>({ grab: 'new', t0: 0, from: null, moved: false });
   const stripResponder = useMemo(() => {
     const finish = () => {
       holdTimeline(false);
@@ -1524,7 +1527,11 @@ function Ruler({
         if (!d.moved && Math.abs(g.dx) < 4) return;
         d.moved = true;
         const { pps: p, snap: sn, rangeMinLength: min } = latestRange.current;
-        latestRange.current.onRange(dragRange(d.grab, d.from, d.t0, d.t0 + g.dx / p, sn, min));
+        const next = dragRange(d.grab, d.from, d.t0, d.t0 + g.dx / p, sn, min);
+        // Snapped, it holds still between steps: a tick as either end lands on another one.
+        if (latestRange.current.snapping && d.at && (steppedOn(d.at.start, next.start) || steppedOn(d.at.end, next.end))) tap();
+        d.at = next;
+        latestRange.current.onRange(next);
       },
       onPanResponderRelease: finish,
       onPanResponderTerminate: finish,

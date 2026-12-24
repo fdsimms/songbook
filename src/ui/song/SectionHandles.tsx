@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View } from 'react-native';
 import { dropTarget } from '../../core/arrange';
+import { edgeTicks } from '../../core/detents';
 import { dragSectionEdge } from '../../core/loop';
 import { formatTenths } from '../../core/timeline';
 import type { SnapGrid } from '../../core/grid';
@@ -35,6 +36,7 @@ export function SectionBlock({
   locked,
   bpm,
   targets,
+  neighbors,
   onSelect,
   onEdit,
   onMove,
@@ -52,6 +54,8 @@ export function SectionBlock({
   bpm: number | null;
   /** Where this section can be moved to (`moveTargets`); empty when it isn't the selected one. */
   targets: { at: number; title: string }[];
+  /** Where the other sections start and end, for a tick as an edge meets one; empty when it isn't the selected one. */
+  neighbors: readonly number[];
   onSelect: () => void;
   onEdit: (changes: Pick<Section, 'start' | 'end'>) => void;
   onMove: (at: number) => void;
@@ -61,11 +65,11 @@ export function SectionBlock({
   const c = useColors();
   const [drag, setDrag] = useState<{ edge: Edge; dx: number } | null>(null);
   const holdTimeline = useScrollHold('across');
-  const lastEdge = useRef<string | null>(null);
+  const lastEdge = useRef(0);
   const [lift, setLift] = useState<number | null>(null);
   const timeline = useTimelineScroll();
-  const latest = useRef({ section, pps, snap, bpm, targets, onEdit, onMove, onSelect, onDragging });
-  latest.current = { section, pps, snap, bpm, targets, onEdit, onMove, onSelect, onDragging };
+  const latest = useRef({ section, pps, snap, bpm, targets, neighbors, onEdit, onMove, onSelect, onDragging });
+  latest.current = { section, pps, snap, bpm, targets, neighbors, onEdit, onMove, onSelect, onDragging };
   const dragged = (edge: Edge, dx: number): Section => {
     const l = latest.current;
     return dragSectionEdge(l.section, edge, dx / l.pps, l.bpm, l.snap);
@@ -77,17 +81,13 @@ export function SectionBlock({
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         holdTimeline(true);
-        lastEdge.current = null;
+        lastEdge.current = latest.current.section[edge];
         setDrag({ edge, dx: 0 });
       },
       onPanResponderMove: (_e, g) => {
-        // A tick each time the edge lands on another beat.
-        const at = dragged(edge, g.dx);
-        const key = `${at.start}:${at.end}`;
-        if (lastEdge.current !== key) {
-          if (lastEdge.current !== null) tap();
-          lastEdge.current = key;
-        }
+        const at = dragged(edge, g.dx)[edge];
+        if (edgeTicks(lastEdge.current, at, !!latest.current.snap, latest.current.neighbors)) tap();
+        lastEdge.current = at;
         setDrag({ edge, dx: g.dx });
       },
       onPanResponderRelease: (_e, g) => {

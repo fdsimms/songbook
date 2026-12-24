@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { canTune, TUNE_ANALYSIS_RATE, TUNE_HOP, snapOf, tuneOf } from '../../core/tune';
+import { canTune, TUNE_ANALYSIS_RATE, TUNE_HOP, notesToHear, snapOf, tuneOf, type TakeToHear } from '../../core/tune';
 import { editOf, findNotes, noteTarget, placeNotes, takeTimeAt } from '../../core/notes';
 import type { Clip, Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
@@ -8,7 +8,7 @@ import { useNotePitch } from '../../state/useNotePitch';
 import type { Change } from '../../state/useSong';
 import { pressPosition } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
-import { NotesEditor, notesFile, type NotesStart } from './NotesEditor';
+import { NotesEditor, type NotesStart } from './NotesEditor';
 import type { PluginPlayback } from './Plugins';
 import { TrackAccent } from './TrackAccent';
 
@@ -77,7 +77,7 @@ export function NotesLaneRow({
       {storage
         ? track.clips.map((clip) => {
             const take = song.takes.find((t) => t.id === clip.takeId);
-            return take && !take.made ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} path={notesFile(song, track, take, storage)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
+            return take && !take.made ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} hear={notesToHear(track, take)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
           })
         : null}
       <TrackAccent song={song} track={track}>
@@ -88,9 +88,9 @@ export function NotesLaneRow({
 }
 
 /** One clip's notes, placed where the clip plays them. */
-function ClipNotes({ song, track, clip, path, duration, storage, pps, color }: { song: Song; track: Track; clip: Clip; path: string; duration: number; storage: Storage; pps: number; color: string }) {
+function ClipNotes({ song, track, clip, hear, duration, storage, pps, color }: { song: Song; track: Track; clip: Clip; hear: TakeToHear; duration: number; storage: Storage; pps: number; color: string }) {
   const c = useColors();
-  const state = useNotePitch(path, duration, storage);
+  const state = useNotePitch(storage.library.path(song.id, hear.file), hear, duration, storage);
   const left = clip.start * pps;
   if (state?.kind !== 'ready') {
     return state?.kind === 'reading' ? (

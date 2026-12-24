@@ -3,7 +3,7 @@ import type { Levels } from './duck';
 import { barOneOf, gridSeconds } from './grid';
 import { replaceClipWith } from './song';
 import { beatUnitOf } from './timeSignature';
-import { MIN_CLIP, fadesOf, playedFile } from './timeline';
+import { MIN_CLIP, fadesOf, playedAudio } from './timeline';
 import type { Clip, Song } from './types';
 
 /**
@@ -343,7 +343,7 @@ export function tightenFiles(song: Song, clipId: string, whole: boolean): string
   const clips = whole ? track.clips : track.clips.filter((c) => c.id === clipId);
   const files = clips.flatMap((c) => {
     const take = song.takes.find((t) => t.id === c.takeId);
-    return take ? [playedFile(track, take)] : [];
+    return take ? [playedAudio(track, take, c).file] : [];
   });
   return [...new Set(files)];
 }
@@ -390,17 +390,21 @@ export function tightenInSong(args: {
   const pieces: Clip[] = [];
   for (const clip of targets) {
     const take = song.takes.find((t) => t.id === clip.takeId);
-    const clipLevels = take ? levels[playedFile(track, take)] : undefined;
-    if (!clipLevels) continue;
-    const r = tightenClip({ clip, levels: clipLevels, bucket: ONSET_BUCKET, bpm: args.bpm, unit: beatUnitOf(song), grid: args.grid, swing: args.swing, strength: args.strength, origin: barOneOf(song), newId: args.newId });
+    const played = take ? playedAudio(track, take, clip) : null;
+    const clipLevels = played ? levels[played.file] : undefined;
+    if (!played || !clipLevels) continue;
+    // Its notes are found where the clip is in the file played, and the pieces put back to where they are in the take.
+    const intoFile = played.offset - clip.offset;
+    const r = tightenClip({ clip: { ...clip, offset: played.offset }, levels: clipLevels, bucket: ONSET_BUCKET, bpm: args.bpm, unit: beatUnitOf(song), grid: args.grid, swing: args.swing, strength: args.strength, origin: barOneOf(song), newId: args.newId });
     result.notes += r.notes;
     if (r.moved === 0) continue;
     result.moved += r.moved;
     result.clips += 1;
     result.furthest = Math.max(result.furthest, r.furthest);
-    song = replaceClipWith(song, clip.id, r.clips, now);
-    made.push({ original: clip, pieces: r.clips });
-    pieces.push(...r.clips);
+    const cut = intoFile === 0 ? r.clips : r.clips.map((c) => ({ ...c, offset: c.offset - intoFile }));
+    song = replaceClipWith(song, clip.id, cut, now);
+    made.push({ original: clip, pieces: cut });
+    pieces.push(...cut);
   }
   return { song, result, made: made.slice(-50), pieces };
 }

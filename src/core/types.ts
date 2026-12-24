@@ -152,7 +152,7 @@ export interface Track {
    * (`cleanKey`), and `file` is where it is (`cleaned/<key>.m4a`). Played in the take's place, or tuned
    * in its place, while `clean` is on. Absent is none made.
    */
-  cleaned?: Record<string, { key: string; file: string }>;
+  cleaned?: Record<string, MadeCopy>;
   /** Pitch correction on everything the track plays (src/core/tune.ts). Absent is none. */
   tune?: TrackTune;
   /**
@@ -160,7 +160,7 @@ export interface Track {
    * (`tuneKey`), and `file` is where it is (`tuned/<key>.m4a`). Played in the take's place while
    * `tune` is on. Absent is none made.
    */
-  tuned?: Record<string, { key: string; file: string }>;
+  tuned?: Record<string, MadeCopy>;
   /** Effect plugins (Audio Units from other apps) on everything the track plays, in the order they play (src/core/plugins.ts). Absent is none. */
   plugins?: TrackPlugin[];
   /**
@@ -264,6 +264,21 @@ export interface NoteEdit {
   move?: number;
   /** Seconds it's made longer (positive) or shorter. Absent is as long as it was sung. */
   lengthen?: number;
+}
+
+/** A stretch of a take, in seconds from its start. */
+export interface TakePart {
+  from: number;
+  to: number;
+}
+
+/** A take's tuned or cleaned copy (`Track.tuned`, `Track.cleaned`). */
+export interface MadeCopy {
+  /** What it was made from. */
+  key: string;
+  file: string;
+  /** For a take too long to make whole: the parts of it the file holds, one after another (src/core/takeParts.ts). Absent is the whole take. */
+  parts?: TakePart[];
 }
 
 /** What's been changed by hand in one take's notes. */

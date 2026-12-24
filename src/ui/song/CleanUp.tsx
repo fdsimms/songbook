@@ -84,7 +84,7 @@ export function TrackCleanUp({ song, track, storage, disabled, onChange }: { son
   return (
     <Effect title="Clean up" help="cleanUp" on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
       <CleanControls settings={clean} found={found} hissLeft={hissLeft} onChange={(s) => onChange({ ...s, on: clean.on })} />
-      <CleanPreview path={first} within={firstTake ? playedStretches(track.clips, firstTake.id) : null} name={track.name} db={firstTake?.db} settings={clean} storage={storage} disabled={disabled} refusal={firstTake ? cleanRefusal(firstTake) : null} />
+      <CleanPreview path={first} within={firstTake ? playedStretches(track.clips, firstTake.id) : null} name={track.name} db={firstTake?.db} settings={clean} storage={storage} disabled={disabled} refusal={firstTake ? cleanRefusal(firstTake, track) : null} />
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (

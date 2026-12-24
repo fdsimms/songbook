@@ -221,18 +221,22 @@ enum Reverb2 {
     ))
   }
 
-  static func set(_ effect: AVAudioUnitEffect, mix: Double, decay: Double, decayHigh: Double, first: Double, last: Double) {
-    let unit = effect.audioUnit
-    func put(_ id: UInt32, _ value: Double) {
-      AudioUnitSetParameter(unit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0)
+  /// Fully wet, as the song reverb's is. A track's is a `BlendedEffectUnit`, given `settings` alone.
+  static func set(_ effect: AVAudioUnitEffect, decay: Double, decayHigh: Double, first: Double, last: Double) {
+    for (id, value) in [(0, 100)] + settings(decay: decay, decayHigh: decayHigh, first: first, last: last) {
+      AudioUnitSetParameter(effect.audioUnit, id, kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0)
     }
-    put(0, max(0, min(100, mix)))
-    // The max delay first, at its top, so a min delay past the old max isn't held back by it.
-    put(3, 1)
-    put(2, max(0.0001, min(1, first)))
-    put(3, max(0.0001, min(1, max(first, last))))
-    put(4, max(0.001, min(20, decay)))
-    put(5, max(0.001, min(20, decayHigh)))
+  }
+
+  /// Everything but the mix, in the order to set it: the max delay first, at its top, so a min delay past the old max isn't held back by it.
+  static func settings(decay: Double, decayHigh: Double, first: Double, last: Double) -> [(AudioUnitParameterID, Double)] {
+    [
+      (3, 1),
+      (2, max(0.0001, min(1, first))),
+      (3, max(0.0001, min(1, max(first, last)))),
+      (4, max(0.001, min(20, decay))),
+      (5, max(0.001, min(20, decayHigh))),
+    ]
   }
 }
 
@@ -556,7 +560,7 @@ final class SongReverbBus {
     // its own, so turning it down turns the whole return down. A mixer's volume stops at 1, hence 0 dB at most.
     reverb.bypass = !r.on
     bus.outputVolume = r.on ? Float(max(0, min(1, r.level))) : 0
-    Reverb2.set(reverb, mix: 100, decay: r.decay, decayHigh: r.decayHigh, first: r.firstReflection, last: r.lastReflection)
+    Reverb2.set(reverb, decay: r.decay, decayHigh: r.decayHigh, first: r.firstReflection, last: r.lastReflection)
     echo.bypass = !r.echoOn
     echoBus.outputVolume = r.echoOn ? Float(max(0, min(1, r.echoLevel))) : 0
     echo.wetDryMix = 100
@@ -574,10 +578,11 @@ final class SongReverbBus {
 /// `input`, then go through its plugins that are on and open (`setPlugins`), each followed by a mixer
 /// that turns its sound back into the chain's format, and its effects (EQ, the gate, compression, the
 /// de-esser, saturation, distortion, the filter, echo and reverb), all in the order `MixRecord.order` gives (`rewire`), then
-/// `trim` and `output` for its level and pan, into `destination` (the transport's music mixer, or an
+/// `seat` for its level and pan, and `output`, into `destination` (the transport's music mixer, or an
 /// export's main mixer), and from `output` through `send` into the song reverb and through `echoSend`
 /// into the song echo as well.
-/// Apple's effects are always in place and bypassed while off; the app's own are wired in only while on
+/// Apple's effects are always in place and bypassed while off, and so are the echo, reverb and distortion the
+/// app mixes in itself (BlendedEffect.swift); the rest of the app's own are wired in only while on
 /// (`switched`). `apply` only sets what it's given.
 final class TrackChain {
   let input = AVAudioMixerNode()
@@ -602,15 +607,14 @@ final class TrackChain {
   let doubler = ModulationUnit.make(.doubler)
   let tremolo = ModulationUnit.make(.tremolo)
   let phaser = ModulationUnit.make(.phaser)
-  let distortion = AVAudioUnitDistortion()
+  /// Apple's, mixed in by the app so a change of amount glides (BlendedEffect.swift).
+  let distortion = BlendedEffectUnit.make(.distortion)
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
-  let echo = AVAudioUnitDelay()
-  let reverb = Reverb2.make()
-  /// The part of the level above unity, as the EQ's overall gain with its one band off: a mixer's
-  /// volume stops at 1. Never bypassed. Unconfirmed without a build: that `globalGain` applies with
-  /// every band bypassed. If a volume past 0 dB sounds no louder, this is why.
-  let trim = AVAudioUnitEQ(numberOfBands: 1)
+  let echo = BlendedEffectUnit.make(.echo)
+  let reverb = BlendedEffectUnit.make(.reverb)
+  /// The track's volume, up to +24 dB, and its pan (TrackLevel.swift).
+  let seat = TrackLevelUnit.make()
   let output = AVAudioMixerNode()
   /// Silent, from `input` to `output`: keeps the players connected while `rewire` changes what's between.
   let keep = AVAudioMixerNode()
@@ -659,7 +663,7 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine || keepingTime }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, trim, output, keep, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, seat, output, keep, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
@@ -701,8 +705,8 @@ final class TrackChain {
     self.format = format
     self.destination = destination
     for node in nodes { engine.attach(node) }
-    // From input to trim is `rewire`'s, in the usual order until `apply` gives another.
-    engine.connect(trim, to: output, format: format)
+    // From input to seat is `rewire`'s, in the usual order until `apply` gives another.
+    engine.connect(seat, to: output, format: format)
     keep.outputVolume = 0
     engine.connect(keep, to: output, fromBus: 0, toBus: output.nextAvailableInputBus, format: format)
     // To the mix and to the song reverb at once.
@@ -714,11 +718,7 @@ final class TrackChain {
     ToneEq.setUp(eq)
     filter.bands[0].filterType = .resonantLowPass
     filter.bands[0].bypass = false
-    distortion.bypass = true
     filter.bypass = true
-    trim.bands[0].bypass = true
-    trim.bypass = false
-    trim.globalGain = 0
     gate.bypass = true
     compressor.bypass = true
     rewire()
@@ -871,7 +871,7 @@ final class TrackChain {
     }
   }
 
-  /// Wires input, the effects and the plugins that are on and open, in `order`, then trim. Unconfirmed
+  /// Wires input, the effects and the plugins that are on and open, in `order`, then the seat. Unconfirmed
   /// without a build: that changing these connections while the engine runs (a plugin switched on
   /// mid-song, a step moved in the Order list) is heard as no more than a moment's gap. AVAudioEngine
   /// allows connections to change while it runs; how it sounds isn't known.
@@ -911,7 +911,7 @@ final class TrackChain {
       engine.connect(unit, to: slot.after, format: formats.output)
       last = slot.after
     }
-    link(trim, format)
+    link(seat, format)
     if let first = first {
       LiveWiring.join(input, to: [AVAudioConnectionPoint(node: first.node, bus: 0)], keeping: keep, engine: engine, format: first.format)
     }
@@ -919,7 +919,7 @@ final class TrackChain {
 
   /// The effects that are turned on, by the names `order` uses.
   private var active: Set<String> = []
-  /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects stay wired in
+  /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects (BlendedEffect.swift's too) stay wired in
   /// and are bypassed instead; turning one of these on or off while playing rewires the chain (`rewire`).
   private static let switched: Set<String> = ["transientShaper", "deEsser", "autoWah", "saturation", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
@@ -933,7 +933,7 @@ final class TrackChain {
     gain = max(0, m.gain)
     line = m.volumeLine.count % 2 == 0 ? m.volumeLine : []
     level(at: levelAt)
-    output.pan = Float(max(-1, min(1, m.pan)))
+    TrackLevelUnit.setPan(seat, m.pan)
     send.outputVolume = Float(max(0, min(1, m.send)))
     echoSend.outputVolume = Float(max(0, min(1, m.echoSend)))
     let pairs: ([Double]) -> [Double] = { $0.count % 2 == 0 ? $0 : [] }
@@ -1003,13 +1003,12 @@ final class TrackChain {
     ModulationUnit.set(tremolo, on: m.tremoloOn, amount: m.tremoloAmount, period: m.tremoloPeriod, option: m.tremoloChoppy)
     ModulationUnit.set(phaser, on: m.phaserOn, amount: m.phaserAmount, period: m.phaserPeriod, option: false)
 
-    distortion.bypass = !m.distortionOn
-    // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
-    if distortionPreset != m.distortionPreset {
+    if m.distortionOn, distortionPreset != m.distortionPreset {
       distortionPreset = m.distortionPreset
-      distortion.loadFactoryPreset(Self.distortionPreset(m.distortionPreset))
+      BlendedEffectUnit.load(distortion, preset: Self.distortionPreset(m.distortionPreset))
     }
-    distortion.wetDryMix = Float(max(0, min(100, m.distortionMix)))
+    BlendedEffectUnit.setMix(distortion, m.distortionMix)
+    BlendedEffectUnit.set(distortion, on: m.distortionOn)
 
     filter.bypass = !m.filterOn
     // Unconfirmed without a build: Apple's docs list bandwidth as the setting for a resonant low-pass,
@@ -1022,14 +1021,16 @@ final class TrackChain {
     // Still, the cutoff is the brightness; sweeping, the transport sets it (`sweep(at:)`).
     if !sweeping { filter.bands[0].frequency = Float(sweepHigh) }
 
-    echo.bypass = !m.echoOn
-    echo.delayTime = max(0, min(2, m.echoTime))
-    echo.feedback = Float(max(-100, min(100, m.echoFeedback)))
-    echo.wetDryMix = Float(max(0, min(100, m.echoMix)))
-    echo.lowPassCutoff = Float(max(10, min(20000, m.echoLowPass)))
+    // AudioUnitParameters.h's kDelayParam_...: 1 the time (s), 2 the feedback (%), 3 the low-pass (Hz).
+    BlendedEffectUnit.set(echo, 1, max(0, min(2, m.echoTime)))
+    BlendedEffectUnit.set(echo, 2, max(-100, min(100, m.echoFeedback)))
+    BlendedEffectUnit.set(echo, 3, max(10, min(20000, m.echoLowPass)))
+    BlendedEffectUnit.setMix(echo, m.echoMix)
+    BlendedEffectUnit.set(echo, on: m.echoOn)
 
-    reverb.bypass = !m.reverbOn
-    Reverb2.set(reverb, mix: m.reverbMix, decay: m.reverbDecay, decayHigh: m.reverbDecayHigh, first: m.reverbFirstReflection, last: m.reverbLastReflection)
+    for (id, value) in Reverb2.settings(decay: m.reverbDecay, decayHigh: m.reverbDecayHigh, first: m.reverbFirstReflection, last: m.reverbLastReflection) { BlendedEffectUnit.set(reverb, id, value) }
+    BlendedEffectUnit.setMix(reverb, m.reverbMix)
+    BlendedEffectUnit.set(reverb, on: m.reverbOn)
 
     // A line sets its effect's setting in place of what was just set, from where the timeline is.
     effectLines(at: levelAt)
@@ -1051,11 +1052,9 @@ final class TrackChain {
   /// `nativeEffectLines`, read as `lineDb` reads the volume line). The filter's line moves the top of
   /// its sweep, the bottom `filterSweepOctaves` under it, as src/core/effects.ts `nativeEffects` places it.
   func effectLines(at t: Double) {
-    if reverbLine.count >= 2 {
-      AudioUnitSetParameter(reverb.audioUnit, 0, kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(0, min(100, Self.lineDb(reverbLine, at: t)))), 0)
-    }
-    if echoLine.count >= 2 { echo.wetDryMix = Float(max(0, min(100, Self.lineDb(echoLine, at: t)))) }
-    if distortionLine.count >= 2 { distortion.wetDryMix = Float(max(0, min(100, Self.lineDb(distortionLine, at: t)))) }
+    if reverbLine.count >= 2 { BlendedEffectUnit.setMix(reverb, Self.lineDb(reverbLine, at: t)) }
+    if echoLine.count >= 2 { BlendedEffectUnit.setMix(echo, Self.lineDb(echoLine, at: t)) }
+    if distortionLine.count >= 2 { BlendedEffectUnit.setMix(distortion, Self.lineDb(distortionLine, at: t)) }
     if saturationLine.count >= 2 { SaturationUnit.setDrive(saturation, Self.lineDb(saturationLine, at: t)) }
     if chorusLine.count >= 2 { ModulationUnit.setAmount(chorus, Self.lineDb(chorusLine, at: t)) }
     if doublerLine.count >= 2 { ModulationUnit.setAmount(doubler, Self.lineDb(doublerLine, at: t)) }
@@ -1092,23 +1091,15 @@ final class TrackChain {
   /// Sets the pan and the sends for timeline time `t` from their lines, where they have one
   /// (src/core/lines.ts `lineValueAt`, the same formula as `lineDb`).
   func panAndSend(at t: Double) {
-    if panLine.count >= 2 { output.pan = Float(max(-1, min(1, Self.lineDb(panLine, at: t)))) }
+    if panLine.count >= 2 { TrackLevelUnit.setPan(seat, Self.lineDb(panLine, at: t)) }
     if sendLine.count >= 2 { send.outputVolume = Float(max(0, min(1, Self.lineDb(sendLine, at: t)))) }
     if echoSendLine.count >= 2 { echoSend.outputVolume = Float(max(0, min(1, Self.lineDb(echoSendLine, at: t)))) }
   }
 
-  /// Sets the level for timeline time `t`: the track's gain times its volume line there, the part up
-  /// to 1 on the mixer and the rest on `trim`, up to +24 dB in all.
+  /// Sets the level for timeline time `t`: the track's gain times its volume line there, up to +24 dB in all.
   func level(at t: Double) {
     levelAt = t
-    let g = max(0, min(pow(10, 24.0 / 20), gain * pow(10, Self.lineDb(line, at: t) / 20)))
-    if g <= 1 {
-      output.outputVolume = Float(g)
-      if trim.globalGain != 0 { trim.globalGain = 0 }
-    } else {
-      output.outputVolume = 1
-      trim.globalGain = Float(20 * log10(g))
-    }
+    TrackLevelUnit.setGain(seat, gain * pow(10, Self.lineDb(line, at: t) / 20))
   }
 
   /// The line's dB at timeline time `t`, from its points (time, dB, time, dB...): the same formula as
@@ -1170,6 +1161,9 @@ struct SegmentRecord: Record {
   @Field var length: Double = 0
   @Field var gainFrom: Double = 1
   @Field var gainTo: Double = 1
+
+  /// As `scheduleSegment` (SegmentPlayer.swift) takes it.
+  var played: PlayedSegment { PlayedSegment(at: at, offset: offset, length: length, gainFrom: gainFrom, gainTo: gainTo) }
 }
 
 /// Another arrangement for what's playing to turn into (`rearrange`), worked out by src/core/run.ts `rearranged`.
@@ -1359,7 +1353,7 @@ public class SongAudioModule: Module {
   private var songReverb: SongReverbBus?
   /// The whole mix's EQ and Glue the chains and the song reverb go through, made fresh with them by `load`.
   private var wholeMix: WholeMixBus?
-  private var clips: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
+  private var clips: [(player: AVAudioPlayerNode, stage: AVAudioUnit?, file: AVAudioFile, clip: ClipRecord)] = []
   /// Players a `rearrange` put others in the place of, still holding their queues until they are let go, so a
   /// stop in between stops them too.
   private var retiring: [ClipLeaving] = []
@@ -1635,13 +1629,12 @@ public class SongAudioModule: Module {
 
     /// Changes clips' own volumes while playing or stopped (the Clip volume buttons). A clip is found among
     /// the loaded ones by track, file, start and offset; one that isn't there (moved since the load) is
-    /// left, since the next load brings it in. Unconfirmed without a device: that `globalGain` set on a
-    /// stage in a running engine is heard at once, with no click.
+    /// left, since the next load brings it in.
     AsyncFunction("setClipGains") { (clips: [ClipRecord]) in
       for c in clips where c.gain > 0 {
         for loaded in self.clips where loaded.clip.trackId == c.trackId && loaded.clip.path == c.path
           && abs(loaded.clip.start - c.start) < 1e-6 && abs(loaded.clip.offset - c.offset) < 1e-6 {
-          loaded.stage?.globalGain = Float(20 * log10(c.gain))
+          if let stage = loaded.stage { TrackLevelUnit.setGain(stage, c.gain) }
         }
       }
     }.runOnQueue(.main)
@@ -2788,7 +2781,7 @@ public class SongAudioModule: Module {
     for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
       guard segment.clip >= 0, segment.clip < clips.count else { continue }
       let (player, _, file, _) = clips[segment.clip]
-      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
+      try scheduleSegment(segment.played, on: player, from: file, startAt: startAt, faded: faded)
     }
   }
 
@@ -2828,7 +2821,7 @@ public class SongAudioModule: Module {
     reanchor()
     // `at` is in the new run's time, which is `shift` on from the one playing.
     let host = try leadTo(plan.at - plan.shift)
-    var next: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
+    var next: [(player: AVAudioPlayerNode, stage: AVAudioUnit?, file: AVAudioFile, clip: ClipRecord)] = []
     var fresh: [ClipLeaving] = []
     var going = Set(clips.indices)
     do {
@@ -2849,7 +2842,7 @@ public class SongAudioModule: Module {
         fresh.append(ClipLeaving(player: player, stage: stage))
         connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
         for segment in (segments[i] ?? []).sorted(by: { $0.at < $1.at }) {
-          try Self.schedule(segment, on: player, from: file, startAt: plan.at, faded: faded)
+          try scheduleSegment(segment.played, on: player, from: file, startAt: plan.at, faded: faded)
         }
         next.append((player, stage, file, record))
       }
@@ -2876,8 +2869,7 @@ public class SongAudioModule: Module {
       }
     }
     for (i, kept) in plan.kept.enumerated() where kept >= 0 && plan.clips[i].gain > 0 {
-      let gain = Float(20 * log10(plan.clips[i].gain))
-      if let stage = next[i].stage, stage.globalGain != gain { stage.globalGain = gain }
+      if let stage = next[i].stage { TrackLevelUnit.setGain(stage, plan.clips[i].gain) }
     }
     clips = next
     if plan.shift != 0 {
@@ -3674,57 +3666,6 @@ public class SongAudioModule: Module {
     }
   }
 
-  /// Queues one segment on its player, to start `segment.at - startAt` seconds after the player does
-  /// (the part before `startAt` is skipped). A segment at full level plays straight from the file; one
-  /// that ramps (a piece of a fade, src/core/loop.ts `withFades`) is read into memory and scaled. Fade
-  /// pieces are short, so that's never much. They're read through a file of their own, since the
-  /// player may be reading `file` for the segments queued before.
-  ///
-  /// A loop hands over every pass up front (up to 200), and each pass repeats the same fade pieces, so
-  /// a scaled piece is kept in `faded` and queued again for the next pass rather than read and scaled
-  /// once per pass: that was a file opened and a buffer held for every piece of every pass. Queuing
-  /// one buffer many times on a player is what the metronome's clicks already do.
-  static func schedule(_ segment: SegmentRecord, on player: AVAudioPlayerNode, from file: AVAudioFile, startAt: Double, faded: FadedPieces) throws {
-    let rate = file.processingFormat.sampleRate
-    if segment.at + segment.length <= startAt || segment.length <= 0 { return }
-    let into = max(0, startAt - segment.at)
-    let first = AVAudioFramePosition((segment.offset + into) * rate)
-    let available = file.length - first
-    let count = min(AVAudioFramePosition((segment.length - into) * rate), available)
-    if first < 0 || count <= 0 { return }
-    let when = AVAudioTime(sampleTime: AVAudioFramePosition(max(0, segment.at - startAt) * rate), atRate: rate)
-    if segment.gainFrom == 1 && segment.gainTo == 1 {
-      player.scheduleSegment(file, startingFrame: first, frameCount: AVAudioFrameCount(count), at: when)
-      return
-    }
-    let step = (segment.gainTo - segment.gainFrom) / max(1, segment.length * rate)
-    // The level where playback joins the segment, which is partway in when `startAt` falls inside it.
-    let start = segment.gainFrom + step * into * rate
-    let key = "\(file.url.path)|\(first)|\(count)|\(start)|\(step)"
-    if let kept = faded.buffers[key] {
-      player.scheduleBuffer(kept, at: when)
-      return
-    }
-    let reader = try AVAudioFile(forReading: file.url)
-    guard let buffer = AVAudioPCMBuffer(pcmFormat: reader.processingFormat, frameCapacity: AVAudioFrameCount(count)) else { return }
-    reader.framePosition = first
-    try reader.read(into: buffer, frameCount: AVAudioFrameCount(count))
-    if let data = buffer.floatChannelData {
-      let frames = Int(buffer.frameLength)
-      for ch in 0..<Int(reader.processingFormat.channelCount) {
-        let samples = data[ch]
-        for i in 0..<frames { samples[i] *= Float(start + step * Double(i)) }
-      }
-    }
-    faded.buffers[key] = buffer
-    player.scheduleBuffer(buffer, at: when)
-  }
-
-  /// The fade pieces already read and scaled for one play or mixdown (`schedule`), by file, range and level.
-  final class FadedPieces {
-    var buffers: [String: AVAudioPCMBuffer] = [:]
-  }
-
   // MARK: - Cutting a file
 
   static func extract(path: String, from: Double, length: Double) throws -> String {
@@ -3825,7 +3766,7 @@ public class SongAudioModule: Module {
     let faded = FadedPieces()
     for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
       guard segment.clip >= 0, segment.clip < loaded.count, let entry = loaded[segment.clip] else { continue }
-      try schedule(segment, on: entry.player, from: entry.file, startAt: 0, faded: faded)
+      try scheduleSegment(segment.played, on: entry.player, from: entry.file, startAt: 0, faded: faded)
     }
 
     try engine.start()

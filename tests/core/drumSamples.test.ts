@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cleanSample, rowsField, soundLabel, soundsIn } from '../../src/core/drumRows';
-import { chokersFor, chokeTimes, panGain, panLabel, panned, shapeSample, shapedSeconds, tuneLabel, type DrumVoicing } from '../../src/core/drumSamples';
+import { chokersFor, chokeTimes, panLabel, panned, shapeSample, shapedSeconds, tuneLabel, type DrumVoicing } from '../../src/core/drumSamples';
 import { PLAIN_BASS, drumsKey, renderDrums, type DrumHit } from '../../src/core/drums';
 import type { DrumSample, Drums, DrumSound } from '../../src/core/types';
 
@@ -47,10 +47,14 @@ describe('shapeSample', () => {
 
 describe('pan', () => {
   it('leaves the middle alone and turns one side down', () => {
-    expect([panGain(0, 0), panGain(0, 1)]).toEqual([1, 1]);
-    expect([panGain(-1, 0), panGain(-1, 1)]).toEqual([1, 0]);
-    const [left, right] = panned([Float32Array.of(0.5)], 0.5);
-    expect([left[0], right[0]]).toEqual([0.25, 0.5]);
+    const sound = [Float32Array.of(0.5)];
+    expect(panned(sound, 0)).toBe(sound);
+    expect(panned(sound, -1).map((c) => c[0])).toEqual([0.5, 0]);
+    expect(panned(sound, 0.5).map((c) => c[0])).toEqual([0.25, 0.5]);
+  });
+
+  it('keeps what a stereo sound has only on the side it is panned away from', () => {
+    expect(panned([Float32Array.of(0.5), Float32Array.of(0)], 1).map((c) => c[0])).toEqual([0, 0.25]);
   });
 
   it('reads as a side and how far', () => {
@@ -95,6 +99,14 @@ describe('rendering with your own sounds', () => {
     expect(out).toHaveLength(2);
     expect(peak(out[0])).toBeGreaterThan(0.2);
     expect(peak(out[1])).toBe(0);
+  });
+
+  it('keeps both sides of a stereo sound to one side, at every hit', () => {
+    const voices: DrumVoicing = { rows: rows({ pan: 1 }), samples: new Map([[own, [ones(0.25), new Float32Array(ones(0.25).length)]]]) };
+    const out = render([{ sound: own, at: 0, level: 2 }, { sound: own, at: 0.5, level: 2 }], voices);
+    expect(peak(out[0])).toBe(0);
+    const middle = render([{ sound: own, at: 0, level: 2 }], voicing(rows()));
+    for (const at of [0, RATE / 2]) expect(peak(out[1].slice(at, at + 1000))).toBeCloseTo(peak(middle[0]) / 2, 2);
   });
 
   it('plays nothing for a row whose sample was not read', () => {

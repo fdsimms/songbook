@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { cleanRefusal, cleanWork, placeCleaned } from '../core/clean';
 import { errorDetail } from '../core/failure';
-import type { Song } from '../core/types';
-import { renderCleaned } from './clean';
+import type { MadeCopy, Song } from '../core/types';
+import { writeCleaned } from './clean';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
-import { writeAudio } from './samples';
 import type { Change } from './useSong';
 
 /**
@@ -88,29 +87,27 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
         // Shown on the jobs list while it's made (src/state/jobs.ts); nothing is left there when it works.
         let job: RunningJob | null = null;
         try {
-          let file = await storage.library.findCleaned(now.id, key);
+          let file = await storage.library.findCleaned(now.id, key, wanted.parts);
           if (!file) {
-            const refusal = cleanRefusal(wanted.take);
+            const refusal = cleanRefusal(wanted.take, track);
             if (refusal) {
               status.set(trackId, { making: false, failed: refusal });
               continue;
             }
             status.set(trackId, { making: true });
             job = beginJob({ kind: 'cleanTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
-            const out = await renderCleaned(storage.library.path(now.id, wanted.take.file), track.clean, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped });
-            if (stopped) return job.cancel();
-            const temp = await writeAudio(out.channels, out.rate);
-            file = await storage.library.importCleaned(now.id, temp, key);
+            const temp = await writeCleaned(storage.library.path(now.id, wanted.take.file), wanted.parts, track.clean, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped });
+            file = await storage.library.importCleaned(now.id, temp, key, wanted.parts);
           }
           present.current.add(key);
-          const made = file;
+          const made: MadeCopy = { key, file, ...(wanted.parts ? { parts: wanted.parts } : {}) };
           change(
             (s) => {
               // Only if the track still wants this copy: its settings or clips may have changed meanwhile.
               const t = s.tracks.find((x) => x.id === trackId);
               if (!t || !cleanWork(s, t).some((w) => w.take.id === takeId && w.key === key)) return s;
-              if (t.cleaned?.[takeId]?.key === key && t.cleaned[takeId].file === made) return s;
-              return placeCleaned(s, trackId, takeId, key, made, new Date());
+              if (t.cleaned?.[takeId]?.key === key && t.cleaned[takeId].file === made.file) return s;
+              return placeCleaned(s, trackId, takeId, made, new Date());
             },
             { now: true, history: false },
           );

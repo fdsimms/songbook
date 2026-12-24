@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
 import { placeTuned, tuneRefusal, tuneWork } from '../core/tune';
-import type { Song } from '../core/types';
+import type { MadeCopy, Song } from '../core/types';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
-import { writeAudio } from './samples';
-import { renderTuned } from './tune';
+import { writeTuned } from './tune';
 import type { Change } from './useSong';
 
 /**
@@ -90,9 +89,9 @@ export function useTune(song: Song | null, change: Change, storage: Storage | nu
         // Shown on the jobs list while it's made (src/state/jobs.ts); nothing is left there when it works.
         let job: RunningJob | null = null;
         try {
-          let file = await storage.library.findTuned(now.id, key);
+          let file = await storage.library.findTuned(now.id, key, wanted.reads);
           if (!file) {
-            const refusal = tuneRefusal(wanted.take);
+            const refusal = tuneRefusal(wanted.take, track);
             if (refusal) {
               status.set(trackId, { making: false, failed: refusal });
               continue;
@@ -101,20 +100,18 @@ export function useTune(song: Song | null, change: Change, storage: Storage | nu
             job = beginJob({ kind: 'tuneTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
             // Reading and decoding the file reports nothing, so start at 0% instead of showing a bar with no fill.
             job.progress(0);
-            const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped }, track.tune.notes?.[takeId]);
-            if (stopped) return job.cancel();
-            const temp = await writeAudio(out.channels, out.rate);
-            file = await storage.library.importTuned(now.id, temp, key);
+            const temp = await writeTuned(storage.library.path(now.id, wanted.file), wanted.reads, wanted.take.duration, track.tune, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped }, track.tune.notes?.[takeId]);
+            file = await storage.library.importTuned(now.id, temp, key, wanted.reads);
           }
           present.current.add(key);
-          const made = file;
+          const made: MadeCopy = { key, file, ...(wanted.reads ? { parts: wanted.reads.map(({ from, to }) => ({ from, to })) } : {}) };
           change(
             (s) => {
               // Only if the track still wants this copy: its settings or clips may have changed meanwhile.
               const t = s.tracks.find((x) => x.id === trackId);
               if (!t || !tuneWork(s, t).some((w) => w.take.id === takeId && w.key === key)) return s;
-              if (t.tuned?.[takeId]?.key === key && t.tuned[takeId].file === made) return s;
-              return placeTuned(s, trackId, takeId, key, made, new Date());
+              if (t.tuned?.[takeId]?.key === key && t.tuned[takeId].file === made.file) return s;
+              return placeTuned(s, trackId, takeId, made, new Date());
             },
             { now: true, history: false },
           );

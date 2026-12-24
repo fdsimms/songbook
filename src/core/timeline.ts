@@ -15,6 +15,7 @@ import { takeDbOf } from './boost';
 import { trackLines, type Levels } from './duck';
 import { groupOf } from './groups';
 import { placedFades } from './fades';
+import { placeInCopy } from './takeParts';
 
 /**
  * The arithmetic of the layered timeline, kept here rather than in Swift so it can be tested.
@@ -139,12 +140,22 @@ export interface ScheduledClip {
 }
 
 /**
- * The file a track plays for `take`: its tuned copy while pitch correction is on and one has been made
- * (src/core/tune.ts, made from the cleaned copy while Clean up is on), else its cleaned copy while Clean
- * up is on and one has been made (src/core/clean.ts), or the take's own.
+ * The file a track plays for `clip` of `take`, and where in it the clip's audio starts: the take's tuned
+ * copy while pitch correction is on and one has been made (src/core/tune.ts, made from the cleaned copy
+ * while Clean up is on), else its cleaned copy while Clean up is on and one has been made
+ * (src/core/clean.ts), or the take's own. A copy of a long take that doesn't hold what the clip plays
+ * (src/core/takeParts.ts), as just after the clip is made longer, is passed over until it's made again.
  */
-export function playedFile(track: Pick<Track, 'tune' | 'tuned' | 'clean' | 'cleaned' | 'drums' | 'reference'>, take: Pick<Take, 'id' | 'file'>): string {
-  return (track.tune?.on && track.tuned?.[take.id]?.file) || (cleanActive(track) && track.cleaned?.[take.id]?.file) || take.file;
+export function playedAudio(
+  track: Pick<Track, 'tune' | 'tuned' | 'clean' | 'cleaned' | 'drums' | 'reference'>,
+  take: Pick<Take, 'id' | 'file'>,
+  clip: Pick<Clip, 'offset' | 'length'>,
+): { file: string; offset: number } {
+  for (const copy of [track.tune?.on && track.tuned?.[take.id], cleanActive(track) && track.cleaned?.[take.id]]) {
+    const offset = copy ? placeInCopy(copy, clip) : null;
+    if (copy && offset !== null) return { file: copy.file, offset };
+  }
+  return { file: take.file, offset: clip.offset };
 }
 
 export function scheduleOf(song: Song): ScheduledClip[] {
@@ -155,7 +166,7 @@ export function scheduleOf(song: Song): ScheduledClip[] {
       const take = takes.get(c.takeId);
       if (!take || c.length <= 0) continue;
       const gain = clipGain(c, take);
-      out.push({ trackId: track.id, file: playedFile(track, take), start: c.start, offset: c.offset, length: c.length, ...placedFades(track, c), ...(gain !== 1 ? { gain } : {}) });
+      out.push({ trackId: track.id, ...playedAudio(track, take, c), start: c.start, length: c.length, ...placedFades(track, c), ...(gain !== 1 ? { gain } : {}) });
     }
   }
   return out;

@@ -18,6 +18,7 @@ import { SectionBlock } from './SectionHandles';
 export const SECTION_H = 30;
 
 const NO_TARGETS: { at: number; title: string }[] = [];
+const NO_NEIGHBORS: number[] = [];
 
 /**
  * The strip of sections above the tracks: one block per section, where it sits on the timeline.
@@ -55,6 +56,7 @@ export function SectionLane({
   const c = useColors();
   const colors = useMemo(() => sectionColorIndexes(song.sections, sectionColors.length), [song.sections]);
   const targets = useMemo(() => (selectedId ? moveTargets(song, selectedId, songLength(song)) : []), [song, selectedId]);
+  const neighbors = useMemo(() => song.sections.flatMap((s) => (s.id === selectedId ? [] : [s.start, s.end])), [song.sections, selectedId]);
   return (
     <Pressable
       accessibilityLabel="Sections"
@@ -73,6 +75,7 @@ export function SectionLane({
           locked={locked}
           bpm={song.bpm}
           targets={s.id === selectedId ? targets : NO_TARGETS}
+          neighbors={s.id === selectedId ? neighbors : NO_NEIGHBORS}
           onSelect={() => onSelect(s.id === selectedId ? null : s.id)}
           onEdit={(changes) => onEdit(s.id, changes)}
           onMove={(at) => onMove(s.id, at)}

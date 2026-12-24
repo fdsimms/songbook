@@ -73,7 +73,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     id: 'pan',
     name: 'Left and right',
     where: `${TRACK} (at the top of the panel), or the yellow knob at the right of the track's row and on its strip in the mixer. Double-tap it to center.`,
-    does: 'Where the track sits between the left and right speakers. Moving parts away from the center makes room for what stays there.',
+    does: 'Where the track sits between the left and right speakers. Moving parts away from the center makes room for what stays there. A stereo track moves as a whole: all the way over, both its sides are heard from that side.',
     shown: [S('Left and right', 'ui/song/OverTheSong.tsx'), S('Pan', 'ui/song/Mixer.tsx')],
   },
   {

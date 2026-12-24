@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreMIDI
 
-// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift) in a
+// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift, TrackLevel.swift, BlendedEffect.swift) in a
 // real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
@@ -10,7 +10,9 @@ import CoreMIDI
 // then plays drum hits (Hits.swift) and fails when one is late, cut off by the next or doesn't end;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
 // then changes what plays while it plays, as an edit does (ClipPlayer.swift, Clicks.swift), and fails when a clip that stays stops, the
-// one taken away is still heard, or the clicks don't change over; and passes samples through the live monitor's ring (LiveMonitor.swift);
+// one taken away is still heard, or the clicks don't change over; plays a clip cut in pieces (SegmentPlayer.swift) and fails when a sample is missed or heard twice; and passes samples through the live monitor's ring (LiveMonitor.swift);
+// then plays a volume and pan (TrackLevel.swift) and fails when a side of a stereo sound is lost or a change is heard as a step;
+// then plays Apple's echo, reverb and distortion as the app mixes them in (BlendedEffect.swift) and fails when one isn't what Apple's own mix plays, or a change of amount is heard as a step;
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
@@ -78,8 +80,28 @@ let cases: [Case] = [
   Case(name: "chorus", make: { ModulationUnit.make(.chorus) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
   Case(name: "doubler", make: { ModulationUnit.make(.doubler) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0, option: true) }),
   Case(name: "tremolo", make: { ModulationUnit.make(.tremolo) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0.5, option: false) }),
+  Case(name: "volume and pan", make: { TrackLevelUnit.make() }, set: { TrackLevelUnit.setGain($0, $1 ? 2 : 1); TrackLevelUnit.setPan($0, $1 ? 0.5 : 0) }),
+  Case(name: "echo", make: { BlendedEffectUnit.make(.echo) }, set: { BlendedEffectUnit.setMix($0, 50); BlendedEffectUnit.set($0, on: $1) }),
+  Case(name: "reverb", make: { BlendedEffectUnit.make(.reverb) }, set: { BlendedEffectUnit.setMix($0, 50); BlendedEffectUnit.set($0, on: $1) }),
+  Case(name: "distortion", make: { BlendedEffectUnit.make(.distortion) }, set: { BlendedEffectUnit.load($0, preset: .multiDistortedSquared); BlendedEffectUnit.setMix($0, 50); BlendedEffectUnit.set($0, on: $1) }),
   Case(name: "phaser", make: { ModulationUnit.make(.phaser) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
 ]
+
+/// The input a unit of the app's own pulls, or nil for anyone else's. One at a time: as one long expression the compiler gave up on it.
+func pulledBy(_ au: AUAudioUnit) -> PulledInput? {
+  switch au {
+  case let unit as DeEsserUnit: return unit.pulled
+  case let unit as WidthUnit: return unit.pulled
+  case let unit as SaturationUnit: return unit.pulled
+  case let unit as BitcrusherUnit: return unit.pulled
+  case let unit as TransientShaperUnit: return unit.pulled
+  case let unit as AutoWahUnit: return unit.pulled
+  case let unit as ModulationUnit: return unit.pulled
+  case let unit as TrackLevelUnit: return unit.pulled
+  case let unit as BlendedEffectUnit: return unit.pulled
+  default: return nil
+  }
+}
 
 var lastInfo = ""
 final class Counts { var calls = 0; var errors = 0; var frames = 0 }
@@ -108,8 +130,7 @@ func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> 
     defer { au.removeRenderObserver(token) }
     try engine.start()
     defer {
-      let failure = (au as? DeEsserUnit)?.pulled.failure ?? (au as? WidthUnit)?.pulled.failure ?? (au as? SaturationUnit)?.pulled.failure ?? (au as? BitcrusherUnit)?.pulled.failure ?? (au as? TransientShaperUnit)?.pulled.failure ?? (au as? AutoWahUnit)?.pulled.failure ?? (au as? ModulationUnit)?.pulled.failure ?? 0
-      lastInfo += ", renders \(counts.calls), errors \(counts.errors), last frames \(counts.frames), failure \(failure)"
+      lastInfo += ", renders \(counts.calls), errors \(counts.errors), last frames \(counts.frames), failure \(pulledBy(au)?.failure ?? 0)"
     }
     lastInfo = "allocated \(au.renderResourcesAllocated), max frames \(au.maximumFramesToRender), in \(au.inputBusses[0].format.sampleRate)/\(au.inputBusses[0].format.channelCount), out \(au.outputBusses[0].format.sampleRate)/\(au.outputBusses[0].format.channelCount)"
     let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
@@ -228,9 +249,8 @@ for rate in [48000.0, 44100.0] {
     for on in [true, false] {
       let unit = c.make()
       let au = unit.auAudioUnit
-      let own = au is DeEsserUnit || au is WidthUnit || au is SaturationUnit || au is BitcrusherUnit || au is TransientShaperUnit || au is AutoWahUnit || au is ModulationUnit
       let label = "\(Int(rate)) \(c.name) \(on ? "on " : "off")"
-      guard own else {
+      guard pulledBy(au) != nil else {
         print("FAIL \(label): made as \(type(of: au)), not the app's own class")
         failed = true
         continue
@@ -317,7 +337,7 @@ func clipsChangedWhilePlaying() throws {
   let mixer = AVAudioMixerNode()
   engine.attach(mixer)
   engine.connect(mixer, to: engine.mainMixerNode, format: format)
-  func clip(_ level: Float) -> (AVAudioPlayerNode, AVAudioUnitEQ?) {
+  func clip(_ level: Float) -> (AVAudioPlayerNode, AVAudioUnit?) {
     let player = AVAudioPlayerNode()
     engine.attach(player)
     let stage = clipGainStage(1, engine: engine, live: true)
@@ -347,9 +367,9 @@ func clipsChangedWhilePlaying() throws {
   // Two tenths of a second on, as a change is made a little ahead.
   comes.0.play(at: AVAudioTime(sampleTime: engine.manualRenderingSampleTime + 9600, atRate: 48000))
   say("with the new clip waiting", try heard(after: 4800), 0.3)
-  ClipLeaving.turn(goes.0, goes.1, level: 0, left: 0.5)
+  ClipLeaving.turn(goes.0, goes.1, level: 1, left: 0.5)
   say("with the old one half gone", try heard(after: 960), 0.2)
-  ClipLeaving.turn(goes.0, goes.1, level: 0, left: 0)
+  ClipLeaving.turn(goes.0, goes.1, level: 1, left: 0)
   say("with the old one gone", try heard(after: 960), 0.1)
   say("with the new one started", try heard(after: 4800), 0.5)
   ClipLeaving(player: goes.0, stage: goes.1).detach(from: engine)
@@ -358,6 +378,356 @@ func clipsChangedWhilePlaying() throws {
 }
 do { try clipsChangedWhilePlaying() } catch {
   print("FAIL changed while playing: \(error)")
+  failed = true
+}
+
+/// Segments that follow on from each other (SegmentPlayer.swift): a clip cut in pieces at places that don't fall on a
+/// sample, as a split or a fade (src/core/loop.ts `withFades`) leaves it. Every sample of the recording has to be heard
+/// once, and a fade has to go up and down without a hole, or each join is a small click.
+///
+/// Which frames each plays is `segmentFrames`, held here to the same table src/core/segmentFrames.ts is tested against
+/// (tests/core/segmentFrames.test.ts), for a recording six seconds long.
+let segmentTable: [(at: Double, offset: Double, length: Double, startAt: Double, rate: Double, first: Int64, count: Int64, when: Int64, skipped: Int64, whole: Int64)] = [
+  (0.1237, 0.0711, 0.0917, 0, 48000, 3413, 4401, 5938, 0, 4401),
+  (0.2154, 0.1628, 0.0917, 0, 48000, 7814, 4402, 10339, 0, 4402),
+  (0.3071, 0.2545, 0.0917, 0, 48000, 12216, 4401, 14741, 0, 4401),
+  (0.2154, 0.1628, 0.0917, 0.0417, 48000, 7815, 4401, 8338, 0, 4401),
+  (0.1237, 0.0711, 1.1113, 0.7, 48000, 31075, 25680, 0, 27662, 53342),
+  (2.00001, 0, 1.5, 0, 44100, 0, 66150, 88200, 0, 66150),
+  (2.00001, 0.00002, 1.5, 1.3, 44100, 0, 66150, 30870, 0, 66150),
+  (1, 5.5, 2, 0, 48000, 264000, 24000, 48000, 0, 96000),
+  (0, 0.33333, 0.33333, 0, 44100, 14700, 14700, 0, 0, 14700),
+]
+
+func piecesFollowOn() throws {
+  var wrongFrames = 0
+  for row in segmentTable {
+    let got = segmentFrames(PlayedSegment(at: row.at, offset: row.offset, length: row.length), startAt: row.startAt, rate: row.rate, available: Int64(6 * row.rate))
+    if got != SegmentFrames(first: row.first, count: row.count, when: row.when, skipped: row.skipped, whole: row.whole) { wrongFrames += 1 }
+  }
+  print("\(wrongFrames == 0 ? "ok  " : "FAIL") the frames of \(segmentTable.count) segments are src/core/segmentFrames.ts's: \(wrongFrames) differ")
+  if wrongFrames > 0 { failed = true }
+
+  let rate = 48000.0
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
+  /// A recording whose samples count up from 0 to 0.999 over and over, or stay at `level`.
+  func recording(level: Float?) throws -> AVAudioFile {
+    let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("pieces-check-\(UUID().uuidString).wav")
+    let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false]
+    let frames = Int(6 * rate)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+    buffer.frameLength = AVAudioFrameCount(frames)
+    for n in 0..<frames { buffer.floatChannelData![0][n] = level ?? Float(n % 1000) / 1000 }
+    do {
+      let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+      try file.write(from: buffer)
+    }
+    return try AVAudioFile(forReading: URL(fileURLWithPath: path))
+  }
+  /// What's heard of `players`' segments from song time `startAt`, for `seconds`.
+  func heard(_ players: [[PlayedSegment]], from file: AVAudioFile, startAt: Double, seconds: Double) throws -> [Float] {
+    let engine = AVAudioEngine()
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
+    let faded = FadedPieces()
+    var nodes: [AVAudioPlayerNode] = []
+    for segments in players {
+      let player = AVAudioPlayerNode()
+      engine.attach(player)
+      engine.connect(player, to: engine.mainMixerNode, format: format)
+      for segment in segments { try scheduleSegment(segment, on: player, from: file, startAt: startAt, faded: faded) }
+      nodes.append(player)
+    }
+    try engine.start()
+    for player in nodes { player.play() }
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 512)!
+    var out: [Float] = []
+    while out.count < Int(seconds * rate) {
+      guard try engine.renderOffline(512, to: buffer) == .success else { throw NSError(domain: "render", code: 0) }
+      out.append(contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+    }
+    engine.stop()
+    return out
+  }
+
+  // A clip 0.1237 s into the song and 0.0711 s into its recording, cut every 0.0917 s: on one player, as a fade's pieces are, and on one each, as split clips are.
+  let counting = try recording(level: nil)
+  defer { try? FileManager.default.removeItem(at: counting.url) }
+  let cuts = (0..<30).map { k in PlayedSegment(at: 0.1237 + 0.0917 * Double(k), offset: 0.0711 + 0.0917 * Double(k), length: 0.0917) }
+  for (what, players) in [("one player", [cuts]), ("a player each", cuts.map { [$0] })] {
+    for startAt in [0.0, 0.0417, 0.5003] {
+      let out = try heard(players, from: counting, startAt: startAt, seconds: 0.1237 - startAt + 0.0917 * 30)
+      // Clear of the first sample and the last.
+      let from = max(0, Int((0.1237 - startAt) * rate)) + 4, to = Int((0.1237 - startAt + 0.0917 * 30) * rate) - 4
+      var wrong = 0
+      for n in from..<to {
+        let step = out[n + 1] - out[n]
+        if abs(step - 0.001) > 1e-4 && abs(step + 0.999) > 1e-4 { wrong += 1 }
+      }
+      print("\(wrong == 0 ? "ok  " : "FAIL") a clip in 30 pieces on \(what), played from \(startAt) s: \(wrong) samples that don't follow on")
+      if wrong > 0 { failed = true }
+    }
+  }
+
+  // A fade in over 1.1113 s and out over 1.2007 s, in the eight straight ramps `withFades` cuts each into.
+  let steady = try recording(level: 0.5)
+  defer { try? FileManager.default.removeItem(at: steady.url) }
+  let curve = { (k: Int) in sin(Double(k) / 8 * Double.pi / 2) }
+  var fade: [PlayedSegment] = []
+  for k in 0..<8 { fade.append(PlayedSegment(at: 0.1237 + 1.1113 / 8 * Double(k), offset: 0.0711 + 1.1113 / 8 * Double(k), length: 1.1113 / 8, gainFrom: curve(k), gainTo: curve(k + 1))) }
+  fade.append(PlayedSegment(at: 0.1237 + 1.1113, offset: 0.0711 + 1.1113, length: 0.75))
+  for k in 0..<8 { fade.append(PlayedSegment(at: 0.1237 + 1.8613 + 1.2007 / 8 * Double(k), offset: 0.0711 + 1.8613 + 1.2007 / 8 * Double(k), length: 1.2007 / 8, gainFrom: curve(8 - k), gainTo: curve(7 - k))) }
+  for startAt in [0.0, 0.0417, 0.7] {
+    let out = try heard([fade], from: steady, startAt: startAt, seconds: 3.4 - startAt)
+    // At its steepest the fade moves 0.000018 a sample. Playback from partway in starts at the fade's level there.
+    let from = max(0, Int((0.1237 - startAt) * rate)) + 4
+    var worst: Float = 0
+    for n in from..<(out.count - 1) { worst = max(worst, abs(out[n + 1] - out[n])) }
+    print("\(worst < 0.0002 ? "ok  " : "FAIL") a fade in and out, played from \(startAt) s: the largest step between samples is \(worst)")
+    if worst >= 0.0002 { failed = true }
+  }
+}
+do { try piecesFollowOn() } catch {
+  print("FAIL pieces that follow on: \(error)")
+  failed = true
+}
+
+/// A track's volume and pan (TrackLevel.swift): what each side of a sound is heard as at a pan, held to the same table
+/// src/core/trackLevel.ts is tested against (tests/core/trackLevel.test.ts).
+let panTable: [(pan: Double, left: Double, right: Double, outLeft: Double, outRight: Double)] = [
+  (-1, 0.8, 0, 0.4, 0),
+  (-1, 0, 0.8, 0.4, 0),
+  (-0.5, 0.6, 0.2, 0.5, 0.1),
+  (0, 0.6, 0.2, 0.6, 0.2),
+  (0.25, 0.8, 0, 0.6, 0.1),
+  (0.5, 0.5, 0.5, 0.25, 0.5),
+  (0.5, 0.6, 0.2, 0.3, 0.3),
+  (1, 0.8, 0, 0, 0.4),
+  (1, 0, 0.8, 0, 0.4),
+  (1, 0.6, 0.6, 0, 0.6),
+]
+
+/// What's in `x` above 4 kHz, in dB: the steps' own sound, when the tone under them is low.
+func above4k(_ x: [Double], rate: Double) -> Double {
+  var y = x
+  let w = 2 * Double.pi * 4000 / rate, a = sin(w) / (2 * 0.7071), c = cos(w)
+  let b0 = (1 + c) / 2, b1 = -(1 + c), a0 = 1 + a, a1 = -2 * c, a2 = 1 - a
+  for _ in 0..<4 {
+    var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+    for n in 0..<y.count {
+      let v = (b0 * y[n] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2) / a0
+      x2 = x1
+      x1 = y[n]
+      y2 = y1
+      y1 = v
+      y[n] = v
+    }
+  }
+  let kept = y.dropFirst(Int(rate / 10))
+  return 20 * log10(max(1e-9, (kept.reduce(0) { $0 + $1 * $1 } / Double(max(1, kept.count))).squareRoot()))
+}
+
+func volumeAndPan() throws {
+  let rate = 48000.0
+  /// What's heard of `sound` (left and right at each sample) through a unit, rendered 480 samples at a time, as often as a line moves it.
+  func heard(channels: AVAudioChannelCount = 2, glide: Double = TrackLevelKernel.glide, frames: Int, sound: @escaping (Int) -> (Double, Double), move: (AVAudioUnit, Int) -> Void) throws -> ([Double], [Double]) {
+    let engine = AVAudioEngine()
+    let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels)!
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 480)
+    var at = 0
+    let source = AVAudioSourceNode(format: format) { _, _, count, list in
+      let sides = UnsafeMutableAudioBufferListPointer(list)
+      for n in 0..<Int(count) {
+        let (l, r) = sound(at)
+        at += 1
+        for (ch, side) in sides.enumerated() { side.mData?.assumingMemoryBound(to: Float.self)[n] = Float(ch == 0 ? l : r) }
+      }
+      return noErr
+    }
+    let unit = TrackLevelUnit.make(glide: glide)
+    let output = AVAudioMixerNode()
+    engine.attach(source)
+    engine.attach(unit)
+    engine.attach(output)
+    engine.connect(source, to: unit, format: format)
+    engine.connect(unit, to: output, format: format)
+    engine.connect(output, to: engine.mainMixerNode, format: format)
+    move(unit, 0)
+    try engine.start()
+    defer { engine.stop() }
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 480)!
+    var l: [Double] = [], r: [Double] = []
+    while l.count < frames {
+      move(unit, l.count)
+      guard try engine.renderOffline(480, to: buffer) == .success else { throw NSError(domain: "render", code: 0) }
+      for n in 0..<Int(buffer.frameLength) {
+        l.append(Double(buffer.floatChannelData![0][n]))
+        r.append(Double(buffer.floatChannelData![Int(channels) - 1][n]))
+      }
+    }
+    return (l, r)
+  }
+  func say(_ ok: Bool, _ what: String) {
+    print("\(ok ? "ok  " : "FAIL") \(what)")
+    if !ok { failed = true }
+  }
+  for row in panTable {
+    let (l, r) = try heard(frames: 2400, sound: { _ in (row.left, row.right) }, move: { unit, _ in TrackLevelUnit.setPan(unit, row.pan) })
+    say(abs(l[2399] - row.outLeft) < 1e-4 && abs(r[2399] - row.outRight) < 1e-4, "pan \(row.pan) of \(row.left) and \(row.right): \(String(format: "%.4f and %.4f", l[2399], r[2399])), should be \(row.outLeft) and \(row.outRight)")
+  }
+  for channels in [AVAudioChannelCount(1), 2] {
+    // Up past 0 dB at once, and down to nothing: a glide each time, and exactly there after it.
+    for (name, glide) in [("a track's", TrackLevelKernel.glide), ("a clip's", TrackLevelKernel.clipGlide)] {
+      let (l, _) = try heard(channels: channels, glide: glide, frames: 14400, sound: { _ in (0.25, 0.25) }, move: { unit, done in TrackLevelUnit.setGain(unit, done < 4800 ? 1 : done < 9600 ? 3 : 0) })
+      let largest = zip(l, l.dropFirst()).map { abs($1 - $0) }.max() ?? 1
+      let steepest = 0.75 / (glide * rate)
+      say(abs(l[4799] - 0.25) < 1e-4 && abs(l[9599] - 0.75) < 1e-4 && l[14399] == 0 && largest < steepest * 1.05, "\(name) volume, \(channels) channel\(channels == 1 ? "" : "s"), to 3 times and to nothing: \(String(format: "%.4f, %.4f, %.4f", l[4799], l[9599], l[14399])), largest step \(String(format: "%.6f", largest))")
+    }
+  }
+  // A line up and down across 0 dB, and a pan from side to side, twice a second under a low tone.
+  let low: (Int) -> (Double, Double) = { n in let s = 0.25 * sin(2 * Double.pi * 220 * Double(n) / rate); return (s, s) }
+  let volume = try heard(frames: 96000, sound: low) { unit, done in TrackLevelUnit.setGain(unit, pow(10, 9 * sin(4 * Double.pi * Double(done) / rate) / 20)) }
+  let pan = try heard(frames: 96000, sound: low) { unit, done in TrackLevelUnit.setPan(unit, sin(4 * Double.pi * Double(done) / rate)) }
+  for (name, sound) in [("a volume line across 0 dB", volume.0), ("a pan line", pan.0)] {
+    let buzz = above4k(sound, rate: rate)
+    say(buzz < -90, "\(name) under a 220 Hz tone: \(String(format: "%.1f", buzz)) dB above 4 kHz, should be under -90")
+  }
+}
+do { try volumeAndPan() } catch {
+  print("FAIL volume and pan: \(error)")
+  failed = true
+}
+
+// Apple's echo, reverb and distortion with the app's own mix (BlendedEffect.swift): the same sound as Apple's mix at a
+// steady amount, and no step when the amount changes, which Apple's makes however it's asked (issue 458).
+func effectAmounts() throws {
+  let rate = 48000.0
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  /// What's heard on the left of `sound` through a unit, rendered 480 samples at a time, as often as a line moves it.
+  func heard(_ unit: AVAudioUnit, frames: Int, sound: @escaping (Int) -> Double, move: (Int) -> Void) throws -> [Double] {
+    let engine = AVAudioEngine()
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 480)
+    var at = 0
+    let source = AVAudioSourceNode(format: format) { _, _, count, list in
+      for n in 0..<Int(count) {
+        let s = Float(sound(at))
+        at += 1
+        for side in UnsafeMutableAudioBufferListPointer(list) { side.mData?.assumingMemoryBound(to: Float.self)[n] = s }
+      }
+      return noErr
+    }
+    engine.attach(source)
+    engine.attach(unit)
+    engine.connect(source, to: unit, format: format)
+    engine.connect(unit, to: engine.mainMixerNode, format: format)
+    move(0)
+    try engine.start()
+    defer { engine.stop() }
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 480)!
+    var out: [Double] = []
+    while out.count < frames {
+      move(out.count)
+      guard try engine.renderOffline(480, to: buffer) == .success else { throw NSError(domain: "render", code: 0) }
+      for n in 0..<Int(buffer.frameLength) { out.append(Double(buffer.floatChannelData![0][n])) }
+    }
+    return out
+  }
+  func say(_ ok: Bool, _ what: String) {
+    print("\(ok ? "ok  " : "FAIL") \(what)")
+    if !ok { failed = true }
+  }
+  func db(_ x: [Double]) -> Double { 20 * log10(max(1e-9, (x.reduce(0) { $0 + $1 * $1 } / Double(max(1, x.count))).squareRoot())) }
+  func largestStep(_ x: [Double]) -> Double { zip(x, x.dropFirst()).map { abs($1 - $0) }.max() ?? 1 }
+  func text(_ x: Double) -> String { String(format: "%.1f", x) }
+  /// Noise, the same every time.
+  let noise: (Int) -> Double = { n in
+    var x = UInt64(n &+ 1) &* 0x9E3779B97F4A7C15
+    x ^= x >> 30; x = x &* 0xBF58476D1CE4E5B9; x ^= x >> 27; x = x &* 0x94D049BB133111EB; x ^= x >> 31
+    return (Double(x % 1_000_000) / 1_000_000 - 0.5) * 0.5
+  }
+  let low: (Int) -> Double = { 0.25 * sin(2 * Double.pi * 220 * Double($0) / rate) }
+
+  /// Apple's own set as a track sets it, and the app's set the same.
+  struct Pair {
+    let name: String
+    let kind: BlendedEffectUnit.Kind
+    let apples: () -> AVAudioUnitEffect
+    let ours: () -> AVAudioUnit
+  }
+  let echo: [(AudioUnitParameterID, Double)] = [(1, 0.05), (2, 40), (3, 9000)]
+  let reverb: [(AudioUnitParameterID, Double)] = [(3, 1), (2, 0.008), (3, 0.05), (4, 1.5), (5, 0.8)]
+  func plain(_ subType: OSType, _ settings: [(AudioUnitParameterID, Double)]) -> AVAudioUnitEffect {
+    let unit = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: subType, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+    for (id, value) in settings { AudioUnitSetParameter(unit.audioUnit, id, kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0) }
+    return unit
+  }
+  func own(_ kind: BlendedEffectUnit.Kind, _ settings: [(AudioUnitParameterID, Double)]) -> AVAudioUnit {
+    let unit = BlendedEffectUnit.make(kind)
+    for (id, value) in settings { BlendedEffectUnit.set(unit, id, value) }
+    return unit
+  }
+  func distortion(_ name: String, _ preset: AVAudioUnitDistortionPreset) -> Pair {
+    Pair(name: "distortion (\(name))", kind: .distortion, apples: {
+      let unit = AVAudioUnitDistortion()
+      unit.loadFactoryPreset(preset)
+      return unit
+    }, ours: {
+      let unit = BlendedEffectUnit.make(.distortion)
+      BlendedEffectUnit.load(unit, preset: preset)
+      return unit
+    })
+  }
+  let pairs = [
+    Pair(name: "echo", kind: .echo, apples: { plain(kAudioUnitSubType_Delay, echo) }, ours: { own(.echo, echo) }),
+    Pair(name: "reverb", kind: .reverb, apples: { plain(kAudioUnitSubType_Reverb2, reverb) }, ours: { own(.reverb, reverb) }),
+    distortion("squared", .multiDistortedSquared), distortion("cubed", .multiDistortedCubed), distortion("radio", .speechRadioTower), distortion("tight echo", .multiEchoTight1), distortion("bit brush", .drumsBitBrush),
+  ]
+  for pair in pairs {
+    for percent in [0.0, 10, 50, 100] {
+      let apples = pair.apples()
+      AudioUnitSetParameter(apples.audioUnit, pair.kind.mix, kAudioUnitScope_Global, 0, AudioUnitParameterValue(percent), 0)
+      let was = try heard(apples, frames: 48000, sound: noise) { _ in }
+      let ours = pair.ours()
+      BlendedEffectUnit.setMix(ours, percent)
+      BlendedEffectUnit.set(ours, on: true)
+      let now = try heard(ours, frames: 48000, sound: noise) { _ in }
+      let apart = db(zip(was, now).map { $0 - $1 }) - db(was)
+      say(apart < -80, "\(pair.name) at \(Int(percent))%: \(text(apart)) dB from Apple's own mix, should be under -80; level \(text(db(now))) and \(text(db(was))), failure \((ours.auAudioUnit as? BlendedEffectUnit)?.failure ?? -1)")
+    }
+    // Off, on, off, on: the sound going in while off.
+    let switching = pair.ours()
+    BlendedEffectUnit.setMix(switching, 60)
+    let steady = try heard(switching, frames: 57600, sound: { _ in 0.25 }) { done in BlendedEffectUnit.set(switching, on: (done / 14400) % 2 == 1) }
+    let off = (steady[0..<14400] + steady[(28800 + 960)..<43200]).allSatisfy { abs($0 - 0.25) < 1e-6 }
+    say(off, "\(pair.name) off: the sound going in, as it is")
+  }
+  for pair in pairs.prefix(4) {
+    // Not the kinds that crush the sound, which are above 4 kHz however still they are.
+    let still = pair.ours()
+    BlendedEffectUnit.setMix(still, 50)
+    BlendedEffectUnit.set(still, on: true)
+    let quiet = above4k(try heard(still, frames: 96000, sound: low) { _ in }, rate: rate)
+    let moving = pair.ours()
+    BlendedEffectUnit.set(moving, on: true)
+    let buzz = above4k(try heard(moving, frames: 96000, sound: low) { done in BlendedEffectUnit.setMix(moving, 30 + 25 * sin(4 * Double.pi * Double(done) / rate)) }, rate: rate)
+    say(buzz < max(-90, quiet + 6), "\(pair.name), its amount moving twice a second under a 220 Hz tone: \(text(buzz)) dB above 4 kHz, should be under -90 or what it makes held still (\(text(quiet)))")
+  }
+  // From a tenth to six tenths at once, at the top of a slow wave (a steady sound comes out of a distortion as nothing). Apple's own makes the same change, to show the step this would catch.
+  let slow: (Int) -> Double = { 0.25 * cos(2 * Double.pi * 20 * Double($0 - 72000) / rate) }
+  for pair in pairs.prefix(4) {
+    let ours = pair.ours()
+    BlendedEffectUnit.set(ours, on: true)
+    let glided = try heard(ours, frames: 96000, sound: slow) { done in BlendedEffectUnit.setMix(ours, done < 72000 ? 10 : 60) }
+    let apples = pair.apples()
+    let jumped = try heard(apples, frames: 96000, sound: slow) { done in AudioUnitSetParameter(apples.audioUnit, pair.kind.mix, kAudioUnitScope_Global, 0, done < 72000 ? 10 : 60, 0) }
+    let step = largestStep(Array(glided[71900..<73000])), was = largestStep(Array(jumped[71900..<73000]))
+    // How loud a turn of the wave gets, before the change and once it's done.
+    let before = glided[69000..<71400].map(abs).max() ?? 0, after = glided[90000..<92400].map(abs).max() ?? 0
+    let level = { (x: Double) in String(format: "%.4f", x) }
+    say(step < 0.005 && abs(after - before) > 0.005, "\(pair.name) from 10% to 60% at once: the largest step between samples is \(level(step)), should be under 0.005 (Apple's own mix: \(level(was))); level \(level(before)) to \(level(after)), should change")
+  }
+}
+do { try effectAmounts() } catch {
+  print("FAIL effect amounts: \(error)")
   failed = true
 }
 

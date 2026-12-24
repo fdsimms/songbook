@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { cleanedSource } from '../../core/clean';
 import {
   DRIFT_LABELS,
   VIBRATO_LABELS,
@@ -28,7 +27,7 @@ import {
   type SungNote,
 } from '../../core/notes';
 import { editSong, editTrack } from '../../core/song';
-import { TUNE_ANALYSIS_RATE, TUNE_HOP, noteCorrections, noteName, scaleNotes, snapOf, tuneOf } from '../../core/tune';
+import { TUNE_ANALYSIS_RATE, TUNE_HOP, noteCorrections, noteName, notesToHear, scaleNotes, snapOf, tuneOf } from '../../core/tune';
 import type { Section, Song, Take, TakeNotes, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { tuneUnavailable } from '../../state/tune';
@@ -36,7 +35,7 @@ import { useNotePitch } from '../../state/useNotePitch';
 import { useTuneStatus } from '../../state/useTune';
 import type { Change } from '../../state/useSong';
 import { PanelSheet } from '../FloatingPanel';
-import { Body, Button, Chips, NudgeRow } from '../kit';
+import { Body, Button, Chips, NudgeRow, tap } from '../kit';
 import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 import { DraggableNote } from './DraggableNote';
 import { StepLevel } from './EffectParts';
@@ -81,11 +80,6 @@ export interface NotesStart {
   at: number;
 }
 
-/** The file a take's notes are read from: the one pitch correction tunes, so its frames line up with the edits. */
-export function notesFile(song: Pick<Song, 'id'>, track: Track, take: Take, storage: Storage): string {
-  return storage.library.path(song.id, cleanedSource(track, take) ?? take.file);
-}
-
 export function NotesEditor({
   open,
   onClose,
@@ -122,8 +116,9 @@ export function NotesEditor({
   }, [open, start?.takeId, start?.at]);
   const take = takes.find((t) => t.id === takeId) ?? takes[0] ?? null;
 
-  const path = open && take && storage ? notesFile(song, track, take, storage) : null;
-  const pitchState = useNotePitch(path, take?.duration ?? 0, storage);
+  // The file pitch correction tunes, so its frames line up with the edits.
+  const hear = open && take ? notesToHear(track, take) : null;
+  const pitchState = useNotePitch(hear && storage ? storage.library.path(song.id, hear.file) : null, hear, take?.duration ?? 0, storage);
   const pitch = pitchState?.kind === 'ready' ? pitchState.pitch : null;
 
   const tune = tuneOf(track, song.key);
@@ -317,6 +312,8 @@ function NoteRoll({
   // The sideways scroll is held still while a note is held, and the note dragged is drawn where it'll land.
   const [held, setHeld] = useState(false);
   const [drag, setDrag] = useState<{ index: number; to: number; move: number } | null>(null);
+  // The note the one held was last dragged to.
+  const dragNoteAt = useRef<number | null>(null);
   const top = Math.max(...notes.map((n, i) => Math.max(targets[i], Math.ceil(n.centre)))) + ROOM;
   const bottom = Math.min(...notes.map((n, i) => Math.min(targets[i], Math.floor(n.centre)))) - ROOM;
   const count = top - bottom + 1;
@@ -358,11 +355,17 @@ function NoteRoll({
               picked={isPicked}
               onHold={(h) => {
                 setHeld(h);
-                if (h) pick.current(n);
+                if (h) {
+                  pick.current(n);
+                  dragNoteAt.current = targets[i];
+                }
               }}
               onTap={() => pick.current(n)}
               onDrag={(dx, dy) => {
                 const to = dragged(i, dx, dy);
+                // A tick as it goes on to another note, not as it slides in time.
+                if (to.to !== dragNoteAt.current) tap();
+                dragNoteAt.current = to.to;
                 setDrag((d) => (d && d.index === i && d.to === to.to && d.move === to.move ? d : { index: i, ...to }));
               }}
               onDrop={(dx, dy) => {
