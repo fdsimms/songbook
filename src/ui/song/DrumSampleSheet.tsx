@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HIT_VELOCITY, LEAST_ROW_DB, MOST_FADE, MOST_ROW_DB, MOST_TUNE, rowDb, soundLabel } from '../../core/drumRows';
-import { chokersFor, secondsLabel, tuneLabel } from '../../core/drumSamples';
+import { HIT_VELOCITY, LEAST_ROW_DB, MOST_ATTACK, MOST_FADE, MOST_ROW_DB, MOST_TUNE, rowDb, soundLabel } from '../../core/drumRows';
+import { attackLabel, brightnessLabel, chokersFor, cutoffAt, cutoffPosition, secondsLabel, tuneLabel } from '../../core/drumSamples';
 import { editRow, editSample, rowsShown } from '../../core/drumTracks';
 import { COLUMN } from '../../core/layout';
 import type { DrumSample, DrumSound, Song, Track } from '../../core/types';
@@ -10,7 +10,7 @@ import { dbChangeLabel } from '../../core/volume';
 import type { Storage } from '../../state/storage';
 import type { DrumPlaying } from '../../state/useDrumPlaying';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, Label, Notice, Slider } from '../kit';
+import { Body, Button, Card, Chips, Label, Notice, Row, Slider, Switch } from '../kit';
 import { SheetHeader } from '../SheetHeader';
 import { size, space, useColors, useContentMax } from '../theme';
 import { HeldScrollView, ScrollHoldContext, useHoldFlag } from './ScrollHold';
@@ -40,7 +40,17 @@ export function DrumSampleSheet({ song, storage, track, sound, change, playing, 
             <TrimWave sample={sample} path={storage.library.path(song.id, sample.file)} ensureDownloaded={storage.ensureDownloaded} color={c.accent} disabled={disabled} onTrim={set} />
             <Button title="Play" icon="play.fill" kind="primary" onPress={() => playing.hear(sound, HIT_VELOCITY[2])} />
             <Amount label="Tune" value={sample.tune ?? 0} min={-MOST_TUNE} max={MOST_TUNE} step={1} shown={tuneLabel} disabled={disabled} onDone={(tune) => set({ tune })} />
+            <Amount label="Attack" value={sample.attack ?? 0} min={0} max={MOST_ATTACK} step={0.01} shown={attackLabel} disabled={disabled} onDone={(attack) => set({ attack })} />
             <Amount label="Fade out" value={sample.fade ?? 0} min={0} max={MOST_FADE} step={0.01} shown={(v) => (v > 0 ? secondsLabel(v) : 'Off')} disabled={disabled} onDone={(fade) => set({ fade })} />
+            <Amount label="Brightness" value={cutoffPosition(sample.cutoff)} min={0} max={1} step={0.005} resetTo={1} shown={(v) => brightnessLabel(cutoffAt(v))} disabled={disabled} onDone={(v) => set({ cutoff: cutoffAt(v) })} />
+            <Card>
+              <Row title="Reverse" subtitle="Plays the sound backwards">
+                <Switch value={!!sample.reverse} disabled={disabled} accessibilityLabel="Reverse" onValueChange={(reverse) => set({ reverse })} />
+              </Row>
+              <Row title="Duller when soft" subtitle="A soft hit loses some of its highs">
+                <Switch value={!!sample.soft} disabled={disabled} accessibilityLabel="Duller when soft" onValueChange={(soft) => set({ soft })} />
+              </Row>
+            </Card>
             {chokers.length > 0 ? (
               <View style={{ gap: space.sm }}>
                 <Label>Stopped by</Label>
@@ -66,7 +76,7 @@ export function DrumSampleSheet({ song, storage, track, sound, change, playing, 
 }
 
 /** A slider with its name and what it reads over it, kept as the finger lifts. */
-export function Amount({ label, value, min, max, step, shown, disabled, onDone }: { label: string; value: number; min: number; max: number; step: number; shown: (v: number) => string; disabled: boolean; onDone: (v: number) => void }) {
+export function Amount({ label, value, min, max, step, shown, resetTo = 0, disabled, onDone }: { label: string; value: number; min: number; max: number; step: number; shown: (v: number) => string; /** What two quick taps go back to. */ resetTo?: number; disabled: boolean; onDone: (v: number) => void }) {
   const [dragged, setDragged] = useState<number | null>(null);
   const snap = (v: number) => Math.round(Math.round(v / step) * step * 1000) / 1000;
   const now = dragged ?? value;
@@ -81,7 +91,7 @@ export function Amount({ label, value, min, max, step, shown, disabled, onDone }
         value={now}
         min={min}
         max={max}
-        resetTo={0}
+        resetTo={resetTo}
         disabled={disabled}
         onChange={(v) => setDragged(snap(v))}
         onDone={(v) => {

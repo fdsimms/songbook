@@ -1,3 +1,5 @@
+import { addStems } from '../core/drumEffects';
+import { throughEffects } from './drumEffects';
 import { useEffect, useMemo, useRef } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { clearDrums, drumPlan, drumsPlaced, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
@@ -66,14 +68,28 @@ export async function makeDrumsFile(storage: Storage, songId: string, plan: Drum
 
 /** `plan` on Tinpan's kit as a temporary file. Null when `stopped` says so first. */
 async function writeKit(storage: Storage, songId: string, plan: DrumPlan, stopped: () => boolean): Promise<string | null> {
-  const render = renderDrums(plan.hits, plan.bass, plan.bassSound, plan.seconds, OUTPUT_RATE, await drumVoicing(storage, songId, plan));
-  let step = render.next();
-  while (!step.done) {
-    if (stopped()) return null;
-    await breather();
-    step = render.next();
+  const voicing = await drumVoicing(storage, songId, plan);
+  async function run(render: ReturnType<typeof renderDrums>): Promise<Float32Array[] | null> {
+    let step = render.next();
+    while (!step.done) {
+      if (stopped()) return null;
+      await breather();
+      step = render.next();
+    }
+    return step.value;
   }
-  return writeAudio(step.value, OUTPUT_RATE);
+  // The rows with effects of their own are left out, then rendered one at a time through them and added back.
+  const fx = new Set(plan.fx.map((f) => f.sound));
+  let out = await run(renderDrums(plan.hits, plan.bass, plan.bassSound, plan.seconds, OUTPUT_RATE, voicing, (s) => !fx.has(s)));
+  if (!out) return null;
+  const stems: Float32Array[][] = [];
+  for (const { sound, mix } of plan.fx) {
+    const dry = await run(renderDrums(plan.hits, [], plan.bassSound, plan.seconds, OUTPUT_RATE, voicing, (s) => s === sound));
+    if (!dry || stopped()) return null;
+    stems.push(await throughEffects(storage, plan.song, dry, mix, plan.seconds));
+  }
+  if (stems.length > 0) out = addStems(out, stems);
+  return writeAudio(out, OUTPUT_RATE);
 }
 
 export function useDrums(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {

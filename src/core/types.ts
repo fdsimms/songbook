@@ -398,6 +398,8 @@ export interface DrumRow {
   shown?: boolean;
   /** Left (-1) or right (1) of the middle. Absent is the middle. */
   pan?: number;
+  /** Effects on this row alone, inside its Drums track (src/core/drumEffects.ts). No plugins. */
+  effects?: TrackEffects;
   /** The person's own recording this row plays in place of Tinpan's sound (src/core/drumSamples.ts). A row of their own has nothing else to play. */
   sample?: DrumSample;
 }
@@ -419,6 +421,14 @@ export interface DrumSample {
   fade?: number;
   /** Another row whose next hit cuts this one off, as a closed hat does an open one. */
   chokedBy?: DrumSound;
+  /** Seconds it fades in over at its start. */
+  attack?: number;
+  /** A low-pass at this many Hz, which takes off the highs above it. Absent is as recorded. */
+  cutoff?: number;
+  /** Played backwards, after the trim. */
+  reverse?: boolean;
+  /** A softer hit also loses some of its highs. */
+  soft?: boolean;
 }
 
 export type BassSlide = 'quick' | 'medium' | 'long';

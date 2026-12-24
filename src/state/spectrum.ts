@@ -28,7 +28,9 @@ import type { Storage } from './storage';
 
 export type SpectrumSource =
   | { kind: 'track'; song: Song; track: Track; storage: Storage | null; live: boolean }
-  | { kind: 'mix'; live: boolean };
+  | { kind: 'mix'; live: boolean }
+  /** A row of drums (src/core/drumEffects.ts), which has no spectrum: it isn't a track the engine plays. */
+  | { kind: 'row'; live: false };
 
 export interface SpectrumView {
   spectrum: Spectrum | null;
@@ -102,7 +104,7 @@ function listenToSpectrum(engine: NonNullable<typeof SongAudio>, target: string,
 
 export function useSpectrum(source: SpectrumSource): SpectrumView {
   const engine = SongAudio;
-  const target = source.kind === 'mix' ? 'mix' : source.track.id;
+  const target = source.kind === 'mix' ? 'mix' : source.kind === 'track' ? source.track.id : '';
   const latest = useRef(source);
   latest.current = source;
 
@@ -151,6 +153,7 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
     return { spectrum: live, ringing: null, note: source.kind === 'mix' ? 'What you hear from the whole mix.' : group ? 'What you hear from this group, after its effects.' : 'What you hear from this track, after its effects.' };
   }
   if (source.kind === 'mix') return { spectrum: null, ringing: null, note: 'Play the song to see how loud each pitch is in the whole mix.' };
+  if (source.kind === 'row') return { spectrum: null, ringing: null, note: "A drum row doesn't show which pitches are loud." };
   if (!hasClips) return { spectrum: null, ringing: null, note: group ? 'Put a track with recordings in this group to see how loud each pitch is in it.' : 'Record onto this track to see how loud each pitch is in it.' };
   const where = group ? 'in this group' : 'on this track';
   const now = recordings?.key === key ? recordings : null;

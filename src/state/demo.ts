@@ -316,7 +316,7 @@ function withDemoMixVersions(song: Song, now: Date): Song {
 
 /**
  * A Drums track (src/core/drums.ts): a rock beat with a fill into the chorus, and a two-bar pop beat
- * for the chorus, its second bar ending on a snare pickup and a triplet hat roll, with an 808, driven a little, that slides up an octave in its first, a crash on its downbeat a tambourine whose hits each have their own loudness, and a toy bell from a file of the person's own, tuned down with a fade out. Its hat is turned down a little and sits to the left. Placed as if made, with no audio behind it.
+ * for the chorus, its second bar ending on a snare pickup and a triplet hat roll, with an 808, driven a little, that slides up an octave in its first, a crash on its downbeat a tambourine whose hits each have their own loudness, and a toy bell from a file of the person's own, tuned down and shaped. Its snare has reverb and compression of its own. Its hat is turned down a little and sits to the left. Placed as if made, with no audio behind it.
  */
 function withDemoDrums(song: Song, now: Date): Song {
   // The chorus's first bar has an 808 under it that slides from its third note to its fourth; its second bar's last hat is a triplet roll.
@@ -325,13 +325,14 @@ function withDemoDrums(song: Song, now: Date): Song {
   const pop = STARTER_BEATS.find((b) => b.name === 'Pop')!;
   // On every eighth note, the ones between the beats softer.
   // A file of the person's own on a row of its own (src/core/drumSamples.ts). The preview has no audio for it.
-  const bell = { file: 'samples/toy-bell.wav', name: 'Toy bell', duration: 0.6, tune: -2, fade: 0.12 };
+  const bell = { file: 'samples/toy-bell.wav', name: 'Toy bell', duration: 0.6, tune: -2, fade: 0.12, attack: 0.02, cutoff: 6000, soft: true };
+  const snare = { effects: { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, on: true, amount: 0.25 }, compression: { ...DEFAULT_EFFECTS.compression, on: true, amount: 0.4 } } };
   const bellHits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0];
   const tambourine = Array.from({ length: 16 }, (_, s) => (s % 4 === 0 ? withVelocity(1, 80) : s % 2 === 0 ? withVelocity(1, 50) : 0));
   const track: Track = {
     ...newDrumTrack(song, now),
     id: 't5', // taken: a track added to the sample song above needs another id, or it collides with this one
-    drums: { bassDrive: 0.5, rows: { hat: { db: -3, pan: -0.3 }, 'own-bell': { sample: bell, shown: true } }, beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: { ...chorusBass(pop.steps), tambourine, crash: [1], 'own-bell': bellHits }, moreBars: [setRoll({ ...pop.steps, snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1] }, 'hat', 14, 3, 16)], swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
+    drums: { bassDrive: 0.5, rows: { hat: { db: -3, pan: -0.3 }, snare, 'own-bell': { sample: bell, shown: true } }, beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: { ...chorusBass(pop.steps), tambourine, crash: [1], 'own-bell': bellHits }, moreBars: [setRoll({ ...pop.steps, snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1] }, 'hat', 14, 3, 16)], swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
   };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = drumPlan(withTrack, track)!;
