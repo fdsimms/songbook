@@ -1,0 +1,21 @@
+name: Engine experiment
+# Temporary: runs the engine's check and measurements on a Mac before a pull request is open. Removed before it is.
+on:
+  push:
+    branches: [claude/amazing-carson-5gn7ld]
+    paths: ['modules/song-audio/**', '.github/workflows/experiment.yml']
+concurrency:
+  group: experiment
+  cancel-in-progress: true
+jobs:
+  experiment:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - if: always()
+        run: |
+          xcrun swiftc -O -o /tmp/experiment modules/song-audio/experiment/main.swift
+          /tmp/experiment
+      - if: always()
+        run: modules/song-audio/check/run.sh

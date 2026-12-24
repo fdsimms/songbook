@@ -10,7 +10,7 @@ import CoreMIDI
 // then plays drum hits (Hits.swift) and fails when one is late, cut off by the next or doesn't end;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
 // then changes what plays while it plays, as an edit does (ClipPlayer.swift, Clicks.swift), and fails when a clip that stays stops, the
-// one taken away is still heard, or the clicks don't change over; and passes samples through the live monitor's ring (LiveMonitor.swift);
+// one taken away is still heard, or the clicks don't change over; plays a clip cut in pieces (SegmentPlayer.swift) and fails when a sample is missed or heard twice; and passes samples through the live monitor's ring (LiveMonitor.swift);
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
@@ -358,6 +358,93 @@ func clipsChangedWhilePlaying() throws {
 }
 do { try clipsChangedWhilePlaying() } catch {
   print("FAIL changed while playing: \(error)")
+  failed = true
+}
+
+// Segments that follow on from each other (SegmentPlayer.swift): a clip cut in pieces at places that don't fall on a
+// sample, as a split or a fade (src/core/loop.ts `withFades`) leaves it. Every sample of the recording has to be heard
+// once, and a fade has to go up and down without a hole, or each join is a small click.
+func piecesFollowOn() throws {
+  let rate = 48000.0
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
+  /// A recording whose samples count up from 0 to 0.999 over and over, or stay at `level`.
+  func recording(level: Float?) throws -> AVAudioFile {
+    let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("pieces-check-\(UUID().uuidString).wav")
+    let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false]
+    let frames = Int(6 * rate)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+    buffer.frameLength = AVAudioFrameCount(frames)
+    for n in 0..<frames { buffer.floatChannelData![0][n] = level ?? Float(n % 1000) / 1000 }
+    do {
+      let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+      try file.write(from: buffer)
+    }
+    return try AVAudioFile(forReading: URL(fileURLWithPath: path))
+  }
+  /// What's heard of `players`' segments from song time `startAt`, for `seconds`.
+  func heard(_ players: [[PlayedSegment]], from file: AVAudioFile, startAt: Double, seconds: Double) throws -> [Float] {
+    let engine = AVAudioEngine()
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
+    let faded = FadedPieces()
+    var nodes: [AVAudioPlayerNode] = []
+    for segments in players {
+      let player = AVAudioPlayerNode()
+      engine.attach(player)
+      engine.connect(player, to: engine.mainMixerNode, format: format)
+      for segment in segments { try scheduleSegment(segment, on: player, from: file, startAt: startAt, faded: faded) }
+      nodes.append(player)
+    }
+    try engine.start()
+    for player in nodes { player.play() }
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 512)!
+    var out: [Float] = []
+    while out.count < Int(seconds * rate) {
+      guard try engine.renderOffline(512, to: buffer) == .success else { throw NSError(domain: "render", code: 0) }
+      out.append(contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+    }
+    engine.stop()
+    return out
+  }
+
+  // A clip 0.1237 s into the song and 0.0711 s into its recording, cut every 0.0917 s: on one player, as a fade's pieces are, and on one each, as split clips are.
+  let counting = try recording(level: nil)
+  defer { try? FileManager.default.removeItem(at: counting.url) }
+  let cuts = (0..<30).map { k in PlayedSegment(at: 0.1237 + 0.0917 * Double(k), offset: 0.0711 + 0.0917 * Double(k), length: 0.0917) }
+  for (what, players) in [("one player", [cuts]), ("a player each", cuts.map { [$0] })] {
+    for startAt in [0.0, 0.0417, 0.5003] {
+      let out = try heard(players, from: counting, startAt: startAt, seconds: 0.1237 - startAt + 0.0917 * 30)
+      // Clear of the first sample and the last.
+      let from = max(0, Int((0.1237 - startAt) * rate)) + 4, to = Int((0.1237 - startAt + 0.0917 * 30) * rate) - 4
+      var wrong = 0
+      for n in from..<to {
+        let step = out[n + 1] - out[n]
+        if abs(step - 0.001) > 1e-4 && abs(step + 0.999) > 1e-4 { wrong += 1 }
+      }
+      print("\(wrong == 0 ? "ok  " : "FAIL") a clip in 30 pieces on \(what), played from \(startAt) s: \(wrong) samples that don't follow on")
+      if wrong > 0 { failed = true }
+    }
+  }
+
+  // A fade in over 1.1113 s and out over 1.2007 s, in the eight straight ramps `withFades` cuts each into.
+  let steady = try recording(level: 0.5)
+  defer { try? FileManager.default.removeItem(at: steady.url) }
+  let curve = { (k: Int) in sin(Double(k) / 8 * Double.pi / 2) }
+  var fade: [PlayedSegment] = []
+  for k in 0..<8 { fade.append(PlayedSegment(at: 0.1237 + 1.1113 / 8 * Double(k), offset: 0.0711 + 1.1113 / 8 * Double(k), length: 1.1113 / 8, gainFrom: curve(k), gainTo: curve(k + 1))) }
+  fade.append(PlayedSegment(at: 0.1237 + 1.1113, offset: 0.0711 + 1.1113, length: 0.75))
+  for k in 0..<8 { fade.append(PlayedSegment(at: 0.1237 + 1.8613 + 1.2007 / 8 * Double(k), offset: 0.0711 + 1.8613 + 1.2007 / 8 * Double(k), length: 1.2007 / 8, gainFrom: curve(8 - k), gainTo: curve(7 - k))) }
+  for startAt in [0.0, 0.0417, 0.7] {
+    let out = try heard([fade], from: steady, startAt: startAt, seconds: 3.4 - startAt)
+    // At its steepest the fade moves 0.000018 a sample. Playback from partway in starts at the fade's level there.
+    let from = max(0, Int((0.1237 - startAt) * rate)) + 4
+    var worst: Float = 0
+    for n in from..<(out.count - 1) { worst = max(worst, abs(out[n + 1] - out[n])) }
+    print("\(worst < 0.0002 ? "ok  " : "FAIL") a fade in and out, played from \(startAt) s: the largest step between samples is \(worst)")
+    if worst >= 0.0002 { failed = true }
+  }
+}
+do { try piecesFollowOn() } catch {
+  print("FAIL pieces that follow on: \(error)")
   failed = true
 }
 

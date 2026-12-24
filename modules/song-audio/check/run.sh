@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds main.swift with the app's own Audio Units, the fitted-version renderer, the album joiner, the live synth, an instrument's render, the drum hits, MIDI input, the clip players, the clicks and the live monitor and runs it (macOS only). See main.swift.
+# Builds main.swift with the app's own Audio Units, the fitted-version renderer, the album joiner, the live synth, an instrument's render, the drum hits, MIDI input, the clip and segment players, the clicks and the live monitor and runs it (macOS only). See main.swift.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 ios="$here/../ios"
 out="$(mktemp -d)"
 xcrun swiftc -O -o "$out/own-units" \
-  "$ios/DeEsser.swift" "$ios/Width.swift" "$ios/Saturation.swift" "$ios/Bitcrusher.swift" "$ios/TransientShaper.swift" "$ios/AutoWah.swift" "$ios/Modulation.swift" "$ios/Stretch.swift" "$ios/Join.swift" "$ios/PluginClock.swift" "$ios/Instrument.swift" "$ios/Struck.swift" "$ios/Sweep.swift" "$ios/Synth.swift" "$ios/Hits.swift" "$ios/LiveWiring.swift" "$ios/ClipPlayer.swift" "$ios/Clicks.swift" "$ios/LiveMonitor.swift" "$ios/MidiInput.swift" \
+  "$ios/DeEsser.swift" "$ios/Width.swift" "$ios/Saturation.swift" "$ios/Bitcrusher.swift" "$ios/TransientShaper.swift" "$ios/AutoWah.swift" "$ios/Modulation.swift" "$ios/Stretch.swift" "$ios/Join.swift" "$ios/PluginClock.swift" "$ios/Instrument.swift" "$ios/Struck.swift" "$ios/Sweep.swift" "$ios/Synth.swift" "$ios/Hits.swift" "$ios/LiveWiring.swift" "$ios/ClipPlayer.swift" "$ios/SegmentPlayer.swift" "$ios/Clicks.swift" "$ios/LiveMonitor.swift" "$ios/MidiInput.swift" \
   "$here/main.swift"
 "$out/own-units"
