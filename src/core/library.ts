@@ -29,6 +29,7 @@ import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
 import { tunedFile } from './tune';
 import { trashedFile } from './trash';
+import { OutsideFolderError, checked, isInnerPath, isPlainName } from './storedNames';
 import { parseArmedInputs, parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import { RECENT_LIMIT } from './spotlight';
@@ -126,6 +127,20 @@ function readable<T>(text: string | null, parse: (text: string) => T): T | null 
   }
 }
 
+/**
+ * As `readable`, for a save about to write over the file: a damaged one is written over, since ours is the
+ * better copy, but one that names something outside its folder (src/core/storedNames.ts) is left as it is.
+ */
+function replaceable<T>(text: string | null, parse: (text: string) => T): T | null {
+  if (text === null) return null;
+  try {
+    return parse(text);
+  } catch (e) {
+    if (e instanceof OutsideFolderError) throw e;
+    return null;
+  }
+}
+
 /** The shape of the files written here (`Song.version`). */
 const FILE_VERSION = 1;
 
@@ -142,6 +157,9 @@ const SONG_FILE = 'song.json';
 const MADE_EXTS = ['m4a', 'caf'];
 /** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
 const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS, INSTALLED_PLUGINS_FOLDER, PLUGIN_PRESETS]);
+const OWN_FOLDERS_LOWER = new Set([...OWN_FOLDERS].map((name) => name.toLowerCase()));
+/** Whether a song's folder can have this name. One of the app's own is refused in any case, since a Mac takes "scraps" for "Scraps". */
+const isSongFolder = (name: string): boolean => isPlainName(name) && !OWN_FOLDERS_LOWER.has(name.toLowerCase());
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -313,13 +331,19 @@ export class Library {
     readonly root: string,
   ) {}
 
+  /** A song's folder. Refused for a name that leads out of the songs folder, or is one of the app's own folders in it. */
   folder(id: string): string {
-    return join(this.root, id);
+    return join(this.root, checked(id, isSongFolder));
   }
 
   /** The absolute path of a file inside a song's folder (`Take.file` is relative). */
   path(songId: string, relative: string): string {
-    return join(this.folder(songId), relative);
+    return join(this.folder(songId), checked(relative, isInnerPath));
+  }
+
+  /** The absolute path of `name` in one of the app's own folders beside the songs. */
+  private inFolder(folder: string, name: string): string {
+    return join(this.root, folder, checked(name, isInnerPath));
   }
 
   /**
@@ -381,6 +405,8 @@ export class Library {
    * what was saved on a device while it was out of touch is never left where nothing reads it.
    */
   async loadSong(id: string): Promise<Song | null> {
+    // An id no song can have (one typed into a link) is a song that isn't here.
+    if (!isSongFolder(id)) return null;
     const path = join(this.folder(id), SONG_FILE);
     const text = await this.files.readText(path);
     if (text === null) return null;
@@ -389,7 +415,8 @@ export class Library {
 
   /**
    * Merges the file's conflict versions into `song` (what `text`, the file, reads as), writes the result and
-   * resolves them; null when there are none, or when one is from a newer Tinpan, which settles them itself.
+   * resolves them; null when there are none, when one is from a newer Tinpan, which settles them itself, or
+   * when one is refused (src/core/storedNames.ts).
    */
   private async settleConflicts(path: string, text: string, song: Song): Promise<{ song: Song; text: string } | null> {
     const versions = (await this.files.conflicts?.(path)) ?? [];
@@ -402,7 +429,9 @@ export class Library {
         if (other.id !== song.id) continue;
         merged = mergeConflict(merged, other);
         read.push(version);
-      } catch {
+      } catch (e) {
+        // One that's refused stays where iCloud keeps it, and so do the rest, rather than be marked dealt with.
+        if (e instanceof OutsideFolderError) return null;
         // A damaged version adds nothing.
       }
     }
@@ -429,15 +458,10 @@ export class Library {
       // Gone since this screen loaded it: deleted on the other device. Never write it back.
       if (raw === null) throw new SongGoneError();
       if (isNewerThan(raw, FILE_VERSION)) throw new NewerSongError();
-      // Only a file that can't be read as a song is written over (ours is the better copy). Anything
+      // Only a file that can't be read as a song is written over (`replaceable`). Anything
       // else that goes wrong on the way to the merge must not end in writing ours unmerged: that would
       // drop what the other device saved.
-      let parsed: Song | null = null;
-      try {
-        parsed = parseSong(raw);
-      } catch {
-        // A damaged file on disk.
-      }
+      const parsed = replaceable(raw, parseSong);
       if (parsed) {
         let onDisk = parsed;
         try {
@@ -784,7 +808,7 @@ export class Library {
    * always the folder's name.
    */
   async restoreSong(folder: string): Promise<string> {
-    const from = join(this.root, DELETED, folder);
+    const from = this.inFolder(DELETED, folder);
     const text = await this.files.readText(join(from, SONG_FILE));
     const song = text === null ? null : parseSong(text);
     const id = song?.id ?? folder;
@@ -804,7 +828,7 @@ export class Library {
    * Deleted scraps are in the folder too and stay (`emptyDeletedScraps`).
    */
   async emptyDeleted(folders: readonly string[]): Promise<void> {
-    for (const folder of folders) await this.files.remove(join(this.root, DELETED, folder));
+    for (const folder of folders) await this.files.remove(this.inFolder(DELETED, folder));
   }
 
   /**
@@ -824,7 +848,7 @@ export class Library {
 
   /** The absolute path of a file in the rummage bin (`Scrap.audio` is a bare file name). */
   scrapPath(file: string): string {
-    return join(this.root, SCRAPS, file);
+    return this.inFolder(SCRAPS, file);
   }
 
   /**
@@ -887,7 +911,7 @@ export class Library {
       let where = placed.get(left.recording);
       if (!where) {
         const note = left.note ? parseNote(await this.files.readText(join(tempDir, left.note)).catch(() => null)) : null;
-        where = { target: whereLeft(note, note?.target.kind === 'song' && (await this.files.exists(this.folder(note.target.songId)))), id: newId(now) };
+        where = { target: whereLeft(note, note?.target.kind === 'song' && isSongFolder(note.target.songId) && (await this.files.exists(this.folder(note.target.songId)))), id: newId(now) };
         placed.set(left.recording, where);
       }
       const channels = inputsOfFile(left.audio);
@@ -922,7 +946,7 @@ export class Library {
       raw = await this.files.readText(file);
     }
     if (base) {
-      const onDisk = readable(raw, parseScrap);
+      const onDisk = replaceable(raw, parseScrap);
       if (onDisk && serializeScrap(onDisk) !== serializeScrap(parseScrap(serializeScrap(base)))) toWrite = mergeScrap(base, scrap, onDisk);
     }
     await this.files.writeText(file, keepUnknown(raw, toWrite, parseScrap, serializeScrap));
@@ -968,7 +992,7 @@ export class Library {
   // ==== Setlists ====
 
   private setlistPath(id: string): string {
-    return join(this.root, SETLISTS, `${id}.json`);
+    return this.inFolder(SETLISTS, `${id}.json`);
   }
 
   /** Every readable setlist, most recently changed first. */
@@ -996,7 +1020,7 @@ export class Library {
     let toWrite = setlist;
     const raw = base ? await this.files.readText(this.setlistPath(setlist.id)) : null;
     if (base) {
-      const onDisk = readable(raw, parseSetlist);
+      const onDisk = replaceable(raw, parseSetlist);
       // By what's in it, as `saveSong` does: a merge keeps the later of the two devices' times.
       if (onDisk && serializeSetlist(onDisk) !== serializeSetlist(base)) toWrite = mergeSetlist(base, setlist, onDisk);
     }
@@ -1011,7 +1035,7 @@ export class Library {
   // ==== Saved sounds ====
 
   private soundPath(id: string, file = ''): string {
-    return file ? join(this.root, SOUNDS, id, file) : join(this.root, SOUNDS, `${id}.json`);
+    return this.inFolder(SOUNDS, file ? `${id}/${file}` : `${id}.json`);
   }
 
   /** Every readable saved sound, in no order (`sortedSounds`). One that can't be read is left out. */
@@ -1047,13 +1071,15 @@ export class Library {
   /** Writes the sound as it is now (a new name). Its plugins' settings stay where they are. */
   async renameSound(sound: SavedSound): Promise<void> {
     const path = this.soundPath(sound.id);
-    await this.files.writeText(path, keepUnknown(await this.files.readText(path), sound, (t) => parseSavedSound(t)!, serializeSavedSound));
+    const raw = await this.files.readText(path);
+    replaceable(raw, parseSavedSound);
+    await this.files.writeText(path, keepUnknown(raw, sound, (t) => parseSavedSound(t)!, serializeSavedSound));
   }
 
   /** Removes the sound and its plugins' settings. Tracks it was picked on keep their effects. */
   async deleteSound(id: string): Promise<void> {
     await this.files.remove(this.soundPath(id));
-    await this.files.remove(join(this.root, SOUNDS, id));
+    await this.files.remove(this.inFolder(SOUNDS, id));
   }
 
   /** Copies a saved sound's plugin settings into a song (`withSavedSound`'s copies), before the song names them. */
@@ -1067,7 +1093,7 @@ export class Library {
   // ==== Plugin presets ====
 
   private pluginPresetPath(file: string): string {
-    return join(this.root, PLUGIN_PRESETS, file);
+    return this.inFolder(PLUGIN_PRESETS, file);
   }
 
   /** Every readable preset of the owner's, for every plugin, in no order (`presetsFor`). One that can't be read is left out. */
@@ -1098,7 +1124,9 @@ export class Library {
   /** Writes the preset as it is now (a new name). Its settings stay where they are. */
   async renamePluginPreset(preset: PluginPreset): Promise<void> {
     const path = this.pluginPresetPath(`${preset.id}.json`);
-    await this.files.writeText(path, keepUnknown(await this.files.readText(path), preset, (t) => parsePluginPreset(t)!, serializePluginPreset));
+    const raw = await this.files.readText(path);
+    replaceable(raw, parsePluginPreset);
+    await this.files.writeText(path, keepUnknown(raw, preset, (t) => parsePluginPreset(t)!, serializePluginPreset));
   }
 
   /** Removes the preset and its settings. Tracks it was picked on keep their settings. */
@@ -1117,12 +1145,12 @@ export class Library {
   // ==== Albums ====
 
   private albumPath(id: string): string {
-    return join(this.root, ALBUMS, `${id}.json`);
+    return this.inFolder(ALBUMS, `${id}.json`);
   }
 
   /** Where an album's cover art is, from its `cover` file name. */
   coverPath(file: string): string {
-    return join(this.root, ALBUMS, file);
+    return this.inFolder(ALBUMS, file);
   }
 
   /** Every readable album, most recently changed first. */
@@ -1150,7 +1178,7 @@ export class Library {
     let toWrite = album;
     const raw = base ? await this.files.readText(this.albumPath(album.id)) : null;
     if (base) {
-      const onDisk = readable(raw, parseAlbum);
+      const onDisk = replaceable(raw, parseAlbum);
       if (onDisk && serializeAlbum(onDisk) !== serializeAlbum(base)) toWrite = mergeAlbum(base, album, onDisk);
     }
     await this.files.writeText(this.albumPath(album.id), keepUnknown(raw, toWrite, parseAlbum, serializeAlbum));

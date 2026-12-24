@@ -4,6 +4,7 @@ import { mergeFields, mergeTags } from './merge';
 import { mergeText } from './mergeText';
 import { scrapPlayOf, withScrapPlay, type ScrapChord } from './scrapPlay';
 import { editSong, newSong } from './song';
+import { checked, isPlainName } from './storedNames';
 import { defaultSongColor, type SongColorKey } from './songColor';
 import type { Song } from './types';
 
@@ -241,10 +242,11 @@ export function parseScrap(text: string): Scrap {
   const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString();
   return {
     version: 1,
-    id: raw.id,
+    // A recording dropped into Scraps by hand is a scrap by its file's name, so it isn't held to letters and digits.
+    id: checked(raw.id, isPlainName),
     text: typeof raw.text === 'string' ? raw.text : '',
     tags: Array.isArray(raw.tags) ? cleanTags(raw.tags.filter((t): t is string => typeof t === 'string')) : [],
-    audio: typeof raw.audio === 'string' && raw.audio ? raw.audio : null,
+    audio: typeof raw.audio === 'string' && raw.audio ? checked(raw.audio, isPlainName) : null,
     duration: typeof raw.duration === 'number' && Number.isFinite(raw.duration) ? Math.max(0, raw.duration) : 0,
     createdAt,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : createdAt,

@@ -9,6 +9,7 @@ import { addSection, editSection, removeSection } from '../../src/core/loop';
 import { addMark, editMark, newMark, removeMark } from '../../src/core/marks';
 import { newSetlist, renameSetlist } from '../../src/core/setlist';
 import { editTrack } from '../../src/core/song';
+import { isStoredId } from '../../src/core/storedNames';
 import type { Album, AlbumKind, Section, Setlist, Song, Take } from '../../src/core/types';
 
 /**
@@ -66,7 +67,7 @@ const marksOf = (song: Song, takeId: string) => ({ marks: (takeIn(song, takeId).
 
 function listId(id: unknown, what: string): string {
   const text = String(id ?? '');
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new Error(`"${text}" is not ${what} id. list_setlists_and_albums shows the ids.`);
+  if (!isStoredId(text)) throw new Error(`"${text}" is not ${what} id. list_setlists_and_albums shows the ids.`);
   return text;
 }
 

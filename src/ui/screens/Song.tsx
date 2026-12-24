@@ -35,7 +35,6 @@ import { TakesPane } from '../song/TakesPane';
 import { whereDeletedGo } from '../../core/deleted';
 import { errorDetail } from '../../core/failure';
 import { songColorOf } from '../../core/songColor';
-import { artworkAt } from '../../core/original';
 import { HeaderButton, HeaderMenu, SongHeader, SongTabs } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
@@ -243,7 +242,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   ) : null;
   // Folded on the Tracks tab on a phone, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <SongHeader song={song} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
+    <SongHeader song={song} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) && settings.appleMusic ? song.original?.artwork : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </SongHeader>
   );

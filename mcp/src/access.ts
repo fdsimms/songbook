@@ -1,4 +1,5 @@
 import type { Library } from '../../src/core/library';
+import { isStoredId } from '../../src/core/storedNames';
 import type { Song } from '../../src/core/types';
 
 /** How the MCP's tools reach a file: ids checked before they go into a path, and saves made against the version they were made from. */
@@ -12,7 +13,7 @@ export const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
  */
 export function songId(id: unknown): string {
   const text = String(id ?? '');
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new Error(`"${text}" is not a song id. list_songs shows the ids.`);
+  if (!isStoredId(text)) throw new Error(`"${text}" is not a song id. list_songs shows the ids.`);
   return text;
 }
 

@@ -3,6 +3,7 @@ import { dateOfDayKey, dayKeyOf, longDay } from './dates';
 import { newId } from './id';
 import { mergeText } from './mergeText';
 import { liveSongs, mergeOrder, moveItem } from './order';
+import { checked, isStoredId } from './storedNames';
 import type { Album, AlbumKind, SongSummary } from './types';
 
 /**
@@ -89,7 +90,7 @@ export function parseAlbum(text: string): Album {
   const ids = Array.isArray(raw.songIds) ? raw.songIds.filter((x): x is string => typeof x === 'string') : [];
   return {
     version: 1,
-    id: raw.id,
+    id: checked(raw.id, isStoredId),
     name: typeof raw.name === 'string' ? raw.name : UNTITLED_ALBUM,
     kind: raw.kind === 'ep' ? 'ep' : 'album',
     songIds: [...new Set(ids)],

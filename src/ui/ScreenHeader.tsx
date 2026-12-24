@@ -306,7 +306,7 @@ export function SongHeader({
                 </Text>
               ) : null}
             </View>
-            {art ? <OriginalArt uri={art} side={64} /> : null}
+            {art ? <OriginalArt artwork={art} side={64} /> : null}
           </View>
         </Animated.View>
       )}
