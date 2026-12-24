@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { MOST_ROLL } from '../../core/drums';
-import { DRUM_SOUND_LABEL, HARDEST, SOFTEST } from '../../core/drumRows';
+import { HARDEST, SOFTEST } from '../../core/drumRows';
 import { clampTyped } from '../../core/typedValue';
 import type { DrumSound } from '../../core/types';
 import { Chips, IconButton, Label, Slider } from '../kit';
@@ -14,6 +14,7 @@ import { size, space, useColors, weight } from '../theme';
  * (src/core/drums.ts). `onHear` plays the hit at the loudness just set.
  */
 export function HitStrip({
+  name,
   sound,
   step,
   beatName,
@@ -24,6 +25,8 @@ export function HitStrip({
   onRoll,
   onClose,
 }: {
+  /** What the row is called. */
+  name: string;
   sound: DrumSound;
   step: number;
   beatName: string;
@@ -37,7 +40,6 @@ export function HitStrip({
   const c = useColors();
   const [dragged, setDragged] = useState<number | null>(null);
   const shown = Math.round(dragged ?? velocity);
-  const name = DRUM_SOUND_LABEL[sound];
   const options = Array.from({ length: MOST_ROLL }, (_, i) => ({ value: i + 1, title: i === 0 ? 'Off' : i === 2 ? '3 (triplet)' : String(i + 1) }));
   return (
     <View key={`${sound}${step}`} style={{ gap: space.md }}>

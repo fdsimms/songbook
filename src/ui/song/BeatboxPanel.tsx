@@ -14,7 +14,7 @@ import {
 } from '../../core/beatbox';
 import { DRUM_SOUND_LABEL, DRUM_SOUNDS, barsOf, beatFor, drumBars, drumPlan, editBeat, placeDrums, rowOf, stepGroups } from '../../core/drums';
 import { failureText } from '../../core/failure';
-import type { DrumSound, Song, Track } from '../../core/types';
+import type { KitSound, Song, Track } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { listenToBeatbox, type Beatboxed } from '../../state/beatbox';
 import { makeDrumsFile } from '../../state/useDrums';
@@ -250,7 +250,7 @@ function HeardPasses({
   const { storage } = useApp();
   const [chosen, setChosen] = useState(first);
   const [use, setUse] = useState<BeatboxUse>('add');
-  const [off, setOff] = useState<DrumSound[]>([]);
+  const [off, setOff] = useState<KitSound[]>([]);
   const [shownBar, setShownBar] = useState(0);
   const [width, setWidth] = useState(0);
   const [making, setMaking] = useState(false);
@@ -438,7 +438,7 @@ function Key({ color, text }: { color: string; text: string }) {
 }
 
 /** One sound's row of the beat as it would be: what was beatboxed in the track's color, what was there already in gray. */
-function HeardRow({ sound, made, heard, starts, labelW, cellW, color }: { sound: DrumSound; made: number[]; heard: number[]; starts: number[]; labelW: number; cellW: number; color: string }) {
+function HeardRow({ sound, made, heard, starts, labelW, cellW, color }: { sound: KitSound; made: number[]; heard: number[]; starts: number[]; labelW: number; cellW: number; color: string }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }} accessible={false} importantForAccessibility="no-hide-descendants">

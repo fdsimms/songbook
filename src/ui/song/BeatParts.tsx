@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { swingControls } from '../../core/beatParts';
-import { DRUM_SOUND_LABEL } from '../../core/drumRows';
+import { soundLabel } from '../../core/drumRows';
 import { MAX_BEAT_BARS, OTHER_BARS, bassRow, bassSoundOf, editBassSound, rollsOf, rowOf, rowValues, setBass, setRoll, setVelocity, velocityOf } from '../../core/drums';
 import { failureText } from '../../core/failure';
-import type { DrumSound } from '../../core/types';
 import { playBass } from '../../state/drumAudio';
 import { Body, Button, Notice, pressDim, tap } from '../kit';
-import type { MenuItem } from '../menu';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { BassLane } from './BassLane';
 import { BassSoundRow } from './BassSoundRow';
@@ -36,7 +34,7 @@ export function BeatStage({ beat: b, rowH, toggles, padsAcross, padH, settings }
       <View style={{ gap: space.md }}>
         {b.hands.failed ? <Notice text={b.hands.failed} /> : null}
         {/* Not `disabled`, which is set while the song plays: the pads are for tapping a beat in while it does. */}
-        <DrumPads rows={b.rows} color={color} playing={b.hands} songPlaying={transport.mode === 'playing' && transport.playingTakeId === null} app={b.app} across={padsAcross} height={padH} disabled={recording || !!b.refusal} />
+        <DrumPads labelOf={(s) => soundLabel(b.drums, s)} rows={b.rows} color={color} playing={b.hands} songPlaying={transport.mode === 'playing' && transport.playingTakeId === null} app={b.app} across={padsAcross} height={padH} disabled={recording || !!b.refusal} />
       </View>
     );
   if (b.noFill)
@@ -91,6 +89,7 @@ export function beatSettings(b: Beat): React.ReactNode {
   if (hit && rowOf(b.steps, hit.sound, n)[hit.step] > 0)
     return (
       <HitStrip
+        name={soundLabel(b.drums, hit.sound)}
         sound={hit.sound}
         step={hit.step}
         beatName={beatName(hit.step, b.starts)}
@@ -105,7 +104,7 @@ export function beatSettings(b: Beat): React.ReactNode {
         onClose={b.closeHit}
       />
     );
-  if (b.row) return <DrumRowPanel key={b.row} song={b.song} track={b.track} sound={b.row} change={b.change} playing={b.hands} disabled={disabled} onClose={b.closeRow} onTold={b.setTold} />;
+  if (b.row) return <DrumRowPanel key={b.row} song={b.song} storage={b.storage} track={b.track} sound={b.row} change={b.change} playing={b.hands} disabled={disabled} onClose={b.closeRow} onTold={b.setTold} />;
   return null;
 }
 
@@ -160,9 +159,6 @@ export function SongBars({ beat: b }: { beat: Beat }) {
   const sections = b.song.sections;
   return <DrumStrip song={b.song} drums={b.drums} color={b.color} selectedKey={b.shownPart.key} head={b.head} nameOf={(k) => (k === OTHER_BARS ? (sections.length > 0 ? 'Other' : 'Bars') : (sections.find((s) => s.id === k)?.name ?? ''))} onOpen={b.openBar} />;
 }
-
-/** The sounds Add a sound offers, each a row the grid doesn't have yet. */
-export const soundsToAdd = (b: Beat): MenuItem[] => b.toAdd.map((sound: DrumSound) => ({ title: DRUM_SOUND_LABEL[sound], onPress: () => b.addRow(sound) }));
 
 /** The height of the status line, whichever of its messages shows. */
 const STATUS_H = 24;

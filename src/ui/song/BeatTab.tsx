@@ -6,7 +6,8 @@ import { MenuPill } from '../MenuPill';
 import { MoreMenu } from '../MoreMenu';
 import type { MenuItem } from '../menu';
 import { radius, size, space, useColors, useWideScale, weight } from '../theme';
-import { BarPills, BeatStage, BeatStatus, beatSettings, SongBars, soundsToAdd, SwingKnob } from './BeatParts';
+import { AddSound } from './AddSound';
+import { BarPills, BeatStage, BeatStatus, beatSettings, SongBars, SwingKnob } from './BeatParts';
 import { DrawerBar } from './DeskDrawer';
 import { useDrumKit } from './DrumSound';
 import { useBeat, type Beat, type BeatProps } from './useBeat';
@@ -37,7 +38,6 @@ export function BeatTab({ head, ...props }: BeatProps & { head: React.ReactNode 
   const rows = b.rows.length;
   const rowH = Math.max(ROW_LEAST, Math.min(ROW_MOST, Math.floor((room.height - (b.app ? 0 : PEEK) - (rows - 1) * 4) / rows)));
   const settings = beatSettings(b);
-  const toAdd = soundsToAdd(b);
   const more: MenuItem[] = [{ title: b.loop.title, icon: 'repeat', checked: b.loop.on, disabled: b.loop.disabled, onPress: b.loop.toggle }, ...b.actions];
   const toggleView = (view: 'pads' | 'beatbox') => b.setView(b.view === view ? 'grid' : view);
   const card = { borderRadius: radius.lg, backgroundColor: c.surface } as const;
@@ -65,7 +65,7 @@ export function BeatTab({ head, ...props }: BeatProps & { head: React.ReactNode 
       >
         <Button title="Tap pads" small on={b.view === 'pads'} disabled={b.viewLocked} onPress={() => toggleView('pads')} />
         <Button title="Beatbox" small on={b.view === 'beatbox'} disabled={b.viewLocked} onPress={() => toggleView('beatbox')} />
-        {toAdd.length > 0 ? <MoreMenu label="Add a sound" title="Add a sound" items={toAdd} disabled={b.disabled} trigger={(show) => <Button title="Add a sound" small disabled={b.disabled} onPress={show} />} /> : null}
+        <AddSound beat={b} />
         <MoreMenu items={more} label="More for this beat" icon="ellipsis" fallback="⋯" diameter={32} color={c.ink} background={c.fill} />
       </DrawerBar>
       <View onLayout={(e) => setRoom({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height - space.md })} style={{ flex: 1, flexDirection: 'row', gap: space.lg, paddingHorizontal: space.lg }}>

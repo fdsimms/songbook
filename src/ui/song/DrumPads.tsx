@@ -1,7 +1,6 @@
 import React from 'react';
 import { Platform, Pressable, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { padVelocity } from '../../core/drumTap';
-import { DRUM_SOUND_LABEL } from '../../core/drumRows';
 import { midiLine } from '../../core/keysInput';
 import type { DrumSound } from '../../core/types';
 import type { DrumPlaying } from '../../state/useDrumPlaying';
@@ -20,7 +19,7 @@ import { dim, radius, size, space, useColors, weight } from '../theme';
  * Several pads can be hit at once, so on a phone each reads its own touches: a `Pressable` takes the one
  * responder there is, and a second finger on another pad was never heard.
  */
-export function DrumPads({ rows, color, playing, songPlaying, app, across, height, disabled }: { rows: readonly DrumSound[]; color: string; playing: DrumPlaying; songPlaying: boolean; app: string | null; across: number; height: number; disabled: boolean }) {
+export function DrumPads({ labelOf, rows, color, playing, songPlaying, app, across, height, disabled }: { labelOf: (sound: DrumSound) => string; rows: readonly DrumSound[]; color: string; playing: DrumPlaying; songPlaying: boolean; app: string | null; across: number; height: number; disabled: boolean }) {
   const c = useColors();
   const { lit } = playing;
   const from = midiLine(playing.midi);
@@ -38,7 +37,7 @@ export function DrumPads({ rows, color, playing, songPlaying, app, across, heigh
             {line.map((sound) => (
               <Pad
                 key={sound}
-                accessibilityLabel={DRUM_SOUND_LABEL[sound]}
+                accessibilityLabel={labelOf(sound)}
                 disabled={disabled}
                 height={height}
                 onHit={(e) => {
@@ -49,7 +48,7 @@ export function DrumPads({ rows, color, playing, songPlaying, app, across, heigh
               >
                 {/* The louder half, lighter so it can be found without looking, and the whole pad as it's hit. */}
                 <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: lit === sound ? height : height / 2, backgroundColor: c.padLoud }} />
-                <Text numberOfLines={1} style={{ color: c.onTrack, fontSize: size.body, fontWeight: weight.semibold }}>{DRUM_SOUND_LABEL[sound]}</Text>
+                <Text numberOfLines={1} style={{ color: c.onTrack, fontSize: size.body, fontWeight: weight.semibold }}>{labelOf(sound)}</Text>
               </Pad>
             ))}
             {/* The last row's empty places, so its pads are as wide as the rest. */}

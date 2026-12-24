@@ -520,7 +520,8 @@ describe('the sound', () => {
       const work = renderDrums([{ at: 0.5, sound: 'kick', level: 2 }], [], PLAIN_BASS, 1, 8000);
       let step = work.next();
       while (!step.done) step = work.next();
-      return step.value;
+      expect(step.value).toHaveLength(1);
+      return step.value[0];
     };
     const out = run();
     expect(out).toHaveLength(8000);
@@ -534,7 +535,7 @@ describe('the sound', () => {
     const work = renderDrums([{ at: 0.8, sound: 'kick', level: 2 }], [], PLAIN_BASS, 1, rate);
     let step = work.next();
     while (!step.done) step = work.next();
-    const out = step.value;
+    const out = step.value[0];
     // The kick is half a second long, so it's well up when the file runs out 0.2 seconds in.
     expect(Math.max(...out.slice(rate * 0.95, rate * 0.99).map(Math.abs))).toBeGreaterThan(0.05);
     expect(Math.abs(out[out.length - 1])).toBe(0);
@@ -558,7 +559,7 @@ describe('the sound', () => {
     );
     let step = work.next();
     while (!step.done) step = work.next();
-    expect(Math.max(...step.value.map(Math.abs))).toBeLessThanOrEqual(1);
+    expect(Math.max(...step.value[0].map(Math.abs))).toBeLessThanOrEqual(1);
   });
 });
 

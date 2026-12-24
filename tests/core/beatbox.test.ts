@@ -16,7 +16,7 @@ import {
 } from '../../src/core/beatbox';
 import { OTHER_BARS, barsOf, newDrumTrack, withBars } from '../../src/core/drums';
 import { addTrack, editSong, newSong, newTrack } from '../../src/core/song';
-import type { DrumSound, Song } from '../../src/core/types';
+import type { DrumSound, KitSound, Song } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 15, 12);
 const RATE = BEATBOX_RATE;
@@ -95,7 +95,7 @@ describe('hearing hits', () => {
 describe('putting hits on the grid', () => {
   // 120 bpm in 4/4: a bar is two seconds, a step an eighth of a second. One bar of count-in.
   const grid = { bar: 2, stepsPerBar: 16, bars: 2, origin: 2 };
-  const hit = (at: number, sound: DrumSound, peak = 0.5): BeatboxHit => ({ at, sound, peak });
+  const hit = (at: number, sound: KitSound, peak = 0.5): BeatboxHit => ({ at, sound, peak });
 
   it('splits the recording into passes, each its bars of steps', () => {
     const hits = [

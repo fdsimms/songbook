@@ -7,7 +7,8 @@ import { TitleMenu } from '../MenuPill';
 import { MoreMenu } from '../MoreMenu';
 import type { MenuItem } from '../menu';
 import { size, space, useColors, weight } from '../theme';
-import { BarPills, BeatStage, BeatStatus, beatSettings, SongBars, soundsToAdd, SwingKnob } from './BeatParts';
+import { AddSound } from './AddSound';
+import { BarPills, BeatStage, BeatStatus, beatSettings, SongBars, SwingKnob } from './BeatParts';
 import { useDrumKit } from './DrumSound';
 import { OpensInView } from './PanelView';
 import { useBeat, type BeatProps } from './useBeat';
@@ -42,7 +43,6 @@ export function BeatPanel({ onClose, ...props }: BeatProps & { onClose: () => vo
         ]),
     ...b.actions,
   ];
-  const toAdd = soundsToAdd(b);
   const settings = beatSettings(b);
   return (
     <View style={{ gap: space.md }}>
@@ -82,7 +82,7 @@ export function BeatPanel({ onClose, ...props }: BeatProps & { onClose: () => vo
           <View style={{ flex: 1 }}>
             <SwingKnob beat={b} diameter={52} beside />
           </View>
-          {toAdd.length > 0 ? <MoreMenu label="Add a sound" title="Add a sound" items={toAdd} disabled={b.disabled} trigger={(show) => <Button title="Add a sound" small disabled={b.disabled} onPress={show} />} /> : null}
+          <AddSound beat={b} />
           <MoreMenu items={more} label="More for this beat" icon="ellipsis" fallback="⋯" diameter={36} color={c.ink} background={c.fill} />
         </View>
       )}

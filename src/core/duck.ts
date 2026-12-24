@@ -1,6 +1,7 @@
 import type { ScheduledClip } from './timeline';
-import type { DrumSound, Song, Track, TrackDuck, VolumePoint } from './types';
-import { DRUM_SOUND_LABEL, DRUM_SOUNDS, drumPlan } from './drums';
+import type { DrumSound, KitSound, Song, Track, TrackDuck, VolumePoint } from './types';
+import { drumPlan } from './drums';
+import { isDrumSound, soundLabel } from './drumRows';
 import { echoTime, echoTimeLabel } from './effects';
 import { MIN_NOTE_GAP, noteOnsets, ONSET_BUCKET } from './tighten';
 import { beatUnitOf } from './timeSignature';
@@ -45,7 +46,7 @@ export const DUCK_RELEASE = 0.5;
 /** How long a track can take to come back up after a hit, in beats: an eighth note, a dotted eighth and a quarter (in 4/4). */
 export const DUCK_BACK_BEATS: readonly number[] = [0.5, 0.75, 1];
 export const DEFAULT_DUCK_BACK = 0.75;
-export const DEFAULT_DUCK_SOUND: DrumSound = 'kick';
+export const DEFAULT_DUCK_SOUND: KitSound = 'kick';
 /** Seconds to go down before a hit, all the way by the hit itself. The engine moves a line about every 10 ms, so this is two of its steps. */
 export const HIT_ATTACK = 0.02;
 /** The way back up after a hit, as [share of the time, share still down]: slow to leave the bottom, so the hit has room, then quickly up. */
@@ -137,7 +138,9 @@ export function duckHint(song: Song, under: Track | null, d: TrackDuck | undefin
   const back = `It comes back up over ${song.bpm ? `a ${time.replace(/^D/, 'd')} note` : time}.`;
   const parts = soundingTracks(song.tracks, under.id).flatMap((id) => song.tracks.find((t) => t.id === id) ?? []);
   if (hasDrumHits(song.tracks, under.id)) {
-    const drum = DRUM_SOUND_LABEL[duckSound(d)].toLowerCase();
+    // A row of the person's own is named by the track that has it.
+    const named = parts.find((t) => t.drums?.rows?.[duckSound(d)])?.drums ?? {};
+    const drum = soundLabel(named, duckSound(d)).toLowerCase();
     // Only when every track in it is Drums: a group's recordings and Keys hit too.
     const silent = parts.every((t) => t.drums && !drumPlan(song, t)?.hits.some((h) => h.sound === duckSound(d)));
     if (silent) return `There are no ${drum} hits on the ${name}, so this track stays where it is.`;
@@ -287,7 +290,7 @@ export function parseDuck(raw: unknown): TrackDuck | null {
     under: r.under,
     db,
     ...(r.onHits === true ? { onHits: true } : {}),
-    ...(DRUM_SOUNDS.includes(r.sound as DrumSound) ? { sound: r.sound as DrumSound } : {}),
+    ...(isDrumSound(r.sound) ? { sound: r.sound } : {}),
     ...(DUCK_BACK_BEATS.includes(r.back as number) ? { back: r.back as number } : {}),
   };
 }

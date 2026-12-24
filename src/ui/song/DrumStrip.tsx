@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
-import { DRUM_SOUNDS, drumBars, stepGroups, stepsOfBar } from '../../core/drums';
+import { soundsOfSteps } from '../../core/drumRows';
+import { drumBars, stepGroups, stepsOfBar } from '../../core/drums';
 import type { DrumPlayhead } from '../../core/drums';
 import type { Drums, Song } from '../../core/types';
 import { pressDim, tap } from '../kit';
@@ -124,7 +125,7 @@ export function DrumStrip({
                       }}
                     >
                       {groups.map((_, g) => {
-                        const hit = DRUM_SOUNDS.some((sound) => (steps[sound] ?? []).slice(starts[g], starts[g + 1]).some((v) => v > 0));
+                        const hit = soundsOfSteps(steps).some((sound) => (steps[sound] ?? []).slice(starts[g], starts[g + 1]).some((v) => v > 0));
                         return <View key={g} style={{ width: dotW, height: 9, borderRadius: radius.xxs, backgroundColor: hit ? color : c.border }} />;
                       })}
                     </Pressable>

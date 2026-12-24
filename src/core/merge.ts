@@ -1,4 +1,4 @@
-import { DRUM_SOUNDS } from './drumRows';
+import { soundsIn } from './drumRows';
 import { DEFAULT_EFFECTS } from './effects';
 import { mergeText } from './mergeText';
 import { sortNotes } from './noteTrack';
@@ -129,7 +129,7 @@ export function mergeTags(base: string[], ours: string[], theirs: string[]): str
 /** A Drums track's beats, a part at a time, and its rows' settings, each setting of each row on its own. */
 function mergeDrums(b: Drums, o: Drums, t: Drums): Drums {
   const rows: NonNullable<Drums['rows']> = {};
-  for (const sound of DRUM_SOUNDS) {
+  for (const sound of new Set([...soundsIn(o), ...soundsIn(t)])) {
     const row = mergeKeys(b.rows?.[sound], o.rows?.[sound], t.rows?.[sound], {});
     if (row && Object.keys(row).length > 0) rows[sound] = row;
   }

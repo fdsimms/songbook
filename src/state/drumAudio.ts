@@ -5,7 +5,11 @@ import { SongAudio } from '../../modules/song-audio';
 import { bassVoice, DRUM_SOUNDS, drumVoices } from '../core/drums';
 import { writeAudio } from './samples';
 import { OUTPUT_RATE } from '../core/synth';
-import type { DrumSound } from '../core/types';
+import { isOwnSound } from '../core/drumRows';
+import { sampleKey } from '../core/drumSamples';
+import type { Drums, DrumSound, KitSound } from '../core/types';
+import { rowSample } from './drumSamples';
+import type { Storage } from './storage';
 import { NO_ENGINE } from './useTransport';
 
 /**
@@ -20,6 +24,8 @@ import { NO_ENGINE } from './useTransport';
 let paths: string[] | null = null;
 /** Each 808 note's file, by key, note and drive. */
 const bassFiles = new Map<string, string>();
+/** Each of the person's own sounds as it was last written for a tap, by song, how it's heard and where it sits. */
+const sampleFiles = new Map<string, string>();
 /** The Drums editors on screen now. */
 let users = 0;
 /** Whether the engine holds the sounds now. */
@@ -72,9 +78,26 @@ export function useDrumHits(): void {
   }, [shown]);
 }
 
-/** Plays `sound` at `gain`, where 1 is a louder hit. Resolves once it has started. */
-export function playDrum(sound: DrumSound, gain = 1): Promise<void> {
+/** Plays Tinpan's `sound` at `gain`, where 1 is a louder hit. Resolves once it has started. */
+export function playDrum(sound: KitSound, gain = 1): Promise<void> {
   return play(async () => (await files())[DRUM_SOUNDS.indexOf(sound)], gain);
+}
+
+/** Plays a row as it sounds: the person's own sample when it has one, else Tinpan's sound. A row with neither plays nothing. */
+export function playRow(storage: Storage | null, songId: string, drums: Drums, sound: DrumSound, gain = 1): Promise<void> {
+  const row = drums.rows?.[sound];
+  const sample = row?.sample;
+  if (!sample) return isOwnSound(sound) ? Promise.resolve() : playDrum(sound, gain);
+  return play(async () => {
+    if (!storage) throw new Error("The songs folder isn't open yet.");
+    const id = `${songId} ${sampleKey(sample)} ${row.pan ?? 0}`;
+    let path = sampleFiles.get(id);
+    if (!path) {
+      path = await writeAudio(await rowSample(storage, songId, drums, sound), OUTPUT_RATE);
+      sampleFiles.set(id, path);
+    }
+    return path;
+  }, gain);
 }
 
 /** Plays the 808 at `note` half steps from `key`, driven as the track's is, as `playDrum` does. */

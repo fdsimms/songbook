@@ -1,4 +1,4 @@
-import type { DrumRow, Drums, DrumSound } from './types';
+import type { DrumRow, DrumSample, Drums, DrumSound, DrumSteps, KitSound } from './types';
 
 /**
  * A Drums track's rows: which are in the grid, and each one's own settings (its note on another app's drums,
@@ -7,9 +7,9 @@ import type { DrumRow, Drums, DrumSound } from './types';
  */
 
 /** Every row there can be, in the order the grid lists them. */
-export const DRUM_SOUNDS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom', 'crash', 'tambourine', 'shaker', 'sleighBells'];
+export const DRUM_SOUNDS: readonly KitSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom', 'crash', 'tambourine', 'shaker', 'sleighBells'];
 
-export const DRUM_SOUND_LABEL: Record<DrumSound, string> = {
+export const DRUM_SOUND_LABEL: Record<KitSound, string> = {
   kick: 'Kick',
   snare: 'Snare',
   clap: 'Clap',
@@ -23,7 +23,69 @@ export const DRUM_SOUND_LABEL: Record<DrumSound, string> = {
 };
 
 /** The rows a Drums track starts with; the rest are added with Add a sound. */
-export const STARTING_ROWS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom'];
+export const STARTING_ROWS: readonly KitSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom'];
+
+// ==== Rows of the person's own ====
+
+export function isOwnSound(sound: string): sound is `own-${string}` {
+  return /^own-[a-z0-9]+$/.test(sound);
+}
+
+export function isDrumSound(v: unknown): v is DrumSound {
+  return typeof v === 'string' && (isOwnSound(v) || (DRUM_SOUNDS as readonly string[]).includes(v));
+}
+
+/** Every row named by `keys`, in the grid's order: Tinpan's, then the person's own, oldest first (their ids begin with when they were made). */
+function withOwn(keys: Iterable<string>): DrumSound[] {
+  return [...DRUM_SOUNDS, ...[...new Set([...keys].filter(isOwnSound))].sort()];
+}
+
+/** Every row a Drums track can have something for: Tinpan's sounds, and the person's own that have settings or hits. */
+export function soundsIn(drums: Pick<Drums, 'rows' | 'beats'>): DrumSound[] {
+  const keys = Object.keys(drums.rows ?? {});
+  for (const beat of Object.values(drums.beats ?? {})) for (const steps of [beat.steps, ...(beat.moreBars ?? []), beat.fill ?? {}]) keys.push(...Object.keys(steps));
+  return withOwn(keys);
+}
+
+/** `soundsIn` for bars of steps on their own. */
+export function soundsOfSteps(...bars: readonly DrumSteps[]): DrumSound[] {
+  return withOwn(bars.flatMap((b) => Object.keys(b)));
+}
+
+/** What a row is called: Tinpan's name for its sound, or for a row of the person's own, its file's. */
+export function soundLabel(drums: Pick<Drums, 'rows'>, sound: DrumSound): string {
+  if (!isOwnSound(sound)) return DRUM_SOUND_LABEL[sound];
+  return drums.rows?.[sound]?.sample?.name ?? 'Your sound';
+}
+
+/** The longest a sound of the person's own can be: a hit, not a loop, which goes on a track of recordings. */
+export const MAX_SAMPLE_SECONDS = 10;
+export const MOST_TUNE = 24;
+export const MOST_FADE = 2;
+/** The shortest a sample can be trimmed to. */
+export const LEAST_SAMPLE_SECONDS = 0.01;
+
+const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const millis = (v: number) => Math.round(v * 1000) / 1000;
+
+/** A row's sample as it's kept, or null when it isn't one that can be played. Only what differs from the file as it is. */
+export function cleanSample(v: unknown): DrumSample | null {
+  if (!v || typeof v !== 'object') return null;
+  const s = v as Record<string, unknown>;
+  const duration = finite(s.duration);
+  if (typeof s.file !== 'string' || !/^samples\/[^/\\]+$/.test(s.file) || duration === null || duration <= 0) return null;
+  const out: DrumSample = { file: s.file, name: typeof s.name === 'string' && s.name.trim() ? s.name : 'Your sound', duration };
+  const start = millis(Math.min(Math.max(0, finite(s.start) ?? 0), Math.max(0, duration - LEAST_SAMPLE_SECONDS)));
+  const end = millis(Math.min(duration, Math.max(start + LEAST_SAMPLE_SECONDS, finite(s.end) ?? duration)));
+  if (start > 0) out.start = start;
+  if (end < millis(duration)) out.end = end;
+  const tune = Math.round(Math.min(MOST_TUNE, Math.max(-MOST_TUNE, finite(s.tune) ?? 0)));
+  if (tune !== 0) out.tune = tune;
+  const fade = millis(Math.min(MOST_FADE, Math.max(0, finite(s.fade) ?? 0)));
+  if (fade > 0) out.fade = fade;
+  if (isDrumSound(s.chokedBy)) out.chokedBy = s.chokedBy;
+  return out;
+}
 
 // ==== Notes ====
 
@@ -32,10 +94,10 @@ export const STARTING_ROWS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'ha
  * which most drum apps follow. Shaker (82) and sleigh bells (83, "jingle bell") are from General MIDI 2 and
  * Roland's drum map, so fewer apps have them.
  */
-export const STANDARD_NOTE: Record<DrumSound, number> = { kick: 36, snare: 38, clap: 39, hat: 42, openHat: 46, tom: 45, crash: 49, tambourine: 54, shaker: 82, sleighBells: 83 };
+export const STANDARD_NOTE: Record<KitSound, number> = { kick: 36, snare: 38, clap: 39, hat: 42, openHat: 46, tom: 45, crash: 49, tambourine: 54, shaker: 82, sleighBells: 83 };
 
 /** Other notes a drum pad may send for a sound, for playing Tinpan's own kit from one. */
-const ALSO: Partial<Record<DrumSound, readonly number[]>> = { kick: [35], snare: [40], hat: [44], tom: [41, 43, 47, 48, 50], crash: [57], shaker: [69, 70] };
+const ALSO: Partial<Record<KitSound, readonly number[]>> = { kick: [35], snare: [40], hat: [44], tom: [41, 43, 47, 48, 50], crash: [57], shaker: [69, 70] };
 
 export const LOWEST_NOTE = 0;
 export const HIGHEST_NOTE = 127;
@@ -79,8 +141,15 @@ export function padRows(bank: { from: number; to: number }): number[][] {
   return rows;
 }
 
+/** The note a row of the person's own plays on another app's drums until one is chosen. */
+export const OWN_NOTE = 60;
+
+export function standardNote(sound: DrumSound): number {
+  return isOwnSound(sound) ? OWN_NOTE : STANDARD_NOTE[sound];
+}
+
 export function noteOf(drums: Pick<Drums, 'rows'>, sound: DrumSound): number {
-  return drums.rows?.[sound]?.note ?? STANDARD_NOTE[sound];
+  return drums.rows?.[sound]?.note ?? standardNote(sound);
 }
 
 /**
@@ -89,7 +158,7 @@ export function noteOf(drums: Pick<Drums, 'rows'>, sound: DrumSound): number {
  */
 export function soundOfNote(drums: Pick<Drums, 'rows'>, shown: readonly DrumSound[], note: number, exact: boolean): DrumSound | null {
   if (exact) return shown.find((s) => noteOf(drums, s) === note) ?? null;
-  return shown.find((s) => STANDARD_NOTE[s] === note) ?? shown.find((s) => ALSO[s]?.includes(note)) ?? null;
+  return shown.find((s) => standardNote(s) === note) ?? shown.find((s) => !isOwnSound(s) && ALSO[s]?.includes(note)) ?? null;
 }
 
 // ==== Mute, solo and loudness ====
@@ -164,12 +233,16 @@ export function hitSize(velocity: number): number {
 /** A row's settings as they're kept: only what differs from how a row starts, or null when nothing does. */
 export function rowFields(row: DrumRow, sound: DrumSound): DrumRow | null {
   const out: DrumRow = {};
-  if (typeof row.note === 'number' && Number.isInteger(row.note) && row.note >= LOWEST_NOTE && row.note <= HIGHEST_NOTE && row.note !== STANDARD_NOTE[sound]) out.note = row.note;
+  if (typeof row.note === 'number' && Number.isInteger(row.note) && row.note >= LOWEST_NOTE && row.note <= HIGHEST_NOTE && row.note !== standardNote(sound)) out.note = row.note;
   if (row.muted === true) out.muted = true;
   if (row.solo === true) out.solo = true;
   const db = typeof row.db === 'number' && Number.isFinite(row.db) ? Math.round(Math.min(MOST_ROW_DB, Math.max(LEAST_ROW_DB, row.db)) * 2) / 2 : 0;
   if (db !== 0) out.db = db;
-  if (typeof row.shown === 'boolean' && row.shown !== STARTING_ROWS.includes(sound)) out.shown = row.shown;
+  if (typeof row.shown === 'boolean' && row.shown !== (STARTING_ROWS as readonly DrumSound[]).includes(sound)) out.shown = row.shown;
+  const pan = typeof row.pan === 'number' && Number.isFinite(row.pan) ? Math.round(Math.min(1, Math.max(-1, row.pan)) * 20) / 20 : 0;
+  if (pan !== 0) out.pan = pan;
+  const sample = cleanSample(row.sample);
+  if (sample) out.sample = sample;
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -177,7 +250,7 @@ export function rowFields(row: DrumRow, sound: DrumSound): DrumRow | null {
 export function rowsField(v: unknown): Pick<Drums, 'rows'> {
   if (!v || typeof v !== 'object') return {};
   const rows: NonNullable<Drums['rows']> = {};
-  for (const sound of DRUM_SOUNDS) {
+  for (const sound of withOwn(Object.keys(v))) {
     const row = (v as Record<string, unknown>)[sound];
     const kept = row && typeof row === 'object' ? rowFields(row as DrumRow, sound) : null;
     if (kept) rows[sound] = kept;

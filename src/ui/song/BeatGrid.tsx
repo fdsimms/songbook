@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { GROUP_GAP, STEP_GAP, gridFit, gridPage, pageOfStep, swipeTarget, type GridRoom } from '../../core/drumPaging';
-import { DRUM_SOUND_LABEL, HIT_VELOCITY, hitSize, rowHeard } from '../../core/drumRows';
+import { HIT_VELOCITY, hitSize, rowHeard, soundLabel } from '../../core/drumRows';
 import { cycleStep, levelOf, rollsOf, rowValues, stepGroups, velocityOf } from '../../core/drums';
 import type { DrumRow, DrumSound, DrumSteps } from '../../core/types';
 import { useTextScale } from '../AppFont';
@@ -97,6 +97,7 @@ export function BeatGrid({ beat: b, rowH, toggles, under }: { beat: Beat; rowH?:
                 <StepRow
                   key={sound}
                   sound={sound}
+                  label={soundLabel(b.drums, sound)}
                   labelW={fit.labelW}
                   row={rowValues(steps, sound, n)}
                   rolls={rollsOf(steps, sound, n)}
@@ -135,8 +136,9 @@ export function beatName(step: number, starts: number[]): string {
   return at === 0 ? `beat ${g + 1}` : inGroup === 4 ? `beat ${g + 1}, ${['', 'e', 'and', 'a'][at]}` : `beat ${g + 1}, step ${at + 1}`;
 }
 
-function StepRow({ sound, labelW, row, rolls, heard, open, held, settings, onSet, from, shown, starts, cellW, cellH, color, disabled, marker, onTap, onHold, onName }: {
+function StepRow({ sound, label, labelW, row, rolls, heard, open, held, settings, onSet, from, shown, starts, cellW, cellH, color, disabled, marker, onTap, onHold, onName }: {
   sound: DrumSound;
+  label: string;
   labelW: number;
   /** Each step as stored (`hitValue`). */
   row: number[];
@@ -167,7 +169,6 @@ function StepRow({ sound, labelW, row, rolls, heard, open, held, settings, onSet
 }) {
   const c = useColors();
   const shades = useStepShades();
-  const label = DRUM_SOUND_LABEL[sound];
   const plays = row.some((v) => v > 0);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
