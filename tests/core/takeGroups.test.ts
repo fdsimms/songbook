@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  brightTakes,
   chooseGroups,
   groupNote,
   groupTakes,
@@ -8,6 +9,7 @@ import {
   LOOSE_GROUP,
   parseTakeGroups,
   RECENT_SHOWN,
+  REFERENCE_GROUP,
   shownTakes,
   SMALL_SONG,
   takeForEmptySong,
@@ -74,6 +76,30 @@ describe('groupTakes', () => {
     const song = { takes, tracks: [track('vocal', takes.map((t) => clip(t.id)))] };
     expect(ids(groupTakes(song, takes)[0])).toEqual(['c', 'b', 'a']);
   });
+
+  it('puts references last, in a group of their own whether or not one is on a track', () => {
+    const takes = [take('a'), take('ref', { reference: true }), take('other', { reference: true }), take('b')];
+    const song = { takes, tracks: [track('vocal', [clip('b')]), track('harbor', [clip('ref')], { reference: true })] };
+    const groups = groupTakes(song, takes);
+    expect(groups.map((g) => [g.id, ids(g)])).toEqual([
+      [LOOSE_GROUP, ['a']],
+      ['vocal', ['b']],
+      [REFERENCE_GROUP, ['ref', 'other']],
+    ]);
+    expect(groups[2]).toMatchObject({ trackIndex: -1, playing: ['ref'] });
+  });
+});
+
+describe('brightTakes', () => {
+  it('has the takes a track plays, a reference on one included, and the one recorded last', () => {
+    const takes = [take('old'), take('plays'), take('kept'), take('ref', { reference: true }), take('last', { recordedAt: '2026-12-02T10:00:00Z' })];
+    const song = { takes, tracks: [track('vocal', [clip('plays')], { lanes: [clip('kept', 'l1')] }), track('harbor', [clip('ref')], { reference: true })] };
+    expect([...brightTakes(song)].sort()).toEqual(['last', 'plays', 'ref']);
+  });
+  it('has the only take, and never a reference as the one recorded last', () => {
+    expect([...brightTakes({ takes: [take('a'), take('ref', { reference: true, recordedAt: '2026-12-09T10:00:00Z' })], tracks: [] })]).toEqual(['a']);
+    expect(brightTakes({ takes: [], tracks: [] }).size).toBe(0);
+  });
 });
 
 describe('groupNote', () => {
@@ -85,6 +111,10 @@ describe('groupNote', () => {
   });
   it('explains the group of recordings on no track', () => {
     expect(groupNote(group(LOOSE_GROUP, []))).toBe("Recordings you haven't put on a track");
+  });
+  it('says what a reference is left out of, on a track or not', () => {
+    expect(groupNote(group(REFERENCE_GROUP, []))).toBe('Stays out of Share mix');
+    expect(groupNote(group(REFERENCE_GROUP, ['A']))).toBe('Stays out of Share mix');
   });
 });
 
@@ -134,6 +164,10 @@ describe('isGroupOpen', () => {
     const g = groups(SMALL_SONG);
     expect(isGroupOpen(g, LOOSE_GROUP, undefined)).toBe(true);
     expect(isGroupOpen(g, 'vocal', undefined)).toBe(false);
+  });
+  it('opens the references too, which are last', () => {
+    const g = [...groups(SMALL_SONG), { id: REFERENCE_GROUP, trackIndex: -1, name: 'Reference', takes: [take('r', { reference: true })], playing: [] }];
+    expect(isGroupOpen(g, REFERENCE_GROUP, undefined)).toBe(true);
   });
   it('follows what the person chose, either way', () => {
     expect(isGroupOpen(groups(SMALL_SONG), 'vocal', { vocal: true })).toBe(true);

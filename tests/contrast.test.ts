@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { mix, SONG_COLORS } from '../src/core/songColor';
 
 /**
  * Small gray text has to be readable: 4.5 to 1 is the usual minimum (WCAG). Read from the source, since
@@ -44,5 +45,23 @@ describe('gray text', () => {
       const line = swift.split('\n').find((l) => l.includes(`let ${ink} =`)) ?? '';
       expect([...line.matchAll(/0x([0-9A-F]{6})/g)].map((m) => `#${m[1]}`)).toEqual([dark[ink], light[ink]]);
     }
+  });
+});
+
+describe('a take no track plays', () => {
+  // The Takes tab's pale block (`paleBlock`, src/ui/theme.ts), in each track's color, each song's and the references' gray.
+  const amount = (mode: string) => Number(new RegExp(`const PALE = \\{.*${mode}: ([0-9.]+)`).exec(theme)?.[1]);
+  const listed = (name: string) => [...(new RegExp(`${name}: \\[([^\\]]+)\\]`).exec(theme.slice(theme.indexOf('export const trackColors')))?.[1] ?? '').matchAll(/#[0-9A-F]{6}/g)].map((m) => m[0]);
+  const blocks = [...listed('block'), ...SONG_COLORS.map((s) => s.dark), light.group];
+
+  it.each([['light', light], ['dark', dark]] as const)('has gray text, too-loud red and a waveform that can be seen on it in %s', (mode, c) => {
+    expect(blocks.length).toBeGreaterThan(SONG_COLORS.length + 2);
+    for (const block of blocks) {
+      const pale = mix(block, c.bg, amount(mode));
+      expect(contrast(c.inkSoft, pale), `inkSoft on pale ${block}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c.record, pale), `record on pale ${block}`).toBeGreaterThanOrEqual(3);
+    }
+    listed(mode).forEach((line, i) => expect(contrast(line, mix(listed('block')[i], c.bg, amount(mode))), `line ${line}`).toBeGreaterThanOrEqual(3));
+    for (const s of SONG_COLORS) expect(contrast(s[mode], mix(s.dark, c.bg, amount(mode))), s.name).toBeGreaterThanOrEqual(3);
   });
 });

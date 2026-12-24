@@ -17,7 +17,7 @@ import { ChordSheet } from '../song/ChordSheet';
 import { songColorOf } from '../../core/songColor';
 import { NoTextScale, SongLyricsFont } from '../AppFont';
 import { PerformBar } from '../PerformBar';
-import { ColorBand } from '../ScreenHeader';
+import { SongHeader } from '../ScreenHeader';
 import { openWorkItems } from '../../core/workOn';
 import { WorkOnSheet } from '../song/WorkOn';
 import { dim, size, SongColorContext, songPalette, space, tabular, useColors, useIsDark, useSongLayout, weight } from '../theme';
@@ -115,7 +115,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
     { priority: 2 },
   );
 
-  const header = <ColorBand title={song ? song.title.trim() || UNTITLED : ''} compact />;
+  const header = <SongHeader song={song} title={song ? song.title.trim() || UNTITLED : ''} compact />;
   if (missing || unread) {
     return (
       <View style={{ flex: 1 }}>
@@ -147,6 +147,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
       <SongLyricsFont font={song.lyricsFont}>
       <View style={{ flex: 1 }} onMagicTap={toggle}>
         <PerformBar
+          song={song}
           title={song.title.trim() || UNTITLED}
           facts={playedFacts(song, gig)}
           toWorkOn={openWorkItems(song).length}

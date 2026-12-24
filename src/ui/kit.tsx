@@ -472,8 +472,7 @@ export function Field({
 
 /**
  * A row of choices where one is picked: iOS's segmented control. The picked choice is a raised piece that slides to the
- * one tapped. `tone="band"` sets it on a song's band (a dark wash for the track, white labels); `disabled` keeps the
- * picked one and greys the rest out.
+ * one tapped. `tabs` is for a song's own tabs, with larger labels; `disabled` keeps the picked one and greys the rest out.
  */
 export function Segmented<T extends string>({
   options,
@@ -482,7 +481,7 @@ export function Segmented<T extends string>({
   fit,
   compact,
   disabled,
-  tone,
+  tabs,
   inks,
   height,
 }: {
@@ -494,14 +493,13 @@ export function Segmented<T extends string>({
   /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */
   compact?: boolean;
   disabled?: boolean;
-  tone?: 'band';
-  /** Its colors where the page's wouldn't show, on an effect's card (src/ui/song/EffectCardParts.tsx): behind the choices, the picked one, and the text on each. */
+  tabs?: boolean;
+  /** Its colors where the page's wouldn't do, on an effect's card (src/ui/song/EffectCardParts.tsx) and for a song's tabs: behind the choices, the picked one, and the text on each. */
   inks?: SegmentInks;
-  /** Each choice's height, where the row it sits in sets it (the song band, the desk's toolbar). */
+  /** Each choice's height, where the row it sits in sets it (the song's header, the desk's toolbar). */
   height?: number;
 }) {
   const c = useColors();
-  const band = tone === 'band';
   const [boxes, setBoxes] = useState<Partial<Record<T, { x: number; width: number }>>>({});
   const picked = boxes[value];
   const x = useSharedValue(0);
@@ -524,12 +522,12 @@ export function Segmented<T extends string>({
   return (
     <View
       accessibilityRole="tablist"
-      style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: inks?.track ?? (band ? c.bandTrack : c.fill), borderRadius: radius.sm, padding: space.xxs }}
+      style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: inks?.track ?? c.fill, borderRadius: radius.sm, padding: space.xxs }}
     >
       {picked ? (
         <Animated.View
           pointerEvents="none"
-          style={[{ position: 'absolute', top: space.xxs, bottom: space.xxs, left: 0, borderRadius: radius.xs, backgroundColor: inks?.piece ?? (band ? c.bandPicked : c.raised), ...shadow.knob }, piece]}
+          style={[{ position: 'absolute', top: space.xxs, bottom: space.xxs, left: 0, borderRadius: radius.xs, backgroundColor: inks?.piece ?? c.raised, ...shadow.knob }, piece]}
         />
       ) : null}
       {options.map((o) => (
@@ -537,7 +535,7 @@ export function Segmented<T extends string>({
           key={o.value}
           label={o.label}
           on={o.value === value}
-          band={band}
+          tabs={tabs}
           inks={inks}
           fit={fit}
           compact={compact}
@@ -565,10 +563,10 @@ export interface SegmentInks {
   off: string;
 }
 
-function Segment({ label, on, band, inks, fit, compact, height, disabled, onLayout, onPress }: { label: string; on: boolean; band: boolean; inks?: SegmentInks; fit?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
+function Segment({ label, on, tabs, inks, fit, compact, height, disabled, onLayout, onPress }: { label: string; on: boolean; tabs?: boolean; inks?: SegmentInks; fit?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
   const c = useColors();
   const hover = useHover();
-  const off = inks?.off ?? (band ? c.onSong : c.inkSoft);
+  const off = inks?.off ?? c.inkSoft;
   return (
     <Pressable
       {...hover.props}
@@ -579,18 +577,18 @@ function Segment({ label, on, band, inks, fit, compact, height, disabled, onLayo
       onPress={onPress}
       style={({ pressed }) => ({
         // On a card, as wide as its label needs and then a share of what's left, so "By what it took off" isn't cut beside "By hand".
-        ...(inks ? { flexGrow: 1, flexShrink: 1 } : { flex: compact ? undefined : 1 }),
+        ...(inks && !tabs ? { flexGrow: 1, flexShrink: 1 } : { flex: compact ? undefined : 1 }),
         minHeight: height ?? (compact ? 30 : 34),
         paddingHorizontal: compact || height ? space.md : undefined,
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: radius.xs,
-        backgroundColor: !on && hover.hovered && !disabled ? (band ? c.onSongSoft : c.hoverWash) : 'transparent',
+        backgroundColor: !on && hover.hovered && !disabled ? c.hoverWash : 'transparent',
         cursor: 'pointer',
         opacity: disabled ? dim.disabled : pressed && !on ? dim.pressed : 1,
       })}
     >
-      <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? inks?.on ?? c.ink : off, fontSize: band ? size.callout : size.small, fontWeight: on ? weight.semibold : weight.medium }}>
+      <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? inks?.on ?? c.ink : off, fontSize: tabs ? size.callout : size.small, fontWeight: on ? weight.semibold : weight.medium }}>
         {label}
       </Text>
     </Pressable>

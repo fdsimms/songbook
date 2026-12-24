@@ -1,6 +1,7 @@
 /**
  * The Takes tab's list, grouped by the track each recording is on: a header per track, the takes under
- * it, and one group at the top for recordings that aren't on any track. Pure: the screen only draws it.
+ * it, one group at the top for recordings that aren't on any track, and one at the bottom for references. Pure: the
+ * screen only draws it.
  *
  * Which takes belong to a track is `lanesOf` (src/core/comp.ts) plus the takes its clips play: the
  * recordings it plays, the ones recorded over (kept as its lanes) and every pass of a loop recording.
@@ -16,6 +17,9 @@ import type { Clip, Song, Take, Track } from './types';
 /** The id of the group for recordings that aren't on any track. */
 export const LOOSE_GROUP = 'loose';
 
+/** The id of the group for references: someone else's recordings (`Take.reference`). */
+export const REFERENCE_GROUP = 'reference';
+
 /** How many of a group's older takes show besides the ones that play, until "Show more" is tapped. */
 export const RECENT_SHOWN = 3;
 
@@ -26,34 +30,51 @@ export const SMALL_SONG = 12;
 export const SEARCH_FROM = 8;
 
 export interface TakeGroup {
-  /** The track's id, or `LOOSE_GROUP`. */
+  /** The track's id, `LOOSE_GROUP` or `REFERENCE_GROUP`. */
   id: string;
-  /** Where the track is in `song.tracks` (which gives its color), or -1 for `LOOSE_GROUP`. */
+  /** Where the track is in `song.tracks` (which gives its color), or -1 for a group that isn't a track. */
   trackIndex: number;
   name: string;
   /** In the order the takes were given (the tab lists newest first). */
   takes: Take[];
-  /** The ids of the takes in `takes` that a clip on the track plays. Empty for `LOOSE_GROUP`. */
+  /** The ids of the takes in `takes` that a clip on the track plays, or for a reference a clip on any track. Empty for `LOOSE_GROUP`. */
   playing: string[];
 }
 
-/** The takes of a song grouped by track: recordings on no track first, then each track in song order. Empty groups are left out. */
+/** The takes of a song grouped by track: recordings on no track first, then each track in song order, then the references. Empty groups are left out. */
 export function groupTakes(song: Pick<Song, 'takes' | 'tracks'>, takes: readonly Take[]): TakeGroup[] {
   const tracks = song.tracks.map((track, index) => ({ track, index })).filter(({ track }) => !track.reference);
   const owner = new Map<string, number>();
   for (const { track, index } of tracks) for (const c of track.clips) if (!owner.has(c.takeId)) owner.set(c.takeId, index);
   for (const { track, index } of tracks) for (const l of lanesOf(song, track)) if (!owner.has(l.takeId)) owner.set(l.takeId, index);
 
-  const loose = takes.filter((t) => !owner.has(t.id));
+  const own = takes.filter((t) => !t.reference);
+  const loose = own.filter((t) => !owner.has(t.id));
   const groups: TakeGroup[] = [];
   if (loose.length > 0) groups.push({ id: LOOSE_GROUP, trackIndex: -1, name: 'Not on a track', takes: loose, playing: [] });
   for (const { track, index } of tracks) {
-    const mine = takes.filter((t) => owner.get(t.id) === index);
+    const mine = own.filter((t) => owner.get(t.id) === index);
     if (mine.length === 0) continue;
     const plays = new Set(track.clips.map((c) => c.takeId));
     groups.push({ id: track.id, trackIndex: index, name: track.name, takes: mine, playing: mine.filter((t) => plays.has(t.id)).map((t) => t.id) });
   }
+  const references = takes.filter((t) => t.reference);
+  if (references.length > 0) {
+    const plays = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.takeId)));
+    groups.push({ id: REFERENCE_GROUP, trackIndex: -1, name: 'Reference', takes: references, playing: references.filter((t) => plays.has(t.id)).map((t) => t.id) });
+  }
   return groups;
+}
+
+/**
+ * The takes drawn in their track's full color, by id: the ones a clip plays, and the one recorded last, which is the one
+ * just made. The rest are pale.
+ */
+export function brightTakes(song: Pick<Song, 'takes' | 'tracks'>): Set<string> {
+  const bright = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.takeId)));
+  const own = ownTakes(song);
+  if (own.length > 0) bright.add(newest(own).id);
+  return bright;
 }
 
 /**
@@ -85,6 +106,7 @@ export function takeForEmptySong(song: Song): Take | null {
 /** What a group's header says under its name. Absent when there's nothing to say (a track whose recordings are all kept for comping). */
 export function groupNote(group: TakeGroup): string | null {
   if (group.id === LOOSE_GROUP) return "Recordings you haven't put on a track";
+  if (group.id === REFERENCE_GROUP) return 'Stays out of Share mix';
   if (group.playing.length === 0) return null;
   if (group.playing.length === 1) return `Plays ${group.takes.find((t) => t.id === group.playing[0])?.name ?? 'a take'}`;
   return `Plays ${group.playing.length} takes`;
@@ -110,13 +132,14 @@ export function takeMatches(take: Pick<Take, 'name' | 'note'>, query: string): b
 
 /**
  * Whether a group shows open. What the person chose for it wins; otherwise a short list is open and a long one
- * has only the recordings on no track open, since those are what's waiting to be put somewhere.
+ * has only the recordings on no track open, since those are what's waiting to be put somewhere, and the references,
+ * which are last and few.
  */
 export function isGroupOpen(groups: readonly TakeGroup[], id: string, chosen: Readonly<Record<string, boolean>> | undefined): boolean {
   const saved = chosen?.[id];
   if (saved !== undefined) return saved;
   const total = groups.reduce((n, g) => n + g.takes.length, 0);
-  return total <= SMALL_SONG || id === LOOSE_GROUP;
+  return total <= SMALL_SONG || id === LOOSE_GROUP || id === REFERENCE_GROUP;
 }
 
 /**

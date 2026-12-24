@@ -1,12 +1,12 @@
 /**
- * Each song has a color of its own: the band at the top of the song screen, its tile in the song list
- * and in setlists, and the performance view. A song starts with one picked from its id, so songs made
+ * Each song has a color of its own: its tile, in the song list, in setlists and at the top of its own screens, the picked
+ * tab on them, and the buttons. A song starts with one picked from its id, so songs made
  * one after another tend to differ; Song details can pick another, which is kept in the song's file
  * (`Song.color`) so the Mac shows the same one.
  *
- * Ten colors, each dark enough for white text on it (`light`). On a dark screen, text and lines in the song's
- * color use a brighter version (`dark`), since the plain color is too dim to read there. A song's tile and card are the
- * bright one on every screen, with dark ink on them (src/ui/SongTile.tsx).
+ * Ten colors, each with a version dark enough to read on a light screen (`light`), for text, lines and buttons there, and
+ * a bright one (`dark`) for the same on a dark screen. A song's tile and card are the bright one on every screen, with
+ * dark ink on them (src/ui/SongTile.tsx).
  */
 
 export const SONG_COLORS = [

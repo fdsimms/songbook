@@ -157,7 +157,7 @@ export function PluginNotice({ text }: { text: string }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', gap: space.smd, padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>
-      <Icon name="exclamationmark.triangle" color={c.song} size={18} fallback="!" />
+      <Icon name="exclamationmark.triangle" color={c.accent} size={18} fallback="!" />
       <Text style={{ flex: 1, color: c.ink, fontSize: size.callout, lineHeight: 20 }}>{text}</Text>
     </View>
   );

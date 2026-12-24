@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOUD_GRACE, LOUD_HOLD, heardLevel, loudPlaces, startLoudWatch, tooLoud } from '../../src/core/levels';
+import { levelBars, type LevelBar, LOUD_GRACE, LOUD_HOLD, heardLevel, loudPlaces, startLoudWatch, tooLoud } from '../../src/core/levels';
 
 describe('tooLoud', () => {
   it('is a level at or just under full scale', () => {
@@ -39,5 +39,22 @@ describe('heardLevel', () => {
       w = r.watch;
       expect(r.warn).toBe(true);
     }
+  });
+});
+
+describe('levelBars', () => {
+  it('has a bar for each tenth of a second, as loud as that tenth got', () => {
+    let bars = levelBars([], 0.02, 0.2, 5);
+    bars = levelBars(bars, 0.07, 0.5, 5);
+    bars = levelBars(bars, 0.09, 0.1, 5);
+    bars = levelBars(bars, 0.12, 0.3, 5);
+    expect(bars).toEqual([{ tenth: 0, level: 0.5 }, { tenth: 1, level: 0.3 }]);
+  });
+  it('keeps the newest that fit', () => {
+    const bars = [0.05, 0.15, 0.25, 0.35].reduce((was, at) => levelBars(was, at, at, 3), [] as LevelBar[]);
+    expect(bars.map((b) => b.tenth)).toEqual([1, 2, 3]);
+  });
+  it('starts over when another recording starts', () => {
+    expect(levelBars([{ tenth: 40, level: 0.5 }], 0, 0.1, 5)).toEqual([{ tenth: 0, level: 0.1 }]);
   });
 });

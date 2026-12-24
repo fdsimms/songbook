@@ -13,7 +13,7 @@ import type { Change } from '../../state/useSong';
 import { MeterBar, OverNotice } from './LayerMeters';
 import { MarkPad } from './MarkPad';
 import { Scrubber } from './Scrubber';
-import { Meter } from './TakesPane';
+import { Meter } from './Meter';
 import { useMetronomeButton } from './useMetronomeButton';
 import { PlayStopButton, RecordButton } from './TransportButtons';
 
