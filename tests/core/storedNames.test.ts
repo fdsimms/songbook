@@ -181,6 +181,46 @@ describe('a file naming something outside its folder', () => {
   });
 });
 
+describe('a list with files that could not be read', () => {
+  // One damaged, one naming something outside its folder, one that's JSON and not what the folder holds, and one iCloud hasn't brought down.
+  const BAD = { damaged: '{oops', outside: JSON.stringify({ id: '../x', name: 'Mine', sounds: [], type: 'aufx', subtype: 'abcd', manufacturer: 'efgh' }), other: '{}' };
+
+  it('counts them, beside the ones it can read', async () => {
+    const { files, lib } = setup();
+    const setlist = await lib.saveSetlist(newSetlist('Friday', NOW), null);
+    const album = await lib.saveAlbum(newAlbum(NOW), null);
+    const sound = parseSavedSound(JSON.stringify({ id: 'mine', name: 'Mine' }))!;
+    await lib.saveSound(sound, 's1', []);
+    const kit = parseKit(JSON.stringify({ id: 'mine', name: 'Mine', sounds: [] }))!;
+    await lib.saveKit(kit, 's1', []);
+    const preset = parsePluginPreset(JSON.stringify({ id: 'mine', name: 'Mine', type: 'aufx', subtype: 'abcd', manufacturer: 'efgh' }))!;
+    await files.writeText(join(ROOT, 'Plugin presets', 'mine.json'), JSON.stringify(preset));
+    for (const folder of ['Setlists', 'Albums', 'Sounds', 'Kits', 'Plugin presets']) {
+      for (const [name, text] of Object.entries(BAD)) await files.writeText(join(ROOT, folder, `${name}.json`), text);
+      await files.writeText(join(ROOT, folder, 'away.json'), 'x');
+    }
+    const read = files.readText.bind(files);
+    files.readText = async (path) => {
+      if (path.endsWith('/away.json')) throw new Error('still in iCloud');
+      return read(path);
+    };
+    expect(await lib.listSetlists()).toEqual({ setlists: [setlist], unreadable: 4 });
+    expect(await lib.listAlbums()).toEqual({ albums: [album], unreadable: 4 });
+    expect(await lib.listSounds()).toEqual({ sounds: [sound], unreadable: 4 });
+    expect(await lib.listKits()).toEqual({ kits: [kit], unreadable: 4 });
+    expect(await lib.listPluginPresets()).toEqual({ presets: [preset], unreadable: 4 });
+  });
+
+  it('counts nothing for a file deleted since the folder was listed, or one that is no list entry', async () => {
+    const { files, lib } = setup();
+    await files.writeText(join(ROOT, 'Setlists', 'gone.json'), 'x');
+    await files.writeText(join(ROOT, 'Setlists', '.hidden.json'), 'x');
+    await files.writeText(join(ROOT, 'Setlists', 'notes.txt'), 'x');
+    files.readText = async () => null;
+    expect(await lib.listSetlists()).toEqual({ setlists: [], unreadable: 0 });
+  });
+});
+
 describe('Library paths', () => {
   it('never lead out of the folder they are for', async () => {
     const { files, lib } = setup();

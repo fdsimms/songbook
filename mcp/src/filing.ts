@@ -1,5 +1,5 @@
 import { masteringOf } from '../../src/core/albumMaster';
-import { change, loadOrThrow, songId, str } from './access';
+import { change, loadOrThrow, songId, str, unread } from './access';
 import type { Tool } from './tools';
 import { addToAlbum, editAlbum, KIND_LABEL, newAlbum } from '../../src/core/album';
 import { barStart } from '../../src/core/grid';
@@ -193,7 +193,10 @@ export const FILING_TOOLS: Tool[] = [
     write: false,
     input: {},
     async run({ library }) {
-      return { setlists: (await library.listSetlists()).map(setlistOut), albums: (await library.listAlbums()).map(albumOut) };
+      const { setlists, unreadable: setlistsMissed } = await library.listSetlists();
+      const { albums, unreadable: albumsMissed } = await library.listAlbums();
+      const notes = [unread(setlistsMissed, 'setlist').note, unread(albumsMissed, 'album').note].filter((n) => n !== undefined);
+      return { setlists: setlists.map(setlistOut), albums: albums.map(albumOut), ...(notes.length > 0 ? { unreadable: setlistsMissed + albumsMissed, note: notes.join(' ') } : {}) };
     },
   },
   {

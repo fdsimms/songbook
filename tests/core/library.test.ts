@@ -461,10 +461,10 @@ describe('setlists in the library', () => {
     await lib.saveSong(newSong('A song', NOW), null);
     const first = await lib.saveSetlist(newSetlist('Friday', NOW), null);
     await lib.saveSetlist(newSetlist('Saturday', LATER), null);
-    expect((await lib.listSetlists()).map((s) => s.name)).toEqual(['Saturday', 'Friday']);
+    expect((await lib.listSetlists()).setlists.map((s) => s.name)).toEqual(['Saturday', 'Friday']);
     expect(await lib.listSongs()).toEqual({ songs: [expect.objectContaining({ title: 'A song' })], unreadable: 0 });
     await lib.deleteSetlist(first.id);
-    expect((await lib.listSetlists()).map((s) => s.name)).toEqual(['Saturday']);
+    expect((await lib.listSetlists()).setlists.map((s) => s.name)).toEqual(['Saturday']);
   });
 
   it("merges with another device's change made since it was loaded", async () => {
@@ -482,8 +482,8 @@ describe('setlists in the library', () => {
     const cloud = new Library(files, '/cloud');
     await device.saveSetlist(newSetlist('Friday', NOW), null);
     await moveSongs(files, '/device', '/cloud');
-    expect((await cloud.listSetlists()).map((s) => s.name)).toEqual(['Friday']);
-    expect(await device.listSetlists()).toEqual([]);
+    expect((await cloud.listSetlists()).setlists.map((s) => s.name)).toEqual(['Friday']);
+    expect(await device.listSetlists()).toEqual({ setlists: [], unreadable: 0 });
   });
 });
 
@@ -499,10 +499,10 @@ describe('albums in the library', () => {
     const withCover = await lib.saveAlbum(editAlbum(first, { cover }, LATER), first);
     expect(await files.exists(lib.coverPath(cover))).toBe(true);
     expect(await files.exists('/tmp/picked.jpg')).toBe(false);
-    expect((await lib.listAlbums()).map((a) => a.name)).toEqual(['Kitchen Tapes', 'Second Winter']);
+    expect((await lib.listAlbums()).albums.map((a) => a.name)).toEqual(['Kitchen Tapes', 'Second Winter']);
     expect(await lib.listSongs()).toEqual({ songs: [expect.objectContaining({ title: 'A song' })], unreadable: 0 });
     await lib.deleteAlbum(withCover);
-    expect((await lib.listAlbums()).map((a) => a.name)).toEqual(['Second Winter']);
+    expect((await lib.listAlbums()).albums.map((a) => a.name)).toEqual(['Second Winter']);
     expect(await files.exists(lib.coverPath(cover))).toBe(false);
   });
 
@@ -523,9 +523,9 @@ describe('albums in the library', () => {
     await device.saveAlbum(album, null);
     await files.writeText(device.coverPath('x-cover-1.jpg'), 'picture');
     await moveSongs(files, '/device', '/cloud');
-    expect((await cloud.listAlbums()).map((a) => a.name)).toEqual(['Kitchen Tapes']);
+    expect((await cloud.listAlbums()).albums.map((a) => a.name)).toEqual(['Kitchen Tapes']);
     expect(await files.readText(cloud.coverPath('x-cover-1.jpg'))).toBe('picture');
-    expect(await device.listAlbums()).toEqual([]);
+    expect(await device.listAlbums()).toEqual({ albums: [], unreadable: 0 });
   });
 });
 

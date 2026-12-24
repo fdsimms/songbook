@@ -69,13 +69,13 @@ describe('kits', () => {
     await files.writeText(join('/songs', song.id, 'samples/blip.wav'), 'BLIP');
     const made = kitFrom(drums(song), 'k1', 'Toy keys', NOW);
     await library.saveKit(made.kit, song.id, made.copies);
-    expect((await library.listKits()).map((k) => k.name)).toEqual(['Toy keys']);
+    expect((await library.listKits()).kits.map((k) => k.name)).toEqual(['Toy keys']);
 
     await library.saveSong({ ...newSong('Other', NOW), id: 'other' }, null);
     await library.copyKitFiles('k1', 'other', kitCopies(made.kit));
     expect(await files.readText(join('/songs', 'other', 'samples/blip.wav'))).toBe('BLIP');
     await library.deleteKit('k1');
-    expect(await library.listKits()).toEqual([]);
+    expect(await library.listKits()).toEqual({ kits: [], unreadable: 0 });
   });
 
   it('takes the samples along when songs are merged', () => {

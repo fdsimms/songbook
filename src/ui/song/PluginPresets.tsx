@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
-import { errorDetail, failureText } from '../../core/failure';
+import { errorDetail, failureText, unreadFilesText } from '../../core/failure';
 import { newId } from '../../core/id';
 import { presetNameProblem, presetOf, presetsFor } from '../../core/pluginPresets';
 import { pluginStateFile, withPluginState } from '../../core/plugins';
@@ -36,7 +36,7 @@ export function PluginPresets({
   hasControls: boolean;
 }) {
   const c = useColors();
-  const { presets, replace, drop } = usePluginPresets(storage);
+  const { presets, unreadable, replace, drop } = usePluginPresets(storage);
   const [mode, setMode] = useState<'idle' | 'saving' | 'renaming'>('idle');
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -118,6 +118,8 @@ export function PluginPresets({
           <Chips options={mine.map((p) => ({ value: p.id, title: p.name }))} value={picked?.id ?? null} onPick={(id) => void pick(id)} label={(title) => `${title} preset`} disabled={disabled || busy || !storage} />
         </View>
       ) : null}
+      {/* A file that can't be read doesn't say which plugin its preset is for. */}
+      {unreadable > 0 ? <Body soft>{`${unreadFilesText(unreadable, 'preset')} ${unreadable === 1 ? 'It' : 'They'} may be for another plugin.`}</Body> : null}
       {mode === 'idle' ? (
         picked ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>

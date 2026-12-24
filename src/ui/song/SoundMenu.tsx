@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { effectsOf } from '../../core/effects';
-import { errorDetail, failureText } from '../../core/failure';
+import { errorDetail, failureText, unreadFilesText } from '../../core/failure';
 import { newId } from '../../core/id';
 import { savedSoundHint, savedSoundOf, soundFromTrack, soundNameProblem, withSavedSound } from '../../core/savedSounds';
 import { editTrack } from '../../core/song';
@@ -24,7 +24,7 @@ import { radius, space, useColors } from '../theme';
  */
 export function useSoundMenu({ song, track, storage, change }: { song: Song; track: Track; storage: Storage | null; change: Change }): { menu: React.ReactNode; form: React.ReactNode } {
   const c = useColors();
-  const { sounds, replace, drop } = useSavedSounds(storage);
+  const { sounds, unreadable, replace, drop } = useSavedSounds(storage);
   const [mode, setMode] = useState<'idle' | 'saving' | 'renaming'>('idle');
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -105,7 +105,7 @@ export function useSoundMenu({ song, track, storage, change }: { song: Song; tra
       text={now}
       label={`Sound: ${now}`}
       title="Sound"
-      message={saved ? savedSoundHint(saved) : soundHint(sound)}
+      message={[saved ? savedSoundHint(saved) : soundHint(sound), ...(unreadable > 0 ? [unreadFilesText(unreadable, 'saved sound')] : [])].join(' ')}
       disabled={busy}
       items={[
         { title: 'As recorded', checked: !saved && sound === null, onPress: () => edit({ effects: withSound(effects, null) }) },

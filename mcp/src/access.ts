@@ -38,7 +38,7 @@ export async function loadOrThrow(library: Library, id: unknown): Promise<Song> 
  * all there is. A folder renamed or copied in Finder is put right by the app when it lists songs; a tool that
  * only reads leaves it be.
  */
-export function unread(count: number, thing: 'song' | 'scrap'): { unreadable?: number; note?: string } {
+export function unread(count: number, thing: 'song' | 'scrap' | 'setlist' | 'album'): { unreadable?: number; note?: string } {
   if (count === 0) return {};
   const why = thing === 'song' ? 'still downloading from iCloud, damaged, or in a folder renamed in Finder, which opening Tinpan puts right' : 'still downloading from iCloud, or damaged';
   return { unreadable: count, note: `${count} ${thing} ${count === 1 ? 'file' : 'files'} couldn't be read (${why}).` };

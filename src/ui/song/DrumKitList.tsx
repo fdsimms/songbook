@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { kitCopies, kitFrom, kitNameProblem, kitOn, kitRows, withKit, type DrumKit } from '../../core/drumKits';
-import { errorDetail, failureText } from '../../core/failure';
+import { errorDetail, failureText, unreadFilesText } from '../../core/failure';
 import { newId } from '../../core/id';
 import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
@@ -19,7 +19,7 @@ import { SoundChoice, SoundList } from './VoicePicker';
  */
 export function DrumKitList({ song, storage, track, change, quiet, onPicked }: { song: Song; storage: Storage | null; track: Track; change: Change; quiet: boolean; onPicked: () => void }) {
   const c = useColors();
-  const { kits, replace, drop } = useDrumKits(storage);
+  const { kits, unreadable, replace, drop } = useDrumKits(storage);
   const [naming, setNaming] = useState<'saving' | DrumKit | null>(null);
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -89,7 +89,7 @@ export function DrumKitList({ song, storage, track, change, quiet, onPicked }: {
     ]);
   }
 
-  if (kits.length === 0 && !have) return null;
+  if (kits.length === 0 && !have && unreadable === 0) return null;
   return (
     <View style={{ gap: space.sm }}>
       <Label>Your kits</Label>
@@ -122,6 +122,7 @@ export function DrumKitList({ song, storage, track, change, quiet, onPicked }: {
           ))}
         </SoundList>
       ) : null}
+      {unreadable > 0 ? <Body soft>{unreadFilesText(unreadable, 'kit')}</Body> : null}
       {naming ? (
         <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: c.fill }}>
           {naming === 'saving' ? <Body soft>Saves this track's own sounds, with how each is set, to use in any song on iPhone or Mac.</Body> : null}

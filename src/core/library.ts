@@ -991,25 +991,40 @@ export class Library {
     await emptyScraps(this.files, this.scrapFolders, names);
   }
 
+  /**
+   * What the `.json` files in one of the app's own folders hold, in no order, and how many couldn't be read
+   * (still downloading from iCloud, damaged, or naming something outside the folder), for the screen that
+   * lists them to say so: left out without a word, they'd look deleted.
+   */
+  private async readAll<T>(folder: string, parse: (text: string) => T | null): Promise<{ found: T[]; unreadable: number }> {
+    const found: T[] = [];
+    let unreadable = 0;
+    for (const name of await this.files.list(join(this.root, folder))) {
+      if (!name.endsWith('.json') || name.startsWith('.')) continue;
+      try {
+        const text = await this.files.readText(join(this.root, folder, name));
+        // Deleted since the folder was listed.
+        if (text === null) continue;
+        const value = parse(text);
+        if (value) found.push(value);
+        else unreadable++;
+      } catch {
+        unreadable++;
+      }
+    }
+    return { found, unreadable };
+  }
+
   // ==== Setlists ====
 
   private setlistPath(id: string): string {
     return this.inFolder(SETLISTS, `${id}.json`);
   }
 
-  /** Every readable setlist, most recently changed first. */
-  async listSetlists(): Promise<Setlist[]> {
-    const out: Setlist[] = [];
-    for (const name of await this.files.list(join(this.root, SETLISTS))) {
-      if (!name.endsWith('.json') || name.startsWith('.')) continue;
-      try {
-        const text = await this.files.readText(join(this.root, SETLISTS, name));
-        if (text !== null) out.push(parseSetlist(text));
-      } catch {
-        // Still downloading, or damaged: it can still be found in Files.
-      }
-    }
-    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  /** Every readable setlist, most recently changed first, and how many couldn't be read. */
+  async listSetlists(): Promise<{ setlists: Setlist[]; unreadable: number }> {
+    const { found, unreadable } = await this.readAll(SETLISTS, parseSetlist);
+    return { setlists: found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), unreadable };
   }
 
   async loadSetlist(id: string): Promise<Setlist | null> {
@@ -1040,20 +1055,10 @@ export class Library {
     return this.inFolder(SOUNDS, file ? `${id}/${file}` : `${id}.json`);
   }
 
-  /** Every readable saved sound, in no order (`sortedSounds`). One that can't be read is left out. */
-  async listSounds(): Promise<SavedSound[]> {
-    const out: SavedSound[] = [];
-    for (const name of await this.files.list(join(this.root, SOUNDS))) {
-      if (!name.endsWith('.json') || name.startsWith('.')) continue;
-      try {
-        const text = await this.files.readText(join(this.root, SOUNDS, name));
-        const sound = text === null ? null : parseSavedSound(text);
-        if (sound) out.push(sound);
-      } catch {
-        // Still downloading, or damaged: listed once it can be read.
-      }
-    }
-    return out;
+  /** Every readable saved sound, in no order (`sortedSounds`), and how many couldn't be read. */
+  async listSounds(): Promise<{ sounds: SavedSound[]; unreadable: number }> {
+    const { found, unreadable } = await this.readAll(SOUNDS, parseSavedSound);
+    return { sounds: found, unreadable };
   }
 
   /**
@@ -1098,20 +1103,10 @@ export class Library {
     return this.inFolder(KITS, file ? `${id}/${file}` : `${id}.json`);
   }
 
-  /** Every readable kit, in no order (`sortedKits`). One that can't be read is left out. */
-  async listKits(): Promise<DrumKit[]> {
-    const out: DrumKit[] = [];
-    for (const name of await this.files.list(join(this.root, KITS))) {
-      if (!name.endsWith('.json') || name.startsWith('.')) continue;
-      try {
-        const text = await this.files.readText(join(this.root, KITS, name));
-        const kit = text === null ? null : parseKit(text);
-        if (kit) out.push(kit);
-      } catch {
-        // Still downloading, or damaged: listed once it can be read.
-      }
-    }
-    return out;
+  /** Every readable kit, in no order (`sortedKits`), and how many couldn't be read. */
+  async listKits(): Promise<{ kits: DrumKit[]; unreadable: number }> {
+    const { found, unreadable } = await this.readAll(KITS, parseKit);
+    return { kits: found, unreadable };
   }
 
   /** Saves a kit made from a track of `songId` (`kitFrom`): its files are copied first, so a kit never names one it hasn't got. */
@@ -1166,20 +1161,10 @@ export class Library {
     return this.inFolder(PLUGIN_PRESETS, file);
   }
 
-  /** Every readable preset of the owner's, for every plugin, in no order (`presetsFor`). One that can't be read is left out. */
-  async listPluginPresets(): Promise<PluginPreset[]> {
-    const out: PluginPreset[] = [];
-    for (const name of await this.files.list(join(this.root, PLUGIN_PRESETS))) {
-      if (!name.endsWith('.json') || name.startsWith('.')) continue;
-      try {
-        const text = await this.files.readText(this.pluginPresetPath(name));
-        const preset = text === null ? null : parsePluginPreset(text);
-        if (preset) out.push(preset);
-      } catch {
-        // Still downloading, or damaged: listed once it can be read.
-      }
-    }
-    return out;
+  /** Every readable preset of the owner's, for every plugin, in no order (`presetsFor`), and how many couldn't be read. */
+  async listPluginPresets(): Promise<{ presets: PluginPreset[]; unreadable: number }> {
+    const { found, unreadable } = await this.readAll(PLUGIN_PRESETS, parsePluginPreset);
+    return { presets: found, unreadable };
   }
 
   /** Saves the plugin settings file `stateFile` of song `songId` as `preset`: the settings are copied first, so a preset is never written without them. */
@@ -1223,19 +1208,10 @@ export class Library {
     return this.inFolder(ALBUMS, file);
   }
 
-  /** Every readable album, most recently changed first. */
-  async listAlbums(): Promise<Album[]> {
-    const out: Album[] = [];
-    for (const name of await this.files.list(join(this.root, ALBUMS))) {
-      if (!name.endsWith('.json') || name.startsWith('.')) continue;
-      try {
-        const text = await this.files.readText(join(this.root, ALBUMS, name));
-        if (text !== null) out.push(parseAlbum(text));
-      } catch {
-        // Still downloading, or damaged: it can still be found in Files.
-      }
-    }
-    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  /** Every readable album, most recently changed first, and how many couldn't be read. */
+  async listAlbums(): Promise<{ albums: Album[]; unreadable: number }> {
+    const { found, unreadable } = await this.readAll(ALBUMS, parseAlbum);
+    return { albums: found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), unreadable };
   }
 
   async loadAlbum(id: string): Promise<Album | null> {

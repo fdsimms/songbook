@@ -6,11 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newSetlist, nextSetlistName, setlistSongs, setlistTime } from '../../core/setlist';
 import { useApp } from '../../state/AppState';
 import { useSetlists } from '../../state/useSetlists';
-import { Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
+import { Body, Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
 import { SongsAway } from '../SongsAway';
 import { initialOf, SongTile } from '../SongTile';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
-import { failureText } from '../../core/failure';
+import { failureText, unreadFilesText } from '../../core/failure';
 
 /** Every setlist, newest change first, each with its songs' colors, and a button to start one, under `top` (the Albums and Setlists tabs). */
 export function SetlistList({ top }: { top: React.ReactNode }) {
@@ -19,7 +19,7 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { storage, songs } = useApp();
-  const { setlists, reload } = useSetlists();
+  const { setlists, unreadable, reload } = useSetlists();
   const focused = useIsFocused();
   const [failed, setFailed] = useState<string | null>(null);
   const adding = useRef(false);
@@ -58,9 +58,10 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
           </View>
           {failed ? <Notice text={failed} /> : null}
           <SongsAway />
+          {unreadable > 0 ? <Body soft>{unreadFilesText(unreadable, 'setlist')}</Body> : null}
         </View>
       }
-      ListEmptyComponent={storage?.songsAway ? undefined : setlists ? <Empty icon="music.note.list" fallback="≡" title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : <Loading label="Loading setlists" />}
+      ListEmptyComponent={storage?.songsAway || unreadable > 0 ? undefined : setlists ? <Empty icon="music.note.list" fallback="≡" title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : <Loading label="Loading setlists" />}
       renderItem={({ item }) => {
         const live = setlistSongs(item, songs);
         const count = live.length;

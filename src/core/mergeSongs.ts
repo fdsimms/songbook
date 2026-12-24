@@ -192,11 +192,11 @@ export async function mergeSongInto(library: Library, fromId: string, intoId: st
     for (const f of copied) await library.removeFile(intoId, f).catch(() => undefined);
     throw e;
   }
-  for (const s of await library.listSetlists()) {
+  for (const s of (await library.listSetlists()).setlists) {
     const next = swapInSetlist(s, fromId, intoId, now);
     if (next) await library.saveSetlist(next, s);
   }
-  for (const a of await library.listAlbums()) {
+  for (const a of (await library.listAlbums()).albums) {
     const next = swapInAlbum(a, fromId, intoId, now);
     if (next) await library.saveAlbum(next, a);
   }

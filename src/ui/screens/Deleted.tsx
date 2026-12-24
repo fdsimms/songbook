@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { COLUMN } from '../../core/layout';
 import { Alert, Platform, ScrollView, View } from 'react-native';
-import { DELETED_WAIT, deleteForGood, unreadDeleted } from '../../core/deleted';
-import { failureText } from '../../core/failure';
+import { DELETED_WAIT, deleteForGood } from '../../core/deleted';
+import { failureText, unreadFilesText } from '../../core/failure';
 import type { DeletedSong } from '../../core/library';
 import type { DeletedScrap } from '../../core/scrapTrash';
 import { useApp } from '../../state/AppState';
@@ -87,8 +87,8 @@ export function Deleted() {
         {error ? <Notice text={error} /> : null}
         {deleted ? (
           <>
-            {deleted.unreadSongs > 0 ? <Body soft>{unreadDeleted(deleted.unreadSongs, 'song')}</Body> : null}
-            {deleted.unreadScraps > 0 ? <Body soft>{unreadDeleted(deleted.unreadScraps, 'scrap')}</Body> : null}
+            {deleted.unreadSongs > 0 ? <Body soft>{unreadFilesText(deleted.unreadSongs, 'song')}</Body> : null}
+            {deleted.unreadScraps > 0 ? <Body soft>{unreadFilesText(deleted.unreadScraps, 'scrap')}</Body> : null}
             {deleted.songs.length > 0 ? (
               <Group title="Songs" footer={deleted.scraps.length === 0 ? DELETED_WAIT : undefined}>
                 {deleted.songs.map((s) => (

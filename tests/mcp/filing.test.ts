@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { TOOLS, type Context } from '../../mcp/src/tools';
-import { Library, MemoryFiles } from '../../src/core/library';
+import { Library, MemoryFiles, join } from '../../src/core/library';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { newSetlist } from '../../src/core/setlist';
 
 const NOW = new Date(2026, 11, 15, 12);
+const ROOT = '/songs';
 const run = (ctx: Context, name: string, args: Record<string, unknown>) => TOOLS.find((t) => t.name === name)!.run(ctx, args);
 
 async function setup(bpm: number | null = 120) {
-  const library = new Library(new MemoryFiles(), '/songs');
+  const files = new MemoryFiles();
+  const library = new Library(files, ROOT);
   let song = editSong(newSong('Porch Light', NOW), { bpm }, NOW);
   song = addTake(song, { id: 't1', file: 'audio/t1.m4a', name: 'Take 1', duration: 30, recordedAt: NOW.toISOString(), starred: false, note: '' }, NOW);
   const track = newTrack('Track 1', NOW);
   const saved = await library.saveSong(addTrack(song, track, NOW), null);
-  return { library, ctx: { library, now: NOW } as Context, songId: saved.id, trackId: track.id };
+  return { files, library, ctx: { library, now: NOW } as Context, songId: saved.id, trackId: track.id };
 }
 
 type Sections = { sections: { id: string; name: string; start: number; end: number }[] };
@@ -76,7 +78,22 @@ describe('setlists and albums', () => {
     const other = await library.saveSong(newSong('Late Train', NOW), null);
     const made = (await run(ctx, 'save_setlist', { name: 'Friday', songIds: [songId, other.id] })) as { id: string };
     expect(await run(ctx, 'save_setlist', { id: made.id, songIds: [other.id, songId, other.id] })).toEqual({ id: made.id, name: 'Friday', songIds: [other.id, songId, other.id], breaks: [] });
-    expect(await run(ctx, 'list_setlists_and_albums', {})).toMatchObject({ setlists: [{ id: made.id }], albums: [] });
+    const listed = await run(ctx, 'list_setlists_and_albums', {});
+    expect(listed).toMatchObject({ setlists: [{ id: made.id }], albums: [] });
+    expect(listed).not.toHaveProperty('unreadable');
+  });
+
+  it('says how many setlists and albums could not be read', async () => {
+    const { ctx, files } = await setup();
+    await files.writeText(join(ROOT, 'Setlists', 'x.json'), '{oops');
+    await files.writeText(join(ROOT, 'Albums', 'x.json'), '{oops');
+    await files.writeText(join(ROOT, 'Albums', 'y.json'), '{oops');
+    expect(await run(ctx, 'list_setlists_and_albums', {})).toEqual({
+      setlists: [],
+      albums: [],
+      unreadable: 3,
+      note: "1 setlist file couldn't be read (still downloading from iCloud, or damaged). 2 album files couldn't be read (still downloading from iCloud, or damaged).",
+    });
   });
 
   it("says where a setlist's breaks are, and keeps them when its songs change", async () => {
