@@ -9,6 +9,33 @@ struct PlayedSegment {
   var gainTo: Double = 1
 }
 
+/// Which frames of its recording a segment plays, and when: `segmentFrames` in src/core/segmentFrames.ts, step for step.
+struct SegmentFrames: Equatable {
+  /// The first frame of the recording played.
+  var first: Int64
+  var count: Int64
+  /// Frames after the player starts.
+  var when: Int64
+  /// Frames of the segment already gone by when playback starts partway into it.
+  var skipped: Int64
+  /// Frames in the whole segment, which its ramp is spread over.
+  var whole: Int64
+}
+
+/// Both ends of a segment are rounded from its times, and where the recording's start falls once from `at - offset`, so
+/// pieces of a clip that meet between two frames don't leave a silent one, or skip one of the recording. Nil when none
+/// of it is played from `startAt` on.
+func segmentFrames(_ segment: PlayedSegment, startAt: Double, rate: Double, available: Int64) -> SegmentFrames? {
+  func frame(_ seconds: Double) -> Int64 { Int64((seconds * rate + 0.500001).rounded(.down)) }
+  let start = frame(segment.at - startAt)
+  let end = frame(segment.at + segment.length - startAt)
+  let skipped = max(0, -start)
+  let first = start + skipped - frame(segment.at - segment.offset - startAt)
+  let count = min(end - start - skipped, available - first)
+  if first < 0 || count <= 0 { return nil }
+  return SegmentFrames(first: first, count: count, when: start + skipped, skipped: skipped, whole: end - start)
+}
+
 /// Queues one segment on its player, to start `segment.at - startAt` seconds after the player does
 /// (the part before `startAt` is skipped). A segment at full level plays straight from the file; one
 /// that ramps (a piece of a fade, src/core/loop.ts `withFades`) is read into memory and scaled. Fade
@@ -21,20 +48,17 @@ struct PlayedSegment {
 /// one buffer many times on a player is what the metronome's clicks already do.
 func scheduleSegment(_ segment: PlayedSegment, on player: AVAudioPlayerNode, from file: AVAudioFile, startAt: Double, faded: FadedPieces) throws {
   let rate = file.processingFormat.sampleRate
-  if segment.at + segment.length <= startAt || segment.length <= 0 { return }
-  let into = max(0, startAt - segment.at)
-  let first = AVAudioFramePosition((segment.offset + into) * rate)
-  let available = file.length - first
-  let count = min(AVAudioFramePosition((segment.length - into) * rate), available)
-  if first < 0 || count <= 0 { return }
-  let when = AVAudioTime(sampleTime: AVAudioFramePosition(max(0, segment.at - startAt) * rate), atRate: rate)
+  guard let frames = segmentFrames(segment, startAt: startAt, rate: rate, available: file.length) else { return }
+  let first = frames.first
+  let count = frames.count
+  let when = AVAudioTime(sampleTime: frames.when, atRate: rate)
   if segment.gainFrom == 1 && segment.gainTo == 1 {
     player.scheduleSegment(file, startingFrame: first, frameCount: AVAudioFrameCount(count), at: when)
     return
   }
-  let step = (segment.gainTo - segment.gainFrom) / max(1, segment.length * rate)
+  let step = (segment.gainTo - segment.gainFrom) / Double(max(1, frames.whole))
   // The level where playback joins the segment, which is partway in when `startAt` falls inside it.
-  let start = segment.gainFrom + step * into * rate
+  let start = segment.gainFrom + step * Double(frames.skipped)
   let key = "\(file.url.path)|\(first)|\(count)|\(start)|\(step)"
   if let kept = faded.buffers[key] {
     player.scheduleBuffer(kept, at: when)

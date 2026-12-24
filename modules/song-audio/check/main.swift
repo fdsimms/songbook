@@ -361,10 +361,33 @@ do { try clipsChangedWhilePlaying() } catch {
   failed = true
 }
 
-// Segments that follow on from each other (SegmentPlayer.swift): a clip cut in pieces at places that don't fall on a
-// sample, as a split or a fade (src/core/loop.ts `withFades`) leaves it. Every sample of the recording has to be heard
-// once, and a fade has to go up and down without a hole, or each join is a small click.
+/// Segments that follow on from each other (SegmentPlayer.swift): a clip cut in pieces at places that don't fall on a
+/// sample, as a split or a fade (src/core/loop.ts `withFades`) leaves it. Every sample of the recording has to be heard
+/// once, and a fade has to go up and down without a hole, or each join is a small click.
+///
+/// Which frames each plays is `segmentFrames`, held here to the same table src/core/segmentFrames.ts is tested against
+/// (tests/core/segmentFrames.test.ts), for a recording six seconds long.
+let segmentTable: [(at: Double, offset: Double, length: Double, startAt: Double, rate: Double, first: Int64, count: Int64, when: Int64, skipped: Int64, whole: Int64)] = [
+  (0.1237, 0.0711, 0.0917, 0, 48000, 3413, 4401, 5938, 0, 4401),
+  (0.2154, 0.1628, 0.0917, 0, 48000, 7814, 4402, 10339, 0, 4402),
+  (0.3071, 0.2545, 0.0917, 0, 48000, 12216, 4401, 14741, 0, 4401),
+  (0.2154, 0.1628, 0.0917, 0.0417, 48000, 7815, 4401, 8338, 0, 4401),
+  (0.1237, 0.0711, 1.1113, 0.7, 48000, 31075, 25680, 0, 27662, 53342),
+  (2.00001, 0, 1.5, 0, 44100, 0, 66150, 88200, 0, 66150),
+  (2.00001, 0.00002, 1.5, 1.3, 44100, 0, 66150, 30870, 0, 66150),
+  (1, 5.5, 2, 0, 48000, 264000, 24000, 48000, 0, 96000),
+  (0, 0.33333, 0.33333, 0, 44100, 14700, 14700, 0, 0, 14700),
+]
+
 func piecesFollowOn() throws {
+  var wrongFrames = 0
+  for row in segmentTable {
+    let got = segmentFrames(PlayedSegment(at: row.at, offset: row.offset, length: row.length), startAt: row.startAt, rate: row.rate, available: Int64(6 * row.rate))
+    if got != SegmentFrames(first: row.first, count: row.count, when: row.when, skipped: row.skipped, whole: row.whole) { wrongFrames += 1 }
+  }
+  print("\(wrongFrames == 0 ? "ok  " : "FAIL") the frames of \(segmentTable.count) segments are src/core/segmentFrames.ts's: \(wrongFrames) differ")
+  if wrongFrames > 0 { failed = true }
+
   let rate = 48000.0
   let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
   /// A recording whose samples count up from 0 to 0.999 over and over, or stay at `level`.
