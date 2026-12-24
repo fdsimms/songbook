@@ -3,7 +3,7 @@ import { FADER_H, mixerButtonsInPairs, mixerParts, stripWidth } from '../../src/
 
 describe('mixerParts', () => {
   it('is the usual size at the default text size', () => {
-    expect(mixerParts(1, null)).toEqual({ name: 50, chip: 23, chips: 3, effects: 77, buttons: 28, fader: FADER_H });
+    expect(mixerParts(1, null)).toEqual({ name: 50, chip: 23, chips: 3, effects: 77, lines: 4, buttons: 28, fader: FADER_H });
   });
 
   it('has room for every line at each text size', () => {
@@ -29,6 +29,11 @@ describe('mixerParts', () => {
     expect(mixerParts(1, 480).chips).toBe(4);
     expect(mixerParts(1, 560).fader).toBeGreaterThan(mixerParts(1, 480).fader);
     expect(mixerParts(1, 2000).fader).toBe(340);
+  });
+
+  it("shows as many of a return's settings as fit over its fader", () => {
+    expect(mixerParts(1.2, 380).lines).toBe(1);
+    expect(mixerParts(1.2, 560).lines).toBeGreaterThan(1);
   });
 
   it('keeps the fader and knobs whole in a room too short for them', () => {

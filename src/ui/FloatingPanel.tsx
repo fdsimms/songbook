@@ -6,7 +6,7 @@ import { fitPanel, movePanel, resizePanel, startPanel, type PanelArea, type Pane
 import { COLUMN } from '../core/layout';
 import { useApp } from '../state/AppState';
 import { HeldScrollView, ScrollHoldContext, useHoldFlag, type ScrollHolds } from './song/ScrollHold';
-import { radius, shadow, size, space, useColors, useContentMax, useRoomy } from './theme';
+import { radius, shadow, size, SongColorContext, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
 
 /**
@@ -104,11 +104,15 @@ export function PanelSheet({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const contentWidth = useContentMax(COLUMN.list);
+  // The panel is drawn in the layer, outside the track's settings it was opened from (TrackAccent.tsx), and keeps their color.
+  const tint = useContext(SongColorContext);
 
   const node = floating ? (
-    <PanelFrame key={id} id={id} size={size} header={header}>
-      {children}
-    </PanelFrame>
+    <SongColorContext.Provider key={id} value={tint}>
+      <PanelFrame id={id} size={size} header={header}>
+        {children}
+      </PanelFrame>
+    </SongColorContext.Provider>
   ) : null;
   // Handed over in the same render that made it, so the panel never shows a step behind (the playhead moves in it).
   useLayoutEffect(() => {

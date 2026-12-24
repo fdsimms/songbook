@@ -337,7 +337,7 @@ function TrackColumn({
             accessibilityRole="button"
             accessibilityLabel={`Add an effect to ${track.name}`}
             onPress={() => onOpen({ kind: 'trackEffects', id: track.id })}
-            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: radius.xs, padding: space.xs, opacity: pressed ? dim.pressed : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: radius.xs, height: parts.chip, justifyContent: 'center', paddingHorizontal: space.xs, opacity: pressed ? dim.pressed : 1 })}
           >
             <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>Add an effect</Text>
           </Pressable>
@@ -408,9 +408,9 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, parts, sen
   const setLevel = (p: number) => change((s) => editSong(s, reverb ? { songReverb: songReverbWithLevel(s, returnOfFader(p)) } : { songEcho: songEchoWithLevel(s, returnOfFader(p)) }, new Date()));
   return (
     <Column nameH={parts.name} tile={<Tile {...(reverb ? { name: 'dot.radiowaves.left.and.right', fallback: '≋' } : { name: 'repeat', fallback: '↻' })} color={color} ink={c.bg} side={TILE} />} name={name} detail="" label={name} selected={selected} dimmed={!strip.on} width={width} onName={onOpen}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={pressDim({ height: parts.effects, gap: CHIP_GAP })}>
-        {settings.map((s, i) => (
-          <Text key={i} numberOfLines={2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={pressDim({ height: parts.effects, gap: CHIP_GAP, overflow: 'hidden' })}>
+        {settings.slice(0, parts.lines).map((s, i) => (
+          <Text key={i} numberOfLines={parts.lines === 1 ? 1 : 2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>
             {s}
           </Text>
         ))}

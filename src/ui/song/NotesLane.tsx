@@ -10,6 +10,7 @@ import { pressPosition } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { NotesEditor, notesFile, type NotesStart } from './NotesEditor';
 import type { PluginPlayback } from './Plugins';
+import { TrackAccent } from './TrackAccent';
 
 /**
  * A tuned track's notes as a row under it on the Layers tab, in time with the other tracks, while
@@ -79,7 +80,9 @@ export function NotesLaneRow({
             return take && !take.made ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} path={notesFile(song, track, take, storage)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
           })
         : null}
-      <NotesEditor open={start !== null} onClose={() => setStart(null)} song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} start={start} />
+      <TrackAccent song={song} track={track}>
+        <NotesEditor open={start !== null} onClose={() => setStart(null)} song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} start={start} />
+      </TrackAccent>
     </Pressable>
   );
 }

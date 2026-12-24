@@ -10,6 +10,7 @@ import { NoTextScale } from '../AppFont';
 import { pressPosition } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { TabEditor } from './TabEditor';
+import { TrackAccent } from './TrackAccent';
 
 /**
  * A track's tab as a row under it on the Tracks tab, in time with the other tracks, while "Show tab on
@@ -99,7 +100,9 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
           </View>
         );
       })}
-      <TabEditor open={at !== null} onClose={() => setAt(null)} song={song} track={track} storage={storage} change={change} startBar={at ?? 0} />
+      <TrackAccent song={song} track={track}>
+        <TabEditor open={at !== null} onClose={() => setAt(null)} song={song} track={track} storage={storage} change={change} startBar={at ?? 0} />
+      </TrackAccent>
     </Pressable>
   );
 }

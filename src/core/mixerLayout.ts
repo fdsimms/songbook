@@ -28,6 +28,8 @@ export interface MixerParts {
   chips: number;
   /** All of a strip's effect chips. */
   effects: number;
+  /** How many lines about the song reverb or song echo fit where a track's effects go. */
+  lines: number;
   buttons: number;
   /** The fader, and the knobs or a return's list of what's sent to it beside it. */
   fader: number;
@@ -54,7 +56,8 @@ export function mixerParts(scale: number, room: number | null): MixerParts {
   while (room !== null && chips > 1 && listed(chips) + least > left) chips -= 1;
   const effects = listed(chips);
   const fader = room === null ? least : Math.max(least, Math.min(FADER_MAX, Math.floor(left - effects)));
-  return { name, chip, chips, effects, buttons, fader };
+  const lines = Math.max(1, Math.floor((effects + CHIP_GAP) / (13 * scale + CHIP_GAP)));
+  return { name, chip, chips, effects, lines, buttons, fader };
 }
 
 /** A strip's width: enough for its text, and more in a roomy window with room to spare (`rowWidth`, 0 before it's measured). */
