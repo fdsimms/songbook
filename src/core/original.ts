@@ -54,9 +54,13 @@ export function parseSearch(json: unknown): OriginalRecording[] {
   return out;
 }
 
-/** The album art at about `px` pixels a side. Apple's art address carries its size ("100x100bb"), which can be asked for larger. */
-export function artworkAt(artwork: string | undefined, px: number): string | undefined {
-  if (!artwork) return undefined;
+/**
+ * The album art at about `px` pixels a side, or nothing while Apple Music is off in Settings (`appleMusic`):
+ * showing it asks Apple's server for it, and the link comes with the song from a device where it was on.
+ * Apple's art address carries its size ("100x100bb"), which can be asked for larger.
+ */
+export function artworkAt(artwork: string | undefined, px: number, appleMusic: boolean): string | undefined {
+  if (!artwork || !appleMusic) return undefined;
   return artwork.replace(/\/\d+x\d+(bb|-\d+)?\.(jpg|png|webp)$/, (_m, _s, ext: string) => `/${px}x${px}bb.${ext}`);
 }
 

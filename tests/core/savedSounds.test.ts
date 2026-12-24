@@ -145,7 +145,7 @@ describe('Library saved sounds', () => {
     await files.writeText(lib.path(from.id, 'plugins/p1-abc.aupreset'), 'settings');
     const { sound, copies } = soundFromTrack(vocals, 's1', 'My lead vocal', NOW);
     await lib.saveSound(sound, from.id, copies);
-    expect(await lib.listSounds()).toEqual([sound]);
+    expect(await lib.listSounds()).toEqual({ sounds: [sound], unreadable: 0 });
     expect(await files.readText('/songs/Sounds/s1/plugins/p1.aupreset')).toBe('settings');
 
     const picked = withSavedSound(sound, track(), 'C', newId, NOW);
@@ -153,10 +153,10 @@ describe('Library saved sounds', () => {
     expect(await files.readText(lib.path(to.id, picked.changes.plugins![0].state!))).toBe('settings');
 
     await lib.renameSound({ ...sound, name: 'Lead' });
-    expect((await lib.listSounds())[0].name).toBe('Lead');
+    expect((await lib.listSounds()).sounds[0].name).toBe('Lead');
 
     await lib.deleteSound(sound.id);
-    expect(await lib.listSounds()).toEqual([]);
+    expect(await lib.listSounds()).toEqual({ sounds: [], unreadable: 0 });
     expect(await files.exists('/songs/Sounds/s1')).toBe(false);
   });
 

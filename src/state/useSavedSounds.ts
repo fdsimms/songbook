@@ -8,12 +8,13 @@ import type { Storage } from './storage';
  * every track panel shows the same list and a sound saved from one shows in the next straight away.
  * Read again when the app comes back to the front, for one saved on the other device meanwhile.
  */
-let held: SavedSound[] = [];
+/** The list, and how many files in the folder couldn't be read. One object, so a screen follows both at once. */
+let held: { sounds: SavedSound[]; unreadable: number } = { sounds: [], unreadable: 0 };
 let loadedFrom: Storage | null = null;
 const listeners = new Set<() => void>();
 
-function set(sounds: SavedSound[]) {
-  held = sortedSounds(sounds);
+function set(sounds: SavedSound[], unreadable = held.unreadable) {
+  held = { sounds: sortedSounds(sounds), unreadable };
   for (const l of listeners) l();
 }
 
@@ -24,14 +25,15 @@ function subscribe(listener: () => void): () => void {
 
 async function load(storage: Storage) {
   try {
-    set(await storage.library.listSounds());
+    const read = await storage.library.listSounds();
+    set(read.sounds, read.unreadable);
   } catch {
     // An unreadable folder leaves the list as it was: the built-in sounds are still offered.
   }
 }
 
-export function useSavedSounds(storage: Storage | null): { sounds: SavedSound[]; reload(): Promise<void>; replace(sound: SavedSound): void; drop(id: string): void } {
-  const sounds = useSyncExternalStore(subscribe, () => held);
+export function useSavedSounds(storage: Storage | null): { sounds: SavedSound[]; unreadable: number; reload(): Promise<void>; replace(sound: SavedSound): void; drop(id: string): void } {
+  const { sounds, unreadable } = useSyncExternalStore(subscribe, () => held);
   useEffect(() => {
     if (!storage) return;
     if (loadedFrom !== storage) {
@@ -45,7 +47,7 @@ export function useSavedSounds(storage: Storage | null): { sounds: SavedSound[];
     if (storage) await load(storage);
   }, [storage]);
   /** A sound just saved or renamed, shown before the folder is read again. */
-  const replace = useCallback((sound: SavedSound) => set([...held.filter((s) => s.id !== sound.id), sound]), []);
-  const drop = useCallback((id: string) => set(held.filter((s) => s.id !== id)), []);
-  return { sounds, reload, replace, drop };
+  const replace = useCallback((sound: SavedSound) => set([...held.sounds.filter((s) => s.id !== sound.id), sound]), []);
+  const drop = useCallback((id: string) => set(held.sounds.filter((s) => s.id !== id)), []);
+  return { sounds, unreadable, reload, replace, drop };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteForGood, unreadDeleted, whereDeletedGo } from '../../src/core/deleted';
+import { deleteForGood, whereDeletedGo } from '../../src/core/deleted';
 
 describe('what deleting says', () => {
   it('names where it goes', () => {
@@ -12,7 +12,5 @@ describe('what deleting says', () => {
     expect(deleteForGood(0, 1).title).toBe('Delete this scrap for good?');
     expect(deleteForGood(1, 0).body).toMatch(/^Its lyrics and recordings/);
     expect(deleteForGood(1, 2)).toEqual({ title: 'Delete these songs and scraps for good?', body: 'Their words and recordings will be gone from every device. This can’t be undone.' });
-    expect(unreadDeleted(1, 'song')).toBe("1 song is still downloading from iCloud, or couldn't be read.");
-    expect(unreadDeleted(2, 'scrap')).toBe("2 scraps are still downloading from iCloud, or couldn't be read.");
   });
 });

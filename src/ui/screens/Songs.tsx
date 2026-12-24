@@ -6,7 +6,7 @@ import { TABLE_COLUMN, tableColumns, type TableColumns } from '../../core/songTa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relativeDay } from '../../core/dates';
 import { whereDeletedGo } from '../../core/deleted';
-import { failureText } from '../../core/failure';
+import { failureText, unreadFilesText } from '../../core/failure';
 import { quotedLyrics, UNTITLED } from '../../core/song';
 import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
@@ -68,10 +68,6 @@ const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', ti
 
 /** The sorts for the phone's Filter menu, each with the line it reads. */
 const SORT_MENU = (Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ value: by, menu: SORT_LABEL[by] }));
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
 
 /**
  * Every song, in the order chosen (newest change first unless set otherwise), with the two ways to
@@ -376,7 +372,7 @@ export function Songs() {
                   <SongsAway />
                   <InboxCard reloadKey={inboxKey} />
                   {unreadable > 0 ? (
-                    <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
+                    <Body soft>{unreadFilesText(unreadable, 'song')}</Body>
                   ) : null}
                   {featured ? latestCard(shown[0]) : null}
                   {roomy && rest.length > 0 ? <TableHeader columns={columns} sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}

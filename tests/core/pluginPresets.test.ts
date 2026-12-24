@@ -44,16 +44,16 @@ describe('Library plugin presets', () => {
     await files.writeText(lib.path(from.id, 'plugins/p1-abc.aupreset'), 'settings');
     const p = preset('a', 'Vocal wide');
     await lib.savePluginPreset(p, from.id, 'plugins/p1-abc.aupreset');
-    expect(await lib.listPluginPresets()).toEqual([p]);
+    expect(await lib.listPluginPresets()).toEqual({ presets: [p], unreadable: 0 });
 
     const file = await lib.copyPluginPreset(p.id, to.id, pluginStateFile('p2', NOW));
     expect(await files.readText(lib.path(to.id, file))).toBe('settings');
 
     await lib.renamePluginPreset({ ...p, name: 'Wide' });
-    expect((await lib.listPluginPresets())[0].name).toBe('Wide');
+    expect((await lib.listPluginPresets()).presets[0].name).toBe('Wide');
 
     await lib.deletePluginPreset(p.id);
-    expect(await lib.listPluginPresets()).toEqual([]);
+    expect(await lib.listPluginPresets()).toEqual({ presets: [], unreadable: 0 });
     expect(await files.exists('/songs/Plugin presets/a.aupreset')).toBe(false);
   });
 

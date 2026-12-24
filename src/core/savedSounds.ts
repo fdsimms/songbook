@@ -3,6 +3,7 @@ import { effectsOf, parseEffects } from './effects';
 import { parseEffectOrder } from './effectOrder';
 import { parsePlugins, pluginsOf, pluginStateFile } from './plugins';
 import { CHANGE_THEM, SOUND_NAME, STARTING_SOUNDS } from './sounds';
+import { checked, isStoredId } from './storedNames';
 import { canTune, parseTune, tuneOf } from './tune';
 import type { Track, TrackEffects, TrackPlugin, TuneSettings } from './types';
 
@@ -74,7 +75,7 @@ export function parseSavedSound(text: string): SavedSound | null {
   const plugins = parsePlugins(r.plugins);
   const tune = parseTune(r.tune);
   return {
-    id: r.id,
+    id: checked(r.id, isStoredId),
     name: r.name.trim(),
     savedAt: typeof r.savedAt === 'string' ? r.savedAt : new Date(0).toISOString(),
     effects: parseEffects(r.effects),

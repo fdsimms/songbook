@@ -1,5 +1,5 @@
 import { masteringOf } from '../../src/core/albumMaster';
-import { change, loadOrThrow, songId, str } from './access';
+import { change, loadOrThrow, songId, str, unread } from './access';
 import type { Tool } from './tools';
 import { addToAlbum, editAlbum, KIND_LABEL, newAlbum } from '../../src/core/album';
 import { barStart } from '../../src/core/grid';
@@ -9,6 +9,7 @@ import { addSection, editSection, removeSection } from '../../src/core/loop';
 import { addMark, editMark, newMark, removeMark } from '../../src/core/marks';
 import { newSetlist, renameSetlist } from '../../src/core/setlist';
 import { editTrack } from '../../src/core/song';
+import { isStoredId } from '../../src/core/storedNames';
 import type { Album, AlbumKind, Section, Setlist, Song, Take } from '../../src/core/types';
 
 /**
@@ -66,7 +67,7 @@ const marksOf = (song: Song, takeId: string) => ({ marks: (takeIn(song, takeId).
 
 function listId(id: unknown, what: string): string {
   const text = String(id ?? '');
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new Error(`"${text}" is not ${what} id. list_setlists_and_albums shows the ids.`);
+  if (!isStoredId(text)) throw new Error(`"${text}" is not ${what} id. list_setlists_and_albums shows the ids.`);
   return text;
 }
 
@@ -192,7 +193,10 @@ export const FILING_TOOLS: Tool[] = [
     write: false,
     input: {},
     async run({ library }) {
-      return { setlists: (await library.listSetlists()).map(setlistOut), albums: (await library.listAlbums()).map(albumOut) };
+      const { setlists, unreadable: setlistsMissed } = await library.listSetlists();
+      const { albums, unreadable: albumsMissed } = await library.listAlbums();
+      const notes = [unread(setlistsMissed, 'setlist').note, unread(albumsMissed, 'album').note].filter((n) => n !== undefined);
+      return { setlists: setlists.map(setlistOut), albums: albums.map(albumOut), ...(notes.length > 0 ? { unreadable: setlistsMissed + albumsMissed, note: notes.join(' ') } : {}) };
     },
   },
   {

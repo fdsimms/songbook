@@ -48,9 +48,14 @@ describe('searching Apple Music for the original', () => {
   });
 
   it('asks for the album art at another size', () => {
-    expect(artworkAt('https://x/y/100x100bb.jpg', 200)).toBe('https://x/y/200x200bb.jpg');
-    expect(artworkAt('https://x/y/other.jpg', 200)).toBe('https://x/y/other.jpg');
-    expect(artworkAt(undefined, 200)).toBeUndefined();
+    expect(artworkAt('https://x/y/100x100bb.jpg', 200, true)).toBe('https://x/y/200x200bb.jpg');
+    expect(artworkAt('https://x/y/other.jpg', 200, true)).toBe('https://x/y/other.jpg');
+    expect(artworkAt(undefined, 200, true)).toBeUndefined();
+  });
+
+  it('has no album art to load while Apple Music is off', () => {
+    expect(artworkAt('https://x/y/100x100bb.jpg', 200, false)).toBeUndefined();
+    expect(DEFAULT_SETTINGS.appleMusic).toBe(false);
   });
 });
 

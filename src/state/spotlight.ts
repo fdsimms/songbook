@@ -21,8 +21,8 @@ export function useSpotlightSources(active: boolean): Stored {
     void (async () => {
       const [scraps, setlists, albums] = await Promise.all([
         storage.library.listScraps().then((r) => r.scraps, () => []),
-        storage.library.listSetlists().catch(() => []),
-        storage.library.listAlbums().catch(() => []),
+        storage.library.listSetlists().then((r) => r.setlists, () => []),
+        storage.library.listAlbums().then((r) => r.albums, () => []),
       ]);
       // A search closed or a folder moved while these were read keeps what it had.
       if (current) setSources({ scraps, setlists, albums });

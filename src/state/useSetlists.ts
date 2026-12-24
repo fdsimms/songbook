@@ -5,16 +5,20 @@ import type { Setlist } from '../core/types';
 import { useApp } from './AppState';
 import { useDocument } from './useDocument';
 
-/** Every setlist, most recently changed first, read again when the app comes back. */
-export function useSetlists(): { setlists: Setlist[] | null; reload(): Promise<void> } {
+/** Every setlist, most recently changed first, and how many couldn't be read, read again when the app comes back. */
+export function useSetlists(): { setlists: Setlist[] | null; unreadable: number; reload(): Promise<void> } {
   const { storage } = useApp();
   const [setlists, setSetlists] = useState<Setlist[] | null>(null);
+  const [unreadable, setUnreadable] = useState(0);
   const reload = useCallback(async () => {
     if (!storage) return;
     try {
-      setSetlists(await storage.library.listSetlists());
+      const read = await storage.library.listSetlists();
+      setSetlists(read.setlists);
+      setUnreadable(read.unreadable);
     } catch {
       setSetlists([]);
+      setUnreadable(0);
     }
   }, [storage]);
   useEffect(() => {
@@ -22,7 +26,7 @@ export function useSetlists(): { setlists: Setlist[] | null; reload(): Promise<v
     const sub = RNAppState.addEventListener('change', (s) => s === 'active' && void reload());
     return () => sub.remove();
   }, [reload]);
-  return { setlists, reload };
+  return { setlists, unreadable, reload };
 }
 
 /** One setlist, saved straight away on each change (`useDocument`). */

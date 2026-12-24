@@ -4,6 +4,7 @@ import { activeFaderGesture } from '../core/faderTouch';
 import { describeStep, EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
 import { failureText, unreadSongText } from '../core/failure';
 import { NewerSongError, SongGoneError } from '../core/library';
+import { OutsideFolderError } from '../core/storedNames';
 import { rebaseOnSave } from '../core/merge';
 import type { Song } from '../core/types';
 import { useApp } from './AppState';
@@ -109,11 +110,11 @@ export function useSong(id: string): {
         }
       } catch (e) {
         // Said on the screen, and tried again shortly (and with the next change); nothing is dropped
-        // from the screen. A song deleted on the other device, or saved there by a newer Tinpan, isn't written
-        // over, so isn't retried.
+        // from the screen. A song deleted on the other device, saved there by a newer Tinpan, or whose file is
+        // refused (src/core/storedNames.ts) isn't written over, so isn't retried.
         dirty.current = true;
         setSaveError(failureText("Couldn't save the song.", e));
-        if (!(e instanceof SongGoneError || e instanceof NewerSongError) && open.current) {
+        if (!(e instanceof SongGoneError || e instanceof NewerSongError || e instanceof OutsideFolderError) && open.current) {
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => void save(), 5000);
         }

@@ -2,6 +2,7 @@ import { capoOf, keyTonic, transposeLyrics } from './chords';
 import { newId } from './id';
 import { mergeText } from './mergeText';
 import { liveSongs, mergeOrder, moveItem } from './order';
+import { checked, isStoredId } from './storedNames';
 import type { Setlist, SetlistBreak, SetlistGig, Song, SongSummary } from './types';
 
 /**
@@ -285,7 +286,7 @@ export function parseSetlist(text: string): Setlist {
   const breaks = parseBreaks(raw.breaks);
   return {
     version: 1,
-    id: raw.id,
+    id: checked(raw.id, isStoredId),
     name: typeof raw.name === 'string' ? raw.name : 'Setlist',
     songIds: Array.isArray(raw.songIds) ? raw.songIds.filter((x): x is string => typeof x === 'string') : [],
     notes: typeof raw.notes === 'string' ? raw.notes : '',

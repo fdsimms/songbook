@@ -5,16 +5,20 @@ import type { Album } from '../core/types';
 import { useApp } from './AppState';
 import { useDocument } from './useDocument';
 
-/** Every album, most recently changed first, read again when the app comes back. */
-export function useAlbums(): { albums: Album[] | null; reload(): Promise<void> } {
+/** Every album, most recently changed first, and how many couldn't be read, read again when the app comes back. */
+export function useAlbums(): { albums: Album[] | null; unreadable: number; reload(): Promise<void> } {
   const { storage } = useApp();
   const [albums, setAlbums] = useState<Album[] | null>(null);
+  const [unreadable, setUnreadable] = useState(0);
   const reload = useCallback(async () => {
     if (!storage) return;
     try {
-      setAlbums(await storage.library.listAlbums());
+      const read = await storage.library.listAlbums();
+      setAlbums(read.albums);
+      setUnreadable(read.unreadable);
     } catch {
       setAlbums([]);
+      setUnreadable(0);
     }
   }, [storage]);
   useEffect(() => {
@@ -22,7 +26,7 @@ export function useAlbums(): { albums: Album[] | null; reload(): Promise<void> }
     const sub = RNAppState.addEventListener('change', (s) => s === 'active' && void reload());
     return () => sub.remove();
   }, [reload]);
-  return { albums, reload };
+  return { albums, unreadable, reload };
 }
 
 /** One album, saved straight away on each change (`useDocument`). */

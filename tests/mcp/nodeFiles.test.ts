@@ -1,11 +1,13 @@
 /// <reference types="node" />
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NodeFiles, StillDownloading } from '../../mcp/src/nodeFiles';
+import { TOOLS } from '../../mcp/src/tools';
 import { Library } from '../../src/core/library';
-import { newSong } from '../../src/core/song';
+import { addTake, addTrack, newSong, newTrack } from '../../src/core/song';
+import { OutsideFolderError } from '../../src/core/storedNames';
 
 let dir = '';
 beforeEach(() => {
@@ -69,5 +71,30 @@ describe('NodeFiles', () => {
     mkdirSync(join(dir, 'abc123'));
     writeFileSync(join(dir, 'abc123', '.song.json.icloud'), '');
     expect((await new Library(files, dir).listSongs()).unreadable).toBe(1);
+  });
+});
+
+describe('a song file naming something outside its folder', () => {
+  it('is left where it is by every tool given it, and so is what it names', async () => {
+    const root = join(dir, 'songs');
+    mkdirSync(join(dir, 'outside'));
+    writeFileSync(join(dir, 'outside', 'x.m4a'), 'kept');
+    mkdirSync(join(root, 'odd'), { recursive: true });
+    mkdirSync(join(root, 'odd2'), { recursive: true });
+    const now = new Date(2026, 11, 11, 12);
+    const take = { id: 't1', file: '../../outside/x.m4a', name: 'Take 1', duration: 3, recordedAt: now.toISOString(), starred: false, note: '' };
+    const track = { ...newTrack('Voice', now), id: 'tr1', clips: [{ id: 'c1', takeId: 't1', start: 0, offset: 0, length: 3 }] };
+    const song = addTrack(addTake(newSong('One', now), take, now), track, now);
+    writeFileSync(join(root, 'odd', 'song.json'), JSON.stringify({ ...newSong('One', now), id: '../outside' }));
+    writeFileSync(join(root, 'odd2', 'song.json'), JSON.stringify({ ...song, id: 'odd2' }));
+    const read: string[] = [];
+    const ctx = { library: new Library(files, root), now, decode: async (path: string) => (read.push(path), new Float32Array(8)) };
+    const run = (name: string, args: Record<string, unknown>) => TOOLS.find((t) => t.name === name)!.run(ctx, args);
+    for (const id of ['odd', 'odd2']) for (const name of ['get_song', 'trash_song', 'duplicate_song', 'get_levels']) await expect(run(name, { id }), `${name} ${id}`).rejects.toThrow(OutsideFolderError);
+    expect(await run('list_songs', {})).toMatchObject({ songs: [], unreadable: 2 });
+    expect(read).toEqual([]);
+    expect(readFileSync(join(dir, 'outside', 'x.m4a'), 'utf8')).toBe('kept');
+    expect(readdirSync(root).sort()).toEqual(['odd', 'odd2']);
+    expect(existsSync(join(root, 'odd', 'song.json'))).toBe(true);
   });
 });

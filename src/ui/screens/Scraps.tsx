@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { whereDeletedGo } from '../../core/deleted';
-import { failureText } from '../../core/failure';
+import { failureText, unreadFilesText } from '../../core/failure';
 import { ALL_SCRAPS, allTags, filterShowing, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
 import { useKeyCommands } from '../../state/keyCommands';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
@@ -208,7 +208,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
             <ScrapFilters value={{ kind, tag }} tags={tags} onChange={setFilter} bleed={space.lg} />
           </View>
         ) : null}
-        {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 scrap is' : `${unreadable} scraps are`} still downloading from iCloud, or couldn't be read.</Body> : null}
+        {unreadable > 0 ? <Body soft>{unreadFilesText(unreadable, 'scrap')}</Body> : null}
 
         {!loaded || (storage?.songsAway && scraps.length === 0) ? null : scraps.length === 0 ? (
           <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />

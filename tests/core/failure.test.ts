@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorDetail, errorReport, failureText, stoppedMessage, fixedInSettingsApp, IN_SETTINGS_APP, unreadSongText } from '../../src/core/failure';
+import { errorDetail, errorReport, failureText, stoppedMessage, fixedInSettingsApp, IN_SETTINGS_APP, unreadFilesText, unreadSongText } from '../../src/core/failure';
 
 describe('errorDetail', () => {
   it("cuts an Expo native error down to its last cause", () => {
@@ -84,5 +84,12 @@ describe('errorReport', () => {
   });
   it('copes with something thrown that is not an error', () => {
     expect(errorReport('nope', { screen: 'settings', version: '1.0.0', system: 'web' })).toContain('Error: nope.');
+  });
+});
+
+describe('unreadFilesText', () => {
+  it('says how many, one or several', () => {
+    expect(unreadFilesText(1, 'song')).toBe("1 song is still downloading from iCloud, or couldn't be read.");
+    expect(unreadFilesText(2, 'saved sound')).toBe("2 saved sounds are still downloading from iCloud, or couldn't be read.");
   });
 });

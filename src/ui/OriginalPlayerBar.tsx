@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SKIP_SECONDS } from '../core/nowPlaying';
-import { artworkAt } from '../core/original';
 import { formatTime } from '../core/timeline';
 import { failureText } from '../core/failure';
 import { pauseOriginal, resumeOriginal, seekOriginal, stopOriginal, useOriginalPlayback } from '../state/appleMusic';
@@ -36,7 +35,7 @@ export function OriginalPlayerBar() {
           }}
           style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? dim.pressed : 1 })}
         >
-          <OriginalArt uri={artworkAt(original.artwork, 120)} side={40} />
+          <OriginalArt artwork={original.artwork} side={40} />
           <View style={{ flex: 1, gap: 1 }}>
             <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
               {original.title}

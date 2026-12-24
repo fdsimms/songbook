@@ -1,4 +1,5 @@
 import { samePlugin, type PluginInfo } from './plugins';
+import { checked, isStoredId } from './storedNames';
 import type { TrackPlugin } from './types';
 
 /**
@@ -42,7 +43,7 @@ export function parsePluginPreset(text: string): PluginPreset | null {
   const subtype = code(r.subtype);
   const manufacturer = code(r.manufacturer);
   if (typeof r.id !== 'string' || !r.id || typeof r.name !== 'string' || !r.name.trim() || !type || !subtype || !manufacturer) return null;
-  return { id: r.id, name: r.name.trim(), type, subtype, manufacturer, savedAt: typeof r.savedAt === 'string' ? r.savedAt : new Date(0).toISOString() };
+  return { id: checked(r.id, isStoredId), name: r.name.trim(), type, subtype, manufacturer, savedAt: typeof r.savedAt === 'string' ? r.savedAt : new Date(0).toISOString() };
 }
 
 export function serializePluginPreset(preset: PluginPreset): string {

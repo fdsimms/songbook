@@ -1,4 +1,5 @@
 import type { Library } from '../../src/core/library';
+import { isStoredId } from '../../src/core/storedNames';
 import type { Song } from '../../src/core/types';
 
 /** How the MCP's tools reach a file: ids checked before they go into a path, and saves made against the version they were made from. */
@@ -12,7 +13,7 @@ export const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
  */
 export function songId(id: unknown): string {
   const text = String(id ?? '');
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new Error(`"${text}" is not a song id. list_songs shows the ids.`);
+  if (!isStoredId(text)) throw new Error(`"${text}" is not a song id. list_songs shows the ids.`);
   return text;
 }
 
@@ -37,7 +38,7 @@ export async function loadOrThrow(library: Library, id: unknown): Promise<Song> 
  * all there is. A folder renamed or copied in Finder is put right by the app when it lists songs; a tool that
  * only reads leaves it be.
  */
-export function unread(count: number, thing: 'song' | 'scrap'): { unreadable?: number; note?: string } {
+export function unread(count: number, thing: 'song' | 'scrap' | 'setlist' | 'album'): { unreadable?: number; note?: string } {
   if (count === 0) return {};
   const why = thing === 'song' ? 'still downloading from iCloud, damaged, or in a folder renamed in Finder, which opening Tinpan puts right' : 'still downloading from iCloud, or damaged';
   return { unreadable: count, note: `${count} ${thing} ${count === 1 ? 'file' : 'files'} couldn't be read (${why}).` };

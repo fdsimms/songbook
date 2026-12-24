@@ -157,7 +157,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - where the playhead is drawn while playing, behind the engine by the output latency (heard.ts)
 - merging two devices' saves (merge.ts), with lyrics and notes merged a line at a time (mergeText.ts), and what a newer Tinpan wrote kept in a file this one saves (keepUnknown.ts)
 - merging one song into another, and pointing setlists, albums and scraps at the song it went into (mergeSongs.ts)
-- the song folders (library.ts)
+- the song folders (library.ts), and which ids and file names a file in them may give (storedNames.ts)
 - setlists: their songs and breaks in order, how long the set takes, and each song's key, capo, length and note in it (setlist.ts)
 - albums and EPs (album.ts)
 - mastering an album: one loudness, a trim for each song, what goes between songs, and how its files are laid out (albumMaster.ts)

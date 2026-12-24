@@ -21,8 +21,3 @@ export function deleteForGood(songs: number, scraps: number): { title: string; b
     body: `${one ? 'Its' : 'Their'} ${scraps > 0 ? 'words' : 'lyrics'} and recordings will be gone from every device. This can’t be undone.`,
   };
 }
-
-/** Said when some of what's deleted can't be shown: "1 song is still downloading from iCloud, or couldn't be read." */
-export function unreadDeleted(count: number, what: 'song' | 'scrap'): string {
-  return `${count === 1 ? `1 ${what} is` : `${count} ${what}s are`} still downloading from iCloud, or couldn't be read.`;
-}

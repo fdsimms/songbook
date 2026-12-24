@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { artworkAt } from '../../core/original';
 import { editSong } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Song, StreamReference } from '../../core/types';
@@ -71,7 +70,7 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
     <PanelBody>
       <PanelHeader kind="Compare with a reference" onClose={onDone} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <OriginalArt uri={artworkAt(reference.artwork, 168)} side={56} />
+        <OriginalArt artwork={reference.artwork} side={56} />
         <View style={{ flex: 1, gap: space.xxs }}>
           <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
             {reference.title}

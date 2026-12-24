@@ -4,11 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { albumProgress, albumSongs, KIND_LABEL, newAlbum, releaseLabel } from '../../core/album';
-import { failureText } from '../../core/failure';
+import { failureText, unreadFilesText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useAlbums } from '../../state/useAlbums';
 import { CoverArt } from '../album/CoverArt';
-import { Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
+import { Body, Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
 import { SongsAway } from '../SongsAway';
 import { initialOf, SongTile } from '../SongTile';
 import { Badge } from '../StatusBadge';
@@ -21,7 +21,7 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { storage, songs } = useApp();
-  const { albums, reload } = useAlbums();
+  const { albums, unreadable, reload } = useAlbums();
   const focused = useIsFocused();
   const [failed, setFailed] = useState<string | null>(null);
   const adding = useRef(false);
@@ -61,9 +61,10 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
           </View>
           {failed ? <Notice text={failed} /> : null}
           <SongsAway />
+          {unreadable > 0 ? <Body soft>{unreadFilesText(unreadable, 'album')}</Body> : null}
         </View>
       }
-      ListEmptyComponent={storage?.songsAway ? undefined : albums ? <Empty icon="square.stack" fallback="▤" title="No albums yet" body="An album or EP puts songs in track order, with a release date and cover art." /> : <Loading label="Loading albums" />}
+      ListEmptyComponent={storage?.songsAway || unreadable > 0 ? undefined : albums ? <Empty icon="square.stack" fallback="▤" title="No albums yet" body="An album or EP puts songs in track order, with a release date and cover art." /> : <Loading label="Loading albums" />}
       renderItem={({ item }) => {
         const release = releaseLabel(item.releaseDate, now);
         const live = albumSongs(item, songs);

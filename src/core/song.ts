@@ -4,6 +4,7 @@ import { newId } from './id';
 import { barOneOf, parseBarOne } from './grid';
 import { beatUnitOf, defaultGrouping, feltBeats, UNITS } from './timeSignature';
 import { isRandomSongName } from './songNames';
+import { checked, isInnerPath, isStoredId } from './storedNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { songCountIn } from './countIn';
 import { storedTuning } from './tuning';
@@ -459,7 +460,7 @@ function parseTake(v: unknown, created: string): Take {
   const takeId = str(t.id);
   return {
     id: takeId,
-    file: str(t.file, takeFile(takeId)),
+    file: checked(str(t.file) || takeFile(takeId), isInnerPath),
     name: str(t.name, 'Take'),
     duration: num(t.duration, 0),
     recordedAt: str(t.recordedAt, created),
@@ -600,12 +601,13 @@ function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<So
 /**
  * Reads `song.json`, filling in anything missing with its default rather than refusing the file:
  * a song edited by an older build, or half-written by a sync, still opens with its recordings.
- * Throws only when the text isn't JSON or has no id.
+ * Throws only when the text isn't JSON, has no id, or names something outside the song's folder (src/core/storedNames.ts).
  */
 export function parseSong(text: string): Song {
   const raw = obj(JSON.parse(text));
   const id = str(raw.id);
   if (!id) throw new SyntaxError('This song file has no id.');
+  checked(id, isStoredId);
   const created = str(raw.createdAt, new Date(0).toISOString());
   const status = STATUSES.includes(raw.status as never) ? (raw.status as Song['status']) : 'idea';
   const takes: Take[] = arr(raw.takes).map((v) => parseTake(v, created)).filter((t) => t.id);

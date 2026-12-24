@@ -144,7 +144,7 @@ export const TOOLS: Tool[] = [
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
       const song = await loadOrThrow(library, id);
-      return describeMix(song, await library.listSounds());
+      return describeMix(song, (await library.listSounds()).sounds);
     },
   },
   {

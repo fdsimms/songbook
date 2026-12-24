@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLUMN } from '../../core/layout';
 import { failureText } from '../../core/failure';
-import { artworkAt, searchTermFor } from '../../core/original';
+import { searchTermFor } from '../../core/original';
 import { editSong } from '../../core/song';
 import type { OriginalRecording, Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
@@ -71,7 +71,7 @@ export function OriginalRecordingRow({ song, change }: { song: Song; change: Cha
       {original ? (
         <View style={{ gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <OriginalArt uri={artworkAt(original.artwork, 168)} side={56} />
+            <OriginalArt artwork={original.artwork} side={56} />
             <View style={{ flex: 1, gap: space.xxs }}>
               <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
                 {original.title}
@@ -195,7 +195,7 @@ export function FindSheet({ open, initial, title = 'Find the original', action =
                 }}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.smd, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? dim.pressed : 1 })}
               >
-                <OriginalArt uri={artworkAt(r.artwork, 156)} side={52} />
+                <OriginalArt artwork={r.artwork} side={52} />
                 <View style={{ flex: 1, gap: space.xxs }}>
                   <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
                     {r.title}

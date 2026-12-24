@@ -59,6 +59,14 @@ export function unreadSongText(e: unknown): string {
 }
 
 /**
+ * Said over a list when some of its files are there and can't be shown: "1 song is still downloading from iCloud,
+ * or couldn't be read." Every list of files in the songs folder says it, or what's missing looks deleted.
+ */
+export function unreadFilesText(count: number, what: 'song' | 'scrap' | 'setlist' | 'album' | 'saved sound' | 'kit' | 'preset'): string {
+  return `${count === 1 ? `1 ${what} is` : `${count} ${what}s are`} still downloading from iCloud, or couldn't be read.`;
+}
+
+/**
  * What "Copy the details" on a screen that broke copies: where it was, the version and system, and the error
  * with where it came from. Nothing of the person's songs: only the first lines of the trace, which name code.
  */

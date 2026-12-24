@@ -1,6 +1,7 @@
 import { DRUM_SOUNDS, cleanRowEffects, cleanSample, isDrumSound, isOwnSound, rowFields, rowsField, soundsIn } from './drumRows';
 import { hasHits } from './drumTracks';
 import type { FileCopy } from './savedSounds';
+import { checked, isStoredId } from './storedNames';
 import type { DrumRow, DrumSample, DrumSound, Drums, Song, TrackEffects } from './types';
 
 /**
@@ -53,7 +54,7 @@ export function parseKit(text: string): DrumKit | null {
     const kept = rowFields({ db: row.db as number, pan: row.pan as number, effects: row.effects as TrackEffects }, row.sound);
     return [{ sound: row.sound, sample, ...(kept?.db ? { db: kept.db } : {}), ...(kept?.pan ? { pan: kept.pan } : {}), ...(kept?.effects ? { effects: kept.effects } : {}) }];
   });
-  return { id: r.id, name: r.name.trim(), savedAt: typeof r.savedAt === 'string' ? r.savedAt : new Date(0).toISOString(), sounds };
+  return { id: checked(r.id, isStoredId), name: r.name.trim(), savedAt: typeof r.savedAt === 'string' ? r.savedAt : new Date(0).toISOString(), sounds };
 }
 
 export function serializeKit(kit: DrumKit): string {
