@@ -6,7 +6,7 @@ import { recordingBoost } from './boost';
 import { storedTakeDb } from '../core/boost';
 import { failureText, stoppedMessage } from '../core/failure';
 import { heardLevel, startLoudWatch } from '../core/levels';
-import { newScrap, scrapTakeName, songFromScrap, type Scrap } from '../core/scraps';
+import { newScrap, scrapColor, scrapTakeName, songFromScrap, type Scrap } from '../core/scraps';
 import { addTake } from '../core/song';
 import { randomSongName } from '../core/songNames';
 import { startGate } from '../core/starting';
@@ -333,7 +333,7 @@ export function useScrapAudio(
       if (!engine) return setMessage(NO_ENGINE);
       if (!scrap.audio || !st) return;
       await player.play({
-        source: { key: scrapKey(scrap.id), open: '/scraps', title: scrapTakeName(scrap), color: 'slate' },
+        source: { key: scrapKey(scrap.id), open: '/scraps', title: scrapTakeName(scrap), color: scrapColor(scrap) },
         path: st.library.scrapPath(scrap.audio),
         duration: scrap.duration,
         label: 'A recording from Scraps',

@@ -171,15 +171,19 @@ export function withChord(chords: readonly ScrapChord[], index: number, chord: S
 
 // ==== Showing and using it ====
 
-/** What's set, one fact a line, for the rummage bin's row: the tuning, the capo, the key, the tempo, then the chords' names. */
-export function playLines(scrap: ScrapPlay): string[] {
+/** What's set besides the chords, a fact each: the tuning, the capo, the key, the tempo. */
+export function playFacts(scrap: ScrapPlay): string[] {
   return [
     ...(scrap.tuning ? [tuningLabel(scrap.tuning)] : []),
     ...(scrap.capo ? [`Capo ${scrap.capo}`] : []),
     ...(scrap.key ? [`Key of ${scrap.key}`] : []),
     ...(scrap.bpm ? [`${scrap.bpm} bpm`] : []),
-    ...(scrap.chords ? [scrap.chords.map((c) => c.name).join(', ')] : []),
   ];
+}
+
+/** Everything that's set, one fact a line, for a scrap in Recently Deleted: `playFacts`, then the chords' names. */
+export function playLines(scrap: ScrapPlay): string[] {
+  return [...playFacts(scrap), ...(scrap.chords ? [scrap.chords.map((c) => c.name).join(', ')] : [])];
 }
 
 /** Whether the scrap carries anything to put in a song (the chords stay on the scrap). */

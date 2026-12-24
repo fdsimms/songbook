@@ -1,21 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
-import { allTags, findScraps, insertScrap, markUsed, newScrap, type Scrap, type ScrapKind } from '../../core/scraps';
+import { ALL_SCRAPS, allTags, filterShowing, findScraps, insertScrap, markUsed, newScrap, type Scrap } from '../../core/scraps';
 import { addTake, editSong } from '../../core/song';
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { scrapToTake, useScraps } from '../../state/useScraps';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Divider, IconButton, PanelHeader, SearchField, TagFilter } from '../kit';
-import { ScrapView } from '../ScrapView';
-import { ScrapKindFilter } from '../ScrapKindFilter';
+import { Body, Button, Card, PanelHeader, SearchField } from '../kit';
+import { FaceButton, SCRAP_CORNER, ScrapFace, useScrapLook } from '../ScrapFace';
+import { ScrapFilters } from '../ScrapFilters';
 import { space, useColors } from '../theme';
 
 import type { Change } from '../../state/useSong';
 
 /** How many scraps the panel lists before asking for a search. */
 const SHOWN = 25;
+const PLAY = { play: 'Play the recording', playing: 'Stop the recording', icon: 'stop.fill', fallback: '■' } as const;
 
 /**
  * The rummage bin beside the lyrics (src/core/scraps.ts): search it, put a scrap's words into the
@@ -48,13 +49,13 @@ export function ScrapsPanel({
   const { storage } = useApp();
   const { scraps, loaded, save } = useScraps();
   const [query, setQuery] = useState('');
-  const [tag, setTag] = useState<string | null>(null);
-  const [kind, setKind] = useState<ScrapKind>('all');
+  const [filter, setFilter] = useState(ALL_SCRAPS);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const tags = useMemo(() => allTags(scraps), [scraps]);
-  const shownTag = tag && tags.includes(tag) ? tag : null;
-  const found = useMemo(() => findScraps(scraps, query, shownTag, kind), [scraps, query, shownTag, kind]);
+  const { kind } = filter;
+  const tag = filter.tag && tags.includes(filter.tag) ? filter.tag : null;
+  const found = useMemo(() => findScraps(scraps, query, tag, kind), [scraps, query, tag, kind]);
   const now = new Date();
   const line = currentLine.trim();
   const saved = !!line && scraps.some((s) => s.text === line);
@@ -103,9 +104,9 @@ export function ScrapsPanel({
 
   async function saveLine() {
     try {
-      await save(newScrap(line, [], new Date()), null);
-      // A line is lyrics, so Music would leave out what was just saved.
-      setKind((k) => (k === 'music' ? 'all' : k));
+      const scrap = newScrap(line, [], new Date());
+      await save(scrap, null);
+      setFilter((f) => filterShowing(f, scrap));
       setNote('Saved the line to Scraps.');
     } catch (e) {
       setNote(failureText("Couldn't save the line.", e));
@@ -128,8 +129,7 @@ export function ScrapsPanel({
       {scraps.length > 0 ? (
         <>
           <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
-          <ScrapKindFilter value={kind} onChange={setKind} />
-          <TagFilter tags={tags} value={shownTag} onChange={setTag} />
+          <ScrapFilters value={{ kind, tag }} tags={tags} onChange={setFilter} bleed={space.lg} />
         </>
       ) : null}
       {!loaded ? null : scraps.length === 0 ? (
@@ -137,41 +137,19 @@ export function ScrapsPanel({
       ) : found.length === 0 ? (
         <Body soft>{query.trim() ? 'No scraps match. Try other words, or choose All.' : 'No scraps match. Choose All to see every scrap.'}</Body>
       ) : (
-        <View>
-          {found.slice(0, SHOWN).map((s, i) => (
-            <View key={s.id}>
-              {i > 0 ? <Divider /> : null}
-              <View style={{ paddingVertical: space.md, gap: space.sm }}>
-                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
-                  {s.audio ? (
-                    <IconButton
-                      icon={transport.playingTakeId === s.id ? 'stop.fill' : 'play.fill'}
-                      label={transport.playingTakeId === s.id ? 'Stop the recording' : 'Play the recording'}
-                      onPress={() => void (transport.playingTakeId === s.id ? transport.stop() : transport.playScrap(s))}
-                      disabled={transport.mode === 'recording' || !transport.available}
-                      color={c.onAccent}
-                      background={c.accent}
-                      diameter={32}
-                      fallback={transport.playingTakeId === s.id ? '■' : '▶'}
-                    />
-                  ) : null}
-                  <ScrapView scrap={s} now={now} lines={4} />
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginLeft: -space.lg }}>
-                  {s.text ? <Button title={editing ? 'Put in lyrics' : 'Add to the end'} kind="ghost" icon="text.insert" onPress={() => void putInLyrics(s)} /> : null}
-                  {s.audio ? (
-                    <Button
-                      title="Add to Takes"
-                      kind="ghost"
-                      icon="waveform.badge.plus"
-                      busy={busy === s.id}
-                      disabled={!transport.available || transport.mode === 'recording' || busy !== null}
-                      onPress={() => void addToTakes(s)}
-                    />
-                  ) : null}
-                </View>
-              </View>
-            </View>
+        <View style={{ gap: space.xsm }}>
+          {found.slice(0, SHOWN).map((s) => (
+            <PanelScrap
+              key={s.id}
+              scrap={s}
+              now={now}
+              transport={transport}
+              editing={editing}
+              busy={busy === s.id}
+              canAdd={transport.available && transport.mode !== 'recording' && busy === null}
+              onPutIn={() => void putInLyrics(s)}
+              onAddToTakes={() => void addToTakes(s)}
+            />
           ))}
           {found.length > SHOWN ? (
             <Text style={{ color: c.inkFaint, paddingTop: space.sm }}>{found.length - SHOWN} more. Search or pick a tag to find them.</Text>
@@ -179,5 +157,31 @@ export function ScrapsPanel({
         </View>
       )}
     </Card>
+  );
+}
+
+/** One scrap in the panel: its block as on the Scraps tab (`ScrapFace`), with what it can do for this song on it. */
+function PanelScrap({ scrap, now, transport, editing, busy, canAdd, onPutIn, onAddToTakes }: { scrap: Scrap; now: Date; transport: Transport; editing: boolean; busy: boolean; canAdd: boolean; onPutIn: () => void; onAddToTakes: () => void }) {
+  const look = useScrapLook(scrap);
+  const playing = transport.playingTakeId === scrap.id;
+  return (
+    <View style={{ borderRadius: SCRAP_CORNER, overflow: 'hidden' }}>
+      <ScrapFace
+        scrap={scrap}
+        look={look}
+        now={now}
+        lines={4}
+        playing={playing}
+        playhead={playing ? transport.position : null}
+        canPlay={transport.mode !== 'recording' && transport.available}
+        onPlay={() => void (playing ? transport.stop() : transport.playScrap(scrap))}
+        playLabel={PLAY}
+      >
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
+          {scrap.text ? <FaceButton title={editing ? 'Put in lyrics' : 'Add to the end'} icon="text.insert" look={look} onPress={onPutIn} /> : null}
+          {scrap.audio ? <FaceButton title={busy ? 'Adding…' : 'Add to Takes'} icon="waveform.badge.plus" look={look} disabled={!canAdd} onPress={onAddToTakes} /> : null}
+        </View>
+      </ScrapFace>
+    </View>
   );
 }

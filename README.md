@@ -342,7 +342,8 @@ synth.
   the top of the Lyrics tab: the main lyrics stay as they were, and Perform, printing, Learn and
   lyrics following playback keep using them, until the draft is used.
 - **Scraps**: a rummage bin for lines, titles and hummed melodies that aren't a song yet, with
-  optional tags and search (Scraps, on the song list). While writing, Scraps beside Rhymes puts a
+  optional tags and search (Scraps, on the song list). Each has its own color, which a song started
+  from it keeps. While writing, Scraps beside Rhymes puts a
   scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
   written to the bin. Start a song on a scrap makes a new song from it: its words as the lyrics, or
   its recording as the first take. A used scrap stays in the bin and says which songs it went into.
@@ -368,8 +369,9 @@ synth.
   brought back. The other song's lyrics from before the merge can be restored from History, under its lyrics.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
-  key and finding 1 yourself. You move on after 18 of the last 20 right, and can hear the right
-  answer against yours and a note walking home to 1. Your songs plays a line from one of your own
+  key and finding 1 yourself. You answer on a staircase of the key, where each step has its own
+  color, and a ball hops back to 1 as the note walks home. You move on after 18 of the last 20 right, and can
+  hear the right answer against yours. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for

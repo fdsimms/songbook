@@ -449,7 +449,7 @@ export function demoSetlist(now: Date, songIds: string[]): Setlist {
   return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.', gigs: { [songIds[0]]: { key: 'A', capo: 0, note: 'Start alone, wait for the drums.' }, [songIds[1]]: { length: 225 } }, breaks: [{ id: 'demo-break', after: 1, minutes: 15 }] };
 }
 
-/** Scraps for the web preview's rummage bin: words only, since it has no recordings to play. */
+/** Scraps for the web preview's rummage bin. The two recorded ones have a waveform made up from their files' names (previewPeaks.web.ts) and no sound. */
 export function demoScraps(now: Date, songId: string): Scrap[] {
   const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000);
   const used = markUsed(newScrap('Leave the porch light on for me', ['line', 'chorus'], at(60 * 24 * 9)), { id: songId, title: 'Porch Light' }, at(60 * 24 * 2));
@@ -458,6 +458,8 @@ export function demoScraps(now: Date, songId: string): Scrap[] {
     newScrap('Gravel Road Hymn', ['title'], at(60 * 24 * 5)),
     newScrap("Every radio I own still plays your songs", ['line'], at(60 * 24)),
     newScrap('G  Em  C  D, but the D rings on into the next bar', ['chords'], at(90)),
+    newScrap('Walking home melody', ['hum'], at(12), { file: 'walking-home-melody.m4a', duration: 27 }),
+    newScrap('', [], at(60 * 24 * 3), { file: 'kitchen-riff.m4a', duration: 14 }),
     newScrap('The Last Warm Day', ['title', 'sad'], at(20)),
     // How to play it again: the tuning, capo, key, tempo, a note and two chords as frets.
     editScrapPlay(

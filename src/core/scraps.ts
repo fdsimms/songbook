@@ -4,6 +4,7 @@ import { mergeFields, mergeTags } from './merge';
 import { mergeText } from './mergeText';
 import { scrapPlayOf, withScrapPlay, type ScrapChord } from './scrapPlay';
 import { editSong, newSong } from './song';
+import { defaultSongColor, type SongColorKey } from './songColor';
 import type { Song } from './types';
 
 /**
@@ -177,6 +178,35 @@ export function findScraps(scraps: readonly Scrap[], query: string, tag: string 
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** What the list of scraps is narrowed to: a kind and a tag, each on its own or both at once. */
+export interface ScrapFilter {
+  kind: ScrapKind;
+  tag: string | null;
+}
+
+export const ALL_SCRAPS: ScrapFilter = { kind: 'all', tag: null };
+
+/**
+ * The row of choices over the scraps: All, Lyrics, Music, then every tag, with the filter each one gives when it's
+ * tapped. All is on only when nothing is left out and puts everything back; tapping a kind or a tag that's on turns it off.
+ */
+export function filterChoices(filter: ScrapFilter, tags: readonly string[]): { title: string; on: boolean; next: ScrapFilter }[] {
+  const kind = (k: 'lyrics' | 'music', title: string) => ({ title, on: filter.kind === k, next: { ...filter, kind: filter.kind === k ? ('all' as const) : k } });
+  return [
+    { title: 'All', on: filter.kind === 'all' && filter.tag === null, next: ALL_SCRAPS },
+    kind('lyrics', 'Lyrics'),
+    kind('music', 'Music'),
+    ...tags.map((t) => ({ title: `#${t}`, on: filter.tag === t, next: { ...filter, tag: filter.tag === t ? null : t } })),
+  ];
+}
+
+/** The filter with whatever would leave `scrap` out taken off: one just added always shows. */
+export function filterShowing(filter: ScrapFilter, scrap: Scrap): ScrapFilter {
+  const tag = filter.tag !== null && !scrap.tags.includes(filter.tag) ? null : filter.tag;
+  const kind = isOfKind(scrap, filter.kind) ? filter.kind : 'all';
+  return tag === filter.tag && kind === filter.kind ? filter : { kind, tag };
+}
+
 function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -236,6 +266,11 @@ function scrapDb(v: unknown): Pick<Scrap, 'db'> {
   return db !== undefined ? { db } : {};
 }
 
+/** A scrap's own color, one of the songs' (src/core/songColor.ts): given by its id, so it's the same on every device, and kept by a song started from it. */
+export function scrapColor(scrap: Pick<Scrap, 'id'>): SongColorKey {
+  return defaultSongColor(scrap.id);
+}
+
 /** The name a recorded scrap's take gets in a song: its words' first line, kept short, or "Scrap recording". */
 export function scrapTakeName(scrap: Scrap): string {
   const line = scrap.text.split('\n')[0].trim();
@@ -248,10 +283,10 @@ export function scrapTakeName(scrap: Scrap): string {
  * after their first line as typing names it. A recorded scrap goes in as the song's first take (added
  * once the song is saved, `scrapToNewSong` in src/state/useScraps.ts), and its words, when it has any,
  * name the song and the take: a recording's words more often say what it is than hold its lyrics. `name`
- * is the song's name when nothing else names it.
+ * is the song's name when nothing else names it. The song keeps the scrap's color.
  */
 export function songFromScrap(scrap: Scrap, name: string, now: Date): Song {
-  const song = newSong(name, now);
+  const song = { ...newSong(name, now), color: scrapColor(scrap) };
   // What was needed to play it again (tuning, capo, key, tempo, its note) goes with it, whichever way it started.
   if (scrap.audio) return withScrapPlay(scrap.text.trim() ? { ...song, title: scrapTakeName(scrap) } : song, scrap, now);
   return withScrapPlay(editSong(song, { lyrics: scrap.text }, now), scrap, now);

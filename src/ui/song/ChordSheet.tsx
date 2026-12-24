@@ -56,6 +56,7 @@ export function ChordSheet({
   onChord,
   chordText = (chord: string, _key: string) => chord,
   songKey = '',
+  chordPill,
   follow,
   scale = 1,
   fit = false,
@@ -75,6 +76,8 @@ export function ChordSheet({
   chordText?: (chord: string, key: string) => string;
   /** The song's key, before any key change in the lyrics; the key each line's chords are shown in. */
   songKey?: string;
+  /** The colors of a chord shown as a filled pill (ear training's numbers), given what `chordText` made of it; null for one left as text. */
+  chordPill?: (shown: string) => { back: string; ink: string } | null;
   follow?: Follow;
   scale?: number;
   fit?: boolean;
@@ -248,12 +251,12 @@ export function ChordSheet({
             {/* Only over the words that have one: the words sit on the line's bottom, so a row with a chord makes the room for it, and the
                 rest of a line that wrapped has no gap above it to be taken for a new line. */}
             {p.chord ? (
-              <Text
-                {...(onChord && isChord(p.chord) && !copy ? { onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
-                style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: space.xs }}
-              >
-                {chordText(shownChord(p.chord), shownKey)}
-              </Text>
+              <ChordName
+                text={chordText(shownChord(p.chord), shownKey)}
+                size={chordSize}
+                pill={chordPill}
+                onPress={onChord && isChord(p.chord) && !copy ? () => onChord(p.chord!, i) : undefined}
+              />
             ) : null}
             <Text style={{ color: copy ? c.inkSoft : c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
           </ChordTarget>
@@ -315,6 +318,28 @@ export function ChordSheet({
 const noSubscribe = () => () => undefined;
 
 const RHYME_HINT = 'Choose which line this one rhymes with';
+
+/** A chord over its word: text in the chords' color, or a filled pill (`chordPill`). */
+function ChordName({ text, size: fontSize, pill, onPress }: { text: string; size: number; pill?: (shown: string) => { back: string; ink: string } | null; onPress?: () => void }) {
+  const c = useColors();
+  const colors = pill?.(text) ?? null;
+  const press = onPress ? { onPress, suppressHighlighting: true } : {};
+  if (!colors) {
+    return (
+      <Text {...press} style={{ color: c.chord, fontSize, fontWeight: weight.bold, minHeight: fontSize * 1.4, paddingRight: space.xs }}>
+        {text}
+      </Text>
+    );
+  }
+  return (
+    // The gap after it is outside the pill, so two in a row stay apart.
+    <View style={{ alignSelf: 'flex-start', marginRight: space.xs, paddingHorizontal: space.xsm, borderRadius: radius.xs, backgroundColor: colors.back }}>
+      <Text {...press} style={{ color: colors.ink, fontSize, lineHeight: fontSize * 1.4, fontWeight: weight.bold }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
 
 /**
  * A line's chords and rhyme letter as VoiceOver actions on the line. The line is one element to

@@ -127,12 +127,12 @@ function BackButton({ hidden }: { hidden?: boolean }) {
   );
 }
 
-/** A screen's title, large. Shrunk to one line it's cut to its line's height, so that line has room for the tail of a g. */
+/** A screen's title, large. Text is cut to its line's height, so the line has room for the tail of a g. */
 export function BigTitle({ children, fit }: { children: string; /** One line, shrunk to fit: a title beside buttons (the song list on a phone). */ fit?: boolean }) {
   const c = useColors();
   const s = size.display;
   return (
-    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * (fit ? 1.2 : 1.08), fontWeight: weight.bold, letterSpacing: tracking.display }}>
+    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.2, fontWeight: weight.bold, letterSpacing: tracking.display }}>
       {children}
     </Text>
   );

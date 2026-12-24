@@ -1,107 +1,136 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { recentScore, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
-import { IconButton, Label, pressedRow, tap } from '../kit';
+import Animated from 'react-native-reanimated';
+import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
+import { IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
-import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
+import { appear, disappear } from '../motion';
+import { radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
+import { useNumberLook } from './numberLook';
 
 /** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor". */
 export function spoken(label: string): string {
   return label.replace(/^b/, 'flat ').replace(/dim$/, ' diminished').replace(/m$/, ' minor');
 }
 
-/** The big round button that plays the question. */
-export function PlayButton({ onPress, label, diameter = 88 }: { onPress: () => void; label: string; diameter?: number }) {
+/** The big round button that plays the question, and the answer's tile that takes its place. */
+const HEAD = 72;
+/** How far the ring around Play reaches past it. */
+const RING = 9;
+
+/** The green round button that plays the question, with a soft ring around it while that's sounding. */
+export function PlayButton({ onPress, label, sounding }: { onPress: () => void; label: string; sounding: boolean }) {
   const c = useColors();
-  return <IconButton icon="play.fill" fallback="▶" label={label} diameter={diameter} color={c.onAccent} background={c.accent} onPress={onPress} />;
+  const side = Math.round(HEAD * useWideScale());
+  return (
+    <View>
+      {sounding ? (
+        <Animated.View entering={appear} exiting={disappear} pointerEvents="none" style={{ position: 'absolute', top: -RING, left: -RING, width: side + 2 * RING, height: side + 2 * RING }}>
+          <View style={{ flex: 1, borderRadius: radius.pill, backgroundColor: c.play, opacity: 0.3 }} />
+        </Animated.View>
+      ) : null}
+      <IconButton icon="play.fill" fallback="▶" label={label} diameter={HEAD} color={c.onPlay} background={c.play} onPress={onPress} />
+    </View>
+  );
 }
 
-/** How a pad button shows once the answer is checked: the right one, the one picked wrong, or neither. */
-export type PadMark = 'right' | 'wrong' | 'none';
-
-/** Answer buttons in rows of `columns`, all the same width. */
-export function Pad({ choices, columns, onPick, marks, disabled, big }: { choices: readonly string[]; columns: number; onPick: (label: string) => void; marks?: Record<string, PadMark>; disabled?: boolean; big?: boolean }) {
+/** The right answer, in its number's color, where Play was. */
+function AnswerTile({ label }: { label: string }) {
   const c = useColors();
-  const rows: string[][] = [];
-  for (let i = 0; i < choices.length; i += columns) rows.push(choices.slice(i, i + columns));
-  // The pads are a fixed height, laid out to fit their labels: the text size setting leaves them alone.
+  const look = useNumberLook()(label);
+  const side = Math.round(HEAD * useWideScale());
   return (
     <NoTextScale>
-      <View style={{ gap: space.sm }}>
-        {rows.map((row, r) => (
-          <View key={r} style={{ flexDirection: 'row', gap: space.sm }}>
-            {row.map((label) => {
-              const mark = marks?.[label] ?? 'none';
-              const checked = !!marks;
-              return (
-                <Pressable
-                  key={label}
-                  accessibilityRole="button"
-                  accessibilityLabel={mark === 'right' ? `${spoken(label)}, the right answer` : mark === 'wrong' ? `${spoken(label)}, your answer` : spoken(label)}
-                  disabled={disabled}
-                  onPress={() => {
-                    tap();
-                    onPick(label);
-                  }}
-                  style={({ pressed }) => ({
-                    flex: 1,
-                    height: big ? 56 : 48,
-                    borderRadius: radius.md,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: mark === 'right' ? c.accent : c.surface,
-                    borderWidth: mark === 'wrong' ? stroke.ring : stroke.line,
-                    borderColor: mark === 'wrong' ? c.inkFaint : c.border,
-                    opacity: disabled && !checked ? dim.disabled : pressed ? dim.pressed : 1,
-                  })}
-                >
-                  <Text style={{ color: mark === 'right' ? c.onAccent : checked && mark === 'none' ? c.inkFaint : c.ink, fontSize: big ? size.clock : size.heading, fontWeight: weight.semibold }}>{label}</Text>
-                </Pressable>
-              );
-            })}
-            {Array.from({ length: columns - row.length }, (_, i) => (
-              <View key={`gap${i}`} style={{ flex: 1 }} />
-            ))}
-          </View>
-        ))}
+      <View accessible accessibilityLabel={spoken(label)} style={{ width: side, height: side, borderRadius: radius.lg, backgroundColor: look.bright, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: size.display, fontWeight: weight.bold }}>
+          {label}
+        </Text>
       </View>
     </NoTextScale>
+  );
+}
+
+/**
+ * The top of a drill's card: Play beside the question, then once it's answered the right answer beside how it went.
+ * The row is as tall for both, so what's under it stays where it is.
+ */
+export function DrillHead({ play, answer, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; answer?: string; over?: string; title: string; under?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      {play ?? (answer ? <AnswerTile label={answer} /> : null)}
+      <View style={{ flex: 1, gap: space.xxs }}>
+        {over ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : null}
+        <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
+        {under ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : null}
+      </View>
+    </View>
   );
 }
 
 /** One place in a run of answers: empty, the next to fill, filled, or checked right or wrong (with the right one shown). */
 export type Slot = { kind: 'empty' } | { kind: 'next' } | { kind: 'filled'; label: string } | { kind: 'right'; label: string } | { kind: 'wrong'; label: string; picked: string };
 
+/** The places for `answer`, as far as `picked` has filled them, or marked once `checked`. */
+export function slotsOf(answer: readonly string[], picked: readonly string[], checked: boolean): Slot[] {
+  return answer.map((a, i) => {
+    if (checked) return picked[i] === a ? { kind: 'right', label: a } : { kind: 'wrong', label: a, picked: picked[i] };
+    return i < picked.length ? { kind: 'filled', label: picked[i] } : { kind: i === picked.length ? 'next' : 'empty' };
+  });
+}
+
+/** The most answers side by side before they go on two rows. */
+const SLOTS_ACROSS = 5;
+
+/** A run of answers being filled in, each in its number's color. */
 export function Slots({ slots }: { slots: Slot[] }) {
+  const across = Math.ceil(slots.length / Math.ceil(slots.length / SLOTS_ACROSS));
+  const rows = Array.from({ length: Math.ceil(slots.length / across) }, (_, r) => slots.slice(r * across, (r + 1) * across));
+  return (
+    <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
+      {rows.map((row, r) => (
+        <View key={r} style={{ flexDirection: 'row', gap: space.sm }}>
+          {row.map((s, i) => (
+            <SlotBox key={i} slot={s} place={r * across + i + 1} />
+          ))}
+          {Array.from({ length: across - row.length }, (_, i) => (
+            <View key={`gap${i}`} style={{ flex: 1 }} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function SlotBox({ slot: s, place }: { slot: Slot; place: number }) {
+  const c = useColors();
+  const lookOf = useNumberLook();
+  const look = 'label' in s ? lookOf(s.label) : null;
+  const wrong = s.kind === 'wrong';
+  const said = wrong ? `it was ${spoken(s.label)}. You picked ${spoken(s.picked)}.` : 'label' in s ? `${spoken(s.label)}${s.kind === 'right' ? ', right' : ''}` : s.kind === 'next' ? 'next to fill in' : 'empty';
+  return (
+    <View accessible accessibilityLabel={`${place}: ${said}`} style={{ flex: 1, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : wrong ? look.pale : look.bright }}>
+      <NoTextScale>
+        {'label' in s ? <Text style={{ color: wrong ? c.ink : c.onTrack, fontSize: size.heading, fontWeight: weight.bold }}>{s.label}</Text> : null}
+        {wrong ? <Text style={{ color: c.ink, fontSize: size.caption, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
+      </NoTextScale>
+      {/* Over the contents, so a place doesn't change size as it's filled. */}
+      {wrong || s.kind === 'next' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
+    </View>
+  );
+}
+
+const BAR_H = 24;
+const DOT = 8;
+
+/** The latest answers, oldest first: a bar for each one right, a dot for each one wrong, and a faint dot for each still to come. */
+function LastAnswers({ rights }: { rights: readonly boolean[] }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', gap: space.sm, alignSelf: 'stretch' }}>
-      {slots.map((s, i) => {
-        const right = s.kind === 'right';
-        const next = s.kind === 'next';
-        const label =
-          s.kind === 'wrong' ? `${i + 1}: it was ${spoken(s.label)}. You picked ${spoken(s.picked)}.` : 'label' in s ? `${i + 1}: ${spoken(s.label)}${right ? ', right' : ''}` : next ? `${i + 1}: next to fill in` : `${i + 1}: empty`;
-        return (
-          <View
-            key={i}
-            accessible
-            accessibilityLabel={label}
-            style={{
-              flex: 1,
-              height: 52,
-              borderRadius: radius.md,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: right || next ? c.accentSoft : c.fill,
-              borderWidth: next ? stroke.ring : 0,
-              borderColor: c.accent,
-            }}
-          >
-            {'label' in s ? <Text style={{ color: right ? c.accent : c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{s.label}</Text> : null}
-            {s.kind === 'wrong' ? <Text style={{ color: c.inkSoft, fontSize: size.tiny, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
-          </View>
-        );
-      })}
+    <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ height: BAR_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      {Array.from({ length: RECENT }, (_, i) => (
+        <View key={i} style={{ width: DOT, height: rights[i] ? BAR_H : DOT, borderRadius: radius.pill, backgroundColor: i < rights.length ? c.ink : c.border }} />
+      ))}
     </View>
   );
 }
@@ -110,7 +139,8 @@ export function Slots({ slots }: { slots: Slot[] }) {
 export function StepCard({ mode, progress, step, onPress }: { mode: EarMode; progress: EarProgress; step: number; onPress: () => void }) {
   const c = useColors();
   const steps = stepsOf(mode);
-  const score = recentScore(progress, mode, step);
+  const rights = recentRights(progress, mode, step);
+  const right = rights.filter(Boolean).length;
   const last = step === steps.length - 1;
   return (
     <Pressable
@@ -119,26 +149,22 @@ export function StepCard({ mode, progress, step, onPress }: { mode: EarMode; pro
       onPress={() => {
         onPress();
       }}
-      style={({ pressed }) => ({ backgroundColor: pressedRow(c, pressed, c.surface), borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.xsm })}
+      style={({ pressed }) => ({ backgroundColor: pressedRow(c, pressed, c.surface), borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.sm })}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Label style={{ fontSize: size.tiny }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small }}>
           Step {step + 1} of {steps.length}
-        </Label>
+        </Text>
         <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold }}>Steps</Text>
       </View>
-      <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{steps[step].title}</Text>
-      {score.asked > 0 ? (
-        <>
-          <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-            {score.asked < RECENT ? `${score.right} of ${score.asked} right so far` : `${score.right} of your last ${score.asked} right`}
-          </Text>
-          <View style={{ height: 6, borderRadius: radius.pill, backgroundColor: c.fill, overflow: 'hidden' }}>
-            <View style={{ width: `${(score.right / score.asked) * 100}%`, height: '100%', backgroundColor: c.accent }} />
-          </View>
-        </>
+      <Text style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>{steps[step].title}</Text>
+      <LastAnswers rights={rights} />
+      {rights.length > 0 ? (
+        <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+          {rights.length < RECENT ? `${right} of ${rights.length} right so far` : `${right} of your last ${rights.length} right`}
+        </Text>
       ) : null}
-      <Text style={{ color: c.inkFaint, fontSize: size.tiny }}>{last ? 'This is the last step.' : `${TO_MOVE_ON} of ${RECENT} right moves you to the next step.`}</Text>
+      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{last ? 'This is the last step.' : `${TO_MOVE_ON} of ${RECENT} right moves you to the next step.`}</Text>
     </Pressable>
   );
 }

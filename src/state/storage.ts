@@ -71,7 +71,10 @@ async function memoryFiles(): Promise<MemoryFiles> {
     const setlist = demoSetlist(now, [song.id, idea.id]);
     await webFiles.writeText(join('/songs', SETLISTS, `${setlist.id}.json`), JSON.stringify(setlist));
     const library = new Library(webFiles, '/songs');
-    for (const scrap of demoScraps(now, song.id)) await library.saveScrap(scrap, null);
+    for (const scrap of demoScraps(now, song.id)) {
+      await library.saveScrap(scrap, null);
+      if (scrap.audio) await webFiles.writeText(library.scrapPath(scrap.audio), '');
+    }
     await library.saveAlbum(demoAlbum(now, [song.id, idea.id]), null);
     const sound = demoSavedSound(song, now);
     if (sound) await library.saveSound(sound, song.id, []);

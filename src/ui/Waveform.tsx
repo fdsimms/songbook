@@ -82,3 +82,22 @@ export function Waveform({
     </Svg>
   );
 }
+
+/** How much of the waveform's color is left where a recording hasn't played to yet. */
+const UNPLAYED = 0.35;
+
+/** A whole recording's waveform (`Waveform`), and while it plays, what it has played in full and the rest faint. `playhead` is seconds into it, null while it isn't playing. */
+export function PlayedWaveform({ peaks, bucket, duration, width, height, color, gain, clipColor, playhead }: { peaks: number[] | null; bucket: number; duration: number; width: number; height: number; color: string; gain: number; clipColor: string; playhead: number | null }) {
+  const played = duration > 0 && playhead !== null ? Math.min(1, Math.max(0, playhead / duration)) * width : 0;
+  // The same element from one frame to the next, so only the clip around it is drawn again as the recording plays.
+  const bars = useMemo(
+    () => <Waveform peaks={peaks} bucket={bucket} offset={0} length={duration} width={width} height={height} color={color} gain={gain} clipColor={clipColor} />,
+    [peaks, bucket, duration, width, height, color, gain, clipColor],
+  );
+  return (
+    <View style={{ height }}>
+      <View style={{ opacity: playhead === null ? 1 : UNPLAYED }}>{bars}</View>
+      {playhead === null ? null : <View style={{ position: 'absolute', top: 0, left: 0, width: played, height, overflow: 'hidden' }}>{bars}</View>}
+    </View>
+  );
+}
