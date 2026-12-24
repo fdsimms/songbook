@@ -74,7 +74,7 @@ describe('pasteTargets', () => {
 describe('pasteBoard', () => {
   it('pastes at the playhead with the same gaps, on the tapped track, as new clips', () => {
     const s = song([track('t1', [clip('x', 1, 2), clip('y', 4, 2)]), track('t2', [])]);
-    const out = pasteBoard(s, boardOf(s, ['x', 'y'])!, 10, 't2', newId, LATER);
+    const out = pasteBoard(s, boardOf(s, ['x', 'y'])!, 10, 't2', true, newId, LATER);
     expect(starts(out.song, 0)).toEqual([[1, 2], [4, 2]]);
     expect(starts(out.song, 1)).toEqual([[10, 2], [13, 2]]);
     expect(out.ids).toEqual(out.song.tracks[1].clips.map((c) => c.id));
@@ -85,15 +85,15 @@ describe('pasteBoard', () => {
   it('can paste the same clipboard again, each time as new clips', () => {
     const s = song([track('t1', [clip('x', 0, 2)])]);
     const board = boardOf(s, ['x'])!;
-    const once = pasteBoard(s, board, 4, null, newId, LATER);
-    const twice = pasteBoard(once.song, board, 8, null, newId, LATER);
+    const once = pasteBoard(s, board, 4, null, true, newId, LATER);
+    const twice = pasteBoard(once.song, board, 8, null, true, newId, LATER);
     expect(starts(twice.song, 0)).toEqual([[0, 2], [4, 2], [8, 2]]);
     expect(new Set(twice.song.tracks[0].clips.map((c) => c.id)).size).toBe(3);
   });
 
   it('lays the pasted clips over what already plays there', () => {
     const s = song([track('t1', [clip('x', 0, 2), clip('long', 3, 10)])]);
-    const out = pasteBoard(s, boardOf(s, ['x'])!, 5, null, newId, LATER);
+    const out = pasteBoard(s, boardOf(s, ['x'])!, 5, null, true, newId, LATER);
     // Pasted at 5 to 7, inside the long clip, which is split around it.
     expect(starts(out.song, 0).map(([start, length]) => [+start.toFixed(3), +(start + length).toFixed(3)])).toEqual([
       [0, 2],
@@ -105,7 +105,7 @@ describe('pasteBoard', () => {
 
   it('keeps fades, trims and volume, and never pastes before the start', () => {
     const s = song([track('t1', [{ ...clip('x', 3, 2), offset: 0.5, fadeIn: 0.2, db: -3 }])]);
-    const out = pasteBoard(s, boardOf(s, ['x'])!, -1, null, newId, LATER);
+    const out = pasteBoard(s, boardOf(s, ['x'])!, -1, null, true, newId, LATER);
     expect(out.song.tracks[0].clips[1]).toMatchObject({ start: 0, offset: 0.5, length: 2, fadeIn: 0.2, db: -3 });
   });
 });
@@ -119,7 +119,7 @@ describe('pasting into another song', () => {
     const s = to();
     expect(pasteTrack(s, board, 'k')).toEqual({ id: 'k', name: 'Vocals', isNew: false });
     expect(takesToBring(s, board, 'k').map((t) => t.id)).toEqual(['a', 'b']);
-    const out = pasteBoard(s, board, 8, 'k', newId, LATER);
+    const out = pasteBoard(s, board, 8, 'k', true, newId, LATER);
     expect(out.song.takes.map((t) => t.id)).toEqual(['a', 'b']);
     expect(starts(out.song, 0)).toEqual([[8, 2], [11, 2]]);
   });
@@ -128,13 +128,13 @@ describe('pasting into another song', () => {
     const board = boardOf(from, ['x', 'z'])!;
     const s = to();
     expect(pasteTrack(s, board, 'k')).toBeNull();
-    const out = pasteBoard(s, board, 0, 'k', newId, LATER);
+    const out = pasteBoard(s, board, 0, 'k', true, newId, LATER);
     expect(out.song.tracks.map((t) => [t.id, t.name])).toEqual([['k', 'Vocals'], ['v1', 'Vocals 2'], ['g1', 'Guitar']]);
     expect(out.song.tracks[1].clips.map((c) => c.start)).toEqual([0]);
     expect(out.song.tracks[2].clips.map((c) => c.start)).toEqual([1]);
     // Pasted again: onto the same tracks, and the recordings are already there.
     expect(takesToBring(out.song, board, null)).toEqual([]);
-    const again = pasteBoard(out.song, board, 10, null, newId, LATER);
+    const again = pasteBoard(out.song, board, 10, null, true, newId, LATER);
     expect(again.song.tracks).toHaveLength(3);
     expect(again.song.takes).toHaveLength(2);
     expect(again.song.tracks[1].clips).toHaveLength(2);

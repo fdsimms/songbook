@@ -154,6 +154,7 @@ export const DEFAULT_SETTINGS: Settings = {
   metronome: true,
   snapToGrid: true,
   snapValue: DEFAULT_SNAP,
+  linesFollowClips: true,
   trackWidth: null,
   trackHeight: 'normal',
   wordsLane: true,
@@ -228,6 +229,7 @@ export function parseSettings(text: string | null): Settings {
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
       snapToGrid: typeof raw.snapToGrid === 'boolean' ? raw.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
       snapValue: isSnapValue(raw.snapValue) ? raw.snapValue : DEFAULT_SETTINGS.snapValue,
+      linesFollowClips: typeof raw.linesFollowClips === 'boolean' ? raw.linesFollowClips : DEFAULT_SETTINGS.linesFollowClips,
       // The old `narrowTracks` boolean is not read: it was written as false by every save, so a stored false never meant a choice.
       trackHeight: isTrackHeight(raw.trackHeight) ? raw.trackHeight : DEFAULT_SETTINGS.trackHeight,
       wordsLane: typeof raw.wordsLane === 'boolean' ? raw.wordsLane : DEFAULT_SETTINGS.wordsLane,

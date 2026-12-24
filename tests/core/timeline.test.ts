@@ -3,11 +3,11 @@ import { clickGridOf, snapGridOf } from '../../src/core/grid';
 import {
   pinchedPps,
   scrollToKeep,
-  duplicateClip,
   gridLines,
   gridEvery,
   barBeatLabel,
   snapBy,
+  snapMove,
   playheadAt,
   stepPlayhead,
   barBeat,
@@ -28,6 +28,7 @@ import {
   mixOf,
   moveClip,
   placeRecording,
+  playbackEnd,
   recordingDelay,
   scheduleOf,
   shouldMonitor,
@@ -136,6 +137,20 @@ describe('mixLength', () => {
     const fx = { ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.5, ...reverbSpaceOf('room') } };
     const s = song([track('a', [clip('1', 'x', 0, 0, 2)], { effects: fx }), track('b', [clip('2', 'x', 0, 0, 5)])], [take('x', 5)]);
     expect(mixLength(s)).toBe(5);
+  });
+});
+
+describe('playbackEnd', () => {
+  it('plays an ending out as Share mix does, and a song with nothing ringing to its last clip', () => {
+    const fx = { ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.5, ...reverbSpaceOf('hall') } };
+    const wet = song([track('a', [clip('1', 'x', 0, 0, 5)], { effects: fx }), track('b', [clip('2', 'x', 0, 0, 5)])], [take('x', 5)]);
+    expect(playbackEnd(wet)).toBe(mixLength(wet));
+    expect(playbackEnd({ ...wet, tracks: [wet.tracks[1]] })).toBe(5);
+  });
+
+  it('goes on to the last clip of a muted track, where the timeline ends', () => {
+    const s = song([track('a', [clip('1', 'x', 0, 0, 5)]), track('b', [clip('2', 'x', 30, 0, 5)], { muted: true })], [take('x', 5)]);
+    expect(playbackEnd(s)).toBe(35);
   });
 });
 
@@ -433,6 +448,25 @@ describe('trimming a very short clip', () => {
   });
 });
 
+describe('snapMove', () => {
+  const beats = { step: 0.5, origin: 0 };
+
+  it('moves by whole steps, so a clip a little off the beat still is where it lands', () => {
+    expect(snapMove(1.93, 0.6, beats)).toBeCloseTo(0.5);
+    expect(snapMove(1.93, 1.1, beats)).toBeCloseTo(1);
+    expect(snapMove(1.93, 0.2, beats)).toBeCloseTo(0);
+  });
+
+  it('stops at the start of the song', () => {
+    expect(snapMove(0.3, -0.45, beats)).toBeCloseTo(-0.3);
+    expect(snapMove(0, -2, beats)).toBeCloseTo(0);
+  });
+
+  it('is the drag as it was without a grid', () => {
+    expect(snapMove(1, 0.33, null)).toBe(0.33);
+  });
+});
+
 describe('snapBy', () => {
   it('moves a drag on to the nearest beat', () => {
     // 120 bpm: a beat is half a second.
@@ -521,13 +555,6 @@ describe('barBeatLabel', () => {
   it('names the bar and beat with a tempo, and the time without one', () => {
     expect(barBeatLabel(2.5, { bpm: 120, beatsPerBar: 4 })).toBe('Bar 2, beat 2');
     expect(barBeatLabel(7.3, { bpm: null, beatsPerBar: 4 })).toBe(formatTenths(7.3));
-  });
-});
-
-describe('duplicateClip', () => {
-  it('copies the clip to start where it ends, keeping its part of the take, fades and volume', () => {
-    const clip = { id: 'a', takeId: 't', start: 2, offset: 1, length: 4, fadeIn: 0.5, fadeOut: 1, db: -3 };
-    expect(duplicateClip(clip, 'b')).toEqual({ ...clip, id: 'b', start: 6 });
   });
 });
 

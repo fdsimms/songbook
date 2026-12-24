@@ -6,12 +6,12 @@ import { recordingBoost } from './boost';
 import { storedTakeDb } from '../core/boost';
 import { failureText, IN_SETTINGS_APP, stoppedMessage } from '../core/failure';
 import { playsOnAfter } from './output';
-import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { heardLevel, startLoudWatch } from '../core/levels';
 import { addMark, markTime, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopTime, passClip, passName, splitPasses, withFades, type Loop } from '../core/loop';
-import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
+import { landed, type Landing } from '../core/landing';
+import { addTake, nextTakeName } from '../core/song';
 import { carriesOn, isSongsPlayback, latestTakeFile, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { takeForEmptySong } from '../core/takeGroups';
@@ -21,12 +21,12 @@ import { clickGridOf } from '../core/grid';
 import { cleanActive } from '../core/clean';
 import { heardRaw } from '../core/hearRaw';
 import { heardAlone, heardWithKeys } from '../core/volume';
-import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
+import { clicksFor, mixOf, placeRecording, playbackEnd, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
 import { punchDb, punchRun, punchSegments, punchTail, punchedClip, type PunchRange } from '../core/punch';
 import { layerSegments, loopLayerSegments } from '../core/recordOver';
-import { boostable, eachInput, inputTakeName, trackForInput, type InputTarget } from '../core/recordingInput';
+import { boostable, eachInput, inputTakeName, type InputTarget } from '../core/recordingInput';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
@@ -89,6 +89,8 @@ type NamedInput = { target: InputTarget; base: string };
 
 /** `name` for a take of one input of several: "Take 4, Input 2". */
 const named = (name: string, input?: NamedInput) => (input ? inputTakeName(name, input.target) : name);
+/** The track an interface's second input and on goes on, by its name; null for the track recorded on. */
+const trackNameOf = (input?: NamedInput) => (input?.target.track.kind === 'named' ? input.target.track.name : null);
 
 /** How long Play click goes on for before stopping by itself. */
 const PRACTICE_MINUTES = 10;
@@ -334,27 +336,6 @@ export function useTransport(args: {
     if (r.notice) setMessage(r.notice);
   };
 
-  /** `t` aimed at the track named `name`, which is made when the song has none (an interface's second input and on). */
-  const onInputTrack = (t: Target, name: string): Target => {
-    if (t.kind === 'take') return t;
-    const now = new Date();
-    let trackId = '';
-    latest.current.change(
-      (cur) => {
-        const found = trackForInput(cur.tracks, name);
-        if (found) {
-          trackId = found;
-          return cur;
-        }
-        const track = newTrack(name, now);
-        trackId = track.id;
-        return addTrack(cur, track, now);
-      },
-      { now: true, history: false },
-    );
-    return { ...t, trackId };
-  };
-
   /** Says why a start failed, unless something else took the engine while it waited, which isn't a failure. */
   const sayFailed = (what: string, e: unknown) => {
     if (!(e instanceof EngineTakenError)) setMessage(failureText(what, e));
@@ -373,7 +354,7 @@ export function useTransport(args: {
   const showPlaying = (what: Extract<Playing, { kind: 'song' | 'take' }>, one: OneRecording | null, at: number, on: boolean) => {
     const s = latest.current.song;
     if (!s) return;
-    const length = what.kind === 'song' ? songLength(s) : what.until;
+    const length = what.kind === 'song' ? playbackEnd(s) : what.until;
     const speed = playbackSpeed(latest.current.practice, what.kind).rate;
     showNowPlaying(owner, controls.current, nowPlayingOf({ source: songSource(s), what, label: one?.label, at, length, speed, playing: on, carried: false }));
   };
@@ -383,7 +364,7 @@ export function useTransport(args: {
    * the engine, and puts the chosen pass on the track. If cutting fails the whole recording becomes
    * one take instead, so nothing the microphone heard is lost.
    */
-  const finishLoop = useCallback(async (result: FinishedRecording, t: Extract<Target, { kind: 'loop' }>, marked: number[], input?: NamedInput) => {
+  const finishLoop = useCallback(async (result: FinishedRecording, t: Extract<Target, { kind: 'loop' }>, marked: number[], input?: NamedInput): Promise<Landing | null> => {
     const { storage: st, settings: set, change: apply } = latest.current;
     const s = songNow();
     if (!engine || !s || !st) throw new Error('The song is closed.');
@@ -410,7 +391,7 @@ export function useTransport(args: {
       const whole: Take = wholeMarks.length > 0 ? { ...imported, marks: wholeMarks } : imported;
       apply((cur) => [...takes.map((x) => x.take), whole].reduce((acc, tk) => addTake(acc, tk, now), cur), { now: true, history: false });
       setMessage(failureText(`Couldn't cut the recording into passes, so it's saved as one take, "${whole.name}".`, e));
-      return;
+      return null;
     }
     if (pieces.length > 1) void st.files.remove(result.path).catch(() => {});
     const chosen = chosenPass(pieces);
@@ -420,23 +401,19 @@ export function useTransport(args: {
       (cur) => {
         let next = takes.reduce((acc, x) => addTake(acc, x.take, now), cur);
         for (const m of marks) if (takes[m.piece]) next = addMark(next, takes[m.piece].take.id, newMark(m.at, now), now);
-        if (!onTrack?.piece.clip) return next;
-        let trackId = t.trackId && next.tracks.some((tr) => tr.id === t.trackId) ? t.trackId : null;
-        if (!trackId) {
-          const track = newTrack(nextTrackName(next), now);
-          next = addTrack(next, track, now);
-          trackId = track.id;
-        }
-        // Over what's on the track already: the chosen pass plays, and the rest are kept to comp from. Its
-        // edges fade, or crossfade where the track plays on across them (`passClip`, `landRecording`).
-        const clip = { takeId: onTrack.take.id, ...passClip(onTrack.piece.clip) };
-        return landRecording(next, trackId, { id: newId(now), ...clip }, clip, () => newId(now), now);
+        return next;
       },
       { now: true, history: false },
     );
+    if (!onTrack?.piece.clip) return null;
+    // Over what's on the track already: the chosen pass plays, and the rest are kept to comp from. Its
+    // edges fade, or crossfade where the track plays on across them (`passClip`, `landRecording`).
+    const clip = { takeId: onTrack.take.id, ...passClip(onTrack.piece.clip) };
+    return { trackId: t.trackId, input: trackNameOf(input), playing: clip, whole: clip };
   }, [engine]);
 
-  const finish = useCallback(async (result: FinishedRecording, t: Target, marked: number[], input?: NamedInput) => {
+  /** Moves a finished recording into the song as a take, and says where on the timeline it goes: null for a take on its own, or one with nothing to play. */
+  const finish = useCallback(async (result: FinishedRecording, t: Target, marked: number[], input?: NamedInput): Promise<Landing | null> => {
     const { storage: st, settings: set, change: apply } = latest.current;
     const s = songNow();
     if (!s || !st) throw new Error('The song is closed.');
@@ -449,7 +426,7 @@ export function useTransport(args: {
       const performedAt = result.firstSampleAt - recordingDelay(result, set);
       const bars = Math.max(1, Math.round(loopLength(t.section) / gridOf(s).bar));
       setBeatboxed({ takeId: take.id, trackId: t.trackId, key: t.key, origin: t.section.start - performedAt, duration: result.duration, bars });
-      return;
+      return null;
     }
     // A take on its own starts on the first beat: the count-in before it is cut off (`takeCountInCut`), and if
     // cutting fails the whole recording is kept, count-in and all.
@@ -475,28 +452,15 @@ export function useTransport(args: {
     const take: Take = marks.length > 0 ? { ...imported, marks } : imported;
     if (t.kind === 'take') {
       apply((cur) => addTake(cur, take, now), { now: true, history: false });
-      return;
+      return null;
     }
     if (t.kind === 'punch') {
       const placed = placeRecording({ firstSampleAt: result.firstSampleAt, duration: result.duration, from: t.range.start, delay: recordingDelay(result, set) });
       const cut = placed ? punchedClip(placed, t.range) : null;
-      apply(
-        (cur) => {
-          // As loud as the take it punches into, so the new line doesn't jump in level against the rest (`punchDb`).
-          let next = addTake(cur, boostable(result) ? withDb(take, punchDb(cur, t.trackId, t.range, own)) : take, now);
-          if (!cut || !placed) return next;
-          let trackId = t.trackId;
-          if (!next.tracks.some((tr) => tr.id === trackId)) {
-            const track = newTrack(nextTrackName(next), now);
-            next = addTrack(next, track, now);
-            trackId = track.id;
-          }
-          // The stretch plays; what it replaced and the whole recording, run-up included, are kept to comp from.
-          return landRecording(next, trackId, { id: newId(now), takeId: take.id, ...cut }, { takeId: take.id, ...placed }, () => newId(now), now);
-        },
-        { now: true, history: false },
-      );
-      return;
+      // As loud as the take it punches into, so the new line doesn't jump in level against the rest (`punchDb`).
+      apply((cur) => addTake(cur, boostable(result) ? withDb(take, punchDb(cur, t.trackId, t.range, own)) : take, now), { now: true, history: false });
+      // The stretch plays; what it replaced and the whole recording, run-up included, are kept to comp from.
+      return cut && placed ? { trackId: t.trackId, input: trackNameOf(input), playing: { takeId: take.id, ...cut }, whole: { takeId: take.id, ...placed } } : null;
     }
     const placed = placeRecording({
       firstSampleAt: result.firstSampleAt,
@@ -504,22 +468,12 @@ export function useTransport(args: {
       from: t.from,
       delay: recordingDelay(result, set),
     });
-    apply(
-      (cur) => {
-        let next = addTake(cur, take, now);
-        // Stopped during the count-in: the take is kept, but there's no clip, so no new track for one.
-        if (!placed) return next;
-        let trackId = t.trackId && next.tracks.some((tr) => tr.id === t.trackId) ? t.trackId : null;
-        if (!trackId) {
-          const track = newTrack(nextTrackName(next), now);
-          next = addTrack(next, track, now);
-          trackId = track.id;
-        }
-        // Recorded over audio on the track: the new one plays there, and what it covered is kept to comp from.
-        return landRecording(next, trackId, { id: newId(now), takeId: take.id, ...placed }, { takeId: take.id, ...placed }, () => newId(now), now);
-      },
-      { now: true, history: false },
-    );
+    apply((cur) => addTake(cur, take, now), { now: true, history: false });
+    // Stopped during the count-in: the take is kept, but there's no clip, so no new track for one.
+    if (!placed) return null;
+    // Recorded over audio on the track: the new one plays there, and what it covered is kept to comp from.
+    const clip = { takeId: take.id, ...placed };
+    return { trackId: t.trackId, input: trackNameOf(input), playing: clip, whole: clip };
   }, [finishLoop]);
 
   /**
@@ -528,10 +482,10 @@ export function useTransport(args: {
    * nothing that went through the microphone is dropped. Throws only when Scraps can't take it either.
    */
   const settleOne = useCallback(
-    async (result: FinishedRecording, t: Target, marked: number[], input?: NamedInput) => {
+    async (result: FinishedRecording, t: Target, marked: number[], input?: NamedInput): Promise<Landing | null> => {
       const st = latest.current.storage;
       try {
-        await finish(result, t, marked, input);
+        return await finish(result, t, marked, input);
       } catch (e) {
         if (!st) throw e;
         try {
@@ -540,6 +494,7 @@ export function useTransport(args: {
           throw e;
         }
         setMessage(failureText("Couldn't add the recording to the song, so it's in Scraps.", e));
+        return null;
       }
     },
     [finish],
@@ -550,6 +505,9 @@ export function useTransport(args: {
    * clock (src/core/recordingInput.ts `eachInput`), settled in turn: the first onto the track recorded
    * on, the others each onto the track named for its input, made if the song has none. A file that can't
    * be added goes to Scraps without holding up the rest.
+   *
+   * The takes are added first, outside undo; what goes on the timeline is one step after them, so Undo takes
+   * the recording off the track, puts back what it covered, and leaves it in Takes (`landed`).
    */
   const settle = useCallback(
     async (whole: FinishedRecording, t: Target | null, marked: number[]) => {
@@ -560,9 +518,15 @@ export function useTransport(args: {
       }
       const song = songNow();
       const base = song ? nextTakeName(song) : '';
-      for (const { result, target } of eachInput(whole)) {
-        const where = target.track.kind === 'named' ? onInputTrack(t, target.track.name) : t;
-        await settleOne(result, where, marked, target.label ? { target, base } : undefined);
+      const landings: Landing[] = [];
+      try {
+        for (const { result, target } of eachInput(whole)) {
+          const landing = await settleOne(result, t, marked, target.label ? { target, base } : undefined);
+          if (landing) landings.push(landing);
+        }
+      } finally {
+        const now = new Date();
+        if (landings.length > 0) latest.current.change((cur) => landed(cur, landings, () => newId(now), now), { now: true });
       }
     },
     [settleOne],
@@ -1022,7 +986,7 @@ export function useTransport(args: {
       if (mode === 'recording' && t?.kind === 'punch' && p > t.stopAt) void halt();
       if (what?.kind === 'take') setTakePosition(heardNow(p));
       const { song: s } = latest.current;
-      if (mode === 'playing' && what && (what.kind !== 'song' || s) && playbackOver(what, p, s ? songLength(s) : 0)) {
+      if (mode === 'playing' && what && (what.kind !== 'song' || s) && playbackOver(what, p, s ? playbackEnd(s) : 0)) {
         ended.current = true;
         void halt();
       }

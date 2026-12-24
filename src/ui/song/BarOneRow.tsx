@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { barOneOf } from '../../core/grid';
-import { editSong, gridRefusal } from '../../core/song';
+import { gridRefusal } from '../../core/gridChange';
+import { editSong } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
@@ -37,7 +38,7 @@ export function BarOneRow({ song, change, playhead, disabled }: { song: Song; ch
       />
       {refused ? <Notice text={refused} /> : null}
       <Text style={{ color: c.inkFaint, fontSize: size.small }}>
-        {at > 0 ? 'Anything before it is a pickup. Recordings stay where they are; the bars, click, drums, Keys notes and tab move with bar 1.' : 'Recordings stay where they are; the bars, click, drums, Keys notes and tab move with bar 1.'}
+        {`${at > 0 ? 'Anything before it is a pickup. ' : ''}Recordings stay where they are; the bars, click, sections, drums, Keys notes and tab move with bar 1.`}
       </Text>
     </View>
   );

@@ -16,6 +16,7 @@ import { useNoteSound } from '../../state/useNoteSound';
 import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
+import { useLoopRange } from '../../state/useLoopRange';
 import { useTransport } from '../../state/useTransport';
 import { useHeldPeakFor } from '../../state/meters';
 import { Button, Gone, Notice, UnreadSong } from '../kit';
@@ -24,7 +25,7 @@ import { LayersPane, type LayerControls } from '../song/LayersPane';
 import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
 import { deskPanes } from '../../core/layout';
 import { DeskDivider } from '../song/DeskDivider';
-import { rangeLoop, type LoopRange } from '../../core/loopRange';
+import { rangeLoop } from '../../core/loopRange';
 import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
 import { ChordDragProvider, ChordDrawer, DragScrollView } from '../song/ChordDrag';
@@ -132,7 +133,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const [armed, setArmed] = useState<string | 'new'>('new');
   const recordFrom = useRef(0);
   // The section Play and Record go round on Tracks (src/core/loop.ts): kept here, so a roomy window's toolbar plays it too.
-  const [loopRange, setLoopRange] = useState<LoopRange | null>(null);
+  const [loopRange, setLoopRange] = useLoopRange(song);
   // Tracks' own Record and Back to the start, for the toolbar of a roomy window (`LayerControls`).
   const layerControls = useRef<LayerControls | null>(null);
   // Whether the Tracks timeline is scrolled to its start, for the desk toolbar's Back to the start (LayersPane reports it).

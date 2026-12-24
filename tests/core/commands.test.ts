@@ -103,8 +103,8 @@ describe('an offer and its undo', () => {
     const start = editSong(newSong('Porch Light', now), { bpm: 84, key: 'G' }, now);
     for (const q of ['tempo 92', 'key Am', 'capo 3']) {
       const offer = one(q, start);
-      const changed = applyOffer(start, offer.changes!, now);
-      const back = applyOffer(changed, offer.undo!, now);
+      const changed = applyOffer(start, offer.changes!, 'stay', now);
+      const back = applyOffer(changed, offer.undo!, 'stay', now);
       expect({ bpm: back.bpm, key: back.key, capo: back.capo }, q).toEqual({ bpm: start.bpm, key: start.key, capo: start.capo });
     }
   });
@@ -139,9 +139,9 @@ describe('trackOffers', () => {
     const track = { ...newTrack('Vocals', now), id: 't1' };
     const song = addTrack(newSong('Porch Light', now), track, now);
     const [offer] = trackOffers('volume -6', song.tracks[0]);
-    const changed = applyOffer(song, offer.changes!, now);
+    const changed = applyOffer(song, offer.changes!, 'stay', now);
     expect(changed.tracks[0].volume).toBeCloseTo(0.501, 3);
-    expect(applyOffer(changed, offer.undo!, now).tracks[0].volume).toBe(1);
+    expect(applyOffer(changed, offer.undo!, 'stay', now).tracks[0].volume).toBe(1);
   });
 });
 
@@ -155,12 +155,12 @@ describe("trackOffers for the picked track's effects and left and right", () => 
     const song = addTrack(newSong('Porch Light', now), track, now);
     const [offer] = trackOffers('comp 60', song.tracks[0]);
     expect(offer).toMatchObject({ id: 'effect', title: 'Turn on Compression at 60%', subtitle: 'Now off', done: { title: 'Compression set to 60%', subtitle: 'It was off' } });
-    const changed = applyOffer(song, offer.changes!, now);
+    const changed = applyOffer(song, offer.changes!, 'stay', now);
     // A new Amount takes over where it starts, as moving the slider does.
     expect(effectsOf(changed.tracks[0]).compression).toEqual({ on: true, amount: 0.6, attack: 'medium', release: 'medium' });
     // Reverb turned on meanwhile stays on through the undo.
-    const meanwhile = applyOffer(changed, trackOffers('reverb on', changed.tracks[0])[0].changes!, now);
-    const undone = applyOffer(meanwhile, offer.undo!, now);
+    const meanwhile = applyOffer(changed, trackOffers('reverb on', changed.tracks[0])[0].changes!, 'stay', now);
+    const undone = applyOffer(meanwhile, offer.undo!, 'stay', now);
     expect(effectsOf(undone.tracks[0]).compression.on).toBe(false);
     expect(effectsOf(undone.tracks[0]).reverb.on).toBe(true);
   });

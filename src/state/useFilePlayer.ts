@@ -5,7 +5,7 @@ import { heardPosition, outputLag } from '../core/heard';
 import { placeOf, restartAt, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
 import { startGate } from '../core/starting';
-import { songLength } from '../core/timeline';
+import { playbackEnd } from '../core/timeline';
 import type { Settings, Song } from '../core/types';
 import { useApp } from './AppState';
 import { carryOn, takeBack } from './carried';
@@ -308,7 +308,7 @@ export function useFilePlayer(
     let file: FileToPlay;
     if (h.what.kind === 'song' && h.song) {
       mixSong.current = h.song;
-      file = { source: h.source, path: '', duration: songLength(h.song), label: '', mixOf: h.song.id };
+      file = { source: h.source, path: '', duration: playbackEnd(h.song), label: '', mixOf: h.song.id };
     } else if (h.one?.path) {
       file = { source: h.source, path: h.one.path, duration: h.one.duration, label: h.one.label, db: h.one.db };
     } else return;

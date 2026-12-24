@@ -17,10 +17,10 @@ import { Toast, useShownFor } from '../Toast';
 export const PICKING_HINT = 'Tap clips to add or remove them. Drag one to move them all.';
 
 /** The picked clips duplicated right after the last of them (`copyClips`); the copies become the picked clips. */
-export function duplicatePicked(change: Change, ids: readonly string[], onPicked: (ids: string[]) => void) {
+export function duplicatePicked(change: Change, ids: readonly string[], lines: boolean, onPicked: (ids: string[]) => void) {
   let made: string[] = [];
   change((s) => {
-    const out = copyClips(s, ids, newId, new Date());
+    const out = copyClips(s, ids, lines, newId, new Date());
     made = out.ids;
     return out.song;
   }, { now: true });
@@ -40,7 +40,7 @@ export function copyToBoard(song: Song, ids: readonly string[]): number {
  * copied into this song first, so it never names a file it hasn't got. The pasted clips become the
  * picked ones, so they can be dragged into place.
  */
-export async function pasteFromBoard(change: Change, storage: Storage | null, song: Song, board: ClipBoard, at: number, onto: string | null, onPicked: (ids: string[]) => void) {
+export async function pasteFromBoard(change: Change, storage: Storage | null, song: Song, board: ClipBoard, at: number, onto: string | null, lines: boolean, onPicked: (ids: string[]) => void) {
   if (isPasting()) return;
   const bring = takesToBring(song, board, onto);
   if (bring.length > 0) {
@@ -58,7 +58,7 @@ export async function pasteFromBoard(change: Change, storage: Storage | null, so
   let made: string[] = [];
   // A function of the song as it is now, after the copy: the recordings it brings are the ones it still lacks.
   change((s) => {
-    const out = pasteBoard(s, board, at, onto, newId, new Date());
+    const out = pasteBoard(s, board, at, onto, lines, newId, new Date());
     made = out.ids;
     return out.song;
   }, { now: true });
@@ -69,7 +69,7 @@ export async function pasteFromBoard(change: Change, storage: Storage | null, so
  * "Paste 3 clips", while the clipboard holds clips this song can take; nothing otherwise (ones whose
  * recordings have gone, or another song's where there's no songs folder to copy them through, as in the web preview).
  */
-export function PasteButton({ song, storage, board, onto, at, change, onPicked, disabled }: { song: Song; storage: Storage | null; board: ClipBoard | null; onto: string | null; at: number; change: Change; onPicked: (ids: string[]) => void; disabled: boolean }) {
+export function PasteButton({ song, storage, board, onto, at, change, lines, onPicked, disabled }: { song: Song; storage: Storage | null; board: ClipBoard | null; onto: string | null; at: number; change: Change; lines: boolean; onPicked: (ids: string[]) => void; disabled: boolean }) {
   const pasting = usePasting();
   const count = board ? pasteCount(song, board, onto) : 0;
   if (!board || count === 0 || (!storage && board.songId !== song.id)) return null;
@@ -85,7 +85,7 @@ export function PasteButton({ song, storage, board, onto, at, change, onPicked, 
       accessibilityLabel={
         track ? `Paste ${what} on ${track.isNew ? `a new track named ${track.name}` : track.name} at the playhead` : `Paste ${what} at the playhead, each on its own track`
       }
-      onPress={() => void pasteFromBoard(change, storage, song, board, at, onto, onPicked)}
+      onPress={() => void pasteFromBoard(change, storage, song, board, at, onto, lines, onPicked)}
     />
   );
 }
@@ -120,6 +120,7 @@ export function deletePicked(change: Change, ids: readonly string[], onPicked: (
 export function ClipsStrip({
   ids,
   change,
+  lines,
   onPicked,
   onDone,
   onCopy,
@@ -129,6 +130,8 @@ export function ClipsStrip({
 }: {
   ids: readonly string[];
   change: Change;
+  /** Whether copies take what the lines do over the clips along (`Settings.linesFollowClips`). */
+  lines: boolean;
   /** The clips picked after Copy (the copies) or Delete (none). */
   onPicked: (ids: string[]) => void;
   onDone: () => void;
@@ -148,7 +151,7 @@ export function ClipsStrip({
       <Text accessibilityLiveRegion="polite" style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold, marginRight: space.xs }}>
         {count === 0 ? 'Pick clips' : count === 1 ? '1 clip' : `${count} clips`}
       </Text>
-      <Button title={words ? 'Duplicate' : undefined} icon="plus.square.on.square" small accessibilityLabel={count === 1 ? 'Duplicate the clip' : `Duplicate the ${count} clips`} disabled={disabled || count === 0} onPress={() => duplicatePicked(change, ids, onPicked)} />
+      <Button title={words ? 'Duplicate' : undefined} icon="plus.square.on.square" small accessibilityLabel={count === 1 ? 'Duplicate the clip' : `Duplicate the ${count} clips`} disabled={disabled || count === 0} onPress={() => duplicatePicked(change, ids, lines, onPicked)} />
       <Button title={words ? 'Copy' : undefined} icon="doc.on.doc" small accessibilityLabel={count === 1 ? 'Copy the clip' : `Copy the ${count} clips`} disabled={count === 0} onPress={onCopy} />
       <Button title={words ? 'Delete' : undefined} icon="trash" kind="danger" small accessibilityLabel={count === 1 ? 'Delete the clip' : `Delete the ${count} clips`} disabled={disabled || count === 0} onPress={() => deletePicked(change, ids, onPicked)} />
       {children}

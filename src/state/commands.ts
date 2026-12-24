@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import type { CommandSpec, OfferChanges } from '../core/commands';
+import type { CommandOffer, CommandSpec } from '../core/commands';
 import type { SongTarget } from '../core/songSearch';
 import type { Song } from '../core/types';
 
@@ -18,7 +18,8 @@ export interface Command extends CommandSpec {
 /** The open song: what it is now, how to change it (through the song's own `change`, so ⌘Z undoes it too) and how to go to a part of it. */
 export interface SongValues {
   song: Song;
-  apply(changes: OfferChanges): void;
+  /** Makes the offer's change, asking first where it needs an answer (what a tempo does with recordings), and calls `applied` once it's made, with what takes it back. */
+  apply(offer: CommandOffer, applied: (undo: () => void) => void): void;
   open(target: SongTarget): void;
 }
 
@@ -85,7 +86,7 @@ export function useCommands(commands: Command[], opts: { active?: boolean; value
     const entry: Entry = {
       owner,
       commands: wrapped,
-      values: song ? { song, apply: (changes) => latest.current.values?.apply(changes), open: (target) => latest.current.values?.open(target) } : null,
+      values: song ? { song, apply: (offer, applied) => latest.current.values?.apply(offer, applied), open: (target) => latest.current.values?.open(target) } : null,
       track,
     };
     entries = [...entries, entry];

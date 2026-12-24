@@ -2,7 +2,7 @@ import { SongAudio } from '../../modules/song-audio';
 import type { Comparing } from '../core/reference';
 import { placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { playbackSpeed, type Practice } from '../core/speed';
-import { songLength } from '../core/timeline';
+import { playbackEnd } from '../core/timeline';
 import type { Settings, Song } from '../core/types';
 import { letGoOfEngine, onEngineTaken, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
@@ -48,7 +48,7 @@ export function carryOn(handoff: Handoff): void {
   let h: Handoff = { ...handoff };
   let timer: ReturnType<typeof setInterval> | null = null;
   let done = false;
-  const length = () => (h.what.kind === 'song' ? (h.song ? songLength(h.song) : 0) : h.what.until);
+  const length = () => (h.what.kind === 'song' ? (h.song ? playbackEnd(h.song) : 0) : h.what.until);
 
   const show = () =>
     showNowPlaying(

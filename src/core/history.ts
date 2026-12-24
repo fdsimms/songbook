@@ -11,8 +11,10 @@ import type { Song, Track } from './types';
  * is the base, `before` is "ours", and the song as it is now is "theirs", so the fields and items the
  * step changed go back and everything else stays as it is now. Redo is the same the other way round.
  *
- * Recordings never become steps (useSong's `history: false`): a take's file is on disk, and undo
- * taking the take out of the list would leave the recording behind as a stray.
+ * Takes never become steps (useSong's `history: false`): a take's file is on disk, and undo taking the take
+ * out of the list would leave the recording behind as a stray. Where a recording landed on the timeline is a
+ * step of its own after its take is added (src/core/landing.ts), so Undo takes it off the track and leaves it
+ * in Takes.
  */
 
 export interface Step {
@@ -80,8 +82,8 @@ export function recordEdit(h: History, before: Song, after: Song, at: number, gr
   return { undo: [...h.undo, { before, after, touches: key, at, ...(group != null ? { group } : {}) }].slice(-MOST_STEPS), redo: [] };
 }
 
-/** Reverses what going from `from` to `to` changed, applied to `current` (see the top of this file). */
-function reverse(from: Song, to: Song, current: Song, now: Date): Song {
+/** Reverses what going from `to` to `from` changed, applied to `current` (see the top of this file). */
+export function reverse(from: Song, to: Song, current: Song, now: Date): Song {
   return { ...mergeSong(from, to, current), updatedAt: now.toISOString() };
 }
 

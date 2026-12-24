@@ -1,7 +1,9 @@
 import { Platform } from 'react-native';
-import { applyOffer } from '../core/commands';
+import { applyOffer, type CommandOffer } from '../core/commands';
+import { reverse } from '../core/history';
 import type { SongTarget } from '../core/songSearch';
 import type { Song } from '../core/types';
+import { askRecordings } from './askRecordings';
 import { useCommands } from './commands';
 import type { Change } from './useSong';
 
@@ -71,7 +73,30 @@ export function useSongCommands({
     ],
     {
       active: active && !!song,
-      values: song ? { song, apply: (changes) => change((s) => applyOffer(s, changes, new Date())), open } : null,
+      values: song ? { song, apply: (offer, applied) => runOffer(song, change, offer, applied), open } : null,
     },
   );
+}
+
+/**
+ * Makes a typed change ("tempo 92") and says how to take it back. A tempo asks about the recordings first
+ * (`askRecordings`), and its Undo reverses all it moved (`reverse`) rather than setting the old tempo, which
+ * would leave a recording cut short where two came to overlap.
+ */
+function runOffer(song: Song, change: Change, { changes, undo }: CommandOffer, applied: (undo: () => void) => void) {
+  if (!changes || !undo) return;
+  if ('track' in changes || changes.bpm === undefined) {
+    change((s) => applyOffer(s, changes, 'stay', new Date()));
+    return applied(() => change((s) => applyOffer(s, undo, 'stay', new Date())));
+  }
+  askRecordings(song, changes.bpm, (recordings) => {
+    let before = song;
+    let after = song;
+    change((s) => {
+      before = s;
+      after = applyOffer(s, changes, recordings, new Date());
+      return after;
+    });
+    applied(() => change((s) => reverse(after, before, s, new Date())));
+  });
 }
