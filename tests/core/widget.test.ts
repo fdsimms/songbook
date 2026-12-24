@@ -58,16 +58,16 @@ describe("the widget's waveform", () => {
 });
 
 describe('shareSongsJson', () => {
-  it('gives the songs changed last, with both colors for the dot', () => {
+  it('gives the songs changed last, each in its color', () => {
     const songs = Array.from({ length: 10 }, (_, i) => summary(String(i), `2026-12-0${i}T10:00`));
-    const out = JSON.parse(shareSongsJson(songs)) as { songs: { id: string; title: string; light: string; dark: string }[] };
+    const out = JSON.parse(shareSongsJson(songs)) as { songs: { id: string; title: string; color: string }[] };
     expect(out.songs).toHaveLength(SHARE_SONGS);
-    expect(out.songs[0]).toEqual({ id: '9', title: 'Song 9', light: '#C9501D', dark: '#FF8F63' });
+    expect(out.songs[0]).toEqual({ id: '9', title: 'Song 9', color: '#FF8F63' });
   });
 
   it('writes the same text for the same songs in any order', () => {
     const a = [summary('1', '2026-12-01T10:00'), summary('2', '2026-12-02T10:00')];
     expect(shareSongsJson(a)).toBe(shareSongsJson([...a].reverse()));
-    expect(JSON.parse(shareSongsJson([]))).toEqual({ version: 1, songs: [] });
+    expect(JSON.parse(shareSongsJson([]))).toEqual({ version: 2, songs: [] });
   });
 });
