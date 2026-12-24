@@ -5,6 +5,7 @@ import { DRUM_SOUND_LABEL } from '../../core/drumRows';
 import { addOwnRows, ownSound } from '../../core/drumTracks';
 import { errorDetail } from '../../core/failure';
 import { COLUMN } from '../../core/layout';
+import { SongAudio } from '../../../modules/song-audio';
 import { pickDrumSounds } from '../../state/drumSamples';
 import { canPickAudioFiles } from '../../state/pickAudio';
 import { Body, Button, Label, tap } from '../kit';
@@ -83,6 +84,7 @@ export function AddSound({ beat: b }: { beat: Beat }) {
             </View>
           ) : null}
           {files ? <Body soft>Your files are copied into the song, so they sync with it.</Body> : null}
+          {files && SongAudio?.onMac() ? <Body soft>You can also drag files onto the grid, or onto a row's name to use one on that row.</Body> : null}
         </ScrollView>
       </SheetModal>
     </>

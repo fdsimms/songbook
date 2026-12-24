@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasOwnSamples, kitCopies, kitFrom, kitNameProblem, kitOn, parseKit, serializeKit, withKit, withoutSamples, type DrumKit } from '../../src/core/drumKits';
-import { addOwnRows, rowsShown, sampleRefusal, setRowSample } from '../../src/core/drumTracks';
+import { addOwnRows, dropSounds, rowsShown, sampleRefusal, setRowSample } from '../../src/core/drumTracks';
 import { Library, MemoryFiles, join } from '../../src/core/library';
 import { mergeFiles } from '../../src/core/mergeSongs';
 import { newSong, newTrack } from '../../src/core/song';
@@ -80,5 +80,26 @@ describe('kits', () => {
 
   it('takes the samples along when songs are merged', () => {
     expect(mergeFiles(own(base())).needed.sort()).toEqual(['samples/blip.wav', 'samples/hat.wav']);
+  });
+});
+
+describe('files dropped on a Drums track', () => {
+  const two = [sample('a'), sample('b')];
+  const names = (s: Song) => rowsShown(drums(s)).flatMap((r) => drums(s).rows?.[r]?.sample?.name ?? []);
+
+  it('gets a row each, in the order dragged', () => {
+    expect(names(dropSounds(base(), 't', null, two, NOW)).sort()).toEqual(['a', 'b']);
+  });
+
+  it('puts the first on the row they were dropped on, and the rest on rows of their own', () => {
+    const s = dropSounds(base(), 't', 'snare', two, NOW);
+    expect(drums(s).rows?.snare?.sample?.name).toBe('a');
+    expect(names(s).sort()).toEqual(['a', 'b']);
+  });
+
+  it('gives every file its own row when the row has since gone', () => {
+    const s = dropSounds(base(), 't', 'own-gone', two, NOW);
+    expect(drums(s).rows?.['own-gone']).toBeUndefined();
+    expect(names(s).sort()).toEqual(['a', 'b']);
   });
 });
