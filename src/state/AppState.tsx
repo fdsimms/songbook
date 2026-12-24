@@ -4,10 +4,11 @@ import { SongFiles } from '../../modules/song-files';
 import { failureText } from '../core/failure';
 import { staysInICloud, type MovedSongs } from '../core/movedSongs';
 import { DEFAULT_SETTINGS } from '../core/library';
-import { shareSongsJson, widgetJson } from '../core/widget';
+import { shareSongsJson } from '../core/widget';
 import type { Settings, SongSummary } from '../core/types';
 import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
 import { useKeepInstalledPlugins } from './keepInstalledPlugins';
+import { updateRecentSongsWidget } from './recentSongsWidget';
 import { useInputOptions } from './useInputOptions';
 
 /**
@@ -41,7 +42,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [unreadable, setUnreadable] = useState(0);
   const [listed, setListed] = useState(false);
   const storageRef = useRef<Storage | null>(null);
-  const widgetWritten = useRef<string | null>(null);
   const shareSongsWritten = useRef<string | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -57,12 +57,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUnreadable(list.unreadable);
       // Read this time: a failure said earlier (iCloud not answering at launch) no longer holds.
       setError(null);
-      // The Recent songs widget, rewritten only when what it shows changed.
-      const json = widgetJson(list.songs);
-      if (SongFiles && json !== widgetWritten.current) {
-        widgetWritten.current = json;
-        SongFiles.updateRecentSongs(json).catch(() => (widgetWritten.current = null));
-      }
+      void updateRecentSongsWidget(list.songs, s);
       // The share extension's "Add to a song" list, the same way.
       const shareJson = shareSongsJson(list.songs);
       if (SongFiles && shareJson !== shareSongsWritten.current) {

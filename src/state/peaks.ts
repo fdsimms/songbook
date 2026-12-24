@@ -74,23 +74,28 @@ async function levelsOf(songId: string, files: readonly string[], storage: Stora
 }
 
 /**
- * The song list's picture of a song's mix (src/core/mixPeaks.ts): loads the song, reads the levels of
- * every recording it plays through the same cache as the waveforms, and mixes them. Null until read, for
- * a song with no mix. A recording that can't be read yet is left out.
+ * A song's picture (src/core/mixPeaks.ts `songPicture`), read outside a screen: loads the song and reads the levels
+ * of every recording in it through the same cache as the waveforms. A recording that can't be read yet is left out.
+ * Empty where there's nothing to read levels with, or the song is gone.
  */
-export function useMixPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix'>, storage: Storage | null): number[] | null {
-  const [peaks, setPeaks] = useState<number[] | null>(null);
+export async function readSongPicture(id: string, storage: Storage): Promise<readonly number[]> {
+  const loaded = canReadPeaks ? await storage.library.loadSong(id) : null;
+  return loaded ? songPicture(loaded, await levelsOf(id, pictureFiles(loaded), storage)) : [];
+}
+
+/**
+ * The song list's picture of a song's mix (`readSongPicture`). Null until read, and for a song with no mix.
+ */
+export function useMixPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix'>, storage: Storage | null): readonly number[] | null {
+  const [peaks, setPeaks] = useState<readonly number[] | null>(null);
   const has = !!song.mix;
   useEffect(() => {
     setPeaks(null);
     if (!canReadPeaks || !storage || !has) return;
     let live = true;
-    void (async () => {
-      const loaded = await storage.library.loadSong(song.id);
-      if (!loaded) return;
-      const levels = await levelsOf(song.id, pictureFiles(loaded), storage);
-      if (live) setPeaks(mixPeaks(loaded, levels));
-    })().catch(() => undefined);
+    readSongPicture(song.id, storage)
+      .then((read) => live && read.length > 0 && setPeaks(read))
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -106,7 +111,7 @@ const noDownload = async () => undefined;
  * What the song list draws for a song: its mix (`useMixPeaks`) when it has one, else its latest take,
  * the same choice its play button makes. Null until read, and for a song with neither.
  */
-export function useSongPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix' | 'latestTake'>, storage: Storage | null): number[] | null {
+export function useSongPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix' | 'latestTake'>, storage: Storage | null): readonly number[] | null {
   const take = song.mix ? null : song.latestTake;
   const path = storage && take ? storage.library.path(song.id, take.file) : null;
   const takePeaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);

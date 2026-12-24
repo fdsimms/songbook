@@ -31,7 +31,7 @@ export function Waveform({
   markColor,
   clipColor,
 }: {
-  peaks: number[] | null;
+  peaks: readonly number[] | null;
   bucket: number;
   offset: number;
   length: number;
