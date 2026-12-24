@@ -711,13 +711,19 @@ func effectAmounts() throws {
     let buzz = above4k(try heard(moving, frames: 96000, sound: low) { done in BlendedEffectUnit.setMix(moving, 30 + 25 * sin(4 * Double.pi * Double(done) / rate)) }, rate: rate)
     say(buzz < max(-90, quiet + 6), "\(pair.name), its amount moving twice a second under a 220 Hz tone: \(text(buzz)) dB above 4 kHz, should be under -90 or what it makes held still (\(text(quiet)))")
   }
-  for (pair, name) in [(pairs[0], "echo"), (pairs[1], "reverb"), (pairs[3], "distortion")] {
-    // Set from a fifth to four fifths at once, on a steady sound once the effect has settled. Not the squared distortion, which makes nothing of a steady sound.
-    let unit = pair.ours()
-    BlendedEffectUnit.set(unit, on: true)
-    let out = try heard(unit, frames: 96000, sound: { _ in 0.25 }) { done in BlendedEffectUnit.setMix(unit, done < 72000 ? 20 : 80) }
-    let step = largestStep(Array(out[71000..<74000])), apart = abs(out[74000] - out[71999])
-    say(step < 0.002 && apart > 0.01, "\(name) from 20% to 80% at once: the largest step between samples is \(String(format: "%.6f", step)), should be under 0.002, moving \(String(format: "%.4f", apart)) in all, should be over 0.01")
+  // From a tenth to six tenths at once, at the top of a slow wave (a steady sound comes out of a distortion as nothing). Apple's own makes the same change, to show the step this would catch.
+  let slow: (Int) -> Double = { 0.25 * cos(2 * Double.pi * 20 * Double($0 - 72000) / rate) }
+  for pair in pairs.prefix(4) {
+    let ours = pair.ours()
+    BlendedEffectUnit.set(ours, on: true)
+    let glided = try heard(ours, frames: 96000, sound: slow) { done in BlendedEffectUnit.setMix(ours, done < 72000 ? 10 : 60) }
+    let apples = pair.apples()
+    let jumped = try heard(apples, frames: 96000, sound: slow) { done in AudioUnitSetParameter(apples.audioUnit, pair.kind.mix, kAudioUnitScope_Global, 0, done < 72000 ? 10 : 60, 0) }
+    let step = largestStep(Array(glided[71900..<73000])), was = largestStep(Array(jumped[71900..<73000]))
+    // How loud a turn of the wave gets, before the change and once it's done.
+    let before = glided[69000..<71400].map(abs).max() ?? 0, after = glided[90000..<92400].map(abs).max() ?? 0
+    let level = { (x: Double) in String(format: "%.4f", x) }
+    say(step < 0.005 && abs(after - before) > 0.005, "\(pair.name) from 10% to 60% at once: the largest step between samples is \(level(step)), should be under 0.005 (Apple's own mix: \(level(was))); level \(level(before)) to \(level(after)), should change")
   }
 }
 do { try effectAmounts() } catch {
