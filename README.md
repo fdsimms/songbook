@@ -382,7 +382,8 @@ synth.
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
-  a month. A Home Screen widget shows the songs changed last.
+  a month. A Home Screen widget shows the songs changed last, each a block in its color, and records an
+  idea.
 - **Search everything**: the song list's search field also finds settings, screens, scraps, setlists
   and albums, a few of them above the songs that match. Words you might use instead work too
   ("latency" finds the recording delay). Light or dark and the switches can be changed right in the
