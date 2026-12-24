@@ -4,6 +4,7 @@ import { groupOf } from '../../core/groups';
 import { trackDrop, type OverRow, type TrackDrop } from '../../core/trackOrder';
 import type { Track } from '../../core/types';
 import { radius, shadow, size, space, stroke, useColors, weight } from '../theme';
+import { fingerAt } from './fingerAt';
 
 /**
  * Touch and hold a track's or a group's name in Layers and drag it: between two rows to put it there, or a
@@ -125,12 +126,12 @@ export function useTrackDrag(props: {
         onTouchStart: (e) => {
           cancelPending();
           if (e.nativeEvent.touches.length !== 1) return;
-          const { pageX, pageY } = e.nativeEvent.touches[0] ?? e.nativeEvent;
-          startY = pageY;
+          const { x, y } = fingerAt(e);
+          startY = y;
           pending = {
             id,
-            x: pageX,
-            y: pageY,
+            x,
+            y,
             timer: setTimeout(() => {
               pending = null;
               latest.current.hold(true);
@@ -139,9 +140,9 @@ export function useTrackDrag(props: {
           };
         },
         onTouchMove: (e) => {
-          const { pageX, pageY } = e.nativeEvent.touches[0] ?? e.nativeEvent;
-          if (pending && (Math.abs(pageX - pending.x) > WANDER || Math.abs(pageY - pending.y) > WANDER)) cancelPending();
-          if (drag) set({ ...drag, dy: pageY - startY, over: rowUnder(drag.id, pageY - startY) });
+          const { x, y } = fingerAt(e);
+          if (pending && (Math.abs(x - pending.x) > WANDER || Math.abs(y - pending.y) > WANDER)) cancelPending();
+          if (drag) set({ ...drag, dy: y - startY, over: rowUnder(drag.id, y - startY) });
         },
         onTouchEnd: () => finish(true),
         onTouchCancel: () => finish(false),

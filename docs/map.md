@@ -284,7 +284,7 @@ Pure TypeScript, tested.
   - ChordSheet
   - KeySwipe (the Key pill in the Lyrics tab's View panel: swipe along it to transpose, the chords preview as the finger moves)
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
-  - LineReorder (touch and hold a lyric line or a section heading to lift it and move it)
+  - LineReorder (touch and hold a lyric line or a section heading to lift it and move it), and fingerAt.ts (where the finger is, which it and TrackDrag read)
   - LineVersions
   - LyricsView (the Lyrics tab's View button and its panel: syllables, rhyme scheme, stresses, Rhymes, Scraps, Focus writing, how chords are written and the key)
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)

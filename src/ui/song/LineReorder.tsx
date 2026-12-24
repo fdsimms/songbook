@@ -4,6 +4,7 @@ import { Platform, View, type GestureResponderEvent, type HostInstance } from 'r
 import { givesWay, slotFor, unitAt, type LineUnit } from '../../core/lineMove';
 import { radius, shadow, space, useColors } from '../theme';
 import type { DragStore } from './ChordDrag';
+import { fingerAt } from './fingerAt';
 
 /**
  * Touch and hold a line of the lyrics, or a section's heading, then drag it to move it: the line follows the
@@ -143,11 +144,11 @@ export function useLineReorder({ lyrics, enabled, drag, onMove }: { lyrics: stri
           onTouchStart: (e) => {
             cancelPending();
             if (e.nativeEvent.touches.length !== 1) return;
-            const { pageX, pageY } = e.nativeEvent;
-            finger = pageY;
+            const { x, y } = fingerAt(e);
+            finger = y;
             pending = {
-              x: pageX,
-              y: pageY,
+              x,
+              y,
               timer: setTimeout(() => {
                 pending = null;
                 start(line);
@@ -155,9 +156,9 @@ export function useLineReorder({ lyrics, enabled, drag, onMove }: { lyrics: stri
             };
           },
           onTouchMove: (e) => {
-            const { pageX, pageY } = e.nativeEvent;
-            finger = pageY;
-            if (pending && (Math.abs(pageX - pending.x) > WANDER || Math.abs(pageY - pending.y) > WANDER)) cancelPending();
+            const { x, y } = fingerAt(e);
+            finger = y;
+            if (pending && (Math.abs(x - pending.x) > WANDER || Math.abs(y - pending.y) > WANDER)) cancelPending();
             if (lift) place();
           },
           onTouchEnd: () => finish(true),
