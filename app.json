@@ -175,24 +175,6 @@
                       "group.com.fdsimms.tinpan"
                     ]
                   }
-                },
-                {
-                  "targetName": "TinpanShare",
-                  "bundleIdentifier": "com.fdsimms.tinpan.TinpanShare",
-                  "entitlements": {
-                    "com.apple.security.application-groups": [
-                      "group.com.fdsimms.tinpan"
-                    ]
-                  }
-                },
-                {
-                  "targetName": "TinpanWidget",
-                  "bundleIdentifier": "com.fdsimms.tinpan.TinpanWidget",
-                  "entitlements": {
-                    "com.apple.security.application-groups": [
-                      "group.com.fdsimms.tinpan"
-                    ]
-                  }
                 }
               ]
             }
