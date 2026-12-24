@@ -1,4 +1,5 @@
-import type { DrumRow, DrumSample, Drums, DrumSound, DrumSteps, KitSound } from './types';
+import { parseEffects } from './effects';
+import type { DrumRow, DrumSample, Drums, DrumSound, DrumSteps, KitSound, TrackEffects } from './types';
 
 /**
  * A Drums track's rows: which are in the grid, and each one's own settings (its note on another app's drums,
@@ -62,11 +63,23 @@ export function soundLabel(drums: Pick<Drums, 'rows'>, sound: DrumSound): string
 export const MAX_SAMPLE_SECONDS = 10;
 export const MOST_TUNE = 24;
 export const MOST_FADE = 2;
+/** The longest a sample fades in over, in seconds. */
+export const MOST_ATTACK = 1;
+/** The range of a sample's Brightness, in Hz. At the top it's as recorded. */
+export const LEAST_CUTOFF = 500;
+export const MOST_CUTOFF = 20000;
 /** The shortest a sample can be trimmed to. */
 export const LEAST_SAMPLE_SECONDS = 0.01;
 
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const millis = (v: number) => Math.round(v * 1000) / 1000;
+
+/** A row's effects as kept: read like a track's, and left out while every setting is where it starts. */
+export function cleanRowEffects(v: unknown): TrackEffects | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const read = parseEffects(v);
+  return JSON.stringify(read) === JSON.stringify(parseEffects({})) ? undefined : read;
+}
 
 /** A row's sample as it's kept, or null when it isn't one that can be played. Only what differs from the file as it is. */
 export function cleanSample(v: unknown): DrumSample | null {
@@ -84,6 +97,12 @@ export function cleanSample(v: unknown): DrumSample | null {
   const fade = millis(Math.min(MOST_FADE, Math.max(0, finite(s.fade) ?? 0)));
   if (fade > 0) out.fade = fade;
   if (isDrumSound(s.chokedBy)) out.chokedBy = s.chokedBy;
+  const attack = millis(Math.min(MOST_ATTACK, Math.max(0, finite(s.attack) ?? 0)));
+  if (attack > 0) out.attack = attack;
+  const cutoff = finite(s.cutoff);
+  if (cutoff !== null && cutoff < MOST_CUTOFF) out.cutoff = Math.round(Math.max(LEAST_CUTOFF, cutoff));
+  if (s.reverse === true) out.reverse = true;
+  if (s.soft === true) out.soft = true;
   return out;
 }
 
@@ -241,6 +260,8 @@ export function rowFields(row: DrumRow, sound: DrumSound): DrumRow | null {
   if (typeof row.shown === 'boolean' && row.shown !== (STARTING_ROWS as readonly DrumSound[]).includes(sound)) out.shown = row.shown;
   const pan = typeof row.pan === 'number' && Number.isFinite(row.pan) ? Math.round(Math.min(1, Math.max(-1, row.pan)) * 20) / 20 : 0;
   if (pan !== 0) out.pan = pan;
+  const effects = cleanRowEffects(row.effects);
+  if (effects) out.effects = effects;
   const sample = cleanSample(row.sample);
   if (sample) out.sample = sample;
   return Object.keys(out).length > 0 ? out : null;

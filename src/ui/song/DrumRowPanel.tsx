@@ -10,6 +10,8 @@ import type { DrumPlaying } from '../../state/useDrumPlaying';
 import type { Change } from '../../state/useSong';
 import { Body, Button, IconButton, Label, Slider } from '../kit';
 import { TypedValue } from '../TypedValue';
+import { rowHasEffects } from '../../core/drumEffects';
+import { DrumRowEffects } from './DrumRowEffects';
 import { DrumRowSound } from './DrumRowSound';
 import { LaneToggle } from './LaneToggle';
 import { NotePads } from './NotePads';
@@ -98,8 +100,10 @@ export function DrumRowPanel({
         </View>
       ) : null}
 
-      {app && row?.sample ? <Body soft style={{ fontSize: size.small }}>{`${app.name} plays this row, so your file isn't heard. Pick Tinpan kit under Sound to hear it.`}</Body> : null}
+      {app && (row?.sample || rowHasEffects(row)) ? <Body soft style={{ fontSize: size.small }}>{`${app.name} plays this row, so ${row?.sample ? "your file isn't" : "its effects aren't"} heard. Pick Tinpan kit under Sound to hear ${row?.sample ? 'it' : 'them'}.`}</Body> : null}
       {app ? null : <DrumRowSound song={song} storage={storage} track={track} sound={sound} change={change} playing={playing} disabled={disabled} />}
+
+      {app ? null : <DrumRowEffects key={sound} song={song} track={track} sound={sound} change={change} disabled={disabled} />}
 
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

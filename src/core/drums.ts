@@ -6,7 +6,9 @@ import { PUNCH_FADE } from './punch';
 import { madePlaced, madeTake, playedOf, rebindMade } from './madeClips';
 import { OUTPUT_RATE, seeded } from './synth';
 import { DRUM_SOUNDS, HIT_VELOCITY, PLAIN_GAIN, anySolo, clampVelocity, levelOfVelocity, loudnessVelocity, noteOf, isOwnSound, rowGain, rowHeard, rowsField, soundsIn, soundsOfSteps, velocityLoudness } from './drumRows';
-import { NO_VOICING, chokeTimes, panGain, sampleKey, shapedSeconds, type DrumVoicing } from './drumSamples';
+import { NO_VOICING, chokeTimes, lowPass, softCutoff, panGain, sampleKey, shapedSeconds, type DrumVoicing } from './drumSamples';
+import { rowEffectsKey, rowHasEffects, rowMix, rowTail, rowTrack, softClip, type RowSong } from './drumEffects';
+import type { MixEntry } from './timeline';
 import { INSTRUMENT_TAIL, instrumentKey, instrumentOf } from './instruments';
 import { parsePlugins } from './plugins';
 import { beatKey, nativeBeat, type NativeBeat } from './songBeat';
@@ -586,10 +588,14 @@ export interface DrumPlan {
   beat: NativeBeat | null;
   /** The rows' settings: Tinpan's kit reads each one's own sample and where it sits left to right. */
   rows: NonNullable<Drums['rows']>;
+  /** The rows that play through effects of their own, and how the engine plays each. */
+  fx: { sound: DrumSound; mix: MixEntry }[];
+  /** What the engine's render of a row is told of the song. */
+  song: RowSong;
 }
 
 /** The plan for `track`'s drums, or null when the track has none or they can't be made (`drumsRefusal`). */
-export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections' | 'key'>, track: Track): DrumPlan | null {
+export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections' | 'key' | 'wholeMix'>, track: Track): DrumPlan | null {
   if (!track.drums || drumsRefusal(song)) return null;
   const bar = barSeconds(song);
   // The file starts at the song's start, so it holds the silence before bar 1 too.
@@ -603,13 +609,23 @@ export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
     const sample = drums.rows?.[h.sound]?.sample;
     return sample ? Math.max(most, h.at + shapedSeconds(sample) - end) : most;
   }, 0);
-  const tail = instrument ? INSTRUMENT_TAIL : Math.max(ringing ? CRASH_SECONDS : DRUM_TAIL, rung);
+  // A row's effects ring on after its sound does.
+  const echoing = own.reduce((most, h) => {
+    const row = drums.rows?.[h.sound];
+    if (!rowHasEffects(row)) return most;
+    const long = row!.sample ? shapedSeconds(row!.sample) : DRUM_TAIL;
+    return Math.max(most, h.at + long + rowTail(song, row) - end);
+  }, 0);
+  const tail = instrument ? INSTRUMENT_TAIL : Math.max(ringing ? CRASH_SECONDS : DRUM_TAIL, rung, echoing);
   const played = end + tail;
   // Never past the longest drums there can be.
   const runOnBars = Math.max(0, Math.min(Math.ceil(RUN_ON_SECONDS / bar - 1e-6), Math.floor((MAX_DRUM_SECONDS - end) / bar + 1e-6)));
   const hits = [...own, ...runOnHits(song, track.drums, runOnBars, played)];
   const seconds = runOnBars > 0 ? played + runOnBars * bar + tail : played;
-  const plan = { hits, seconds, played, tail, beat: nativeBeat(song), rows: drums.rows ?? {} };
+  // The rows rendered on their own, through their effects (src/core/drumEffects.ts).
+  const fx = [...new Set(hits.map((h) => h.sound))].filter((s) => rowHasEffects(drums.rows?.[s])).sort()
+    .map((sound) => ({ sound, mix: rowMix(song, rowTrack(track, drums, sound)) }));
+  const plan = { hits, seconds, played, tail, beat: nativeBeat(song), rows: drums.rows ?? {}, fx: instrument ? [] : fx, song: { bpm: song.bpm, beatsPerBar: song.beatsPerBar, beatUnit: song.beatUnit, barOne: song.barOne, wholeMix: song.wholeMix } };
   // With nothing to play it's silence, which needs no app to make.
   if (instrument && hits.length > 0) {
     const notes = drumNotes(drums, hits, bar / stepsPerBar(song));
@@ -618,7 +634,7 @@ export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
   // Another app's drums have no 808, and it's silent under a row's solo as any other row is.
   const bass = instrument || anySolo(drums) ? [] : [...drumBass(song, track.drums, song.key), ...runOnBass(song, track.drums, runOnBars, played, song.key)];
   const bassSound = bassSoundOf(track.drums);
-  return { ...plan, bass, bassSound, instrument: null, notes: [], key: drumsKey(hits, bass, bassSound, seconds, played, plan.rows) };
+  return { ...plan, bass, bassSound, instrument: null, notes: [], key: drumsKey(hits, bass, bassSound, seconds, played, plan.rows, song.bpm) };
 }
 
 /** How loud a hit is, where a louder hit is 1. */
@@ -685,7 +701,7 @@ function runOnBass(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: 
 const SOUND_CODE: Record<KitSound, string> = { kick: 'k', snare: 's', clap: 'c', hat: 'h', openHat: 'oo', tom: 't', crash: 'cr', tambourine: 'ta', shaker: 'sh', sleighBells: 'sl' };
 
 /** A short name for exactly this sound: the hits to the millisecond, the lengths and the kit's version. */
-export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], sound: BassSound, seconds: number, played: number, rows: NonNullable<Drums['rows']>): string {
+export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], sound: BassSound, seconds: number, played: number, rows: NonNullable<Drums['rows']>, bpm: number | null = null): string {
   let text = `v${KIT_VERSION};${Math.round(seconds * 1000)};${Math.round(played * 1000)};`;
   for (const h of hits) text += `${Math.round(h.at * 1000)}${isOwnSound(h.sound) ? `~${h.sound}~` : SOUND_CODE[h.sound]}${h.level}${h.gain === undefined ? '' : `g${Math.round(h.gain * 100)}`}${h.by === undefined ? '' : `x${Math.round(h.by * 10000)}`};`;
   // The person's own sounds and where rows sit, only for rows that hit, so beats without either keep their names.
@@ -693,6 +709,7 @@ export function drumsKey(hits: readonly DrumHit[], bass: readonly BassNote[], so
     const row = rows[s];
     if (row?.sample) text += `${s}=${sampleKey(row.sample)};`;
     if (row?.pan) text += `${s}<${row.pan};`;
+    if (rowHasEffects(row)) text += `${s}+${rowEffectsKey(row!.effects!, bpm)};`;
   }
   // Only when there are some, so beats made before the 808 keep the names their files have.
   // `s2`: a slid note's sound changed (it comes back up to full), and only beats with one are made again.
@@ -1114,20 +1131,28 @@ export function bassVoice(key: string, note: number, drive: number, rate = OUTPU
  * rather than clipped. A hit still sounding where the file ends is faded out over the file's last 8 ms
  * rather than stopped dead, which is a click.
  */
-export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[], bassSound: BassSound, seconds: number, rate = OUTPUT_RATE, voicing: DrumVoicing = NO_VOICING): Generator<number, Float32Array[]> {
+export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[], bassSound: BassSound, seconds: number, rate = OUTPUT_RATE, voicing: DrumVoicing = NO_VOICING, only?: (sound: DrumSound) => boolean): Generator<number, Float32Array[]> {
   const voices = drumVoices(rate);
   const frames = Math.max(1, Math.round(seconds * rate));
-  const stereo = hits.some((h) => (voicing.rows[h.sound]?.pan ?? 0) !== 0 || (voicing.samples.get(h.sound)?.length ?? 1) > 1);
+  const stereo = hits.some((h) => (!only || only(h.sound)) && ((voicing.rows[h.sound]?.pan ?? 0) !== 0 || (voicing.samples.get(h.sound)?.length ?? 1) > 1));
   const out = Array.from({ length: stereo ? 2 : 1 }, () => new Float32Array(frames));
+  // From every hit, so a row rendered on its own is still cut off by the ones left out of it.
   const cuts = chokeTimes(hits, voicing.rows);
+  const duller = new Map<string, readonly Float32Array[]>();
   let cutOff = false;
   for (let h = 0; h < hits.length; h++) {
     const hit = hits[h];
     const at = Math.round(hit.at * rate);
     const row = voicing.rows[hit.sound];
     // A row with a sample that wasn't handed over, or one of the person's own with none, plays nothing.
-    const channels = row?.sample ? voicing.samples.get(hit.sound) : isOwnSound(hit.sound) ? undefined : [voices[hit.sound]];
+    let channels = only && !only(hit.sound) ? undefined : row?.sample ? voicing.samples.get(hit.sound) : isOwnSound(hit.sound) ? undefined : [voices[hit.sound]];
     if (!channels) continue;
+    const cutoff = row?.sample?.soft ? softCutoff(hitLoudness(hit)) : null;
+    if (cutoff !== null) {
+      const id = `${hit.sound} ${cutoff}`;
+      channels = duller.get(id) ?? lowPass(channels, rate, cutoff);
+      duller.set(id, channels);
+    }
     const whole = channels[0].length;
     const length = Number.isFinite(cuts[h]) ? Math.min(whole, Math.round(cuts[h] * rate) - at) : whole;
     const fade = Math.min(length, Math.round(rate * 0.005));
@@ -1147,11 +1172,7 @@ export function* renderDrums(hits: readonly DrumHit[], bass: readonly BassNote[]
   }
   for (const channel of out) {
     renderBass(channel, bass, bassSound, rate);
-    for (let i = 0; i < channel.length; i++) {
-      const v = channel[i];
-      const a = Math.abs(v);
-      if (a > 0.9) channel[i] = Math.sign(v) * (0.9 + 0.1 * Math.tanh((a - 0.9) / 0.1));
-    }
+    softClip(channel);
     if (cutOff) {
       const tail = Math.min(channel.length, Math.max(1, Math.round(rate * 0.008)));
       for (let i = 0; i < tail; i++) channel[channel.length - 1 - i] *= i / tail;

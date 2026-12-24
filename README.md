@@ -167,8 +167,10 @@ synth.
   files from Finder or Files onto the grid, or onto a row's name to use one on that row. Touch and hold a hit
   to set its loudness (1 to 127) or roll it. Tap a sound's name to hear it and open its settings: mute, solo, its
   loudness in every beat, left or right, moving it to a track of its own, or taking it out. There too you can
-  play your own file on a row: Edit sound trims where it starts and ends, tunes it, fades it out and picks
-  what stops it (a closed hat an open one). Under the track's sound, your own sounds can be saved as a kit and
+  play your own file on a row: Edit sound trims where it starts and ends, tunes it, sets its attack, fade out
+  and brightness, plays it in reverse or duller when hit softly, and picks what stops it (a closed hat an open
+  one). Add an effect puts an effect on one row alone, inside the drum track. From a folder, under Add a sound,
+  plays each file in a folder before you pick the ones to add. Under the track's sound, your own sounds can be saved as a kit and
   used in any song. The button at the top that says Tinpan kit picks what the beats
   play on: Tinpan's kit, or a drum app on this device that works as a plugin, with its presets and controls. In an
   app each sound plays its usual note, and you can change it a note at a time, on pads, or by hitting a MIDI pad.
