@@ -111,18 +111,6 @@ export function resizeNote(notes: readonly Note[], id: string, length: number): 
   return notes.map((n) => (n.id === id ? { ...n, length: Math.max(MIN_NOTE_LENGTH, length) } : n));
 }
 
-/** Moves a note's start without moving where it ends, so dragging its left edge shortens or lengthens it. The start stays in the song and short of the end by `MIN_NOTE_LENGTH`. */
-export function trimNoteStart(notes: readonly Note[], id: string, start: number): Note[] {
-  return sortNotes(
-    notes.map((n) => {
-      if (n.id !== id) return n;
-      const end = n.start + n.length;
-      const to = clamp(start, 0, end - MIN_NOTE_LENGTH);
-      return { ...n, start: to, length: end - to };
-    }),
-  );
-}
-
 /**
  * Turns notes up or down together by `by`, each stopping at the loudest and softest, so an accent among them stays one.
  * With one note it sets that note's loudness.
@@ -175,16 +163,6 @@ export function quantizeNotes(notes: readonly Note[], args: { bpm: number; unit:
 }
 
 // ==== Reading ====
-
-/** The notes that sound at some point between `from` and `to` seconds (a note ending exactly at `from`, or starting exactly at `to`, doesn't). */
-export function notesBetween(notes: readonly Note[], from: number, to: number): Note[] {
-  return notes.filter((n) => n.start < to && n.start + n.length > from);
-}
-
-/** The notes that start between `from` (included) and `to` (not), for picking by dragging a box over a time range. */
-export function notesStartingBetween(notes: readonly Note[], from: number, to: number): Note[] {
-  return notes.filter((n) => n.start >= from && n.start < to);
-}
 
 /** Where the last note ends, in seconds, or 0 with none. */
 export function notesEnd(notes: readonly Note[]): number {

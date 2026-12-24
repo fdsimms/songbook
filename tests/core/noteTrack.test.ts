@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_HISTORY, recordEdit, redo, undo } from '../../src/core/history';
 import { mergeConflict, mergeSong } from '../../src/core/merge';
-import { addNote, deleteNotes, duplicateNotes, editNotes, MIN_NOTE_LENGTH, moveNotes, newNoteTrack, notesBetween, notesEnd, notesStartingBetween, parseNoteTrack, quantizeNotes, resizeNote, shiftVelocity, transposeNotes, trimNoteStart } from '../../src/core/noteTrack';
+import { addNote, deleteNotes, duplicateNotes, editNotes, MIN_NOTE_LENGTH, moveNotes, newNoteTrack, notesEnd, parseNoteTrack, quantizeNotes, resizeNote, shiftVelocity, transposeNotes } from '../../src/core/noteTrack';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
 import type { Note, Song } from '../../src/core/types';
 
@@ -40,15 +40,9 @@ describe('operations', () => {
     expect(moveNotes(notes, ['zzz'], { seconds: 1 })).toEqual(notes);
   });
 
-  it('resizes and trims a note, never below the shortest length', () => {
+  it('resizes a note, never below the shortest length', () => {
     const notes = [note('a', 60, 1, 1)];
     expect(resizeNote(notes, 'a', 0)[0].length).toBe(MIN_NOTE_LENGTH);
-    const trimmed = trimNoteStart(notes, 'a', 1.5)[0];
-    expect([trimmed.start, trimmed.length]).toEqual([1.5, 0.5]);
-    const past = trimNoteStart(notes, 'a', 5)[0];
-    expect(past.start + past.length).toBeCloseTo(2);
-    expect(past.length).toBeCloseTo(MIN_NOTE_LENGTH);
-    expect(trimNoteStart(notes, 'a', -3)[0]).toMatchObject({ start: 0, length: 2 });
   });
 
   it('turns notes up together, deletes and transposes', () => {
@@ -67,11 +61,8 @@ describe('operations', () => {
     expect(new Set(notes.map((n) => n.id)).size).toBe(4);
   });
 
-  it('finds notes between two times', () => {
+  it('ends where its last note does', () => {
     const notes = [note('a', 60, 0, 1), note('b', 62, 1, 1), note('c', 64, 3, 1)];
-    expect(notesBetween(notes, 1, 3).map((n) => n.id)).toEqual(['b']);
-    expect(notesBetween(notes, 0.5, 1.5).map((n) => n.id)).toEqual(['a', 'b']);
-    expect(notesStartingBetween(notes, 1, 3).map((n) => n.id)).toEqual(['b']);
     expect(notesEnd(notes)).toBe(4);
     expect(notesEnd([])).toBe(0);
   });
