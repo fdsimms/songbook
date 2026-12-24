@@ -5,14 +5,16 @@ import { heardPosition, outputLag } from '../core/heard';
 import { placeOf, restartAt, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
 import { startGate } from '../core/starting';
-import { songLength } from '../core/timeline';
+import { playbackEnd } from '../core/timeline';
 import type { Settings, Song } from '../core/types';
 import { useApp } from './AppState';
 import { carryOn, takeBack } from './carried';
 import { EngineTakenError, letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
 import { playsOnAfter } from './output';
-import { seekOne, seekSong, startOne, startSong, type OneRecording, type PlaybackSetup } from './playback';
+import { seekOne, startOne, startSong, type OneRecording } from './playback';
+import { seekSong } from './runs';
+import type { PlaybackSetup } from './songSound';
 
 /** One recording, or one song's mix, to play outside a song screen. */
 export interface FileToPlay {
@@ -222,7 +224,7 @@ export function useFilePlayer(
         // On from there without a stop when the engine still holds it (`seekSong`), else played again from there.
         const st = latest.current.storage;
         const song = mixSong.current;
-        const at = !st ? null : file.mixOf ? (song ? await seekSong(engine, owner, mixSetup(song, st), to) : null) : await seekOne(engine, owner, { song: null, storage: st }, oneOf(file), to);
+        const at = !st ? null : file.mixOf ? (song ? await seekSong(engine, owner, mixSetup(song, st), to, null) : null) : await seekOne(engine, owner, { song: null, storage: st }, oneOf(file), to);
         if (playing.current !== file) return;
         if (at == null) return api.current.start(file, to);
         listenFrom(at);
@@ -308,7 +310,7 @@ export function useFilePlayer(
     let file: FileToPlay;
     if (h.what.kind === 'song' && h.song) {
       mixSong.current = h.song;
-      file = { source: h.source, path: '', duration: songLength(h.song), label: '', mixOf: h.song.id };
+      file = { source: h.source, path: '', duration: playbackEnd(h.song), label: '', mixOf: h.song.id };
     } else if (h.one?.path) {
       file = { source: h.source, path: h.one.path, duration: h.one.duration, label: h.one.label, db: h.one.db };
     } else return;

@@ -21,7 +21,7 @@ import type { Change } from './useSong';
  * other), or rendered here and written by the engine (`writeAudio`), then put on the track. Not
  * while a recording runs, which shouldn't share the phone with it. While the song plays they are made
  * too: the engine hears a changed clip only when it is loaded, so once the new drums are on the track
- * the transport swaps them in at the next step (`swapMadeTakes`), or plays on from where it is.
+ * the transport swaps them in at the next step (`followEdits`), or plays on from where it is.
  *
  * Making drums never becomes an undo step: undoing a beat brings back the old beat, and this puts
  * the matching drums back (their file is kept until the song is next opened, `Library.cleanMadeTakes`).

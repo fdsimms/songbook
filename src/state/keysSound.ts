@@ -7,7 +7,8 @@ import type { Song } from '../core/types';
 import { heardWithKeys, isSilenced } from '../core/volume';
 import { EngineTakenError } from './engineOwner';
 import { duckLevels } from './levels';
-import { loadClips, soundOf } from './playback';
+import { loadClips } from './playback';
+import { soundOf } from './songSound';
 import { enginePlugin, notePluginFailure } from './plugins';
 import type { Storage } from './storage';
 

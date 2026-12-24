@@ -20,10 +20,9 @@ import {
   summarize,
   takeToNewTrack,
   tempoToSave,
-  gridRefusal,
-  withTempo,
   meterTempo,
 } from '../../src/core/song';
+import { gridRefusal, withGrid } from '../../src/core/gridChange';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addClip, addTrack, lyricPreview, newTrack, quotedLyrics, titleFromLyrics } from '../../src/core/song';
 import { randomSongName } from '../../src/core/songNames';
@@ -519,7 +518,7 @@ describe('changing the tempo', () => {
     expect(gtr(at).tab!.notes[0].start).toBeCloseTo(3 * beat);
   });
 
-  it('never moves a recording', () => {
+  it('never moves a recording unless told to', () => {
     expect(gtr(editSong(songAt(120), { bpm: 60 }, LATER)).clips).toEqual(gtr(songAt(120)).clips);
   });
 
@@ -528,7 +527,7 @@ describe('changing the tempo', () => {
     expect(keys(editSong(none, { bpm: 90 }, LATER))).toEqual(keys(none));
     const set = songAt(120);
     expect(keys(editSong(set, { bpm: null }, LATER))).toEqual(keys(set));
-    expect(withTempo(set, 120)).toBe(set);
+    expect(withGrid(set, 120, 0, 'stay', () => 'x')).toBe(set);
   });
 
   it('is one change, so Undo puts the notes back exactly', () => {

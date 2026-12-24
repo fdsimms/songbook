@@ -337,7 +337,7 @@ export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Clos
 /** A panel's title as a field (`useNameInput`: a blank name is never saved). */
 function TitleInput({ title, onRename }: { title: string; onRename: (name: string) => void }) {
   const c = useColors();
-  return <TextInput accessibilityLabel="Name" {...useNameInput(title, onRename)} style={{ flex: 1, padding: 0, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }} />;
+  return <TextInput accessibilityLabel="Name" {...useNameInput(title, onRename)} style={{ flex: 1, minWidth: 0, padding: 0, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }} />;
 }
 
 /** An on/off switch, the same everywhere: in the song's color on a song's screens. */

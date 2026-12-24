@@ -16,33 +16,6 @@ struct ClipRecord: Record {
   @Field var gain: Double = 1
 }
 
-/// The gain stage a clip with its own volume (`ClipRecord.gain`) plays through, between its player and
-/// its track's chain, so the track's effects hear the clip at its new level. Nil at 1, when the player
-/// goes straight to the chain, unless `live`: playback makes one for every clip, so `setClipGains` can
-/// change a clip's volume while it plays (a stage can't be added to a running engine without a glitch). It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
-/// gain, like `TrackChain.trim`, and carries the same open risk: unconfirmed from Apple's docs that
-/// `globalGain` applies while every band is bypassed. If a clip's volume is never heard, that's why.
-/// `globalGain` goes from -96 to +24 dB, so -36 to +12 fits.
-func clipGainStage(_ gain: Double, engine: AVAudioEngine, live: Bool = false) -> AVAudioUnitEQ? {
-  guard gain > 0, live || abs(gain - 1) > 1e-6 else { return nil }
-  let stage = AVAudioUnitEQ(numberOfBands: 1)
-  stage.bands[0].bypass = true
-  stage.bypass = false
-  stage.globalGain = Float(20 * log10(gain))
-  engine.attach(stage)
-  return stage
-}
-
-/// Connects a clip's player to its track's chain, through its gain stage when it has one.
-func connectClip(_ player: AVAudioPlayerNode, through stage: AVAudioUnitEQ?, to mixer: AVAudioNode, format: AVAudioFormat, engine: AVAudioEngine) {
-  if let stage {
-    engine.connect(player, to: stage, format: format)
-    engine.connect(stage, to: mixer, format: format)
-  } else {
-    engine.connect(player, to: mixer, format: format)
-  }
-}
-
 /// A track's level, from `mixOf`: gain 0 to 1 (0 when muted or not soloed), pan -1 to 1, and its
 /// effects as src/core/effects.ts `nativeEffects` works them out. An effect is bypassed unless its
 /// `...On` is true, so a record with only the first three fields plays the track as recorded.
@@ -1199,6 +1172,22 @@ struct SegmentRecord: Record {
   @Field var gainTo: Double = 1
 }
 
+/// Another arrangement for what's playing to turn into (`rearrange`), worked out by src/core/run.ts `rearranged`.
+struct RearrangeRecord: Record {
+  /// Every clip of it, as `load` takes them, in the order later `segments` count them.
+  @Field var clips: [ClipRecord] = []
+  /// For each of `clips`, the clip loaded now that goes on playing it as it is, by its place, or -1 for a player of its own from `at`.
+  @Field var kept: [Int] = []
+  /// What the clips that aren't kept play, by their place in `clips`, already rising from silence where they start mid-sound.
+  @Field var segments: [SegmentRecord] = []
+  /// When it changes over, in the new run's time.
+  @Field var at: Double = 0
+  /// How far on the new run's time is from the one playing (Loop turned off part way round).
+  @Field var shift: Double = 0
+  /// How long the clips that aren't kept take to fall silent from `at`; 0 to have them silent just before it.
+  @Field var fade: Double = 0
+}
+
 /// What `export` and `measure` render, apart from the clips, the mix and the rest that are arguments of
 /// their own. One record, because a native function takes ten arguments at most (ExpoModulesCore's
 /// `Conversions.toTuple`) and rejects a call with more: tests/nativeArguments.test.ts counts them.
@@ -1335,6 +1324,8 @@ struct ClickRecord: Record {
   @Field var time: Double = 0
   @Field var accent: Bool = false
   @Field var medium: Bool = false
+
+  var click: Click { Click(time: time, accent: accent, medium: medium) }
 }
 
 /// The engine behind layering: it plays every clip of a song in sync and records a new take while they
@@ -1369,10 +1360,11 @@ public class SongAudioModule: Module {
   /// The whole mix's EQ and Glue the chains and the song reverb go through, made fresh with them by `load`.
   private var wholeMix: WholeMixBus?
   private var clips: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
-  /// Players a `replaceClip` took the place of, still holding their queues until they are let go, so a stop in
-  /// between stops them too.
-  private var retiring: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?)] = []
-  private let clickPlayer = AVAudioPlayerNode()
+  /// Players a `rearrange` put others in the place of, still holding their queues until they are let go, so a
+  /// stop in between stops them too.
+  private var retiring: [ClipLeaving] = []
+  /// The metronome and the count-in (Clicks.swift).
+  private let clicks = ClickTrack()
   private let musicMixer = AVAudioMixerNode()
   /// Silent, from `musicMixer` to the main mixer: keeps the players connected while `wireOutput` changes what's between.
   private let musicKeep = AVAudioMixerNode()
@@ -1406,10 +1398,10 @@ public class SongAudioModule: Module {
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
   private let monitorMixer = AVAudioMixerNode()
   private var monitoring = false
-  private var clickRate: Double = 0
-  private var accentClick: AVAudioPCMBuffer?
-  private var mediumClick: AVAudioPCMBuffer?
-  private var beatClick: AVAudioPCMBuffer?
+  /// The engine the microphone is recorded through when the song was already playing (`recordLive`), and what
+  /// carries it to the track's effects on this one. Nil for a recording started from a stop, which is on `engine`.
+  private var liveRecorder: AVAudioEngine?
+  private let liveMonitor = LiveMonitor()
 
   /// The transport: when playback started (host time) and the timeline time it started at.
   private var startHost: UInt64 = 0 { didSet { tellClock() } }
@@ -1550,7 +1542,13 @@ public class SongAudioModule: Module {
       // the hardware and stops the engine. JS decides from `from` and `to` whether playing goes on.
       self.observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] note in
         // Not tied to one engine when added, since `rebuildEngine` replaces it; and not the offline renderers'.
-        guard let self = self, (note.object as? AVAudioEngine) === self.engine else { return }
+        guard let self = self, let changed = note.object as? AVAudioEngine else { return }
+        // The engine recording into the song that's playing (`recordLive`) was stopped by the change: end here, with what it heard.
+        if let recorder = self.liveRecorder, changed === recorder {
+          if !recorder.isRunning { self.endByItself("route") }
+          return
+        }
+        guard changed === self.engine else { return }
         // A change of microphone, stereo or mode that `activateSession` made just before starting is
         // reported after the engine has started. A real change stops the engine before it's reported;
         // that one has left it running, so it was the earlier, harmless one.
@@ -1611,14 +1609,7 @@ public class SongAudioModule: Module {
         let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
         self.plugKeys()
         self.resumeLive()
-        var settled = false
-        let settle = {
-          if settled { return }
-          settled = true
-          promise.resolve(nil)
-        }
-        opening.notify(queue: .main, execute: settle)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
+        self.settled(opening, promise)
       } catch {
         promise.reject(error)
       }
@@ -1630,8 +1621,8 @@ public class SongAudioModule: Module {
       for m in mix {
         self.chains[m.trackId]?.apply(m)
         self.chains[m.trackId]?.setPlugins(m.plugins, clock: self.clock, opening: nil)
-        // Put in a group or taken out of one while playing: a group added since the last load has no
-        // chain yet, so its tracks go to the whole mix until the next one (the app loads again then).
+        // Put in a group or taken out of one while playing: a group added since the last load has no chain
+        // yet, so its tracks go to the whole mix until `addTracks` makes one and this is called again.
         if let whole = self.wholeMix?.input {
           self.chains[m.trackId]?.route(to: self.chains[m.into]?.input ?? whole)
         }
@@ -1811,7 +1802,7 @@ public class SongAudioModule: Module {
 
     /// How loud the metronome and count-in click, 0 to 1. Takes effect at once, while playing too.
     AsyncFunction("setClickVolume") { (volume: Double) in
-      self.clickPlayer.volume = Float(max(0, min(1, volume)))
+      self.clicks.volume = Float(max(0, min(1, volume)))
     }.runOnQueue(.main)
 
     /// Slower or faster (`rate`, 1 is real time) and up or down (`cents`) at once, as src/core/speed.ts
@@ -1889,16 +1880,29 @@ public class SongAudioModule: Module {
       try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: nil, inputs: [], monitor: false)
     }.runOnQueue(.main)
 
-    /// While playing: swaps loaded clip `index` for `clip`, at timeline time `at`, with no gap. The new
-    /// file's `segments` (only those for `index` are used, in the same timeline as `play`'s) play on a
-    /// player of their own that starts at the host time `at` falls on; the old player is silenced a
-    /// moment before and let go after. Throws when nothing is playing, `index` or its track isn't
-    /// loaded, or `at` is too close to make; JS then plays again from the top instead.
-    AsyncFunction("replaceClip") { (index: Int, clip: ClipRecord, segments: [SegmentRecord], at: Double) throws in
-      try self.replaceClip(index, clip, segments, at: at)
+    /// Makes the chains of tracks that aren't loaded yet (one added while the song plays), leaving the rest
+    /// playing. Resolves once their plugins are open or have failed to, as `load` does, so `pluginLatency`
+    /// can be read before `rearrange` queues their clips.
+    AsyncFunction("addTracks") { (mix: [MixRecord], promise: Promise) in
+      self.settled(self.addTracks(mix), promise)
     }.runOnQueue(.main)
 
-    /// While playing (not recording, not going round a loop): replaces everything queued with `segments` from
+    /// While playing: turns what plays into another arrangement at a moment a little ahead, without stopping
+    /// (`RearrangeRecord`). src/core/run.ts `rearranged` works out which clips go on as they are. Rejects when
+    /// nothing is playing, a track isn't loaded, or the moment is too close; JS then plays again from there.
+    AsyncFunction("rearrange") { (plan: RearrangeRecord) throws in
+      try self.rearrange(plan)
+    }.runOnQueue(.main)
+
+    /// While playing or recording: `clicks` in place of those still to come, from timeline time `at`
+    /// (src/core/run.ts `clickChange`). Rejects when nothing is running or `at` is too close.
+    AsyncFunction("setClicks") { (clicks: [ClickRecord], at: Double) throws in
+      self.reanchor()
+      let host = try self.leadTo(at)
+      self.clicks.change(to: clicks.map(\.click), from: at, at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: host)), host: host)
+    }.runOnQueue(.main)
+
+    /// While playing (not recording): replaces everything queued with `segments` from
     /// `startAt`, started a few milliseconds later with no fade of its own, for one grain of scrubbing by ear
     /// (src/core/scrub.ts cuts the grain and ramps its ends). Rejects when it can't; JS then goes quiet until
     /// the finger is let go, which plays on from there as before.
@@ -1906,7 +1910,7 @@ public class SongAudioModule: Module {
       try self.scrub(at: startAt, segments: segments)
     }.runOnQueue(.main)
 
-    /// While playing (not recording, not going round a loop): moves the playhead to timeline time `startAt`
+    /// While playing (not recording): moves the playhead to timeline time `startAt`
     /// without stopping the engine. The music fades out, every player's queue is dropped, `segments` and
     /// `clicks` (as `play` takes them) are queued from `startAt`, and everything starts together a moment
     /// later, with the chains, meters and plugins left running. Rejects when it can't; JS then plays again
@@ -1938,6 +1942,15 @@ public class SongAudioModule: Module {
       defer { self.recordLock.unlock() }
       let used = self.recordOutputs.compactMap { $0.channels }
       return ["path": self.recordOutputs.first?.path ?? "", "inputs": used]
+    }.runOnQueue(.main)
+
+    /// Starts recording the microphone while the song goes on playing: the playback isn't touched, and what the
+    /// recording replaces is silenced by a `rearrange` after it. `monitor`, `monitorTrack` and `inputs` are
+    /// `record`'s and `recordInputs`', and it resolves with what `recordInputs` does, once the first sample
+    /// has arrived. Rejects, with nothing left behind and the song still playing, when the microphone
+    /// can't be started like this; JS then stops and records from the same place.
+    AsyncFunction("recordLive") { (monitor: Bool, monitorTrack: String, inputs: [[Int]], promise: Promise) in
+      self.recordLive(monitor: monitor, monitorTrack: monitorTrack, inputs: inputs, promise: promise)
     }.runOnQueue(.main)
 
     /// The section the next play or record loops round, for filter sweeps (`moveSweeps`); 0 long for none.
@@ -2339,10 +2352,7 @@ public class SongAudioModule: Module {
       engine.detach(c.player)
       if let stage = c.stage { engine.detach(stage) }
     }
-    for r in retiring {
-      if r.player.engine != nil { engine.detach(r.player) }
-      if let stage = r.stage, stage.engine != nil { engine.detach(stage) }
-    }
+    for r in retiring { r.detach(from: engine) }
     retiring = []
     // Plugins stay open from one load to the next, by track, plugin and which Audio Unit it is; any the
     // new arrangement doesn't wire in again are let go when this returns.
@@ -2374,15 +2384,8 @@ public class SongAudioModule: Module {
     }
     whole.setPlugins(wholeMix.plugins, clock: clock, opening: opening, kept: { r in kept.removeValue(forKey: "\(WholeMixBus.id)|\(r.id)|\(PluginHost.key(r))") })
     for m in wiringOrder(mix) {
-      // Into its group's chain, built first (`wiringOrder`), or the whole mix.
-      let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
-      chain.apply(m)
       let trackId = m.trackId
-      chain.reported = { [weak self] pluginId, reason in
-        self?.sendEvent("onPlugin", ["trackId": trackId, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
-      }
-      chain.setPlugins(m.plugins, clock: clock, opening: opening, kept: { r in kept.removeValue(forKey: "\(trackId)|\(r.id)|\(PluginHost.key(r))") })
-      chains[m.trackId] = chain
+      addChain(m, format: mainFormat, whole: whole, room: room, opening: opening, kept: { r in kept.removeValue(forKey: "\(trackId)|\(r.id)|\(PluginHost.key(r))") })
     }
     moveSweeps()
     for c in clips {
@@ -2393,6 +2396,48 @@ public class SongAudioModule: Module {
       let stage = clipGainStage(c.gain, engine: engine, live: true)
       connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
       self.clips.append((player, stage, file, c))
+    }
+    return opening
+  }
+
+  /// Resolves `promise` once `opening` is left (every plugin open or failed), or after 8 seconds.
+  private func settled(_ opening: DispatchGroup, _ promise: Promise) {
+    var done = false
+    let settle = {
+      if done { return }
+      done = true
+      promise.resolve(nil)
+    }
+    opening.notify(queue: .main, execute: settle)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
+  }
+
+  /// A track's chain, into its group's chain, built first (`wiringOrder`), or the whole mix.
+  @discardableResult
+  private func addChain(_ m: MixRecord, format: AVAudioFormat, whole: WholeMixBus, room: SongReverbBus, opening: DispatchGroup, kept: ((PluginRecord) -> PluginSlot?)? = nil) -> TrackChain {
+    let chain = TrackChain(engine: engine, format: format, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
+    chain.apply(m)
+    let trackId = m.trackId
+    chain.reported = { [weak self] pluginId, reason in
+      self?.sendEvent("onPlugin", ["trackId": trackId, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
+    }
+    chain.setPlugins(m.plugins, clock: clock, opening: opening, kept: kept)
+    chains[trackId] = chain
+    return chain
+  }
+
+  /// `addTracks`. Unconfirmed without a device: that attaching and wiring a whole chain to a running engine,
+  /// all of it upstream of the whole mix's mixer, doesn't make the render skip. If the song is heard to
+  /// stutter as a track is added, that's why.
+  private func addTracks(_ mix: [MixRecord]) -> DispatchGroup {
+    let opening = DispatchGroup()
+    guard let whole = wholeMix, let room = songReverb else { return opening }
+    let format = engine.mainMixerNode.outputFormat(forBus: 0)
+    for m in wiringOrder(mix) where chains[m.trackId] == nil {
+      let chain = addChain(m, format: format, whole: whole, room: room, opening: opening)
+      if running { meter(chain, as: m.trackId) }
+      // A keyboard already open on the new track played straight to the output until now.
+      if keys.armed, keys.trackId == m.trackId { plugKeys() }
     }
     return opening
   }
@@ -2412,11 +2457,11 @@ public class SongAudioModule: Module {
     songReverb = nil
     wholeMix = nil
     clips = []
+    for r in retiring { r.detach(from: old) }
     retiring = []
     let main = old.mainMixerNode
     for node in old.attachedNodes where node !== main && !(node is AVAudioIONode) { old.detach(node) }
     musicKeepFormat = nil
-    clickRate = 0
     masterOn = false
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     engine = AVAudioEngine()
@@ -2568,9 +2613,12 @@ public class SongAudioModule: Module {
     LiveWiring.join(musicMixer, to: [AVAudioConnectionPoint(node: path[0], bus: bus)], keeping: musicKeep, engine: engine, format: format)
   }
 
+  /// Which microphone, and how, as `appliedInput` remembers it.
+  private var inputChoice: String { "\(inputOptions.uid)|\(inputOptions.stereo)|\(inputOptions.raw)|\(inputOptions.channels)" }
+
   private func activateSession() throws {
     let session = AVAudioSession.sharedInstance()
-    let choice = "\(inputOptions.uid)|\(inputOptions.stereo)|\(inputOptions.raw)|\(inputOptions.channels)"
+    let choice = inputChoice
     if choice != appliedInput { ownConfigUntil = Self.now() + 1.5 }
     try setCategory(session)
     try? session.setPreferredIOBufferDuration(0.005)
@@ -2669,30 +2717,9 @@ public class SongAudioModule: Module {
     }
   }
 
-  private func makeClick(frequency: Double, rate: Double, loud: Float) -> AVAudioPCMBuffer? {
-    guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { return nil }
-    let frames = AVAudioFrameCount(rate * 0.04)
-    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let data = buffer.floatChannelData?[0] else { return nil }
-    buffer.frameLength = frames
-    for i in 0..<Int(frames) {
-      let t = Double(i) / rate
-      data[i] = Float(sin(2 * Double.pi * frequency * t) * exp(-t * 90)) * loud
-    }
-    return buffer
-  }
-
   private func prepareClicks() {
     attachMusic()
-    let rate = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
-    if clickPlayer.engine == nil { engine.attach(clickPlayer) }
-    if rate != clickRate || accentClick == nil {
-      clickRate = rate
-      accentClick = makeClick(frequency: 1760, rate: rate, loud: 0.7)
-      mediumClick = makeClick(frequency: 1480, rate: rate, loud: 0.6)
-      beatClick = makeClick(frequency: 1175, rate: rate, loud: 0.5)
-      // With the music, so the clicks keep in time with it when it's slowed down.
-      if let format = accentClick?.format { engine.connect(clickPlayer, to: musicMixer, format: format) }
-    }
+    clicks.prepare(engine: engine, into: musicMixer, rate: engine.mainMixerNode.outputFormat(forBus: 0).sampleRate)
   }
 
   private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, inputs: [[Int]], monitor: Bool, monitorTrack: String = "") throws {
@@ -2710,7 +2737,7 @@ public class SongAudioModule: Module {
     prepareClicks()
 
     if let base = base {
-      try beginRecording(base, inputs: inputs)
+      try beginRecording(base, inputs: inputs, on: engine)
       if monitor {
         if monitorMixer.engine == nil { engine.attach(monitorMixer) }
         let input = engine.inputNode
@@ -2742,77 +2769,120 @@ public class SongAudioModule: Module {
     let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: lead)
     let when = AVAudioTime(hostTime: host)
 
-    // Each player's segments are queued in time order; JS never gives one player overlapping ones.
-    let faded = FadedPieces()
-    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
-      guard segment.clip >= 0, segment.clip < clips.count else { continue }
-      let (player, _, file, _) = clips[segment.clip]
-      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
-    }
-
-    if let accent = accentClick, let medium = mediumClick, let beat = beatClick {
-      for click in clicks where click.time >= startAt {
-        let t = AVAudioFramePosition((click.time - startAt) * clickRate)
-        clickPlayer.scheduleBuffer(click.accent ? accent : (click.medium ? medium : beat), at: AVAudioTime(sampleTime: t, atRate: clickRate))
-      }
-    }
+    try queue(segments, from: startAt)
 
     self.startHost = host
     self.startAt = startAt
     self.running = true
     started = true
     for (player, _, _, _) in clips { player.play(at: when) }
-    clickPlayer.play(at: when)
+    self.clicks.start(clicks.map(\.click), from: startAt, at: when)
     startMeters()
     startSweeps()
   }
 
-  /// How far ahead of now a swap has to be, so its player is connected and its segments queued in time.
+  /// Queues `segments` on the loaded clips' players, to play from timeline time `startAt`. Each player's are
+  /// queued in time order; JS never gives one player overlapping ones.
+  private func queue(_ segments: [SegmentRecord], from startAt: Double) throws {
+    let faded = FadedPieces()
+    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
+      guard segment.clip >= 0, segment.clip < clips.count else { continue }
+      let (player, _, file, _) = clips[segment.clip]
+      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
+    }
+  }
+
+  // MARK: - Changing what plays while it plays
+
+  /// How far ahead of now a change has to be, so its players are connected and their segments queued in time.
   private static let swapLead = 0.08
-  /// How long before the swap the old clip is silenced, and how long after it is let go.
+  /// How long before a change with no crossfade the old clips are silent, and how long after it they are let go.
   private static let swapHush = 0.01
   private static let swapLinger = 0.5
 
-  /// `replaceClip`. Unconfirmed without a device: that connecting a new player to a running engine's
-  /// mixer doesn't make the render skip, and that a player started at a host time `swapLead` ahead plays
-  /// its first sample on it. If the drums are heard to stutter or to flam at a swap, that's why.
-  private func replaceClip(_ index: Int, _ record: ClipRecord, _ segments: [SegmentRecord], at: Double) throws {
-    guard running, rate > 0, index >= 0, index < clips.count,
-          clips[index].clip.trackId == record.trackId,
-          let mixer = chains[record.trackId]?.input else { throw SwapFailedException() }
-    let ahead = (at - startAt) / rate - (AVAudioTime.seconds(forHostTime: mach_absolute_time()) - AVAudioTime.seconds(forHostTime: startHost))
-    guard ahead >= Self.swapLead else { throw SwapFailedException() }
-    let swapHost = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: ahead)
+  /// Sets where the timeline is by the clicks' count of samples rather than the time since playback started
+  /// (`ClickTrack.rendered`), so what starts next to clips that have played for minutes starts in time with
+  /// them, and a recording made over them lands where it was sung. A few milliseconds at most: anything more is
+  /// a reading not to be trusted. Not at another speed or key, where the clicks are counted before time-pitch.
+  private func reanchor() {
+    guard running, rate == 1, !speedOn, let now = clicks.rendered() else { return }
+    let host = AVAudioTime.hostTime(forSeconds: now.host)
+    guard abs(position(at: host) - now.time) < 0.05 else { return }
+    startHost = host
+    startAt = now.time
+  }
 
-    let file = try AVAudioFile(forReading: URL(fileURLWithPath: record.path))
-    let player = AVAudioPlayerNode()
-    engine.attach(player)
-    let stage = clipGainStage(record.gain, engine: engine, live: true)
-    connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
-    let faded = FadedPieces()
+  /// The host time (seconds) timeline time `t` is heard at. Throws when that's too soon to make, or nothing is running.
+  private func leadTo(_ t: Double) throws -> Double {
+    guard running, rate > 0 else { throw SwapFailedException() }
+    let host = AVAudioTime.seconds(forHostTime: startHost) + (t - startAt) / rate
+    guard host - Self.now() >= Self.swapLead else { throw SwapFailedException() }
+    return host
+  }
+
+  /// `rearrange`. Unconfirmed without a device: that connecting new players to a running engine's mixers doesn't
+  /// make the render skip (check/main.swift hears nothing else stop), and that a player started at a host time
+  /// `swapLead` ahead plays its first sample on it. If the song is heard to stutter or to flam at an edit, that's why.
+  private func rearrange(_ plan: RearrangeRecord) throws {
+    guard plan.kept.count == plan.clips.count else { throw SwapFailedException() }
+    reanchor()
+    // `at` is in the new run's time, which is `shift` on from the one playing.
+    let host = try leadTo(plan.at - plan.shift)
+    var next: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
+    var fresh: [ClipLeaving] = []
+    var going = Set(clips.indices)
     do {
-      for segment in segments.filter({ $0.clip == index }).sorted(by: { $0.at < $1.at }) {
-        try Self.schedule(segment, on: player, from: file, startAt: at, faded: faded)
+      let faded = FadedPieces()
+      let segments = Dictionary(grouping: plan.segments, by: \.clip)
+      for (i, record) in plan.clips.enumerated() {
+        let kept = plan.kept[i]
+        if kept >= 0 {
+          guard going.remove(kept) != nil else { throw SwapFailedException() }
+          next.append((clips[kept].player, clips[kept].stage, clips[kept].file, record))
+          continue
+        }
+        guard let mixer = chains[record.trackId]?.input else { throw SwapFailedException() }
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: record.path))
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+        let stage = clipGainStage(record.gain, engine: engine, live: true)
+        fresh.append(ClipLeaving(player: player, stage: stage))
+        connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
+        for segment in (segments[i] ?? []).sorted(by: { $0.at < $1.at }) {
+          try Self.schedule(segment, on: player, from: file, startAt: plan.at, faded: faded)
+        }
+        next.append((player, stage, file, record))
       }
+      // Opening and queuing them took long enough that they'd start late.
+      guard host - Self.now() >= 0.01 else { throw SwapFailedException() }
     } catch {
-      engine.detach(player)
-      if let stage = stage { engine.detach(stage) }
+      for f in fresh { f.detach(from: engine) }
       throw error
     }
 
-    let old = clips[index]
-    clips[index] = (player, stage, file, record)
-    retiring.append((old.player, old.stage))
-    player.play(at: AVAudioTime(hostTime: swapHost))
-    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ahead - Self.swapHush)) {
-      old.player.volume = 0
+    let when = AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: host))
+    for f in fresh { f.player.play(at: when) }
+    // What had been waiting to go at a later moment (a take tuned again, at the loop's next pass) goes now too:
+    // src/core/run.ts `rearranged` starts afresh whatever was to take over from it.
+    for r in retiring where r.gone > host + plan.fade { r.leave(at: host, fade: plan.fade) }
+    for index in going {
+      let leaving = ClipLeaving(player: clips[index].player, stage: clips[index].stage)
+      leaving.leave(at: plan.fade > 0 ? host : host - Self.swapHush, fade: plan.fade)
+      retiring.append(leaving)
+      DispatchQueue.main.asyncAfter(deadline: .now() + (host - Self.now()) + plan.fade + Self.swapLinger) { [weak self] in
+        guard let self = self, let slot = self.retiring.firstIndex(where: { $0 === leaving }) else { return }
+        self.retiring.remove(at: slot)
+        leaving.detach(from: self.engine)
+      }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + ahead + Self.swapLinger) { [weak self] in
-      guard let self = self, let slot = self.retiring.firstIndex(where: { $0.player === old.player }) else { return }
-      self.retiring.remove(at: slot)
-      old.player.stop()
-      if old.player.engine != nil { self.engine.detach(old.player) }
-      if let stage = old.stage, stage.engine != nil { self.engine.detach(stage) }
+    for (i, kept) in plan.kept.enumerated() where kept >= 0 && plan.clips[i].gain > 0 {
+      let gain = Float(20 * log10(plan.clips[i].gain))
+      if let stage = next[i].stage, stage.globalGain != gain { stage.globalGain = gain }
+    }
+    clips = next
+    if plan.shift != 0 {
+      startAt += plan.shift
+      clicks.shift(by: plan.shift)
     }
   }
 
@@ -2832,7 +2902,7 @@ public class SongAudioModule: Module {
     recordLock.lock()
     let recording = !recordOutputs.isEmpty
     recordLock.unlock()
-    guard running, !recording, sweepLoopLength <= 0 else {
+    guard running, !recording else {
       promise.reject(SeekFailedException())
       return
     }
@@ -2874,20 +2944,15 @@ public class SongAudioModule: Module {
     recordLock.lock()
     let recording = !recordOutputs.isEmpty
     recordLock.unlock()
-    guard running, !recording, sweepLoopLength <= 0 else { throw SeekFailedException() }
+    guard running, !recording else { throw SeekFailedException() }
     // A seek's fade still going would turn the music down under the grain; this takes its place.
     seekGeneration += 1
     musicMixer.outputVolume = 1
     for (player, _, _, _) in clips { player.stop() }
     for r in retiring { r.player.stop() }
-    clickPlayer.stop()
+    clicks.stop()
 
-    let faded = FadedPieces()
-    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
-      guard segment.clip >= 0, segment.clip < clips.count else { continue }
-      let (player, _, file, _) = clips[segment.clip]
-      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
-    }
+    try queue(segments, from: startAt)
     let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: Self.scrubLead)
     let when = AVAudioTime(hostTime: host)
     startHost = host
@@ -2900,20 +2965,9 @@ public class SongAudioModule: Module {
   private func restartTransport(at startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord]) throws {
     for (player, _, _, _) in clips { player.stop() }
     for r in retiring { r.player.stop() }
-    clickPlayer.stop()
+    self.clicks.stop()
 
-    let faded = FadedPieces()
-    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
-      guard segment.clip >= 0, segment.clip < clips.count else { continue }
-      let (player, _, file, _) = clips[segment.clip]
-      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
-    }
-    if let accent = accentClick, let medium = mediumClick, let beat = beatClick {
-      for click in clicks where click.time >= startAt {
-        let t = AVAudioFramePosition((click.time - startAt) * clickRate)
-        clickPlayer.scheduleBuffer(click.accent ? accent : (click.medium ? medium : beat), at: AVAudioTime(sampleTime: t, atRate: clickRate))
-      }
-    }
+    try queue(segments, from: startAt)
 
     // Unlike `startTransport`, the lead is counted from after the queues are made, so it only has to
     // cover starting the players.
@@ -2922,7 +2976,7 @@ public class SongAudioModule: Module {
     startHost = host
     self.startAt = startAt
     for (player, _, _, _) in clips { player.play(at: when) }
-    clickPlayer.play(at: when)
+    self.clicks.start(clicks.map(\.click), from: startAt, at: when)
 
     let mine = seekGeneration
     let steps = Self.seekFadeSteps
@@ -2973,12 +3027,7 @@ public class SongAudioModule: Module {
   private func startMeters() {
     stopMeters(report: false)
     lastMetersAt = 0
-    for (id, chain) in chains where chain.output.engine != nil {
-      chain.output.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
-        self?.heard(buffer, on: id)
-      }
-      metered.append(chain.output)
-    }
+    for (id, chain) in chains { meter(chain, as: id) }
     // The mix's tap is on the whole mix bus's last node, before the click joins it in `musicMixer`: the
     // meter and the spectrum show the music, as Share mix has it, and the click can't make it go over.
     if let last = wholeMix?.output, last.engine != nil {
@@ -2987,6 +3036,14 @@ public class SongAudioModule: Module {
       }
       metered.append(last)
     }
+  }
+
+  private func meter(_ chain: TrackChain, as id: String) {
+    guard chain.output.engine != nil else { return }
+    chain.output.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
+      self?.heard(buffer, on: id)
+    }
+    metered.append(chain.output)
   }
 
   /// Takes the taps off. `report` sends a last `onMeters` with `done`, so the meters go blank.
@@ -3078,7 +3135,7 @@ public class SongAudioModule: Module {
     stopMeters(report: true)
     for (player, _, _, _) in clips { player.stop() }
     for r in retiring { r.player.stop() }
-    clickPlayer.stop()
+    clicks.stop()
     if monitoring {
       engine.disconnectNodeInput(monitorMixer)
       engine.disconnectNodeOutput(monitorMixer)
@@ -3322,8 +3379,8 @@ public class SongAudioModule: Module {
     return used.isEmpty ? nil : used
   }
 
-  private func beginRecording(_ base: String, inputs asked: [[Int]]) throws {
-    let input = engine.inputNode
+  private func beginRecording(_ base: String, inputs asked: [[Int]], on recorder: AVAudioEngine) throws {
+    let input = recorder.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
 
@@ -3377,6 +3434,69 @@ public class SongAudioModule: Module {
 
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in
       self?.received(buffer, at: when)
+    }
+  }
+
+  /// How long to wait for the microphone's first sample before giving up on recording live.
+  private static let liveWait = 0.5
+
+  /// `recordLive`: the microphone recorded through an engine of its own, so the one playing isn't touched. That
+  /// one was started without its input (playing would show the microphone as in use), and an engine's input
+  /// can't be counted on to turn on while it runs. Both work on the host clock, so where the recording lands is
+  /// worked out from the running playback just as from a fresh start (`endRecording`).
+  /// Unconfirmed without a device: that starting the second engine leaves the first playing with no change of
+  /// route or skip (the session has been for playing and recording all along). `ownConfigUntil` covers a
+  /// configuration change that leaves it running; one that stops it ends the song, and is said like any other.
+  private func recordLive(monitor: Bool, monitorTrack: String, inputs: [[Int]], promise: Promise) {
+    recordLock.lock()
+    let recording = !recordOutputs.isEmpty
+    recordLock.unlock()
+    // A microphone picked since playback started has to be set up first, which can change the route.
+    guard running, !recording, !tuning, rate == 1, appliedInput == inputChoice else {
+      promise.reject(LiveRecordingException())
+      return
+    }
+    reanchor()
+    let recorder = AVAudioEngine()
+    let base = (Self.recordingFolder() as NSString).appendingPathComponent("take-\(UUID().uuidString)")
+    do {
+      ownConfigUntil = Self.now() + 1.5
+      try beginRecording(base, inputs: inputs, on: recorder)
+      liveRecorder = recorder
+      if monitor { liveMonitor.start(from: recorder, to: chains[monitorTrack]?.input ?? engine.mainMixerNode, on: engine) }
+      recorder.prepare()
+      try recorder.start()
+    } catch {
+      if let empty = endRecording() { Self.removeRecording(empty) }
+      promise.reject(error)
+      return
+    }
+    waitForMicrophone(recorder, until: Self.now() + Self.liveWait, promise)
+  }
+
+  private func waitForMicrophone(_ recorder: AVAudioEngine, until: Double, _ promise: Promise) {
+    // Stopped in the meantime: `stop` has the recording.
+    guard running, liveRecorder === recorder else {
+      promise.reject(LiveRecordingException())
+      return
+    }
+    recordLock.lock()
+    let arrived = firstSampleHost != nil
+    let path = recordOutputs.first?.path ?? ""
+    let used = recordOutputs.compactMap { $0.channels }
+    recordLock.unlock()
+    if arrived {
+      promise.resolve(["path": path, "inputs": used] as [String: Any])
+      return
+    }
+    if Self.now() >= until {
+      if let empty = endRecording() { Self.removeRecording(empty) }
+      promise.reject(LiveRecordingException())
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
+      guard let self = self else { return promise.reject(LiveRecordingException()) }
+      self.waitForMicrophone(recorder, until: until, promise)
     }
   }
 
@@ -3471,7 +3591,14 @@ public class SongAudioModule: Module {
     recordLock.unlock()
     guard recording else { return nil }
     // Outside the lock: removing the tap waits for a tap call in progress, which may be waiting on it.
-    engine.inputNode.removeTap(onBus: 0)
+    if let recorder = liveRecorder {
+      recorder.inputNode.removeTap(onBus: 0)
+      recorder.stop()
+      liveMonitor.stop()
+      liveRecorder = nil
+    } else {
+      engine.inputNode.removeTap(onBus: 0)
+    }
     recordLock.lock()
     defer { recordLock.unlock() }
     let outputs = recordOutputs
@@ -3782,7 +3909,11 @@ public class SongAudioModule: Module {
 }
 
 internal final class SwapFailedException: Exception {
-  override var reason: String { "The clip couldn't be swapped while playing." }
+  override var reason: String { "The song couldn't be changed while playing." }
+}
+
+internal final class LiveRecordingException: Exception {
+  override var reason: String { "Recording couldn't start while playing." }
 }
 
 internal final class SeekFailedException: Exception {

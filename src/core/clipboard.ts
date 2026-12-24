@@ -1,3 +1,5 @@
+import { copiedLines, linesPasted, type CopiedLines } from './clipLines';
+import { holdsRecordings } from './madeClips';
 import { laidOver } from './overlap';
 import type { Clip, Song, Take, Track } from './types';
 
@@ -10,8 +12,8 @@ import type { Clip, Song, Take, Track } from './types';
  */
 export interface ClipBoard {
   songId: string;
-  /** Each copied clip and the track it came from, in the order the song keeps them. */
-  clips: { trackId: string; trackName: string; clip: Clip }[];
+  /** Each copied clip and the track it came from, in the order the song keeps them, with that track's lines as they were. */
+  clips: { trackId: string; trackName: string; clip: Clip; lines: CopiedLines }[];
   /** The recordings the clips play, as their song had them. */
   takes: Take[];
 }
@@ -19,7 +21,7 @@ export interface ClipBoard {
 /** The picked clips put on the clipboard, or null when none of them is still in the song. */
 export function boardOf(song: Song, ids: readonly string[]): ClipBoard | null {
   const wanted = new Set(ids);
-  const clips = song.tracks.flatMap((t) => t.clips.filter((c) => wanted.has(c.id)).map((clip) => ({ trackId: t.id, trackName: t.name, clip })));
+  const clips = song.tracks.flatMap((t) => t.clips.filter((c) => wanted.has(c.id)).map((clip) => ({ trackId: t.id, trackName: t.name, clip, lines: copiedLines(song, t) })));
   if (clips.length === 0) return null;
   const used = new Set(clips.map((c) => c.clip.takeId));
   return { songId: song.id, clips, takes: song.takes.filter((t) => used.has(t.id)) };
@@ -27,7 +29,7 @@ export function boardOf(song: Song, ids: readonly string[]): ClipBoard | null {
 
 /** Whether pasted clips can go onto a track: one of recordings, not a Drums or note track, a group or a reference. */
 export function takesPaste(track: Track): boolean {
-  return !track.drums && !track.notes && !track.isGroup && !track.reference;
+  return holdsRecordings(track);
 }
 
 /** A track a clip is pasted onto: one the song has, or (`isNew`) one made for it in another song. */
@@ -109,16 +111,17 @@ export function takesToBring(song: Song, board: ClipBoard, onto: string | null):
 /**
  * The clipboard's clips pasted as new clips, the earliest starting at `at` (the playhead, never before 0)
  * and the rest with the same gaps after it, each on the track `pasteTargets` gives, with the recordings and
- * tracks they need added to the song, laid over whatever already plays there (`laidOver`). Returns the new
- * clips' ids, which become the picked clips so they can be dragged into place.
+ * tracks they need added to the song, laid over whatever already plays there (`laidOver`). With `lines`, what the
+ * lines did over each comes along (`linesPasted`). Returns the new clips' ids, which become the picked clips so
+ * they can be dragged into place.
  */
-export function pasteBoard(song: Song, board: ClipBoard, at: number, onto: string | null, makeId: () => string, now: Date): { song: Song; ids: string[] } {
+export function pasteBoard(song: Song, board: ClipBoard, at: number, onto: string | null, lines: boolean, makeId: () => string, now: Date): { song: Song; ids: string[] } {
   const where = pasteTargets(song, board, onto);
   const pasting = board.clips.filter(({ clip }) => where.has(clip.id));
   if (pasting.length === 0) return { song, ids: [] };
   const earliest = Math.min(...pasting.map(({ clip }) => clip.start));
   const by = Math.max(0, at) - earliest;
-  const made = pasting.map(({ clip }) => ({ trackId: where.get(clip.id)!.id, clip: { ...clip, id: makeId(), start: clip.start + by } }));
+  const made = pasting.map((p) => ({ from: p, trackId: where.get(p.clip.id)!.id, clip: { ...p.clip, id: makeId(), start: p.clip.start + by } }));
   const newTracks = [...new Map([...where.values()].filter((t) => t.isNew).map((t) => [t.id, t])).values()].map(
     (t): Track => ({ id: t.id, name: t.name, volume: 1, pan: 0, muted: false, solo: false, clips: [] }),
   );
@@ -132,5 +135,6 @@ export function pasteBoard(song: Song, board: ClipBoard, at: number, onto: strin
       return add.length > 0 ? { ...t, clips: [...t.clips, ...add] } : t;
     }),
   };
-  return { song: laidOver(pasted, ids, makeId), ids };
+  const lined = lines ? made.reduce((s, m) => linesPasted(s, m.trackId, m.trackId === m.from.trackId, m.from.clip, m.from.lines, m.clip.start), pasted) : pasted;
+  return { song: laidOver(lined, ids, makeId), ids };
 }

@@ -174,7 +174,7 @@ export function removeLinePoint(points: readonly LinePoint[], index: number): Li
 }
 
 /** Where the track is now on a kind of line, without one: its pan, a send, or an effect's setting. */
-function valueNow(track: Pick<Track, 'pan' | 'songReverbSend' | 'songEchoSend' | 'effects'>, kind: Exclude<LineKind, 'volume'>): number {
+export function valueNow(track: Pick<Track, 'pan' | 'songReverbSend' | 'songEchoSend' | 'effects'>, kind: Exclude<LineKind, 'volume'>): number {
   if (kind === 'pan') return track.pan;
   if (kind === 'send') return track.songReverbSend ?? 0;
   if (kind === 'echoSend') return track.songEchoSend ?? 0;

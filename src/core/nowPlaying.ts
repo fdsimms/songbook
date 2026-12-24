@@ -34,12 +34,12 @@ export function latestTakeFile(songId: string, key: string): string | null {
 export const SKIP_SECONDS = 15;
 
 /**
- * Whether playback has reached its end, at `runTime` on the engine: the song's last clip (or every
- * pass the engine was given of a loop), the end of a take, or the click's last minute.
+ * Whether playback has reached its end, at `runTime` on the engine: the song's (`playbackEnd`, its last clip and
+ * what rings on after it) or every pass the engine was given of a loop, the end of a take, or the click's last minute.
  */
-export function playbackOver(what: Playing, runTime: number, songLength: number): boolean {
+export function playbackOver(what: Playing, runTime: number, songEnd: number): boolean {
   if (what.kind === 'song' && what.loop) return runTime > what.loop.start + loopPasses(what.loop) * loopLength(what.loop) + 0.3;
-  if (what.kind === 'song') return runTime > songLength + 0.3;
+  if (what.kind === 'song') return runTime > songEnd + 0.3;
   if (what.kind === 'take') return runTime > what.until + 0.2;
   return runTime > what.until;
 }

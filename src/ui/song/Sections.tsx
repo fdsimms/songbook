@@ -44,7 +44,7 @@ export function SectionLane({
   loopId: string | null;
   /** What an edge dragged lands on while Snap is on (`snapGridFor`); null otherwise. */
   snap: SnapGrid | null;
-  /** While the song plays or records, an edge can't be dragged: the engine only hears a change at the next Play. */
+  /** While recording, an edge can't be dragged. */
   locked: boolean;
   onSelect: (id: string | null) => void;
   onEdit: (id: string, changes: Pick<Section, 'start' | 'end'>) => void;
@@ -103,7 +103,7 @@ export function SectionPanel({
   position: number;
   looping: boolean;
   onLoop: (on: boolean) => void;
-  /** Whether the loop button is locked: the rest of the panel is locked while anything runs, but the loop can be switched while the song plays. */
+  /** Whether the loop button is locked: it can be switched while the song plays, but not while a take or the click does. */
   loopDisabled: boolean;
   onDone: () => void;
   disabled: boolean;

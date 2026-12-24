@@ -2,23 +2,21 @@ import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-a
 import { recordingBoost } from './boost';
 import { storedTakeDb } from '../core/boost';
 import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
-import type { Levels } from '../core/duck';
 import { retryOnNewEngine } from '../core/engineRetry';
-import { untilNextStep } from '../core/drums';
-import { fadeInAt, loopClicks, loopEntry, loopLength, loopSegments, loopTime, nextPassStart, songSegments, type Segment, withFades } from '../core/loop';
-import { comparedSound, type Comparing } from '../core/reference';
-import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
+import { fadeInAt, loopEntry, loopLength, type Segment } from '../core/loop';
+import type { Run } from '../core/run';
+import { NO_SONG_REVERB, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
-import { clickGridOf } from '../core/grid';
-import { clicksFor, clipGain, mixOf, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
+import { clipGain, type ScheduledClip } from '../core/timeline';
 import { newScrap } from '../core/scraps';
-import type { Section, Settings, Song } from '../core/types';
-import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
-import { engineHolds, engineLoaded } from './engineLoad';
+import type { Section, Song } from '../core/types';
+import { NO_WHOLE_MIX, type NativeWholeMix } from '../core/wholeMix';
+import { engineHolds, engineLoaded, engineRuns } from './engineLoad';
 import { ownsEngine, stillOwned, takeEngine } from './engineOwner';
-import { duckLevels } from './levels';
 import { applyMaster } from './matchLoudness';
-import { engineMix, engineWholeMix, ensurePluginStates, lateFor } from './plugins';
+import { ensurePluginStates } from './plugins';
+import { loopOf, noteRun, planRun, queueRun, songStart } from './runs';
+import { loadKey, nativeClips, type PlaybackSetup } from './songSound';
 import type { Storage } from './storage';
 
 /**
@@ -91,45 +89,6 @@ export interface OneRecording {
   db?: number;
 }
 
-/** What playing a song depends on besides the song: none of it is saved with the song. */
-export interface PlaybackSetup {
-  song: Song;
-  storage: Storage | null;
-  settings: Settings;
-  practice: Practice;
-  mono: boolean;
-  comparing: Comparing | null;
-}
-
-/**
- * The song as the engine plays it: its mix (plugin settings files made absolute), song reverb and whole
- * mix, with the mix or a reference silenced while comparing them (src/core/reference.ts).
- */
-export function soundOf(
-  s: Song,
-  levels: Levels,
-  storage: Storage | null,
-  comparing: Comparing | null,
-): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } {
-  const { mix, songReverb, wholeMix } = comparedSound(s, { mix: mixOf(s, levels), songReverb: nativeSongReverb(s), wholeMix: nativeWholeMix(s, 'mix') }, comparing);
-  return { mix: storage ? engineMix(s, mix, storage) : mix, songReverb, wholeMix: storage ? engineWholeMix(s, wholeMix, storage) : wholeMix };
-}
-
-/** The clips with their files' paths: in the song's folder unless a clip gives its own absolute `path` (a scrap's recording). */
-function nativeClips(s: Song | null, st: Storage, clips: readonly (ScheduledClip & { path?: string })[]): NativeClip[] {
-  return clips.map((c) => ({ ...c, path: c.path ?? (s ? st.library.path(s.id, c.file) : c.file) }));
-}
-
-/**
- * What `engineHolds` knows a load by. The tracks too, not only the clips: the engine makes a track's
- * effects when it loads it, so a new track with no clips yet (armed to record onto, its reverb on)
- * needs a load of its own.
- */
-function loadKey(native: readonly NativeClip[], mix: readonly NativeMix[]): string {
-  // Not a clip's volume: `setClipGains` changes that on what is loaded, so it needs no new load.
-  return JSON.stringify({ native: native.map(({ gain: _gain, ...clip }) => clip), tracks: mix.map((m) => m.trackId) });
-}
-
 /** Loads clips into the engine unless they're what it already holds. `check` throws when the engine is no longer the caller's to load (`stillOwned`): files can take a while to fetch. */
 export async function loadClips(
   engine: Engine,
@@ -191,28 +150,25 @@ export async function startSong(engine: Engine, owner: object, setup: PlaybackSe
 
 async function loadAndPlaySong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, countInBars: number): Promise<number> {
   const { song: s, storage, settings: set } = setup;
-  const schedule = scheduleOf(s);
-  // Read now, so a Play straight after turning one track down under another isn't without its dips.
-  const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
-  await loadClips(engine, () => stillOwned(owner), s, storage, schedule, sound.mix, sound.songReverb, sound.wholeMix);
+  const round = loopOf(loop);
+  const at = round ? loopEntry(round, from, resume) : songStart(s, from);
+  const run: Run = { kind: 'song', from: at, loop: round, countInBars };
+  const plan = await planRun(run, setup);
+  const { sound } = plan;
+  await loadClips(engine, () => stillOwned(owner), s, storage, plan.schedule, sound.mix, sound.songReverb, sound.wholeMix);
   await engine.setClickVolume(set.clickVolume);
   await setSpeedFor(engine, setup.practice, setup.mono, 'song');
   await applyMaster(engine, { song: s, storage, comparing: setup.comparing, sound }, set.matchLoudness);
-  if (loop && loopLength(loop) > 0) {
-    const { startAt, clicks } = loopClicks({ grid: clickGridOf(s), loop, countInBars, metronome: set.metronome });
-    const at = loopEntry(loop, from, resume);
-    const segments = await lateFor(sound.mix, sound.wholeMix, withFades(loopSegments(schedule, loop), schedule), schedule);
+  const queue = await queueRun(plan, set.metronome);
+  if (round) {
     stillOwned(owner);
-    await engine.setSweepLoop(loop.start, loopLength(loop));
-    stillOwned(owner);
-    await engine.play(at === loop.start ? startAt : at, clicks, segments);
-    return at;
+    await engine.setSweepLoop(round.start, loopLength(round));
   }
-  const at = songStart(s, from);
-  const { startAt, clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
-  const segments = await lateFor(sound.mix, sound.wholeMix, withFades(songSegments(schedule), schedule), schedule);
+  // Loop switched on part way round starts at the playhead, with no count-in.
+  const startAt = round && at !== round.start ? at : queue.startAt;
   stillOwned(owner);
-  await engine.play(startAt, clicks, segments);
+  await engine.play(startAt, queue.clicks, queue.segments);
+  noteRun(plan, queue, storage);
   return at;
 }
 
@@ -230,6 +186,7 @@ export async function startOne(
   return startingFresh(engine, owner, async () => {
     await loadClips(engine, () => stillOwned(owner), setup.song, setup.storage, oneClip(what), ONE_MIX, NO_SONG_REVERB, NO_WHOLE_MIX);
     const at = oneStart(what, from);
+    engineRuns(null);
     await setSpeedFor(engine, setup.practice, false, 'take');
     stillOwned(owner);
     await engine.play(at, [], segments ?? [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
@@ -250,47 +207,7 @@ function oneStart(what: OneRecording, from: number): number {
   return Math.min(Math.max(0, from), Math.max(0, what.duration - 0.05));
 }
 
-/** Where the song starts playing straight through for `from`: from the top when `from` is at the end. */
-function songStart(s: Song, from: number): number {
-  return from >= songLength(s) - 0.05 ? 0 : Math.max(0, from);
-}
-
-/**
- * The song as the engine holds it for `owner` while it runs, with the segments it plays (fades and plugin
- * delay included), or null when the engine isn't running it or holds something else than the song as it is now.
- */
-export async function heldSong(engine: Engine, owner: object, setup: PlaybackSetup): Promise<{ song: Song; segments: Segment[] } | null> {
-  const { song: s, storage } = setup;
-  if (!storage || !ownsEngine(owner) || !engine.isRunning()) return null;
-  const schedule = scheduleOf(s);
-  const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
-  if (!engineHolds(loadKey(nativeClips(s, storage, schedule), sound.mix))) return null;
-  return { song: s, segments: await lateFor(sound.mix, sound.wholeMix, withFades(songSegments(schedule), schedule), schedule) };
-}
-
-/**
- * While the song plays straight through for `owner` (no loop, nothing recording): moves the playhead to
- * `from` without stopping (`engine.seek`), so it isn't heard to stop and start again and nothing on screen
- * goes to stopped and back. Only when the engine still holds the song as it is now. Resolves to where it
- * moved, or null when it can't, and the caller plays again from there. Match loudness stays as the last
- * Play set it, like any other change made while playing.
- */
-export async function seekSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number): Promise<number | null> {
-  const { settings: set } = setup;
-  const held = await heldSong(engine, owner, setup);
-  if (!held) return null;
-  const { song: s, segments } = held;
-  const at = songStart(s, from);
-  const { clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
-  try {
-    await engine.seek(at, clicks, fadeInAt(segments, at));
-    return at;
-  } catch {
-    return null;
-  }
-}
-
-/** `seekSong` for one recording playing on its own, as `startOne` started it with no `segments` of its own. */
+/** `seekSong` (src/state/runs.ts) for one recording playing on its own, as `startOne` started it with no `segments` of its own. */
 export async function seekOne(engine: Engine, owner: object, setup: { song: Song | null; storage: Storage | null }, what: OneRecording, from: number): Promise<number | null> {
   const { song: s, storage } = setup;
   if (!storage || !ownsEngine(owner) || !engine.isRunning() || (!s && !what.path)) return null;
@@ -301,54 +218,5 @@ export async function seekOne(engine: Engine, owner: object, setup: { song: Song
     return at;
   } catch {
     return null;
-  }
-}
-
-/** How far ahead of the playhead, in timeline seconds, a new clip starts: time to connect it and queue it. */
-const SWAP_AHEAD = 0.35;
-
-/**
- * While the song plays: puts new clips in place of the ones playing without stopping (`replaceClip`):
- * new drums on a Drums track or new sound on a note track from the next step of the grid, and a take
- * tuned again (a note changed in the Notes editor) from the top of the loop's next pass, or the next
- * step when there's no loop. Only when nothing else differs from `before`, the song as it was loaded;
- * otherwise, or when the engine can't, it resolves false and the caller plays again instead.
- * Afterwards the engine holds an arrangement no key describes, so the next Play loads.
- */
-export async function swapMadeTakes(engine: Engine, setup: PlaybackSetup, before: Song, loop: Section | null): Promise<boolean> {
-  const { song: s, storage } = setup;
-  if (!storage) return false;
-  const was = scheduleOf(before);
-  const now = scheduleOf(s);
-  if (was.length !== now.length) return false;
-  const swapped: number[] = [];
-  let retuned = false;
-  for (let i = 0; i < now.length; i++) {
-    if (JSON.stringify(was[i]) === JSON.stringify(now[i])) continue;
-    const track = s.tracks.find((t) => t.id === now[i].trackId);
-    if (track?.drums || track?.notes) swapped.push(i);
-    // A tuned take is the same clip playing another file: anything else changed on it needs a reload.
-    else if (track?.tune?.on && JSON.stringify({ ...was[i], file: '' }) === JSON.stringify({ ...now[i], file: '' })) {
-      swapped.push(i);
-      retuned = true;
-    } else return false;
-  }
-  if (swapped.length === 0) return true;
-  try {
-    const ahead = engine.position() + SWAP_AHEAD;
-    const looped = loop && loopLength(loop) > 0 ? loop : null;
-    // A voice swapped mid-note can be heard: in a loop it changes over where every pass starts again anyway.
-    const at = retuned && looped ? nextPassStart(ahead, looped) : ahead + untilNextStep(s, looped ? loopTime(ahead, looped).time : ahead);
-    const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
-    const segments = await lateFor(sound.mix, sound.wholeMix, withFades(looped ? loopSegments(now, looped) : songSegments(now), now), now);
-    for (const i of swapped) {
-      const path = storage.library.path(s.id, now[i].file);
-      await storage.ensureDownloaded(path);
-      await engine.replaceClip(i, { ...now[i], path }, segments, at);
-    }
-    engineLoaded(null);
-    return true;
-  } catch {
-    return false;
   }
 }

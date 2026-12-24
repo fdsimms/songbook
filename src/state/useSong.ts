@@ -10,7 +10,7 @@ import { useApp } from './AppState';
 
 /**
  * A change to the song: a pure function of the song as it is (src/core/song.ts). `now` saves at once
- * rather than shortly after. `history: false` keeps it out of undo, for a recording (or anything else
+ * rather than shortly after. `history: false` keeps it out of undo, for a recording's take (or anything else
  * that moves a file), which undo can't take back without losing the file (src/core/history.ts).
  */
 export type Change = (fn: (s: Song) => Song, opts?: { now?: boolean; history?: boolean }) => void;

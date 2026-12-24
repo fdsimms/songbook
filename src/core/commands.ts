@@ -4,7 +4,8 @@ import { EFFECT_STEPS, STEP_LABEL, type EffectStep } from './effectOrder';
 import { EFFECT_WORDS } from './effectSearch';
 import { EFFECT_LINE_KINDS, lineIsOn, panLabel } from './lines';
 import { fromDb, toDb } from './loudness';
-import { editSong, editTrack, gridRefusal } from './song';
+import { gridRefusal, type RecordingsOnGrid } from './gridChange';
+import { editSong, editTrack } from './song';
 import { tempoLabel, tempoRangeText, typedTempo } from './timeline';
 import type { EffectLineKind, Song, Track, TrackEffects } from './types';
 import { dbChangeLabel, LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeLabel } from './volume';
@@ -67,9 +68,9 @@ export type OfferChanges = SongChanges | TrackChanges;
 /** What an offer reads of the song. */
 export type OfferSong = Pick<Song, 'bpm' | 'key' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks'>;
 
-/** The song with an offer's change (or its undo) made. */
-export function applyOffer(song: Song, changes: OfferChanges, now: Date): Song {
-  if (!('track' in changes)) return editSong(song, changes, now);
+/** The song with an offer's change (or its undo) made. `recordings` is what a tempo does with them (src/core/gridChange.ts). */
+export function applyOffer(song: Song, changes: OfferChanges, recordings: RecordingsOnGrid, now: Date): Song {
+  if (!('track' in changes)) return editSong(song, changes, now, recordings);
   const track = song.tracks.find((t) => t.id === changes.track);
   if (!track) return song;
   const { track: _id, effects, ...rest } = changes;
@@ -87,7 +88,7 @@ export interface CommandOffer {
   changes: OfferChanges | null;
   /** What the row says once it has run. */
   done?: { title: string; subtitle: string };
-  /** The changes that put the song back as it was when the offer was made. */
+  /** The changes that put the song back as it was when the offer was made (a tempo's is undone by reversing all it moved, src/state/songCommands.ts). */
   undo?: OfferChanges;
 }
 

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { editSong, gridRefusal, tempoToSave } from '../../core/song';
+import { gridRefusal } from '../../core/gridChange';
+import { editSong, tempoToSave } from '../../core/song';
 import { TAP_RESET, tapTempo, tempoText, typedTempo } from '../../core/timeline';
 import type { Song } from '../../core/types';
+import { askRecordings } from '../../state/askRecordings';
 import type { Change } from '../../state/useSong';
 
 /**
- * The tempo field and Tap tempo in Song details. A tempo change moves the Keys notes and tab with it
- * (`withTempo`, src/core/song.ts), so neither saves as it goes: the field saves what's typed when it's left
+ * The tempo field and Tap tempo in Song details. A tempo change moves what's on the beats with it
+ * (`withGrid`, src/core/gridChange.ts), so neither saves as it goes: the field saves what's typed when it's left
  * (`tempoToSave`), and Tap tempo saves once the taps stop (`TAP_RESET` after the last, when the next tap would
  * start counting again). Either saves at once when the sheet closes. One saved tempo is one change, so one
  * Undo puts the tempo and the notes back. Both count the beat the song is felt in: dotted quarters in 6/8, 9/8
@@ -31,7 +33,7 @@ export function useTempoEntry(song: Song, change: Change) {
   const latest = useRef({ change });
   latest.current = { change };
 
-  /** Saves what the field shows, if it's a tempo (or blank) and isn't saved yet. The tempo it now has, or null for none. */
+  /** Saves what the field shows, if it's a tempo (or blank) and isn't saved yet, asking what recordings do first when that matters (`askRecordings`). The tempo it now has, or null for none. */
   const save = (): number | null => {
     if (tapsDone.current) clearTimeout(tapsDone.current);
     tapsDone.current = null;
@@ -41,7 +43,13 @@ export function useTempoEntry(song: Song, change: Change) {
     const why = saving ? gridRefusal(song, saving) : null;
     if (shown !== null) setBlocked(why);
     if (!saving || why) return song.bpm;
-    latest.current.change((s) => (s.bpm === saving.bpm ? s : editSong(s, { bpm: saving.bpm }, new Date())));
+    if (saving.bpm === song.bpm) return saving.bpm;
+    askRecordings(
+      song,
+      saving.bpm,
+      (recordings) => latest.current.change((s) => (s.bpm === saving.bpm ? s : editSong(s, { bpm: saving.bpm }, new Date(), recordings))),
+      () => setText(tempoText(song)),
+    );
     return saving.bpm;
   };
   const saveRef = useRef(save);

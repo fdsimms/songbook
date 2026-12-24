@@ -242,9 +242,9 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'lines',
     name: 'Change over the song',
-    where: `${SECTION('Change over the song')}. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points.`,
+    where: `${SECTION('Change over the song')}. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points. The points under a clip move and copy with it, unless Lines move with clips is turned off in the Snap menu above the tracks.`,
     does: 'Lets a setting change through the song: the vocal up a little in the chorus, more reverb on the last line, a filter opening into a section.',
-    shown: [S('Change over the song', 'ui/song/TrackPanel.tsx')],
+    shown: [S('Change over the song', 'ui/song/TrackPanel.tsx'), S('Lines move with clips', 'ui/song/SnapButton.tsx')],
   },
   {
     id: 'wholeMix',

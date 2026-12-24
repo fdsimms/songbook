@@ -1,14 +1,16 @@
 import { SongAudio } from '../../modules/song-audio';
+import { loopAfterMove } from '../core/loop';
 import type { Comparing } from '../core/reference';
 import { placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { playbackSpeed, type Practice } from '../core/speed';
-import { songLength } from '../core/timeline';
+import { playbackEnd } from '../core/timeline';
 import type { Settings, Song } from '../core/types';
 import { letGoOfEngine, onEngineTaken, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
 import { playsOnAfter } from './output';
 import { heardAlone } from '../core/volume';
-import { seekOne, seekSong, startOne, startSong, type OneRecording } from './playback';
+import { seekOne, startOne, startSong, type OneRecording } from './playback';
+import { seekSong } from './runs';
 import type { Storage } from './storage';
 
 /**
@@ -48,7 +50,7 @@ export function carryOn(handoff: Handoff): void {
   let h: Handoff = { ...handoff };
   let timer: ReturnType<typeof setInterval> | null = null;
   let done = false;
-  const length = () => (h.what.kind === 'song' ? (h.song ? songLength(h.song) : 0) : h.what.until);
+  const length = () => (h.what.kind === 'song' ? (h.song ? playbackEnd(h.song) : 0) : h.what.until);
 
   const show = () =>
     showNowPlaying(
@@ -102,11 +104,12 @@ export function carryOn(handoff: Handoff): void {
     timer = null;
   };
 
-  const start = async (from: number) => {
+  /** `resume` goes on round a loop from `from` when that's inside it, rather than from the loop's start. */
+  const start = async (from: number, resume = false) => {
     try {
       let at: number;
       if (h.what.kind === 'take' && h.one) at = await startOne(engine, owner, h, h.one, from);
-      else if (h.what.kind === 'song' && h.song) at = await startSong(engine, owner, { ...h, song: heardAlone(h.song, h.what.alone) }, from, h.what.loop);
+      else if (h.what.kind === 'song' && h.song) at = await startSong(engine, owner, { ...h, song: heardAlone(h.song, h.what.alone) }, from, h.what.loop, resume);
       else return end();
       if (done) return;
       h = { ...h, playing: true, at };
@@ -136,21 +139,23 @@ export function carryOn(handoff: Handoff): void {
     },
     seek: async (to: number) => {
       if (done) return;
+      // Moved outside the loop it goes round, it leaves the loop and plays on from there.
+      const what: Handoff['what'] = h.what.kind === 'song' ? { ...h.what, loop: loopAfterMove(h.what.loop, to) } : h.what;
       if (h.playing) {
         // On from there without a stop when the engine still holds it (`seekSong`), else played again from there.
         const at =
           h.what.kind === 'take' && h.one
             ? await seekOne(engine, owner, h, h.one, to)
-            : h.what.kind === 'song' && h.song && !h.what.loop
-              ? await seekSong(engine, owner, { ...h, song: heardAlone(h.song, h.what.alone) }, to)
+            : what.kind === 'song' && h.song
+              ? await seekSong(engine, owner, { ...h, song: heardAlone(h.song, what.alone) }, to, what.loop)
               : null;
         if (done) return;
-        if (at == null) return start(to);
-        h = { ...h, at };
+        h = { ...h, what, at: at ?? h.at };
+        if (at == null) return start(to, true);
         updateNowPlaying(owner, { at }, true);
         return;
       }
-      h = { ...h, at: to };
+      h = { ...h, what, at: to };
       show();
     },
     stop: async () => {

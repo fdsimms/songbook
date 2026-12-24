@@ -2,7 +2,9 @@ import { useMemo, useRef } from 'react';
 import type { SongAudio } from '../../modules/song-audio';
 import type { Segment } from '../core/loop';
 import { grainDue, grainOf, type LastGrain } from '../core/scrub';
-import { heldSong, type PlaybackSetup } from './playback';
+import { engineRuns } from './engineLoad';
+import { heldSegments } from './runs';
+import type { PlaybackSetup } from './songSound';
 
 type Engine = NonNullable<typeof SongAudio>;
 
@@ -39,9 +41,9 @@ export function useScrubSound(engine: Engine | null, owner: object, setup: () =>
           const gen = s.gen;
           const given = latest.current();
           if (!given) return;
-          void heldSong(engine, owner, given).then(
+          void heldSegments(engine, owner, given).then(
             (held) => {
-              if (session.current.gen === gen) session.current.segments = held?.segments ?? null;
+              if (session.current.gen === gen) session.current.segments = held;
             },
             () => {},
           );
@@ -53,6 +55,8 @@ export function useScrubSound(engine: Engine | null, owner: object, setup: () =>
         s.last = { at, time: now };
         s.busy = true;
         const gen = s.gen;
+        // The engine holds a grain now, not the song: letting go queues the song again (`seekSong`).
+        engineRuns(null);
         engine
           .scrub(at, grainOf(s.segments, at))
           .catch(() => {

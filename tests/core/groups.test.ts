@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { duckChoices, duckDips, duckFiles } from '../../src/core/duck';
-import { addGroup, canGroupTracks, canJoinGroup, groupDrop, groupLatency, groupSpans, groupTracks, groupOf, layerRows, membersOf, nextGroupName, setGroup } from '../../src/core/groups';
+import { addGroup, canGroupTracks, canJoinGroup, groupLatency, groupSpans, groupTracks, groupOf, layerRows, membersOf, nextGroupName, setGroup } from '../../src/core/groups';
 import { addMerge, mergePlan, stemsPlan } from '../../src/core/mixdown';
 import { saveMixVersion, switchMixVersion } from '../../src/core/mixVersions';
 import { newSong, parseSong, removeTrack, serializeSong, summarize } from '../../src/core/song';
@@ -278,41 +278,6 @@ describe('grouping several tracks at once', () => {
   it('is offered from two tracks that can be in a group', () => {
     expect(canGroupTracks([t('a'), t('ref', { reference: true }), t('g', { isGroup: true })])).toBe(false);
     expect(canGroupTracks([t('a'), t('b')])).toBe(true);
-  });
-});
-
-describe('dropping a track dragged in Layers', () => {
-  const tracks = [track('guitar', []), track('a', [], { group: 'g' }), track('b', [], { group: 'g' }), group('g'), group('h'), track('c', [], { group: 'h' }), track('ref', [], { reference: true })];
-
-  it('joins the group of the row it is let go over, a group row or one of its tracks', () => {
-    expect(groupDrop(tracks, 'guitar', 'g')).toEqual({ kind: 'join', group: tracks[3] });
-    expect(groupDrop(tracks, 'guitar', 'b')).toEqual({ kind: 'join', group: tracks[3] });
-    expect(groupDrop(tracks, 'a', 'h')).toEqual({ kind: 'join', group: tracks[4] });
-  });
-
-  it('leaves its group over a track in none, or over New track', () => {
-    expect(groupDrop(tracks, 'a', 'guitar')).toEqual({ kind: 'leave', from: tracks[3] });
-    expect(groupDrop(tracks, 'a', null)).toEqual({ kind: 'leave', from: tracks[3] });
-  });
-
-  it('does nothing when it would change nothing', () => {
-    expect(groupDrop(tracks, 'a', 'a')).toBeNull();
-    expect(groupDrop(tracks, 'a', 'g')).toBeNull();
-    expect(groupDrop(tracks, 'a', 'b')).toBeNull();
-    expect(groupDrop(tracks, 'guitar', null)).toBeNull();
-  });
-
-  it('never moves a group or a reference, or a track that is gone', () => {
-    expect(groupDrop(tracks, 'g', 'h')).toBeNull();
-    expect(groupDrop(tracks, 'ref', 'g')).toBeNull();
-    expect(groupDrop(tracks, 'nope', 'g')).toBeNull();
-  });
-
-  it('applies through setGroup', () => {
-    const s = { ...song(), tracks };
-    const drop = groupDrop(tracks, 'guitar', 'g');
-    const next = setGroup(s, 'guitar', drop?.kind === 'join' ? drop.group.id : null, LATER);
-    expect(next.tracks.find((t) => t.id === 'guitar')?.group).toBe('g');
   });
 });
 

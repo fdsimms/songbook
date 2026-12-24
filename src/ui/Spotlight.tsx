@@ -507,17 +507,18 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
 
   // A change with its value runs here and the sheet stays, so its row can say what changed, with Undo.
   const runOffer = (offer: CommandOffer) => {
-    const { changes, done, undo } = offer;
-    if (!values || !changes || !done || !undo) return;
-    values.apply(changes);
-    remember(query);
-    setReceipt({
-      id: offer.id,
-      ...done,
-      undo: () => {
-        values.apply(undo);
-        setReceipt(null);
-      },
+    const { changes, done } = offer;
+    if (!values || !changes || !done) return;
+    values.apply(offer, (undo) => {
+      remember(query);
+      setReceipt({
+        id: offer.id,
+        ...done,
+        undo: () => {
+          undo();
+          setReceipt(null);
+        },
+      });
     });
   };
 

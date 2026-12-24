@@ -1,7 +1,9 @@
 import { Platform } from 'react-native';
-import { applyOffer } from '../core/commands';
+import { applyOffer, type CommandOffer } from '../core/commands';
+import { reverse } from '../core/history';
 import type { SongTarget } from '../core/songSearch';
 import type { Song } from '../core/types';
+import { askRecordings } from './askRecordings';
 import { useCommands } from './commands';
 import type { Change } from './useSong';
 
@@ -31,7 +33,7 @@ export function useSongCommands({
   change: Change;
   /** The song screen is on top and nothing is being recorded or saved. */
   active: boolean;
-  /** Playing or recording: Play becomes Stop, and Record a take isn't offered (its key stops instead). */
+  /** Playing: Play becomes Stop. Record a take stops what plays first, as its button does. */
   playing: boolean;
   playOrStop: () => void;
   recordTake: () => void;
@@ -53,13 +55,13 @@ export function useSongCommands({
     const name = section.name.trim() || 'section';
     return [
       { id: `section-loop:${section.id}`, title: `Loop the ${name}`, subtitle: 'Plays it over and over', keywords: ['loop', 'repeat', 'practice', 'section'], run: () => open({ tab: 'layers', open: { kind: 'section', id: section.id, loop: true } }) },
-      ...(playing ? [] : [{ id: `section-play:${section.id}`, title: `Play from the ${name}`, keywords: ['play', 'start', 'section'], run: () => playFrom(section.start) }]),
+      { id: `section-play:${section.id}`, title: `Play from the ${name}`, keywords: ['play', 'start', 'section'], run: () => playFrom(section.start) },
     ];
   });
   useCommands(
     [
       { id: 'song-play', title: playing ? 'Stop' : 'Play the song', keywords: ['play', 'listen', 'start', 'stop', 'pause'], key: { input: ' ', title: 'Play or stop' }, run: playOrStop },
-      ...(playing ? [] : [{ id: 'song-record', title: 'Record a take', keywords: ['record', 'sing', 'take', 'new take'], key: { input: 'r', modifiers: ['command' as const], title: 'Record a take' }, run: recordTake }]),
+      { id: 'song-record', title: 'Record a take', keywords: ['record', 'sing', 'take', 'new take'], key: { input: 'r', modifiers: ['command'], title: 'Record a take' }, run: recordTake },
       { id: 'song-practice', title: 'Speed and key', subtitle: 'Practice it slower or in another key', keywords: ['slow', 'slower', 'faster', 'transpose', 'pitch', 'practice'], run: openPractice },
       { id: 'song-tuner', title: 'Tuner', keywords: ['tune', 'guitar', 'pitch'], run: openTuner },
       { id: 'song-perform', title: 'Perform', keywords: ['stage', 'live', 'gig', 'teleprompter', 'full screen'], run: perform },
@@ -71,7 +73,30 @@ export function useSongCommands({
     ],
     {
       active: active && !!song,
-      values: song ? { song, apply: (changes) => change((s) => applyOffer(s, changes, new Date())), open } : null,
+      values: song ? { song, apply: (offer, applied) => runOffer(song, change, offer, applied), open } : null,
     },
   );
+}
+
+/**
+ * Makes a typed change ("tempo 92") and says how to take it back. A tempo asks about the recordings first
+ * (`askRecordings`), and its Undo reverses all it moved (`reverse`) rather than setting the old tempo, which
+ * would leave a recording cut short where two came to overlap.
+ */
+function runOffer(song: Song, change: Change, { changes, undo }: CommandOffer, applied: (undo: () => void) => void) {
+  if (!changes || !undo) return;
+  if ('track' in changes || changes.bpm === undefined) {
+    change((s) => applyOffer(s, changes, 'stay', new Date()));
+    return applied(() => change((s) => applyOffer(s, undo, 'stay', new Date())));
+  }
+  askRecordings(song, changes.bpm, (recordings) => {
+    let before = song;
+    let after = song;
+    change((s) => {
+      before = s;
+      after = applyOffer(s, changes, recordings, new Date());
+      return after;
+    });
+    applied(() => change((s) => reverse(after, before, s, new Date())));
+  });
 }

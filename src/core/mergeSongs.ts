@@ -51,7 +51,7 @@ export function mergeSongs(into: Song, from: Song, now: Date): Song {
  */
 function tracksToBring(into: Song, from: Song, now: Date): { tracks: Track[]; idOf: (id: string) => string } {
   const there = new Map(into.tracks.map((t) => [t.id, t]));
-  const content = (t: Track) => JSON.stringify({ ...t, name: '', solo: false });
+  const content = (t: Track) => JSON.stringify({ ...t, name: '', solo: false, color: undefined });
   const bringing = from.tracks.filter((t) => !there.has(t.id) || content(there.get(t.id)!) !== content(t));
   const ids = new Map(bringing.filter((t) => there.has(t.id)).map((t) => [t.id, newId(now)]));
   const idOf = (id: string) => ids.get(id) ?? id;
@@ -59,8 +59,9 @@ function tracksToBring(into: Song, from: Song, now: Date): { tracks: Track[]; id
   const tracks = bringing.map((t): Track => {
     const name = freeName(t.name, names);
     names.add(name);
-    // A track soloed in the other song would silence every track already here.
-    const own: Track = { ...t, id: idOf(t.id), name, solo: false, ...(t.group ? { group: idOf(t.group) } : {}), ...(t.duck ? { duck: { ...t.duck, under: idOf(t.duck.under) } } : {}) };
+    // A track soloed in the other song would silence every track already here, and its color is one of that song's.
+    const { color: _theirs, ...rest } = t;
+    const own: Track = { ...rest, id: idOf(t.id), name, solo: false, ...(t.group ? { group: idOf(t.group) } : {}), ...(t.duck ? { duck: { ...t.duck, under: idOf(t.duck.under) } } : {}) };
     // Its clips can be on both tracks too, and a clip is found by its id alone.
     return ids.has(t.id) ? { ...own, clips: t.clips.map((c) => ({ ...c, id: newId(now) })), ...(t.lanes ? { lanes: t.lanes.map((c) => ({ ...c, id: newId(now) })) } : {}) } : own;
   });

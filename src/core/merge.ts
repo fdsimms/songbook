@@ -65,7 +65,8 @@ const keepsNone: Keeps<unknown> = () => false;
  * effect) goes with the track, and one changed here stays, as for every list.
  */
 const keptTrack: Keeps<Track> = (base, kept, side) => {
-  if (side === 'ours') return !same(kept, base);
+  // Its color isn't a change of its own: putting the tracks in another order gives every one its color (src/core/trackOrder.ts).
+  if (side === 'ours') return !same({ ...kept, color: undefined }, { ...base, color: undefined });
   const before = new Set([...base.clips, ...(base.lanes ?? []), ...(base.notes?.notes ?? [])].map((c) => c.id));
   return [...kept.clips, ...(kept.lanes ?? []), ...(kept.notes?.notes ?? [])].some((c) => !before.has(c.id));
 };
@@ -91,6 +92,31 @@ function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeIte
     else if (inTheirs && inBase && keeps(inBase, inTheirs, 'theirs')) out.push(inTheirs);
   }
   return out;
+}
+
+/**
+ * `merged` (from `mergeList`) in the order of the side that moved things since `base`, ours when both did: for a
+ * list the person orders, the tracks. What only the other side has goes after what it follows there, so a
+ * track duplicated on one device lands under its original while the other moved something else.
+ */
+function mergeOrder<T extends WithId>(base: readonly T[], ours: readonly T[], theirs: readonly T[], merged: readonly T[]): T[] {
+  const moved = (side: readonly T[]) => {
+    const both = (a: readonly T[], b: readonly T[]) => a.map((x) => x.id).filter((id) => b.some((y) => y.id === id));
+    return both(side, base).join('\n') !== both(base, side).join('\n');
+  };
+  const [lead, other] = !moved(ours) && moved(theirs) ? [theirs, ours] : [ours, theirs];
+  const left = new Map(merged.map((x) => [x.id, x]));
+  const order = lead.map((x) => x.id).filter((id) => left.has(id));
+  const isNew = (id: string) => !base.some((x) => x.id === id);
+  other.forEach((x, i) => {
+    if (!left.has(x.id) || order.includes(x.id)) return;
+    const after = other.slice(0, i).reverse().find((y) => order.includes(y.id));
+    let at = after ? order.indexOf(after.id) + 1 : 0;
+    // Both added something in the same place: the leading side's comes first.
+    while (at < order.length && isNew(order[at]) && lead.some((y) => y.id === order[at])) at++;
+    order.splice(at, 0, x.id);
+  });
+  return order.map((id) => left.get(id)!);
 }
 
 export function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof T)[]): T {
@@ -248,7 +274,7 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
     else delete take.marks;
     return take;
   }, keepsNone).filter((t) => !newlyDeleted.has(t.id));
-  merged.tracks = mergeList(base.tracks, ours.tracks, theirs.tracks, mergeTrack, keptTrack);
+  merged.tracks = mergeOrder(base.tracks, ours.tracks, theirs.tracks, mergeList(base.tracks, ours.tracks, theirs.tracks, mergeTrack, keptTrack));
   // A clip whose take was removed on the other side goes with it.
   const takeIds = new Set(merged.takes.map((t) => t.id));
   // Takes deleted on either device are both kept for putting back; one put back is no longer deleted.

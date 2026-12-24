@@ -17,6 +17,11 @@ export function isMadeTrack(track: Pick<Track, 'drums' | 'notes'>): boolean {
   return !!track.drums || !!track.notes;
 }
 
+/** Whether a track's clips are the person's own recordings: not made from beats or notes, not a reference (someone else's), and not a group, which has none. */
+export function holdsRecordings(track: Pick<Track, 'drums' | 'notes' | 'reference' | 'isGroup'>): boolean {
+  return !isMadeTrack(track) && !track.reference && !track.isGroup;
+}
+
 /**
  * How much of the track's made sound the song plays: from the sound's start to the end of the song's bars and their ring-out,
  * which is the furthest a window can reach. A sound made before `Take.played` is the whole of its one clip.
@@ -78,7 +83,8 @@ export function madeTake(id: string, file: string, name: string, duration: numbe
 // `played` is the sound's reach (`playedOf`) before the change; each says what it is after (`playedOpened`,
 // `playedClosed`), so a window that reached the end is still known to (`rebindMade`).
 
-const windowAt = (clip: Clip, start: number, end: number): Clip => trimEnd({ ...clip, start, offset: start }, { duration: Infinity }, end - start - clip.length);
+/** `clip` as a window from `start` to `end`. */
+export const windowAt = (clip: Clip, start: number, end: number): Clip => trimEnd({ ...clip, start, offset: start }, { duration: Infinity }, end - start - clip.length);
 
 /** How far the sound reaches once a gap of `seconds` opens at `at`. */
 export function playedOpened(played: number, at: number, seconds: number): number {

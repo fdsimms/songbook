@@ -38,8 +38,8 @@ import { useMetronomeButton } from './useMetronomeButton';
  * `useWideScale()` where it's used, or the larger text fills boxes drawn for the smaller.
  */
 export const DESK_TOOLBAR_H = 52;
-/** The status bar's least height, which `DeskFrame` holds while the song loads. */
-const DESK_STATUS_MIN_H = 34;
+/** The status bar's least height, which `DeskFrame` holds while the song loads: the playhead's steps set it, and they go while recording. */
+const DESK_STATUS_MIN_H = 36;
 const BUTTON = 32;
 /** The song's tile beside its name. */
 const TILE = 28;
@@ -258,7 +258,7 @@ export function DeskToolbar({
             recording={recording}
             diameter={BUTTON}
             label={recording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
-            disabled={(running && !recording) || !transport.available}
+            disabled={!transport.available}
             onPress={() => (recording ? void transport.stop() : onRecord())}
           />
           <ToolButton
@@ -318,7 +318,7 @@ export function DeskToolbar({
 
 /**
  * The status bar along the bottom: what a recording goes onto and the loop, with the steps that move the
- * playhead a beat or a bar (`canStepPlayhead`); the level meter while recording, the mix's while playing.
+ * playhead a beat or a bar (`canMovePlayhead`); the level meter while recording, the mix's while playing.
  */
 export function DeskStatus({ song, change, transport, view, armedName }: { song: Song; change: Change; transport: Transport; view: 'takes' | 'layers'; armedName: string }) {
   const c = useColors();

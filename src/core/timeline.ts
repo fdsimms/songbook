@@ -108,6 +108,15 @@ export function mixLength(song: Song): number {
   return out;
 }
 
+/**
+ * Where playing the song stops: once its last clip has ended and what rings on after it has died away, which is
+ * where Share mix ends too (`mixLength`), so an ending is heard as it will be shared. The timeline, its bars and
+ * the click still end with the last clip (`songLength`).
+ */
+export function playbackEnd(song: Song): number {
+  return Math.max(songLength(song), mixLength(song));
+}
+
 /** One clip as the engine plays it: which file, where on the timeline, which part of the file. */
 export interface ScheduledClip {
   trackId: string;
@@ -214,11 +223,6 @@ function withFadesFitted(clip: Clip): Clip {
   if (fadeIn > 0) out.fadeIn = fadeIn;
   if (fadeOut > 0) out.fadeOut = fadeOut;
   return out;
-}
-
-/** A copy of the clip, with the id `id`, that starts where the clip ends: the same part of the same take, fades and volume. */
-export function duplicateClip(clip: Clip, id: string): Clip {
-  return { ...clip, id, start: clip.start + clip.length };
 }
 
 /** Sets how long the clip fades in (`edge` 'in') or out, in seconds, within what the clip has room for. */
@@ -500,12 +504,21 @@ export function scrollToKeep(anchorSeconds: number, anchorX: number, pps: number
 }
 
 /**
- * How far to move something that is at `at` seconds, dragged by `by`, so it lands on the nearest point of
+ * How far to move an edge that is at `at` seconds, dragged by `by`, so it lands on the nearest point of
  * `grid` (Snap's value on the song's grid, `snapGridFor`). Without a grid (Snap off, or no tempo) `by` comes
  * back as it was. Never moves it before 0.
  */
 export function snapBy(at: number, by: number, grid: SnapGrid | null): number {
   return grid ? snapPoint(at + by, grid) - at : by;
+}
+
+/**
+ * How far to move a clip that starts at `at` and was dragged by `by`: whole steps of `grid`, so a clip that comes
+ * in just before the beat, or a little behind it, still does where it lands. Move to playhead (with the playhead on
+ * a line) is what puts a clip right on one. Without a grid `by` comes back as it was. Never moves it before 0.
+ */
+export function snapMove(at: number, by: number, grid: SnapGrid | null): number {
+  return grid ? Math.max(-at, Math.round(by / grid.step) * grid.step) : by;
 }
 
 /**

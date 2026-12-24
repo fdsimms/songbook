@@ -180,6 +180,24 @@ describe('writing', () => {
     expect((await library.loadSong(id))?.tracks.find((t) => t.notes)?.notes?.notes[0].start).toBeCloseTo(1);
   });
 
+  it('has to be told what a new tempo does with the recordings, when it makes a difference', async () => {
+    const { ctx, id, library } = await setup();
+    const loaded = (await library.loadSong(id))!;
+    const placed = takeToNewTrack({ ...loaded, bpm: 120, beatsPerBar: 4 }, 't1', NOW);
+    const at4 = { ...placed, tracks: placed.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => ({ ...c, start: 4 })) })) };
+    await library.saveSong(at4, loaded);
+    const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });
+    const start = async () => (await library.loadSong(id))!.tracks[0].clips[0].start;
+    await expect(run({ bpm: 100 })).rejects.toThrow('recordings: "move" or "stay"');
+    await run({ bpm: 100, recordings: 'stay' });
+    expect(await start()).toBe(4);
+    await run({ bpm: 120, recordings: 'stay' });
+    await run({ bpm: 100, recordings: 'move' });
+    expect(await start()).toBeCloseTo(4.8);
+    await expect(run({ recordings: 'move' })).rejects.toThrow('only goes with a new tempo');
+    await expect(run({ bpm: 90, recordings: 'yes' })).rejects.toThrow('has to be "move" or "stay"');
+  });
+
   it("sets a cover's artist and original key, and refuses them on a song that isn't a cover", async () => {
     const { ctx, id, library } = await setup();
     const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });

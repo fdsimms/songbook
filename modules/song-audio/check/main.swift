@@ -9,6 +9,8 @@ import CoreMIDI
 // then plays notes through an instrument as another app's is (Instrument.swift), into a file and live, and checks what a plugin is told of the song's tempo (PluginClock.swift);
 // then plays drum hits (Hits.swift) and fails when one is late, cut off by the next or doesn't end;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
+// then changes what plays while it plays, as an edit does (ClipPlayer.swift, Clicks.swift), and fails when a clip that stays stops, the
+// one taken away is still heard, or the clicks don't change over; and passes samples through the live monitor's ring (LiveMonitor.swift);
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
@@ -303,6 +305,138 @@ func playerThroughRewires() throws {
 do { try playerThroughRewires() } catch {
   print("FAIL a clip playing through rewires: \(error)")
   failed = true
+}
+
+// An edit made while the song plays (`rearrange`, ClipPlayer.swift): a clip's player wired in and started on a
+// running engine, the one it replaces turned down by its gain stage and taken off, and a third that plays on
+// through it all. Each is a steady level, so what's heard says who is playing.
+func clipsChangedWhilePlaying() throws {
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+  try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 480)
+  let mixer = AVAudioMixerNode()
+  engine.attach(mixer)
+  engine.connect(mixer, to: engine.mainMixerNode, format: format)
+  func clip(_ level: Float) -> (AVAudioPlayerNode, AVAudioUnitEQ?) {
+    let player = AVAudioPlayerNode()
+    engine.attach(player)
+    let stage = clipGainStage(1, engine: engine, live: true)
+    connectClip(player, through: stage, to: mixer, format: format, engine: engine)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48000)!
+    buffer.frameLength = 48000
+    for n in 0..<48000 { buffer.floatChannelData![0][n] = level }
+    player.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
+    return (player, stage)
+  }
+  let stays = clip(0.1), goes = clip(0.2)
+  try engine.start()
+  stays.0.play()
+  goes.0.play()
+  let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 480)!
+  func heard(after frames: Int) throws -> Double {
+    for _ in 0..<(frames / 480) { _ = try engine.renderOffline(480, to: buffer) }
+    return Double(buffer.floatChannelData![0][240])
+  }
+  func say(_ what: String, _ level: Double, _ wanted: Double) {
+    let ok = abs(level - wanted) < 0.01
+    print("\(ok ? "ok  " : "FAIL") changed while playing, \(what): level \(String(format: "%.3f", level)), should be \(wanted)")
+    if !ok { failed = true }
+  }
+  say("before", try heard(after: 4800), 0.3)
+  let comes = clip(0.4)
+  // Two tenths of a second on, as a change is made a little ahead.
+  comes.0.play(at: AVAudioTime(sampleTime: engine.manualRenderingSampleTime + 9600, atRate: 48000))
+  say("with the new clip waiting", try heard(after: 4800), 0.3)
+  ClipLeaving.turn(goes.0, goes.1, level: 0, left: 0.5)
+  say("with the old one half gone", try heard(after: 960), 0.2)
+  ClipLeaving.turn(goes.0, goes.1, level: 0, left: 0)
+  say("with the old one gone", try heard(after: 960), 0.1)
+  say("with the new one started", try heard(after: 4800), 0.5)
+  ClipLeaving(player: goes.0, stage: goes.1).detach(from: engine)
+  say("with the old one taken off", try heard(after: 4800), 0.5)
+  engine.stop()
+}
+do { try clipsChangedWhilePlaying() } catch {
+  print("FAIL changed while playing: \(error)")
+  failed = true
+}
+
+// The metronome's clicks changed while they play (Clicks.swift): four a second, then two of its own later on.
+func clicksChangedWhilePlaying() throws {
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+  try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 480)
+  let clicks = ClickTrack()
+  clicks.prepare(engine: engine, into: engine.mainMixerNode, rate: 48000)
+  try engine.start()
+  let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 480)!
+  var samples: [Float] = []
+  func render(to seconds: Double) throws {
+    while Double(samples.count) < seconds * 48000 {
+      _ = try engine.renderOffline(480, to: buffer)
+      for n in 0..<Int(buffer.frameLength) { samples.append(buffer.floatChannelData![0][n]) }
+    }
+  }
+  clicks.start((0..<8).map { Click(time: Double($0) * 0.25, accent: $0 % 4 == 0, medium: false) }, from: 0, at: AVAudioTime(sampleTime: 0, atRate: 48000))
+  try render(to: 0.3)
+  let host = AVAudioTime.seconds(forHostTime: mach_absolute_time()) + 0.05
+  clicks.change(to: [0.25, 0.6, 0.9].map { Click(time: $0, accent: false, medium: false) }, from: 0.4, at: AVAudioTime(sampleTime: 19200, atRate: 48000), host: host)
+  try render(to: 0.4)
+  // Past the moment on the host clock, which is what the old clicks go quiet by.
+  RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+  try render(to: 1.2)
+  for (time, wanted) in [(0.0, true), (0.25, true), (0.5, false), (0.6, true), (0.75, false), (0.9, true), (1.0, false)] {
+    let from = Int(time * 48000)
+    let peak = samples[from..<(from + 1920)].map(abs).max() ?? 0
+    let ok = (peak > 0.1) == wanted && (wanted || peak < 0.001)
+    print("\(ok ? "ok  " : "FAIL") clicks changed while playing, at \(time) s: peak \(String(format: "%.3f", peak)), \(wanted ? "a click" : "none") expected")
+    if !ok { failed = true }
+  }
+  engine.stop()
+}
+do { try clicksChangedWhilePlaying() } catch {
+  print("FAIL clicks changed while playing: \(error)")
+  failed = true
+}
+
+// The live monitor's ring (LiveMonitor.swift): what goes in comes out in order, silent before there's a buffer and once it runs dry, and caught up when it falls behind.
+do {
+  let ring = MonitorRing(channels: 1, size: 2048, most: 512)
+  var next: Float = 1
+  func write(_ frames: Int) {
+    let samples = (0..<frames).map { next + Float($0) }
+    next += Float(frames)
+    samples.withUnsafeBufferPointer { from in ring.write(frames) { _ in from.baseAddress } }
+  }
+  func read(_ frames: Int) -> [Float] {
+    var out = [Float](repeating: -1, count: frames)
+    out.withUnsafeMutableBufferPointer { to in ring.read(frames) { _ in to.baseAddress } }
+    return out
+  }
+  func say(_ what: String, _ ok: Bool) {
+    print("\(ok ? "ok  " : "FAIL") live monitor, \(what)")
+    if !ok { failed = true }
+  }
+  say("silent before anything is sung", read(256).allSatisfy { $0 == 0 })
+  write(128)
+  say("silent until there's a whole buffer", read(256).allSatisfy { $0 == 0 })
+  write(128)
+  let first = read(256)
+  say("then plays it from the start", first.first == 1 && first.last == 256)
+  var inOrder = true
+  var last: Float = 256
+  for _ in 0..<40 {
+    write(256)
+    for v in read(256) {
+      if v != last + 1 { inOrder = false }
+      last = v
+    }
+  }
+  say("and goes on in order round the ring", inOrder)
+  for _ in 0..<6 { write(256) }
+  let caught = read(256)
+  say("catches up when it falls behind", caught.last == next - 1)
+  say("silent once it runs dry", read(256).allSatisfy { $0 == 0 })
 }
 
 // A fitted version (Stretch.swift): a 440 Hz tone that starts 0.25 s into a recording written as the app

@@ -177,6 +177,8 @@ export interface Track {
   isGroup?: true;
   /** The id of the group this track plays through (src/core/groups.ts `groupOf`). Absent is none: it plays straight into the mix. */
   group?: string;
+  /** Which of the palette's colors it has, counted from 0 and round again past the last (src/core/trackOrder.ts `trackColorIndexes`). Absent is by its place in the song, until the tracks are first put in another order. */
+  color?: number;
 }
 
 /** Turning a track down under another: `under` is that track's id, `db` how far down (src/core/duck.ts). */
@@ -942,6 +944,8 @@ export interface Settings {
   snapToGrid: boolean;
   /** What Snap puts things on: a bar, a beat or a note value (src/core/grid.ts). */
   snapValue: SnapValue;
+  /** A clip moved or copied takes what its track's lines (volume, pan, sends, effects) do over it along (src/core/clipLines.ts). */
+  linesFollowClips: boolean;
   /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
   trackWidth: 'narrow' | 'wide' | null;
   /** How tall the rows on Layers are: pinched up and down on the timeline (src/core/trackHeight.ts). */

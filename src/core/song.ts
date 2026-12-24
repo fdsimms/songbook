@@ -1,4 +1,5 @@
 import { markEqs } from './eq';
+import { gridRefusal, withGrid, type RecordingsOnGrid } from './gridChange';
 import { newId } from './id';
 import { barOneOf, parseBarOne } from './grid';
 import { beatUnitOf, defaultGrouping, feltBeats, UNITS } from './timeSignature';
@@ -10,7 +11,7 @@ import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
 import { parseStreamReference } from './streamReference';
 import { parseDrums, withoutUnusedMade } from './drums';
-import { MIN_NOTE_LENGTH, parseNoteTrack } from './noteTrack';
+import { parseNoteTrack } from './noteTrack';
 import { parseTab } from './tab';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
@@ -82,10 +83,16 @@ function touched(song: Song, now: Date): Song {
   return { ...song, updatedAt: now.toISOString() };
 }
 
+/**
+ * The song with its own details changed. A change of tempo or bar 1 moves what's on the beats with the bars
+ * (`withGrid`, src/core/gridChange.ts); recordings only go with them when `recordings` is 'move', which a screen
+ * asks about first where it makes a difference (`asksAboutRecordings`).
+ */
 export function editSong(
   song: Song,
   changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'barOne' | 'dottedClick' | 'countInBars' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
+  recordings: RecordingsOnGrid = 'stay',
 ): Song {
   const next = { ...song, ...changes };
   // A title the person never wrote (a new song's made-up name, "Untitled song", or the first line as it was a moment ago)
@@ -128,10 +135,15 @@ export function editSong(
     if (at === null) delete next.barOne;
     else next.barOne = at;
   }
-  // Going from one tempo to another, or moving bar 1, moves what's written on the beats with it (`withGrid`),
-  // unless that would put a note before the song's start (`gridRefusal`): then nothing changes.
+  // Going from one tempo to another, or moving bar 1, moves what's on the beats with it (`withGrid`,
+  // src/core/gridChange.ts), unless that would put a note before the song's start (`gridRefusal`): then nothing changes.
   if (('bpm' in changes || 'barOne' in changes) && gridRefusal(song, changes)) return song;
-  if ('bpm' in changes || 'barOne' in changes) next.tracks = withGrid(song, 'bpm' in changes ? (changes.bpm ?? null) : song.bpm, barOneOf(next)).tracks;
+  if ('bpm' in changes || 'barOne' in changes) {
+    const moved = withGrid(song, 'bpm' in changes ? (changes.bpm ?? null) : song.bpm, barOneOf(next), recordings, newId);
+    Object.assign(next, { tracks: moved.tracks, sections: moved.sections, takes: moved.takes });
+    if (moved.mixVersions) next.mixVersions = moved.mixVersions;
+    if (moved.deletedTakes) next.deletedTakes = moved.deletedTakes;
+  }
   // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
   if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
   // A new time signature keeps the pulse the song is felt in: 6/8 at 150 dotted quarters (450 eighths stored)
@@ -153,79 +165,8 @@ export function meterTempo(from: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>,
 }
 
 /**
- * The song at `bpm` beats a minute (null for none). A Keys track's notes and a track's tab are kept in seconds,
- * so going from one tempo to another moves them with it: every start and length is scaled by old / new around
- * bar 1, so a note on bar 3 beat 2 stays there, as a Drums track's beats (counted in steps) do. Setting a first
- * tempo, or clearing one, leaves them where they are, since they weren't written on a tempo's beats. Recordings
- * (clips) never move: they're sound, played where they were put. `editSong` calls this for every tempo change,
- * so Song details, Tap tempo, Work out tempo, "tempo 92" and the MCP all move the notes the same way.
- */
-export function withTempo(song: Song, bpm: number | null): Song {
-  return withGrid(song, bpm, barOneOf(song));
-}
-
-/**
- * The song at `bpm` with bar 1 at `barOne` seconds (src/core/grid.ts). Like a tempo change (`withTempo`), moving
- * bar 1 keeps a Keys track's notes and a track's tab on the beats they were written on: each keeps its place in
- * beats from bar 1, so they move by as much as bar 1 did (never to before the song's start). Only while the song
- * has a tempo before and after, since without one they weren't written on beats. Recordings never move.
- */
-export function withGrid(song: Song, bpm: number | null, barOne: number): Song {
-  const from = barOneOf(song);
-  const at = parseBarOne(barOne) ?? 0;
-  const out: Song = { ...song, bpm };
-  if (at > 0) out.barOne = at;
-  else delete out.barOne;
-  if (!song.bpm || !bpm || (bpm === song.bpm && at === from)) return song.bpm === bpm && at === from ? song : out;
-  const k = song.bpm / bpm;
-  // `editSong` refuses a change that would put a note before the song's start (`gridRefusal`), so this only
-  // keeps a direct caller from writing a negative time.
-  const moved = (t: number) => Math.max(0, gridMove(from, at, k)(t));
-  out.tracks = song.tracks.map((t) => {
-    if (!t.notes?.notes.length && !t.tab?.notes.length) return t;
-    const changed = { ...t };
-    if (t.notes) changed.notes = { ...t.notes, notes: t.notes.notes.map((n) => ({ ...n, start: moved(n.start), length: Math.max(MIN_NOTE_LENGTH, n.length * k) })) };
-    if (t.tab) changed.tab = { ...t.tab, notes: t.tab.notes.map((n) => ({ ...n, start: moved(n.start) })) };
-    return changed;
-  });
-  return out;
-}
-
-/** Where a time written on the beats goes when bar 1 moves from `from` to `at` and each beat lasts `k` times as long. */
-function gridMove(from: number, at: number, k: number): (t: number) => number {
-  return (t) => at + (t - from) * k;
-}
-
-/** A time this far before the song's start is rounding, not a note moved off the start. */
-const BEFORE_START = 1e-6;
-
-/**
- * Why the song can't go to the tempo and bar 1 in `changes` (either, or both), or null when it can: moving the
- * Keys notes and tab with the beats (`withGrid`) would put some before the song's start, where they couldn't
- * be played or seen, and putting them all at the start would stack them. A pickup written before bar 1 is what
- * gets there, when bar 1 moves earlier or the tempo slows. `editSong` leaves the song as it is for such a
- * change, and every place a tempo or bar 1 is set says this instead.
- */
-export function gridRefusal(song: Pick<Song, 'bpm' | 'barOne' | 'tracks'>, changes: Partial<Pick<Song, 'bpm' | 'barOne'>>): string | null {
-  const bpm = 'bpm' in changes ? (changes.bpm ?? null) : song.bpm;
-  const from = barOneOf(song);
-  const at = 'barOne' in changes ? (parseBarOne(changes.barOne) ?? 0) : from;
-  if (!song.bpm || !bpm || (bpm === song.bpm && at === from)) return null;
-  const moved = gridMove(from, at, song.bpm / bpm);
-  const early = (ts: readonly number[]) => ts.filter((t) => moved(t) < -BEFORE_START).length;
-  const keys = early(song.tracks.flatMap((t) => (t.notes?.notes ?? []).map((n) => n.start)));
-  const tab = early(song.tracks.flatMap((t) => (t.tab?.notes ?? []).map((n) => n.start)));
-  if (keys === 0 && tab === 0) return null;
-  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-  const what = [keys ? count(keys, 'Keys note') : '', tab ? count(tab, 'tab note') : ''].filter(Boolean).join(' and ');
-  return 'barOne' in changes && at !== from
-    ? `Moving bar 1 there would put ${what} before the song starts. Move them first, or pick a later spot.`
-    : `That tempo would put ${what} before the song starts. Move them first, or pick a faster tempo.`;
-}
-
-/**
  * What the tempo field saves once it's left (typing is held until then, so "92" typed over "120" isn't
- * saved as 9, then 92, each moving the notes, `withTempo`): a blank field clears the tempo, and a tempo in
+ * saved as 9, then 92, each moving the notes, `withGrid`): a blank field clears the tempo, and a tempo in
  * range is saved, counted as the person counts it (dotted quarters in 6/8, src/core/timeline.ts `typedTempo`);
  * null for text that isn't one, which the field refuses inline and doesn't save.
  */
@@ -690,6 +631,7 @@ export function parseSong(text: string): Song {
             .filter((c) => c.id && takeIds.has(c.takeId)),
       ...(t.isGroup === true ? { isGroup: true as const } : {}),
       ...(t.isGroup !== true && str(t.group) ? { group: str(t.group) } : {}),
+      ...(Number.isInteger(t.color) && (t.color as number) >= 0 ? { color: t.color as number } : {}),
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
       ...parseSend(t.songReverbSend),

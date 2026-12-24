@@ -224,9 +224,13 @@ training share it (`engineOwner.ts`): a change to how one loads or plays is chec
 others, and state one sets is reset on `load`. A new way to play a song plays the timeline's clips,
 not the raw file, with its own settings (no metronome unless asked). A control that changes what's
 heard works while the song plays, without stopping it or leaving a gap; disabling it instead is the
-owner's call. A player disconnected for an
-instant goes silent for good, so graph changes while the engine runs go through `LiveWiring.swift`
-and `check/main.swift`.
+owner's call. An edit to the song while it plays goes through `changeRun` (src/state/runs.ts):
+`rearranged` and `clickChange` (src/core/run.ts) say which clips go on as they are, which start afresh
+and when, and the engine only does that, so an edit to one clip is never heard on another. Only
+recording locks the timeline, and what renders (Merge, Share mix, Check the mix) waits for Stop. A
+player disconnected for an instant goes silent for good, so graph changes while the engine runs go
+through `LiveWiring.swift` and `check/main.swift`, and recording that joins a playing song opens the
+microphone on an engine of its own (`LiveMonitor.swift`) instead of rewiring the one playing.
 
 **After an `await`, check the result still belongs where it's about to be written.** A song screen
 can close while a recording is being moved into place; `useTransport` reads the song through a ref
