@@ -131,10 +131,10 @@ export const RELEASE_LABEL: Record<CompressionRelease, string> = { short: 'Short
 const ATTACK_TIME: Record<CompressionAttack, number> = { fast: 0.001, medium: 0.005, slow: 0.03 };
 const RELEASE_TIME: Record<CompressionRelease, number> = { short: 0.06, medium: 0.15, long: 0.5 };
 
-/** Where "Starts turning down at" can be set by hand, in dB under full scale (what Apple's compressor takes, up to 0). */
+/** Where Starts at can be set by hand, in dB under full scale (what Apple's compressor takes, up to 0). */
 export const COMPRESSION_LOWEST = -40;
 export const COMPRESSION_HIGHEST = 0;
-/** The most "Turn it back up" can be set to by hand, in dB. */
+/** The most Turned up can be set to by hand, in dB. */
 export const MAKEUP_MOST = 20;
 
 type Compression = TrackEffects['compression'];
@@ -179,13 +179,6 @@ export function makeupLabel(db: number): string {
   return r > 0 ? `+${r.toFixed(1)} dB` : '0 dB';
 }
 
-/** What the compression's folded More controls say: each setting, and whether Amount or a hand set it. */
-export function compressionSummary(c: Compression): string {
-  const start = `Starts at ${thresholdLabel(compressionThreshold(c))}, set by ${c.threshold === undefined ? 'Amount' : 'hand'}.`;
-  const up = c.makeup === undefined ? 'Turned back up by what it took off.' : `Turned back up by ${makeupLabel(c.makeup)}, set by hand.`;
-  return `${start} ${up} Attack: ${ATTACK_LABEL[c.attack]}. Release: ${RELEASE_LABEL[c.release]}.`;
-}
-
 /** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
 export function strength(v: number): string {
   return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
@@ -204,16 +197,6 @@ export function repeatsName(repeats: number): string {
 /** What an echo's Repeats says beside its slider: the word, then the feedback it sets. */
 export function repeatsReadout(repeats: number): string {
   return `${repeatsName(repeats)}, ${Math.round(echoFeedback(repeats))}% feedback`;
-}
-
-/**
- * What compression's Amount says beside its slider: how strong, then where it starts turning down.
- * `amount` is where the slider is; while it's where the compression was left, a start set by hand
- * counts, and once it's moved, Amount sets the start again (`withCompressionAmount`).
- */
-export function compressionReadout(c: Compression, amount: number): string {
-  const start = amount === c.amount ? compressionThreshold(c) : compressionThreshold({ amount });
-  return `${strength(amount)}, starts at ${thresholdLabel(start)}`;
 }
 
 /** The gate's level can be set between these, in dB under full scale. */

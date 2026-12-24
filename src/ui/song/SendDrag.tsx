@@ -1,26 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, Text, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Animated, Pressable, Text, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { applySendDrop, edgeScrollStep, sendBusAt, type SendBus } from '../../core/sendDrop';
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { dim, radius, shadow, size, space, stroke, trackColors, useColors, weight } from '../theme';
-import { useScrollHold } from './ScrollHold';
+import { dim, radius, shadow, size, space, stroke, useColors, weight } from '../theme';
+import { useTrackColor } from './trackColor';
+import { useLift } from './useLift';
 
 /**
  * Dragging a track onto the song reverb or song echo on the mixer's strips: hold the track's name, drag it
  * onto the strip and let go, and the track sends `DROP_SEND` of itself there (src/core/sendDrop.ts decides
  * that, and what each strip says while a track is over it). A tap on the name still opens the track, and a
- * swipe still scrolls the strips: the track is only lifted by a finger held still on its name for `LIFT_MS`.
+ * swipe still scrolls the strips: the track is only lifted by a finger held still on its name (`useLift`).
  *
  * `useSendDrag` is the one drag the mixer has at a time, `LiftName` is a track's name taking part in it,
  * and `DropOutline` is what a strip draws while one is going. The strips scroll by themselves when the
  * finger nears an edge, so the song reverb and song echo can be reached on a narrow phone.
  */
 
-/** How long a finger rests on a name before the track lifts, and how far it may move meanwhile (a longer move is a scroll). */
-const LIFT_MS = 250;
-const MOVE_SLOP = 10;
 const GHOST_W = 128;
 /** The lifted name rides this far above the finger, so the finger doesn't hide it. */
 const GHOST_ABOVE = 64;
@@ -52,6 +50,7 @@ export interface SendDrag {
 
 export function useSendDrag({ song, change, kinds, width, onSent }: { song: Song; change: Change; kinds: readonly string[]; width: number; onSent: () => void }): SendDrag {
   const c = useColors();
+  const trackColor = useTrackColor();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const frameRef = useRef<HostInstance>(null);
   const scrollX = useRef(0);
@@ -159,7 +158,7 @@ export function useSendDrag({ song, change, kinds, width, onSent }: { song: Song
           ...shadow.lift,
         }}
       >
-        <View style={{ width: 4, height: 18, borderRadius: radius.pill, backgroundColor: track.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(track) % trackColors.length] }} />
+        <View style={{ width: 4, height: 18, borderRadius: radius.pill, backgroundColor: trackColor(song, track).block }} />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {track.name}
         </Text>
@@ -187,8 +186,7 @@ export interface LiftAction {
 
 /**
  * A track's name on its strip: a tap opens the track, and a finger held on it lifts the track to drag
- * (`useSendDrag`). Lifting holds the strips and the page still (ScrollHold.tsx), so the drag isn't
- * taken over as a scroll; a finger that moves before then is a scroll, and is let go.
+ * (`useSendDrag`).
  */
 export function LiftName({
   drag,
@@ -213,66 +211,13 @@ export function LiftName({
   onTap: () => void;
   children: React.ReactNode;
 }) {
-  const holdDown = useScrollHold('down');
-  const holdAcross = useScrollHold('across');
-  const [pressed, setPressed] = useState(false);
-  const latest = useRef({ drag, id, onTap });
-  latest.current = { drag, id, onTap };
-  const gesture = useRef({ timer: null as ReturnType<typeof setTimeout> | null, lifted: false, last: { x: 0, y: 0 } });
-  const responder = useMemo(() => {
-    const g = gesture.current;
-    const clear = () => {
-      if (g.timer) clearTimeout(g.timer);
-      g.timer = null;
-    };
-    const end = () => {
-      clear();
-      g.lifted = false;
-      holdDown(false);
-      holdAcross(false);
-      setPressed(false);
-    };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => !g.lifted,
-      onPanResponderGrant: (e) => {
-        g.lifted = false;
-        g.last = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-        setPressed(true);
-        clear();
-        g.timer = setTimeout(() => {
-          g.timer = null;
-          g.lifted = true;
-          holdDown(true);
-          holdAcross(true);
-          latest.current.drag.lift(latest.current.id, g.last.x, g.last.y);
-        }, LIFT_MS);
-      },
-      onPanResponderMove: (_e, s) => {
-        g.last = { x: s.moveX, y: s.moveY };
-        if (g.lifted) latest.current.drag.move(s.moveX, s.moveY);
-        else if (Math.hypot(s.dx, s.dy) > MOVE_SLOP) clear();
-      },
-      onPanResponderRelease: (_e, s) => {
-        const wasLifted = g.lifted;
-        end();
-        if (wasLifted) latest.current.drag.drop();
-        else if (Math.hypot(s.dx, s.dy) <= MOVE_SLOP) latest.current.onTap();
-      },
-      onPanResponderTerminate: () => {
-        const wasLifted = g.lifted;
-        end();
-        if (wasLifted) latest.current.drag.cancel();
-      },
-    });
-  }, [holdDown, holdAcross]);
-  useEffect(
-    () => () => {
-      if (gesture.current.timer) clearTimeout(gesture.current.timer);
-      if (gesture.current.lifted) latest.current.drag.cancel();
-    },
-    [],
-  );
+  const { pressed, handlers } = useLift({
+    onTap,
+    onLift: (at) => drag.lift(id, at.x, at.y),
+    onMove: (at) => drag.move(at.x, at.y),
+    onDrop: () => drag.drop(),
+    onCancel: () => drag.cancel(),
+  });
   return (
     <View
       accessible
@@ -286,7 +231,7 @@ export function LiftName({
         else actions.find((a) => a.name === name)?.run();
       }}
       style={{ height, opacity: lifted ? 0.35 : pressed ? dim.pressed : dimmed ? 0.55 : 1 }}
-      {...responder.panHandlers}
+      {...handlers}
     >
       {children}
     </View>
@@ -303,10 +248,10 @@ export function DropOutline({ dragging, over }: { dragging: boolean; over: boole
   if (!dragging) return null;
   return (
     <>
-      {over ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.accentSoft, opacity: 0.3 }} /> : null}
+      {over ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.lg, backgroundColor: c.accentSoft, opacity: 0.3 }} /> : null}
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: radius.sm, borderWidth: over ? stroke.ring : stroke.line, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.lg, borderWidth: over ? stroke.ring : stroke.line, borderStyle: over ? 'solid' : 'dashed', borderColor: c.accent }}
       />
     </>
   );

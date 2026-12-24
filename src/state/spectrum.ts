@@ -34,6 +34,8 @@ export interface SpectrumView {
   spectrum: Spectrum | null;
   /** What the graph shows, or why it shows nothing. */
   note: string;
+  /** Set when the recordings couldn't be read: the note says why, and is shown even where there's little room. */
+  failed?: boolean;
   /** A pitch that rings out in the recordings (only while stopped). */
   ringing: Ringing | null;
 }
@@ -75,6 +77,29 @@ async function readRecordings(song: Song, track: Track, storage: Storage): Promi
   return { spectrum: spectrumDb(sum), ringing: ringingPitch(sum) };
 }
 
+/**
+ * Who is listening to the engine's spectrum, which has one target at a time: an EQ in the drawer of a wide
+ * window can be open beside the whole mix's in the inspector. The newest on the whole mix has it, or else the
+ * newest on a track, and it goes back to the one before when that one is done.
+ */
+const listeners: { target: string }[] = [];
+const heardTarget = () => (listeners.some((l) => l.target === 'mix') ? 'mix' : listeners.at(-1)?.target ?? null);
+
+/** Hears `target` while the transport runs, until what it gives is called. */
+function listenToSpectrum(engine: NonNullable<typeof SongAudio>, target: string, onSamples: (samples: number[], rate: number) => void): () => void {
+  const me = { target };
+  listeners.push(me);
+  engine.setSpectrum(heardTarget());
+  const sub = engine.addListener('onSpectrum', (e) => {
+    if (heardTarget() === target) onSamples(e.samples, e.rate);
+  });
+  return () => {
+    sub.remove();
+    listeners.splice(listeners.indexOf(me), 1);
+    engine.setSpectrum(heardTarget());
+  };
+}
+
 export function useSpectrum(source: SpectrumSource): SpectrumView {
   const engine = SongAudio;
   const target = source.kind === 'mix' ? 'mix' : source.track.id;
@@ -86,15 +111,10 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
   useEffect(() => {
     setLive(null);
     if (!engine || !source.live) return;
-    engine.setSpectrum(target);
-    const sub = engine.addListener('onSpectrum', (e) => {
-      const next = blockSpectrum(e.samples, e.rate);
+    return listenToSpectrum(engine, target, (samples, rate) => {
+      const next = blockSpectrum(samples, rate);
       if (next) setLive((last) => blendSpectra(last, next));
     });
-    return () => {
-      sub.remove();
-      engine.setSpectrum(null);
-    };
   }, [engine, source.live, target]);
 
   // Stopped: the track's recordings, read in pieces through the song.
@@ -135,7 +155,7 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
   const where = group ? 'in this group' : 'on this track';
   const now = recordings?.key === key ? recordings : null;
   if (!now) return { spectrum: null, ringing: null, note: `Reading the recordings ${where}…` };
-  if (now.error) return { spectrum: null, ringing: null, note: now.error };
+  if (now.error) return { spectrum: null, ringing: null, note: now.error, failed: true };
   if (!now.spectrum) return { spectrum: null, ringing: null, note: `The recordings ${where} are too quiet to show.` };
   return { spectrum: now.spectrum, ringing: now.ringing, note: `The recordings ${where}, over the whole song.` };
 }
@@ -163,17 +183,12 @@ export function useMixAverage(listening: boolean, since: string): { spectrum: Sp
   }
   useEffect(() => {
     if (!engine || !listening) return;
-    engine.setSpectrum('mix');
-    const sub = engine.addListener('onSpectrum', (e) => {
-      const last = sum.current && sum.current.rate === e.rate ? sum.current : emptySpectrumSum(e.rate);
-      sum.current = addToSpectrum(fadedSpectrum(last, MIX_KEEP), e.samples);
-      heard.current += e.rate > 0 ? e.samples.length / e.rate : 0;
+    return listenToSpectrum(engine, 'mix', (samples, rate) => {
+      const last = sum.current && sum.current.rate === rate ? sum.current : emptySpectrumSum(rate);
+      sum.current = addToSpectrum(fadedSpectrum(last, MIX_KEEP), samples);
+      heard.current += rate > 0 ? samples.length / rate : 0;
       setAverage({ since: started.current, spectrum: spectrumDb(sum.current), seconds: heard.current });
     });
-    return () => {
-      sub.remove();
-      engine.setSpectrum(null);
-    };
   }, [engine, listening]);
   // What was heard before `since` changed is the mix as it was: none of it counts.
   return average.since === since ? average : { spectrum: null, seconds: 0 };

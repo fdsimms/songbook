@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { ADD_EFFECTS, EFFECT_NAME, addableEffects, cleanSummary, effectSummary, effectsNote, effectsSummary, fixSummary, hasSoundRow, listed, overTheSongSummary, routingSummary, stripSteps, tuneSummary } from '../../src/core/trackPanel';
+import { ADD_EFFECTS, EFFECT_NAME, addableEffects, cleanSummary, effectSummary, effectsNote, effectsOnText, effectsSummary, fixSummary, hasSoundRow, listed, overTheSongSummary, routingSummary, stripSteps, tuneSummary, withStepsOn } from '../../src/core/trackPanel';
 import type { Track, TrackEffects, TrackPlugin } from '../../src/core/types';
 
 const on = (...keys: (keyof TrackEffects)[]): TrackEffects => {
@@ -128,5 +128,22 @@ describe("a track's panel", () => {
     expect(effectsSummary(track({ effects: on('compression', 'eq') }))).toBe('EQ and Compression');
     // An effect that's off isn't listed, and a plugin that's off isn't either.
     expect(effectsSummary(track({ effects: on('reverb'), plugins: [plugin('amp', 'Tube Amp'), plugin('off', 'Idle', false)] }))).toBe('Tube Amp and Reverb');
+  });
+});
+
+describe('a whole chain at once', () => {
+  it('says how many effects and plugins are on', () => {
+    expect(effectsOnText(track())).toBe('No effects on');
+    expect(effectsOnText(track({ effects: on('eq') }))).toBe('1 effect on');
+    expect(effectsOnText(track({ effects: on('eq', 'reverb'), plugins: [plugin('p', 'Tube Amp'), plugin('q', 'Tape', false)] }))).toBe('3 effects on');
+  });
+
+  it('switches the ones named off and back on, and leaves the rest and their settings', () => {
+    const t = track({ effects: on('eq', 'reverb'), plugins: [plugin('p', 'Tube Amp'), plugin('q', 'Tape', false)] });
+    const steps = stripSteps(t, new Set()).filter((s) => s.on).map((s) => s.step);
+    const off = withStepsOn(t, steps, false);
+    expect(effectsOnText({ ...t, ...off })).toBe('No effects on');
+    expect(withStepsOn({ ...t, ...off }, steps, true)).toEqual({ effects: t.effects, plugins: t.plugins });
+    expect(withStepsOn(track({ effects: on('eq') }), ['reverb'], true)).toEqual({ effects: on('eq', 'reverb') });
   });
 });

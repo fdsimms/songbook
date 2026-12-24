@@ -1,0 +1,236 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { barsLoop } from '../../core/barLoop';
+import { showChord } from '../../core/chords';
+import { barIndexAt, barOneOf, barStart } from '../../core/grid';
+import { newId } from '../../core/id';
+import type { LoopRange } from '../../core/loopRange';
+import { addAtTap, DEFAULT_ENTRY_BPM, DEFAULT_SNAP, entryBars, entryKey, entrySong, firstEntryBar, HIGHEST_BOTTOM, LOWEST_BOTTOM, noteAtTap, shiftOctave, startBottom, tapLonger, toggleCell, type RollGeometry } from '../../core/noteEntry';
+import { deleteNotes, duplicateNotes, editNotes, notesOf, quantizeNotes, setVelocity, transposeNotes } from '../../core/noteTrack';
+import { soundingAt, timedChords } from '../../core/noteView';
+import { TAPPED_NOTE_MS } from '../../core/playKeys';
+import { editTrack } from '../../core/song';
+import { songLength } from '../../core/timeline';
+import { beatUnitOf } from '../../core/timeSignature';
+import { noteName } from '../../core/tune';
+import type { Note, Song, Track } from '../../core/types';
+import { wordsRow } from '../../core/wordsRow';
+import { useApp } from '../../state/AppState';
+import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
+import type { Storage } from '../../state/storage';
+import type { KeysPlayback } from '../../state/useRecordKeys';
+import type { Change } from '../../state/useSong';
+import type { Transport } from '../../state/useTransport';
+import type { MenuItem } from '../menu';
+import { songIsPlaying } from './LayerTransport';
+import { useBarLoop } from './useBarLoop';
+
+/** The three ways into a Keys track's notes: squares to tap, bars to drag, and a keyboard to play. */
+export type NoteView = 'grid' | 'roll' | 'play';
+export type RollMode = 'draw' | 'select' | 'erase';
+
+export interface NoteEntryProps {
+  song: Song;
+  storage: Storage | null;
+  track: Track;
+  color: string;
+  change: Change;
+  transport: Transport;
+  loopRange: LoopRange | null;
+  onLoop: (range: LoopRange | null) => void;
+  /** Kept by the Tracks tab, so the next Keys track opens on the same one. */
+  view: NoteView;
+  onView: (view: NoteView) => void;
+  /** Moves the playhead, which the song goes on from while it plays. */
+  onSeek: (t: number) => void;
+  /** The song's playback for the keyboard to record along with. */
+  keys: KeysPlayback;
+}
+
+/**
+ * A Keys track's notes, without what they look like: which bar and note are shown and picked, and every edit to them
+ * (src/core/noteEntry.ts). The phone's layout is NoteEntryPanel.tsx and a wide window's is NoteEntryTab.tsx, built from
+ * the same pieces (NoteEntryParts.tsx). Every edit is `editNotes` through the song's `change`, so it is an undo step and
+ * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard at once on the
+ * live synth, on the track's sound and through its effects, without waiting for that.
+ */
+export function useNoteEntry({ song, storage, track, color, change, transport, loopRange, onLoop, view, onView, onSeek, keys }: NoteEntryProps) {
+  const { settings } = useApp();
+  const notes = notesOf(track);
+  // A song with no tempo still gets a grid, at a default one (notes are stored in seconds, so the song is untouched).
+  const gridSong = useMemo(() => entrySong(song), [song]);
+  const key = useMemo(() => entryKey(song.key), [song.key]);
+  const nameOf = useCallback((pitch: number) => noteName(pitch, key.tonic, key.scale), [key]);
+  const chordView = settings.chordView;
+  const chords = useMemo(() => timedChords(wordsRow(song)).map(({ at, chord, key: k }) => ({ at, text: showChord(chord, chordView, { ...song, key: k }) })), [song, chordView]);
+
+  const [bottom, setBottom] = useState(() => startBottom(notes));
+  const [snap, setSnap] = useState<number>(DEFAULT_SNAP);
+  const [mode, setMode] = useState<RollMode>('draw');
+  const [selected, setSelected] = useState<string | null>(null);
+  // Longer notes on the grid: two taps a note, and the note the second one ends (`tapLonger`).
+  const [longer, setLonger] = useState(false);
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const pick = notes.find((n) => n.id === selected) ?? null;
+  // A note picked and then taken out (by undo, or on the other device) leaves nothing picked.
+  const waits = waiting !== null && notes.some((n) => n.id === waiting) ? waiting : null;
+
+  // ==== The bar shown ====
+  const bars = entryBars(gridSong, notes, songLength(song));
+  // A pickup before bar 1 has bars of its own (-1, shown as bar 0), as the timeline counts them.
+  const first = firstEntryBar(gridSong);
+  const inRange = (b: number) => Math.max(first, Math.min(b, Math.max(0, bars - 1)));
+  const headBar = barIndexAt(gridSong, transport.position);
+  const [shown, setShown] = useState(headBar);
+  const bar = inRange(shown);
+  const stopped = transport.mode === 'stopped';
+  const running = songIsPlaying(transport) || transport.mode === 'recording';
+  // It goes with the playhead until the person picks a bar while the song plays; the next Play follows again.
+  const following = useRef(true);
+  useEffect(() => {
+    if (running) following.current = true;
+  }, [running]);
+  useEffect(() => {
+    if ((stopped || running) && following.current) setShown(headBar);
+    // Only the playhead reaching another bar turns it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headBar]);
+  // The bars the roll has come to rest on, which its loop goes round.
+  const [rest, setRest] = useState({ first: headBar, count: 1 });
+
+  // ==== Hearing a note ====
+  const recording = transport.mode === 'recording';
+  // Each note sounding now, with the timer that lets it go.
+  const held = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  useEffect(
+    () => () => {
+      for (const [pitch, timer] of held.current) {
+        clearTimeout(timer);
+        keyUp(pitch);
+      }
+      held.current.clear();
+    },
+    [],
+  );
+  const hear = (pitch: number, velocity = 90) => {
+    // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
+    if (recording || !keysHeard()) return;
+    // The same note again starts over, and is let go a full length after this tap rather than the last.
+    const was = held.current.get(pitch);
+    if (was) clearTimeout(was);
+    keyDown(pitch, velocity);
+    held.current.set(
+      pitch,
+      setTimeout(() => {
+        held.current.delete(pitch);
+        keyUp(pitch);
+      }, TAPPED_NOTE_MS),
+    );
+  };
+
+  // ==== Edits ====
+  const edit = (fn: (notes: Note[]) => Note[]) => change((s) => editNotes(s, track.id, fn, new Date()));
+  const bpm = gridSong.bpm ?? DEFAULT_ENTRY_BPM;
+  const moveOntoGrid = () => edit((ns) => quantizeNotes(ns, { bpm, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1, origin: barOneOf(gridSong) }));
+  const duplicate = () => {
+    if (!pick) return;
+    const copy = duplicateNotes(notes, [pick.id], pick.length, new Date());
+    edit(() => copy.notes);
+    setSelected(copy.added[0]?.id ?? pick.id);
+  };
+
+  const loop = useBarLoop(view === 'grid' ? barsLoop(gridSong, bar, 1) : view === 'roll' ? barsLoop(gridSong, Math.max(first, rest.first), rest.count) : null, loopRange, onLoop, !stopped && !songIsPlaying(transport));
+  const canMoveOntoGrid = view === 'roll' && snap > 0 && notes.length > 0;
+  /** What's in the editor's More; `fold` puts Move notes onto the grid there, where its button has no room. */
+  const actions = (fold: boolean): MenuItem[] => [
+    ...(view === 'play' ? [] : [{ title: loop.title, icon: 'repeat' as const, checked: loop.on, disabled: loop.disabled, onPress: loop.toggle }]),
+    { title: `Play only ${track.name}`, icon: 'headphones', checked: track.solo, onPress: () => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date())) },
+    ...(view === 'roll' && fold ? [{ title: 'Move notes onto the grid', icon: 'square.grid.3x3' as const, group: true, disabled: !canMoveOntoGrid, onPress: moveOntoGrid }] : []),
+    ...(view === 'roll' ? [{ title: 'Duplicate the picked note', icon: 'plus.square.on.square' as const, group: !fold, disabled: !pick, onPress: duplicate }] : []),
+  ];
+
+  return {
+    song, gridSong, storage, track, color, change, transport, keys, notes, entryKey: key, nameOf, chords, hear, edit, view, onSeek, running, recording,
+    setView: (to: NoteView) => {
+      setWaiting(null);
+      onView(to);
+    },
+    /** Whether the song has no tempo, so the grid is at one of its own. */
+    noTempo: !song.bpm,
+    /** The pitches the song is playing now, whose keys light up. */
+    sounding: songIsPlaying(transport) ? soundingAt(notes, transport.position) : NONE,
+    bars, first, bar,
+    pickBar: (b: number) => {
+      const to = inRange(b);
+      if (running) following.current = false;
+      setShown(to);
+      if (stopped) onSeek(Math.max(0, barStart(gridSong, to)));
+    },
+    setRest: useCallback((at: { first: number; count: number }) => setRest((r) => (r.first === at.first && r.count === at.count ? r : at)), []),
+    loopShown: loop.on ? loopRange : null,
+    /** The rows of the grid, and moving them an octave. */
+    bottom,
+    lower: bottom > LOWEST_BOTTOM ? () => setBottom(shiftOctave(bottom, -1)) : null,
+    higher: bottom < HIGHEST_BOTTOM ? () => setBottom(shiftOctave(bottom, 1)) : null,
+    longer, waiting: waits,
+    toggleLonger: () => {
+      setLonger((on) => !on);
+      setWaiting(null);
+    },
+    /** A square of the bar shown was tapped. */
+    onSquare: (pitch: number, step: number) => {
+      const at = { bar, step, pitch };
+      const now = new Date();
+      const id = newId(now);
+      if (longer) {
+        const made = tapLonger(notes, gridSong, waits, at, now, id);
+        edit((ns) => tapLonger(ns, gridSong, waits, at, now, id).notes);
+        setWaiting(made.waiting);
+        return hear(pitch, notes.find((n) => n.id === made.waiting)?.velocity ?? made.added?.velocity);
+      }
+      const { added } = toggleCell(notes, gridSong, at, now, id);
+      edit((ns) => toggleCell(ns, gridSong, at, now, id).notes);
+      if (added) hear(pitch, added.velocity);
+    },
+    snap, setSnap, mode,
+    setMode: (m: RollMode) => {
+      setMode(m);
+      // Nothing is picked in Erase: a tap takes a note out.
+      if (m === 'erase') setSelected(null);
+    },
+    pick,
+    select: (id: string | null) => {
+      setSelected(id);
+      const n = notes.find((x) => x.id === id);
+      if (n) hear(n.pitch, n.velocity);
+    },
+    /** A tap on empty space in Draw, where the roll was touched and how it's drawn. */
+    addAt: (x: number, y: number, g: RollGeometry) => {
+      const id = newId(new Date());
+      edit((ns) => addAtTap(ns, gridSong, g, snap, x, y, new Date(), id).notes);
+      setSelected(id);
+      hear(noteAtTap(gridSong, g, snap, x, y).pitch);
+    },
+    erase: (id: string) => edit((ns) => deleteNotes(ns, [id])),
+    remove: () => {
+      if (!pick) return;
+      edit((ns) => deleteNotes(ns, [pick.id]));
+      setSelected(null);
+    },
+    setLoudness: (id: string, velocity: number) => {
+      const n = notes.find((x) => x.id === id);
+      edit((ns) => setVelocity(ns, [id], velocity));
+      if (n) hear(n.pitch, velocity);
+    },
+    octave: (by: 1 | -1) => {
+      if (!pick) return;
+      const moved = transposeNotes([pick], by * 12)[0]!;
+      edit((ns) => transposeNotes(ns, by * 12, [pick.id]));
+      hear(moved.pitch, moved.velocity);
+    },
+    canMoveOntoGrid, moveOntoGrid, actions,
+  };
+}
+
+export type NoteEntry = ReturnType<typeof useNoteEntry>;
+
+const NONE: readonly number[] = [];

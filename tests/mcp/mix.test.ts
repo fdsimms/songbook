@@ -172,7 +172,7 @@ describe('effects that are off, and every setting of those that are on', () => {
 });
 
 describe('what a track is set from, and the rest the panels show', () => {
-  it("names the Sound row's pick: a starting sound, As recorded, the owner's own settings, or a saved sound", () => {
+  it("names the Sound menu's pick: a starting sound, As recorded, the owner's own settings, or a saved sound", () => {
     const voice = withSound(DEFAULT_EFFECTS, 'voice');
     const own = { ...voice, saturation: { ...voice.saturation, on: true, amount: 0.9 } };
     const saved = soundFromTrack({ effects: own }, 'snd1', 'Porch vocal', NOW).sound;
@@ -181,7 +181,7 @@ describe('what a track is set from, and the rest the panels show', () => {
     expect(describeMix(song(tracks), [saved]).tracks[2].sound).toBe('Porch vocal (saved)');
   });
 
-  it("calls a note track a Keys track and names its synth sound instead of a Sound row", () => {
+  it("calls a note track a Keys track and names its synth sound instead of a Sound menu", () => {
     const keys = { ...newNoteTrack('Piano', NOW), notes: { notes: [], voice: 'warm' as const } };
     expect(describeMix(song([keys]), []).tracks[0]).toMatchObject({ kind: 'keys', synthSound: 'Warm' });
     expect(describeMix(song([keys]), []).tracks[0]).not.toHaveProperty('sound');

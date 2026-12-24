@@ -4,23 +4,17 @@ import { newId } from '../../core/id';
 import {
   noPluginsNotice,
   pluginChoices,
-  pluginNotice,
-  pluginStatus,
   pluginsOf,
   withPluginAdded,
-  withPluginOn,
-  withPluginRemoved,
   type PluginInfo,
 } from '../../core/plugins';
 import { editSong, editTrack } from '../../core/song';
 import { wholeMixOf } from '../../core/wholeMix';
 import type { Section, Song, Track, TrackPlugin } from '../../core/types';
-import { deviceName, pluginsUnavailable, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
-import type { Storage } from '../../state/storage';
+import { pluginsUnavailable, useInstalledPluginsFailure } from '../../state/plugins';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Icon } from '../kit';
-import { PluginControls, PluginNotice } from './PluginControls';
-import { HelpLabel, ListRow, SubLabel, type EffectRow } from './EffectParts';
+import { Body, Icon } from '../kit';
+import { HelpLabel, SubLabel } from './EffectParts';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /** Starting and stopping the song from a plugin's controls sheet, so a change can be heard as it's made. */
@@ -64,7 +58,7 @@ export function useWholeMixPluginEdit(change: Change): PluginEdit {
 export type PluginEdit = (fn: (list: TrackPlugin[]) => TrackPlugin[]) => void;
 
 /**
- * Where a plugin sits, for its row: `id` is what the engine knows the list by (a track's id, or
+ * Where a plugin sits, for its card (PluginCard.tsx): `id` is what the engine knows the list by (a track's id, or
  * `WHOLE_MIX_ID`), `name` is what its notices call it ("Vocal", "the whole mix"), and `edit` changes the list.
  */
 export interface PluginHome {
@@ -81,7 +75,7 @@ export function addPlugin(edit: PluginEdit, info: PluginInfo): string {
 }
 
 /**
- * The plugins installed on this device, to add one to a track, under Add an effect (EffectStrip.tsx). A
+ * The plugins installed on this device, to add one to a track, under Add an effect (EffectChain.tsx). A
  * plugin this device can't use says why instead.
  */
 export function PluginChoices({ installed, onPick, onFind }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void; onFind: () => void }) {
@@ -131,7 +125,7 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
                   <Text style={{ color: c.ink, fontSize: size.body }}>{p.name}</Text>
                   {p.maker ? <Text style={{ color: c.inkSoft, fontSize: size.caption }}>{p.maker}</Text> : null}
                 </View>
-                <Icon name="plus" color={c.song} size={18} fallback="+" />
+                <Icon name="plus" color={c.accent} size={18} fallback="+" />
               </Pressable>
             ))}
           </View>
@@ -156,68 +150,13 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
             opacity: pressed ? dim.pressed : 1,
           })}
         >
-          <Icon name="magnifyingglass" color={c.song} size={18} fallback="?" />
+          <Icon name="magnifyingglass" color={c.accent} size={18} fallback="?" />
           <View style={{ flex: 1, gap: space.xxs }}>
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Find plugins</Text>
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>Browse effects in the App Store</Text>
           </View>
           <Icon name="chevron.right" color={c.inkSoft} size={16} fallback="›" />
         </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * One effect plugin among a track's effects on Layers, or the whole mix's plugins (src/core/plugins.ts): its line in the list, with
- * its own switch and, opened, its presets, its own controls and Remove. A plugin this device doesn't
- * have says so and keeps its settings.
- */
-export function PluginRow({
-  song,
-  home,
-  plugin,
-  installed,
-  storage,
-  row,
-  playback,
-}: {
-  song: Song;
-  home: PluginHome;
-  plugin: TrackPlugin;
-  /** What this device has installed, read once for the whole list (`useInstalledPlugins`). */
-  installed: PluginInfo[] | null;
-  storage: Storage | null;
-  /** Its place in the list, and whether it's open (EffectStrip.tsx). */
-  row: EffectRow;
-  playback: PluginPlayback;
-}) {
-  const editPlugins = home.edit;
-  const open = row.open;
-  const failure = usePluginFailure(home.id, plugin.id);
-  const status = pluginStatus(plugin, installed, failure, false);
-  const notice = pluginNotice(plugin, status, home.name, deviceName());
-  const c = useColors();
-  return (
-    <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <ListRow title={plugin.name} detail={plugin.maker ? `Plugin by ${plugin.maker}` : 'Plugin'} on={plugin.on} onToggle={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} row={row} />
-      {notice ? <PluginNotice text={notice} /> : null}
-      {open ? (
-        <PluginControls
-          songId={song.id}
-          homeId={home.id}
-          plugin={plugin}
-          status={status}
-          storage={storage}
-          edit={editPlugins}
-          onSheet={(action) => {
-            if (action === 'on' || action === 'off') editPlugins((list) => withPluginOn(list, plugin.id, action === 'on'));
-            else if (action === 'play') playback.play();
-            else playback.stop();
-          }}
-        >
-          <Button title="Remove" kind="danger" onPress={() => editPlugins((list) => withPluginRemoved(list, plugin.id))} />
-        </PluginControls>
       ) : null}
     </View>
   );

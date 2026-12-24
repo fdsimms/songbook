@@ -88,14 +88,14 @@ export function serializeSavedSound(sound: SavedSound): string {
   return JSON.stringify(sound, markEqs, 2) + '\n';
 }
 
-/** By name, as the Sound row lists them. */
+/** By name, as the Sound menu lists them. */
 export function sortedSounds(sounds: readonly SavedSound[]): SavedSound[] {
   return [...sounds].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
 /**
  * What's wrong with a name for a saved sound, or null when it will do: blank, or the name of a built-in
- * sound or another saved one (`exceptId` is the one being renamed), since the Sound row would show two
+ * sound or another saved one (`exceptId` is the one being renamed), since the Sound menu would show two
  * choices that read the same.
  */
 export function soundNameProblem(name: string, sounds: readonly SavedSound[], exceptId: string | null = null): string | null {
@@ -202,7 +202,7 @@ export function savedSoundOf(track: SoundTrack, sounds: readonly SavedSound[]): 
   );
 }
 
-/** What the Sound row says with a saved sound picked. */
+/** What the Sound menu says with a saved sound picked. */
 export function savedSoundHint(sound: SavedSound): string {
   const what = sound.tune ? 'Every effect, the order they play in, the plugins and pitch correction' : 'Every effect, the order they play in and the plugins';
   return `${what} are set from ${sound.name}. ${CHANGE_THEM}`;

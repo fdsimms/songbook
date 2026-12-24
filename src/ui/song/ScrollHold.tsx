@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { ScrollView, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
+import { Animated, ScrollView, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
 
 /**
  * Holds a scroll view still while something inside it is dragged. iOS hands a touch to the scroll
@@ -80,6 +80,12 @@ export function useHoldFlag(): HoldFlag {
 export function HeldScrollView({ flag, enabled = true, ref, ...props }: Omit<ScrollViewProps, 'scrollEnabled'> & { flag: HoldFlag; enabled?: boolean; ref?: React.Ref<ScrollViewInstance> }) {
   const held = useSyncExternalStore(flag.subscribe, flag.get);
   return <ScrollView ref={ref} {...props} scrollEnabled={enabled && !held} />;
+}
+
+/** `HeldScrollView` whose `onScroll` is an `Animated.event`, so what moves with it is moved in the same frame (the bar numbers over the piano roll). */
+export function HeldAnimatedScrollView({ flag, ref, ...props }: Omit<React.ComponentProps<typeof Animated.ScrollView>, 'scrollEnabled' | 'ref'> & { flag: HoldFlag; ref?: React.Ref<ScrollViewInstance> }) {
+  const held = useSyncExternalStore(flag.subscribe, flag.get);
+  return <Animated.ScrollView ref={ref as never} {...props} scrollEnabled={!held} />;
 }
 
 /**

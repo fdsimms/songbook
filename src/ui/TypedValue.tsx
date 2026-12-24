@@ -99,10 +99,10 @@ export function TypedField({ initial, unit, label, hint, example, onCommit, onCa
           // The number pad with a minus sign and a point, on iOS.
           keyboardType="numbers-and-punctuation"
           returnKeyType="done"
-          accessibilityLabel={`${label} in ${unit}`}
+          accessibilityLabel={unit ? `${label} in ${unit}` : label}
           style={{ width: 72, height: 34, paddingHorizontal: space.sm, borderRadius: radius.sm, borderWidth: stroke.ring, borderColor: c.accent, backgroundColor: c.bg, color: c.ink, fontSize: size.body, fontWeight: weight.semibold, textAlign: 'right', ...tabular }}
         />
-        <Text style={{ color: c.inkSoft, fontSize: size.small }}>{unit}</Text>
+        {unit ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{unit}</Text> : null}
         <Button title="Set" small kind="primary" onPress={set} />
         <Pressable accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={8} onPress={onCancel}>
           <Icon name="xmark" size={14} color={c.inkFaint} fallback="×" />
@@ -126,7 +126,7 @@ export function TypedReadout({ shown, initial, unit, label, hint, example, disab
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${shown}. Type a number.`} hitSlop={6} onPress={() => setOpen(true)} style={pressDim()}>
-        <Text numberOfLines={1} style={[textStyle, { textDecorationLine: 'underline', textDecorationStyle: 'dashed', textDecorationColor: c.inkFaint }]}>
+        <Text numberOfLines={1} style={[{ textDecorationLine: 'underline', textDecorationStyle: 'dashed', textDecorationColor: c.inkFaint }, textStyle]}>
           {shown}
         </Text>
       </Pressable>

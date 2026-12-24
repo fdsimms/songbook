@@ -4,8 +4,9 @@
  * one after another tend to differ; Song details can pick another, which is kept in the song's file
  * (`Song.color`) so the Mac shows the same one.
  *
- * Ten colors, each dark enough for white text on it. On a dark screen, text and lines in the song's
- * color use a lighter version (`dark`), since the plain color is too dim to read there.
+ * Ten colors, each dark enough for white text on it (`light`). On a dark screen, text and lines in the song's
+ * color use a brighter version (`dark`), since the plain color is too dim to read there. A song's tile and card are the
+ * bright one on every screen, with dark ink on them (src/ui/SongTile.tsx).
  */
 
 export const SONG_COLORS = [

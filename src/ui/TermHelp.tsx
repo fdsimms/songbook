@@ -15,9 +15,9 @@ import { appear } from './motion';
  * explanation sits under its whole row: put `button` after the title and `panel` below the row. `extra`
  * adds a sentence about what is on screen now, after the fixed text. With no `term` both are null, so a component can take an optional `help` prop and pass it straight in.
  */
-export function useTermHelp(term?: TermId, extra?: string | null): { button: React.ReactNode; panel: React.ReactNode } {
+export function useTermHelp(term?: TermId, extra?: string | null, /** The mark's color where the page's gray wouldn't show. */ color?: string): { button: React.ReactNode; panel: React.ReactNode } {
   const explanation = term ? TERM_HELP[term] : undefined;
-  return useNoteHelp(explanation?.name, explanation?.text, extra);
+  return useNoteHelp(explanation?.name, explanation?.text, extra, color);
 }
 
 /**
@@ -25,11 +25,11 @@ export function useTermHelp(term?: TermId, extra?: string | null): { button: Rea
  * changes with the pick. With no `text` both are null, so a row with nothing to say for one choice
  * (Hiss: Off) shows no mark.
  */
-export function useNoteHelp(name?: string, text?: string, extra?: string | null): { button: React.ReactNode; panel: React.ReactNode } {
+export function useNoteHelp(name?: string, text?: string, extra?: string | null, color?: string): { button: React.ReactNode; panel: React.ReactNode } {
   const [open, setOpen] = useState(false);
   if (!name || !text) return { button: null, panel: null };
   return {
-    button: <TermHelpButton name={name} open={open} onPress={() => setOpen((o) => !o)} />,
+    button: <TermHelpButton name={name} open={open} color={color} onPress={() => setOpen((o) => !o)} />,
     panel: open ? <TermHelpNote text={extra ? `${text} ${extra}` : text} /> : null,
   };
 }
@@ -37,7 +37,7 @@ export function useNoteHelp(name?: string, text?: string, extra?: string | null)
 /** The mark's height. A row whose mark comes and goes is this tall without it too, so nothing under it moves. */
 export const MARK_SIZE = 22;
 
-function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; onPress: () => void }) {
+function TermHelpButton({ name, open, color, onPress }: { name: string; open: boolean; color?: string; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable
@@ -50,7 +50,7 @@ function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; 
       }}
       style={({ pressed }) => ({ width: MARK_SIZE, height: MARK_SIZE, alignItems: 'center', justifyContent: 'center', opacity: pressed ? dim.pressed : 1 })}
     >
-      <Icon name={open ? 'info.circle.fill' : 'info.circle'} color={open ? c.ink : c.inkFaint} size={17} fallback="ⓘ" />
+      <Icon name={open ? 'info.circle.fill' : 'info.circle'} color={color ?? (open ? c.ink : c.inkFaint)} size={17} fallback="ⓘ" />
     </Pressable>
   );
 }

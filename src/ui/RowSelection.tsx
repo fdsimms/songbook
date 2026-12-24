@@ -130,13 +130,13 @@ const DOT = 22;
 /** The circle at a row's right edge: an empty ring while the row isn't picked, a filled one when it is. */
 export function SelectionDot({ picked, onColor }: { picked: boolean; /** On a song's own color, where the accent would not show. */ onColor?: boolean }) {
   const c = useColors();
-  const ring = onColor ? c.onColor : c.accent;
+  const ring = onColor ? c.onTrack : c.accent;
   // Picked is the filled check every list that picks several uses (kit's `Mark`); its check is cut out, so on a song's color the color shows through.
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: picked ? 0 : stroke.ring, borderColor: onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: picked ? 0 : stroke.ring, borderColor: onColor ? c.onTrack : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
     >
       {picked ? <Icon name="checkmark.circle.fill" color={ring} size={DOT} fallback="☑" /> : null}
     </View>

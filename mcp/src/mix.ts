@@ -161,7 +161,7 @@ function linesOf(t: Track) {
 }
 
 /**
- * What the track's Sound row has picked: a saved sound of the owner's, a starting sound, As recorded
+ * What the track's Sound menu has picked: a saved sound of the owner's, a starting sound, As recorded
  * (its effects off), or settings of the owner's own that match none of them. A Keys track has no Sound
  * row; it names the synth sound, or the instrument from another app, it plays on instead. A Drums
  * track names another app's drums the same way, and Tinpan's kit when it's on that. Groups and references have neither.
@@ -224,7 +224,7 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     ...soundRowOf(t, effects, sounds),
     ...drumRowsOf(t),
     ...(t.drums && hasBass(t.drums) ? { bass808: { drive: pct(bassSoundOf(t.drums).drive), slide: BASS_SLIDE_LABEL[bassSoundOf(t.drums).slide] } } : {}),
-    // On, in the order they play, as the Order list shows them. A plugin's preset is the one last picked, until its controls were changed.
+    // On, in the order they play, as their cards are numbered. A plugin's preset is the one last picked, until its controls were changed.
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),
     ...(off.length > 0 ? { effectsOff: off } : {}),
     ...(lines.length > 0 ? { linesOverTheSong: lines } : {}),

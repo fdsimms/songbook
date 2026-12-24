@@ -23,11 +23,11 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { HelpLabel } from './EffectParts';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, pressedRow, SearchField } from '../kit';
-import { dim, radius, size, space, stroke, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
+import { dim, radius, size, space, stroke, tabular, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { PanelDock } from './PanelDock';
-import { useDrumInspector, useReportInspectorShown } from './DrumInspector';
+import { useReportInspectorShown } from './DeskReports';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { NameField } from '../NameField';
@@ -40,6 +40,7 @@ import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } fr
 import { jobTitle, runningOnTake } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { WriteDown } from './WriteDown';
+import { useTrackColor } from './trackColor';
 import type { Change } from '../../state/useSong';
 import Animated from 'react-native-reanimated';
 import { appear } from '../motion';
@@ -76,6 +77,7 @@ export function TakesPane({
   onShowClip: (clip: string) => void;
 }) {
   const c = useColors();
+  const trackColor = useTrackColor();
   const insets = useSafeAreaInsets();
   // In a roomy window the list keeps a reading width in the middle of the pane, not stretched across it.
   const { split } = useSongLayout();
@@ -85,8 +87,7 @@ export function TakesPane({
   const [pane, setPane] = useState({ width: 0, height: 0 });
   // Takes has a panel only as the inspector at the right, which has no height to drag taller.
   const win = useWindowDimensions();
-  const drumInspector = useDrumInspector();
-  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths, drumInspector).inspector.size);
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size, null);
   const inspector = split && dock.edge === 'right';
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   const { added, addToTrack } = useAddToTrack(change);
@@ -352,7 +353,7 @@ export function TakesPane({
         note={groupNote(group)}
         count={group.takes.length}
         hasLatest={group.takes.some((t) => t.id === latestId)}
-        color={group.trackIndex < 0 ? null : trackColors[group.trackIndex % trackColors.length]}
+        color={group.trackIndex < 0 ? null : trackColor(song, song.tracks[group.trackIndex]).block}
         open={groupIsOpen}
         onToggle={() => chooseGroup([group.id], !groupIsOpen)}
       />,

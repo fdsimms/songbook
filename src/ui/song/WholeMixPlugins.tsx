@@ -11,12 +11,13 @@ import { Body, Button } from '../kit';
 import { space, useColors } from '../theme';
 import { SubLabel } from './EffectParts';
 import { FindPlugins } from './FindPlugins';
-import { addPlugin, PluginChoices, PluginRow, useWholeMixPluginEdit, type PluginPlayback } from './Plugins';
+import { PluginCard } from './PluginCard';
+import { addPlugin, PluginChoices, useWholeMixPluginEdit, type PluginPlayback } from './Plugins';
 
 /**
  * The whole mix's plugins (src/core/wholeMix.ts), at the bottom of its panel: effect plugins from other
  * apps that every track goes through, after the effects above them, in the order they were added. A
- * plugin's own row is the track's (`PluginRow`); only where they're added from differs.
+ * plugin's own card is the track's (`PluginCard`); only where they're added from differs.
  */
 export function WholeMixPlugins({ song, storage, change, playback }: { song: Song; storage: Storage | null; change: Change; playback: PluginPlayback }) {
   const c = useColors();
@@ -32,16 +33,7 @@ export function WholeMixPlugins({ song, storage, change, playback }: { song: Son
       <SubLabel>Plugins</SubLabel>
       <Body soft>Effects from other apps. They play after the effects above, in the order they were added. Share mix sets the loudness after them, and stems leave them out.</Body>
       {plugins.map((p) => (
-        <PluginRow
-          key={p.id}
-          song={song}
-          home={home}
-          plugin={p}
-          installed={installed}
-          storage={storage}
-          row={{ summary: !p.on ? 'Off' : p.preset ? `${p.preset} preset` : 'Its own settings', open: open === p.id, onOpen: (o) => setOpen(o ? p.id : null) }}
-          playback={playback}
-        />
+        <PluginCard key={p.id} song={song} home={home} plugin={p} installed={installed} storage={storage} place={{ shape: 'sheet', open: open === p.id, onOpen: () => setOpen(open === p.id ? null : p.id) }} playback={playback} />
       ))}
       {finding ? (
         <FindPlugins installed={installed} onDone={() => setFinding(false)} />

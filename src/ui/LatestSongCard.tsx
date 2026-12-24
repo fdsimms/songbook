@@ -12,7 +12,7 @@ import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
 import { isSampleSong, SAMPLE_BADGE, sampleLine } from '../core/sampleSong';
 import { useApp } from '../state/AppState';
-import { CoverBadge, STATUS_LABEL } from './StatusBadge';
+import { Badge, CoverBadge, STATUS_LABEL } from './StatusBadge';
 import { dim, radius, size, space, tabular, tracking, useColors, useRoomy, weight } from './theme';
 import { WaveformScrub } from './WaveformScrub';
 
@@ -81,7 +81,7 @@ export function LatestSongCard({
   const first = line !== null ? `"${line}"` : sampleLine(song, settings.hintsSeen) ?? lyricPreview(song.lyricLines);
   const label = isSampleSong(song) ? SAMPLE_BADGE : STATUS_LABEL[song.status];
   const c = useColors();
-  const white = c.onColor;
+  const ink = c.onTrack;
   return (
     // The play button is laid over the card rather than inside it: a button inside the card's would be a
     // button in a button on the web, and VoiceOver reads an accessible card as one element, so it couldn't
@@ -98,28 +98,26 @@ export function LatestSongCard({
         style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: CARD_SIDE_PADDING, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? dim.squeeze : 1 }], cursor: 'pointer' })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ backgroundColor: c.onSongSoft, borderRadius: radius.pill, paddingHorizontal: space.smd, paddingVertical: space.xxs }}>
-            <Text style={{ color: white, fontSize: size.caption, fontWeight: weight.bold }}>{label}</Text>
-          </View>
+          <Badge text={label} onColor />
           {song.kind === 'cover' ? <CoverBadge onColor /> : null}
           <View style={{ flex: 1 }} />
-          {selecting ? <SelectionDot picked={!!picked} onColor /> : edited ? <Text style={{ color: white, fontSize: size.caption }}>{edited}</Text> : null}
+          {selecting ? <SelectionDot picked={!!picked} onColor /> : edited ? <Text style={{ color: ink, fontSize: size.caption }}>{edited}</Text> : null}
         </View>
-        <Text numberOfLines={2} style={{ color: white, fontSize: size.title, lineHeight: 34, fontWeight: weight.bold, letterSpacing: tracking.title, paddingTop: space.xsm }}>
+        <Text numberOfLines={2} style={{ color: ink, fontSize: size.title, lineHeight: 34, fontWeight: weight.bold, letterSpacing: tracking.title, paddingTop: space.xsm }}>
           {song.title}
         </Text>
         {song.artist ? (
-          <Text numberOfLines={1} style={{ color: white, fontSize: size.body, fontWeight: weight.semibold }}>
+          <Text numberOfLines={1} style={{ color: ink, fontSize: size.body, fontWeight: weight.semibold }}>
             {song.artist}
           </Text>
         ) : null}
         {song.instrumental ? (
-          <Text numberOfLines={1} style={{ color: white, fontSize: size.body, fontWeight: weight.semibold }}>
+          <Text numberOfLines={1} style={{ color: ink, fontSize: size.body, fontWeight: weight.semibold }}>
             Instrumental
           </Text>
         ) : null}
         {first ? (
-          <Text numberOfLines={2} style={{ color: white, fontSize: size.body }}>
+          <Text numberOfLines={2} style={{ color: ink, fontSize: size.body }}>
             <MatchText text={first} query={query} wash="rgba(255, 255, 255, 0.3)" />
           </Text>
         ) : null}
@@ -127,14 +125,14 @@ export function LatestSongCard({
           <View style={{ width: PLAY_SIDE, height: PLAY_SIDE }} />
           {/* In a roomy window the card is wide, so the waveform stops at a scrubber's width and the time sits after it. */}
           <View style={{ flex: 1, maxWidth: roomy ? SCRUB_MAX : undefined, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-            <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={34} waveColor="rgba(255, 255, 255, 0.75)" color={c.onSongPlayhead} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
+            <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={34} waveColor={`${ink}99`} color={ink} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
           </View>
-          {roomy && length > 0 ? <Text style={{ color: white, fontSize: size.small, ...tabular }}>{`${formatTime(playing || paused ? position : 0)} / ${formatTime(length)}`}</Text> : null}
+          {roomy && length > 0 ? <Text style={{ color: ink, fontSize: size.small, ...tabular }}>{`${formatTime(playing || paused ? position : 0)} / ${formatTime(length)}`}</Text> : null}
         </View>
         {song.takeCount > 0 || song.trackCount > 0 ? (
           <View style={{ flexDirection: 'row', gap: space.md, paddingTop: space.xs }}>
-            {song.takeCount > 0 ? <Text style={{ color: white, fontSize: size.small }}>{plural(song.takeCount, 'take', 'takes')}</Text> : null}
-            {song.trackCount > 0 ? <Text style={{ color: white, fontSize: size.small }}>{plural(song.trackCount, 'track', 'tracks')}</Text> : null}
+            {song.takeCount > 0 ? <Text style={{ color: ink, fontSize: size.small }}>{plural(song.takeCount, 'take', 'takes')}</Text> : null}
+            {song.trackCount > 0 ? <Text style={{ color: ink, fontSize: size.small }}>{plural(song.trackCount, 'track', 'tracks')}</Text> : null}
           </View>
         ) : null}
       </Pressable>
@@ -145,7 +143,7 @@ export function LatestSongCard({
           disabled={!storage || selecting}
           hitSlop={6}
           onPress={() => (playing ? onPause() : onPlay())}
-          style={({ pressed }) => ({ position: 'absolute', left: CARD_SIDE_PADDING, top: playTop, width: PLAY_SIDE, height: PLAY_SIDE, borderRadius: PLAY_SIDE / 2, backgroundColor: white, alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: !storage || selecting ? 0.5 : pressed ? dim.pressed : 1 })}
+          style={({ pressed }) => ({ position: 'absolute', left: CARD_SIDE_PADDING, top: playTop, width: PLAY_SIDE, height: PLAY_SIDE, borderRadius: PLAY_SIDE / 2, backgroundColor: ink, alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: !storage || selecting ? 0.5 : pressed ? dim.pressed : 1 })}
         >
           <Icon name={playing ? 'pause.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '❚❚' : '▶'} />
         </Pressable>

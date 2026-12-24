@@ -2,7 +2,7 @@ import { isBlackKey } from './noteEntry';
 import { HIGHEST_PITCH, LOWEST_PITCH } from './noteTrack';
 
 /**
- * The keyboard a Keys track is played on (src/ui/song/PlayKeyboard.tsx): which keys fit the width it's
+ * The keyboard a Keys track is played on (src/ui/song/PlayKeys.tsx): which keys fit the width it's
  * given, where each one is, which key a finger is on, and which notes start and stop as fingers go down,
  * slide and lift. The screen only measures itself and passes touches here, so a wide window (a phone
  * turned sideways, an iPad, the Mac) gets as many keys as fit and every rule is tested.
@@ -43,7 +43,7 @@ export interface PlayKey {
   /** Left edge and width, in points from the keyboard's left. */
   x: number;
   w: number;
-  /** "C3" on each C, so the octave can be read off the keys; null on the rest. */
+  /** Its name with its octave ("C3") on a white key; null on a black one, which has no room for it. */
   label: string | null;
 }
 
@@ -56,9 +56,9 @@ export interface KeyboardLayout {
   keys: PlayKey[];
 }
 
-/** The octave a C belongs to, by the convention where middle C (60) is C4. */
-export function octaveLabel(pitch: number): string {
-  return `C${Math.floor(pitch / 12) - 1}`;
+/** A white key's name and octave, by the convention where middle C (60) is C4. The keys keep their plain letters whatever the song's key. */
+export function whiteKeyName(pitch: number): string {
+  return `${'CCDDEFFGGAAB'[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 }
 
 /** Every white key from MIDI note 0 (a C) to 127 (a G). */
@@ -96,7 +96,7 @@ export function keyboardLayout(width: number, low: number): KeyboardLayout {
   const keys: PlayKey[] = [];
   for (let n = 0; n < whites; n++) {
     const pitch = whiteAbove(start, n);
-    keys.push({ pitch, black: false, x: n * whiteW, w: whiteW, label: pitch % 12 === 0 ? octaveLabel(pitch) : null });
+    keys.push({ pitch, black: false, x: n * whiteW, w: whiteW, label: whiteKeyName(pitch) });
   }
   const blackW = whiteW * BLACK_WIDTH;
   for (let n = 0; n < whites - 1; n++) {

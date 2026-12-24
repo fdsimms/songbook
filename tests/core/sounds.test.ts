@@ -8,7 +8,7 @@ import type { TrackEffects } from '../../src/core/types';
 const reverbOn: TrackEffects = { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, on: true, amount: 0.8 }, gate: { on: true, below: -40 } };
 
 describe('starting sounds', () => {
-  it("set the Sound row's five effects, and leave every other effect alone", () => {
+  it("set the Sound menu's five effects, and leave every other effect alone", () => {
     for (const sound of STARTING_SOUNDS) {
       const e = withSound(reverbOn, sound);
       expect(e.eq.on).toBe(true);

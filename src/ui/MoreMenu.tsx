@@ -11,14 +11,14 @@ const WIDTH = 240;
 
 /**
  * A button that opens a short list of actions. On iPhone and the Mac it is the system's own menu
- * (MoreMenu.ios.tsx); this is the web preview's: a list under the button, with the same symbols, checks and
+ * (MoreMenu.ios.tsx); this is the web preview's: a list under the button (over one in the lower half of the window), with the same symbols, checks and
  * lines between groups.
  */
 export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â‹¯', color, background, diameter, title, message, trigger }: MoreMenuProps) {
   const c = useColors();
   const window = useWindowDimensions();
   const anchor = useRef<HostInstance>(null);
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [at, setAt] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   // A menu inside this one, opened in its place.
   const [inner, setInner] = useState<MenuItem[] | null>(null);
   const close = () => {
@@ -30,7 +30,7 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â
   function show() {
     const node = anchor.current as unknown as { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
     if (!node?.measureInWindow) return setAt({ top: 52, left: window.width - WIDTH - space.md });
-    node.measureInWindow((x, y, w, h) => setAt({ top: y + h + space.xs, left: Math.max(space.md, Math.min(x + w - WIDTH, window.width - WIDTH - space.md)) }));
+    node.measureInWindow((x, y, w, h) => setAt({ ...(y + h / 2 > window.height / 2 ? { bottom: window.height - y + space.xs } : { top: y + h + space.xs }), left: Math.max(space.md, Math.min(x + w - WIDTH, window.width - WIDTH - space.md)) }));
   }
   const checks = list.some((i) => i.checked !== undefined);
 
@@ -41,7 +41,7 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â
         <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close the menu">
           <View
             accessibilityRole="menu"
-            style={{ position: 'absolute', top: at?.top ?? 0, left: at?.left ?? 0, width: WIDTH, paddingVertical: space.xs, borderRadius: radius.md, backgroundColor: c.raised, borderWidth: 1, borderColor: c.border, ...shadow.float }}
+            style={{ position: 'absolute', top: at?.top, bottom: at?.bottom, left: at?.left ?? 0, maxHeight: '50%', overflow: 'auto' as never, width: WIDTH, paddingVertical: space.xs, borderRadius: radius.md, backgroundColor: c.raised, borderWidth: 1, borderColor: c.border, ...shadow.float }}
           >
             {title && !inner ? <Text style={{ paddingHorizontal: space.lg, paddingTop: space.sm, color: c.inkSoft, fontSize: size.caption, fontWeight: weight.semibold }}>{title}</Text> : null}
             {message && !inner ? <Text style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, color: c.inkSoft, fontSize: size.small }}>{message}</Text> : null}

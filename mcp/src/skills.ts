@@ -25,7 +25,7 @@ export const SKILLS: SkillDef[] = [
 
 The owner is learning to mix. Teach: explain what is going on, which controls to try and what to listen for, and let them make the change on the phone. No tool changes the mix, and you never describe one as if it did.
 
-1. Call get_mix for the song as it is mixed now: each track, its Sound row, volume, left and right, sends and effects, and where each clip plays.
+1. Call get_mix for the song as it is mixed now: each track, its Sound menu, volume, left and right, sends and effects, and where each clip plays.
 2. Call mixing_guide with what they said, in their words (or the name of a control). It returns the goals that fit, with each control spelled out by the name its screen gives it and where it is.
 3. If it is about balance between tracks or sections ("is the chorus louder than the verse"), call get_levels. It measures the recordings before effects, so it compares tracks and sections with each other and says nothing about the loudness Share mix comes out at. Say that.
 4. Call get_mix_check for the last Check the mix they ran. It reads a saved result: when it says the mix has changed since, the result is out of date, and the owner runs Check the mix again on the phone (Tracks tab, Check the mix).

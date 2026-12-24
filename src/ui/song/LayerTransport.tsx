@@ -15,6 +15,7 @@ import { MarkPad } from './MarkPad';
 import { Scrubber } from './Scrubber';
 import { Meter } from './TakesPane';
 import { useMetronomeButton } from './useMetronomeButton';
+import { PlayStopButton, RecordButton } from './TransportButtons';
 
 /** The clock's second line comes and goes with play and stop, so it keeps this height and the bar stays put. */
 const BAR_SUBLINE = 16;
@@ -208,25 +209,19 @@ export function LayerTransport({
           onPress={click.onPress}
           fallback="♩"
         />
-        <IconButton
-          icon={(running && !recording) || transport.stream.playing ? 'stop.fill' : 'play.fill'}
+        <PlayStopButton
+          playing={(running && !recording) || transport.stream.playing}
           label={(running && !recording) || transport.stream.playing ? 'Stop' : 'Play'}
-          color={c.onAccent}
-          background={c.accent}
           diameter={big}
           disabled={recording}
           onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
-          fallback={running || transport.stream.playing ? '■' : '▶'}
         />
-        <IconButton
-          icon={recording ? 'stop.fill' : 'record.circle.fill'}
+        <RecordButton
+          recording={recording}
           label={recording ? 'Stop recording' : `Record on ${armedName}`}
-          color={recording ? c.onRecord : c.record}
-          background={recording ? c.record : c.recordSoft}
           diameter={big}
           disabled={running && !recording}
           onPress={() => (recording ? void transport.stop() : onRecord())}
-          fallback={recording ? '■' : '●'}
         />
       </View>
       {oneRow ? null : scrubLine}

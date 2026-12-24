@@ -95,7 +95,7 @@ export function BassLane({ row, songKey, layout, color, marker, disabled, onSet,
                   justifyContent: 'center',
                 }}
               >
-                {on && here!.slide ? <Text style={{ color: c.onColor, fontSize: size.tiny, lineHeight: ROW_H, fontWeight: weight.bold }}>~</Text> : null}
+                {on && here!.slide ? <Text style={{ color: c.onTrack, fontSize: size.tiny, lineHeight: ROW_H, fontWeight: weight.bold }}>~</Text> : null}
               </Pressable>
             );
           })}

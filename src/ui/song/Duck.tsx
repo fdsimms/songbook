@@ -13,6 +13,7 @@ import { clampTyped } from '../../core/typedValue';
 import { Body, Chips, Label, Segmented, Slider, Switch } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { radius, size, space, useColors } from '../theme';
+import { LaneLine } from './LaneLine';
 import { lineY } from './OverTheSong';
 
 /**
@@ -136,7 +137,7 @@ export function DuckLane({ song, track, levels, pps, width, height, color }: { s
   const path = 'M' + [[0, lineY(points[0].db, height)], ...points.map((p) => [p.at * pps, lineY(p.db, height)]), [width, lineY(points[points.length - 1].db, height)]].map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
   return (
     <Svg width={width} height={height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
-      <Path d={path} stroke={color} strokeWidth={1.5} strokeLinejoin="round" fill="none" />
+      <LaneLine d={path} song={song} clips={track.clips} pps={pps} width={width} height={height} color={color} strokeWidth={1.5} />
     </Svg>
   );
 }

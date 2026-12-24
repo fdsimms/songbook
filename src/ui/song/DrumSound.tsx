@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STANDARD_NOTE, noteOf } from '../../core/drumRows';
 import { movedBassLine, separate808, setDrumInstrument, setTinpanKit, strandedBass } from '../../core/drumTracks';
 import { newId } from '../../core/id';
-import { asInstrument, instrumentOf } from '../../core/instruments';
+import { asInstrument, instrumentOf, KIT_NAME, soundNameOf } from '../../core/instruments';
 import { COLUMN } from '../../core/layout';
 import { samePlugin } from '../../core/plugins';
 import type { Song, Track, TrackPlugin } from '../../core/types';
@@ -14,50 +14,33 @@ import type { Storage } from '../../state/storage';
 import { keysReady, usePlayKeys } from '../../state/usePlayKeys';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Label, tap } from '../kit';
+import { PickPill } from '../MenuPill';
 import { SheetHeader } from '../SheetHeader';
 import { SheetModal } from '../SheetModal';
 import { InstrumentControls } from './InstrumentControls';
-import { InstrumentList, SoundChoice, SoundList, SoundRowButton } from './VoicePicker';
+import { InstrumentList, SoundChoice, SoundList } from './VoicePicker';
 import { size, space, useColors, useContentMax } from '../theme';
 
-const KIT_NAME = 'Tinpan kit';
 /** How hard and how long the snare is played when a sound is tapped. */
 const TRY_VELOCITY = 110;
 const TRY_MS = 300;
 
 /**
  * What a Drums track's beats play on: Tinpan's own kit, or drums from another app, from the list a Keys track's
- * sound is picked from (VoicePicker.tsx), and the app's own presets and controls. Picking an app moves the 808 to
- * a track of its own (src/core/drumTracks.ts `setDrumInstrument`), which it says.
+ * sound is picked from (VoicePicker.tsx). `pill` says which and opens the list, `more` is the app's own presets and
+ * controls and what became of the 808 (null on Tinpan's kit). Picking an app moves the 808 to a track of its own
+ * (src/core/drumTracks.ts `setDrumInstrument`), which it says.
  */
-export function DrumSoundCard({ song, storage, track, change, disabled }: { song: Song; storage: Storage | null; track: Track; change: Change; disabled: boolean }) {
-  // Where the 808 went, until the card closes.
+export function useDrumKit({ song, storage, track, change, disabled }: { song: Song; storage: Storage | null; track: Track; change: Change; disabled: boolean }): { pill: React.ReactNode; more: React.ReactNode } {
+  // Where the 808 went, until the editor closes.
   const [told, setTold] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const instrument = instrumentOf(track);
-  return (
-    <View style={{ gap: space.md }}>
-      <View style={{ gap: space.xsm }}>
-        <Label>Sound</Label>
-        <SoundRowButton name={instrument?.name ?? KIT_NAME} maker={instrument?.maker} disabled={disabled} onPress={() => setOpen(true)} />
-        {told ? <Body style={{ fontSize: size.small }}>{told}</Body> : null}
-      </View>
-      {instrument ? <InstrumentControls key={instrument.id} song={song} storage={storage} track={track} instrument={instrument} change={change} disabled={disabled} /> : null}
-      {track.drums && strandedBass(track.drums) ? (
-        <View style={{ gap: space.sm }}>
-          <Body soft style={{ fontSize: size.small }}>{`This track has 808 notes, which ${instrument?.name ?? 'the app'} doesn't play.`}</Body>
-          <Button
-            title="Move the 808 to its own track"
-            small
-            disabled={disabled}
-            onPress={() => {
-              const name = separate808(song, track.id, new Date())?.track.name;
-              change((s) => separate808(s, track.id, new Date())?.song ?? s, { now: true });
-              if (name) setTold(movedBassLine(name));
-            }}
-          />
-        </View>
-      ) : null}
+  const stranded = !!track.drums && strandedBass(track.drums);
+  const name = soundNameOf(track);
+  const pill = (
+    <>
+      <PickPill text={name} label={`Sound: ${name}. Pick another.`} disabled={disabled} onPress={() => setOpen(true)} />
       <SheetModal visible={open} onClose={() => setOpen(false)}>
         <DrumSoundSheet
           song={song}
@@ -73,8 +56,31 @@ export function DrumSoundCard({ song, storage, track, change, disabled }: { song
           onClose={() => setOpen(false)}
         />
       </SheetModal>
-    </View>
+    </>
   );
+  const more =
+    told || instrument || stranded ? (
+      <View style={{ gap: space.md }}>
+        {told ? <Body style={{ fontSize: size.small }}>{told}</Body> : null}
+        {instrument ? <InstrumentControls key={instrument.id} song={song} storage={storage} track={track} instrument={instrument} change={change} disabled={disabled} /> : null}
+        {stranded ? (
+          <View style={{ gap: space.sm, alignItems: 'flex-start' }}>
+            <Body soft style={{ fontSize: size.small }}>{`This track has 808 notes, which ${instrument?.name ?? 'the app'} doesn't play.`}</Body>
+            <Button
+              title="Move the 808 to its own track"
+              small
+              disabled={disabled}
+              onPress={() => {
+                const made = separate808(song, track.id, new Date())?.track.name;
+                change((s) => separate808(s, track.id, new Date())?.song ?? s, { now: true });
+                if (made) setTold(movedBassLine(made));
+              }}
+            />
+          </View>
+        ) : null}
+      </View>
+    ) : null;
+  return { pill, more };
 }
 
 /** The list. Tapping a sound picks it and plays a snare on it. */
@@ -85,7 +91,7 @@ function DrumSoundSheet({ song, storage, track, quiet, onKit, onApp, onClose }: 
   const [picked, setPicked] = useState<TrackPlugin | null>(instrumentOf(track));
   // Counted, so tapping the sound already picked plays it again.
   const [taps, setTaps] = useState(0);
-  usePlayKeys(song, storage, track.id, { voice: null, instrument: picked });
+  usePlayKeys(song, storage, track.id, { voice: null, instrument: picked }, 'asMixed');
   const note = track.drums ? noteOf(track.drums, 'snare') : STANDARD_NOTE.snare;
   const now = useRef({ quiet, picked });
   now.current = { quiet, picked };

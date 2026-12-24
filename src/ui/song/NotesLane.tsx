@@ -7,9 +7,10 @@ import type { Storage } from '../../state/storage';
 import { useNotePitch } from '../../state/useNotePitch';
 import type { Change } from '../../state/useSong';
 import { pressPosition } from '../kit';
-import { size, space, useColors } from '../theme';
+import { radius, size, space, useColors, weight } from '../theme';
 import { NotesEditor, notesFile, type NotesStart } from './NotesEditor';
 import type { PluginPlayback } from './Plugins';
+import { TrackAccent } from './TrackAccent';
 
 /**
  * A tuned track's notes as a row under it on the Layers tab, in time with the other tracks, while
@@ -33,7 +34,8 @@ export function NotesLaneHeader({ color }: { color: string }) {
   const c = useColors();
   return (
     <View style={{ height: NOTES_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
-      <View style={{ width: 4, backgroundColor: color }} />
+      <View style={{ width: 4, marginLeft: space.xs, marginVertical: space.xs, borderRadius: radius.pill, backgroundColor: color }} />
+      <Text style={{ alignSelf: 'center', marginLeft: space.sm, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.bold }}>Notes</Text>
     </View>
   );
 }
@@ -70,7 +72,7 @@ export function NotesLaneRow({
         const at = takeTimeAt(track, pressPosition(e).x / pps);
         if (at) setStart(at);
       }}
-      style={{ width, height: NOTES_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
+      style={{ width, height: NOTES_H, borderBottomWidth: 1, borderBottomColor: c.border }}
     >
       {storage
         ? track.clips.map((clip) => {
@@ -78,7 +80,9 @@ export function NotesLaneRow({
             return take && !take.made ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} path={notesFile(song, track, take, storage)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
           })
         : null}
-      <NotesEditor open={start !== null} onClose={() => setStart(null)} song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} start={start} />
+      <TrackAccent song={song} track={track}>
+        <NotesEditor open={start !== null} onClose={() => setStart(null)} song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} start={start} />
+      </TrackAccent>
     </Pressable>
   );
 }

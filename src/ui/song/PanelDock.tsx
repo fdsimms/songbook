@@ -5,6 +5,7 @@ import { appear, duration } from '../motion';
 import { Icon, pressDim } from '../kit';
 import { PaneContext, radius, size, space, useColors, weight } from '../theme';
 import { clampDock, DOCK_STEP, dockDrag, dockDrop, type DockRange, type SheetEdge } from '../../core/layout';
+import { PanelViewProvider, usePanelScroll } from './PanelView';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 
 /** How long the panel takes to settle where a drag lets go, in milliseconds. */
@@ -18,13 +19,15 @@ const SETTLE_MS = 180;
  * it lets go, between its least and most size, and dragged well past its least it is put away (`dockDrop`
  * decides which). A tap on the handle under the timeline makes it as tall as it goes, and back. `onResize`
  * gets the size it stayed at, to keep for next time. Each panel has its own close button.
- * `fixed` is the inspector of a roomy window, which stays put: no handle.
+ * `fixed` is the inspector of a roomy window, which stays put: no handle. `fill` hands the whole panel to what's in it,
+ * for an editor that scrolls inside itself and runs to the panel's edges (NoteEntryPanel.tsx).
  */
 export function PanelDock({
   edge,
   extent,
   range,
   fixed,
+  fill,
   rise,
   onResize,
   onClose,
@@ -36,6 +39,7 @@ export function PanelDock({
   /** The sizes its handle moves it between. */
   range: DockRange;
   fixed?: boolean;
+  fill?: boolean;
   /** It is coming into view (nothing was docked a moment ago), so it grows from nothing instead of appearing at full size. A panel that only changes what it shows stays put. */
   rise?: boolean;
   /** The size its handle left it at. */
@@ -49,6 +53,8 @@ export function PanelDock({
   const outer = useContext(ScrollHoldContext);
   const [held, setHeld] = useState(false);
   const holds = useMemo<ScrollHolds>(() => ({ down: setHeld, across: outer.across }), [outer]);
+
+  const view = usePanelScroll();
 
   // What the panel is drawn at right now: its height at the bottom, its width at the right. It follows
   // the finger (layout can't use the native driver) and goes back to the props' size once the parent
@@ -127,9 +133,15 @@ export function PanelDock({
       </View>}
       <PaneContext.Provider value>
       <ScrollHoldContext.Provider value={holds}>
-      <ScrollView scrollEnabled={!held} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
+      {fill ? <View style={{ flex: 1 }}>{children}</View> : (
+      <PanelViewProvider value={view.show}>
+      <View ref={view.frame} style={{ flex: 1 }}>
+      <ScrollView ref={view.scroll} onScroll={view.onScroll} scrollEventThrottle={32} scrollEnabled={!held} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
         {children}
       </ScrollView>
+      </View>
+      </PanelViewProvider>
+      )}
       </ScrollHoldContext.Provider>
       </PaneContext.Provider>
     </Animated.View>

@@ -10,7 +10,7 @@ import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
-import { dim, radius, shadow, size, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
+import { dim, PlainBandContext, radius, shadow, size, SongColorContext, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
 import { openSpotlight } from './Spotlight';
 
 /**
@@ -197,9 +197,20 @@ export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { 
  * `children` (the Lyrics, Takes and Layers tabs). `compact` puts the title beside the back button (the
  * performance view, which needs the room for the words), and `slim` also puts the tabs in that row.
  * `folded` is the song screen scrolled down: the title shrinks into the button row, the tabs stay.
- * `lockBack` hides the back button (recording).
+ * `lockBack` hides the back button (recording). `plain` takes the song's color off it, down to a mark by the title,
+ * where the tracks under it have colors of their own (the Tracks tab).
  */
-export function ColorBand({ title, onTitle, subtitle, art, actions, children, compact, slim, folded, lockBack }: { title: string; /** The title is a prompt (Name this song), and this is what tapping it does. */ onTitle?: () => void; /** A line under the title (a cover's artist); not shown in the compact, slim or folded band. */ subtitle?: string; /** The album art of a cover's original (src/core/original.ts), beside the title; not shown in the compact, slim or folded band. */ art?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; /** One row: back, title, `children`, then the buttons. For a phone turned sideways, where height is scarce. */ slim?: boolean; /** Scrolled down: the title sits in the button row at a smaller size. */ folded?: boolean; lockBack?: boolean }) {
+export function ColorBand({ plain, ...props }: BandProps & { plain?: boolean }) {
+  return (
+    <PlainBandContext.Provider value={!!plain}>
+      <Band {...props} />
+    </PlainBandContext.Provider>
+  );
+}
+
+type BandProps = { title: string; /** The title is a prompt (Name this song), and this is what tapping it does. */ onTitle?: () => void; /** A line under the title (a cover's artist); not shown in the compact, slim or folded band. */ subtitle?: string; /** The album art of a cover's original (src/core/original.ts), beside the title; not shown in the compact, slim or folded band. */ art?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; /** One row: back, title, `children`, then the buttons. For a phone turned sideways, where height is scarce. */ slim?: boolean; /** Scrolled down: the title sits in the button row at a smaller size. */ folded?: boolean; lockBack?: boolean };
+
+function Band({ title, onTitle, subtitle, art, actions, children, compact, slim, folded, lockBack }: BandProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const small = compact || slim;
@@ -218,15 +229,23 @@ export function ColorBand({ title, onTitle, subtitle, art, actions, children, co
     return { height: fullHeight.value * (1 - p), marginBottom: -space.md * p, opacity: 1 - p };
   });
   const rowTitleStyle = useAnimatedStyle(() => ({ opacity: fold.value }));
+  // Into and out of the song's color as it folds, not in one frame.
+  const tint = useSharedValue(c.song);
+  React.useEffect(() => {
+    tint.value = withTiming(c.song, { duration: 200 });
+  }, [c.song, tint]);
+  const bandStyle = useAnimatedStyle(() => ({ backgroundColor: tint.value }));
+  const songColor = React.useContext(SongColorContext);
+  // The song's color as a mark where the band isn't in it, as on the desk's toolbar.
+  const mark = React.useContext(PlainBandContext) && songColor ? <View style={{ width: 12, height: 12, borderRadius: radius.xxs, backgroundColor: songColor.dark }} /> : null;
   // The folded title is two lines at most, so a longer name is read in full on a card opened by tapping it.
   const [fullTitle, setFullTitle] = React.useState(false);
   React.useEffect(() => {
     if (!folded) setFullTitle(false);
   }, [folded]);
   return (
-    <View
-      style={{
-        backgroundColor: c.song,
+    <Animated.View
+      style={[{
         // Above the pane under it, so content slides beneath the band rather than over its tabs.
         zIndex: 1,
         paddingTop: insets.top + (slim ? space.xs : space.sm),
@@ -240,11 +259,12 @@ export function ColorBand({ title, onTitle, subtitle, art, actions, children, co
         borderBottomLeftRadius: slim ? 20 : 26,
         borderBottomRightRadius: slim ? 20 : 26,
         gap: space.md,
-      }}
+      }, bandStyle]}
     >
       <SlimBand.Provider value={!!slim}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.smd : space.xsm, minHeight: slim ? 36 : 44 }}>
         <BackButton onBand hidden={lockBack} />
+        {folded || small ? mark : null}
         {small ? (
           <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={1} style={[titleStyle(slim ? 22 : size.title), prompt, { flex: 1 }]}>
             {title}
@@ -301,7 +321,7 @@ export function ColorBand({ title, onTitle, subtitle, art, actions, children, co
           </View>
         </Pressable>
       </Modal>
-    </View>
+    </Animated.View>
   );
 }
 

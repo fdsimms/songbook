@@ -11,7 +11,8 @@ import { keyDown, keyUp } from '../../state/keysSound';
 import { deviceName, pluginsUnavailable, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import { keysReady, useInstrumentOpening, usePlayKeys } from '../../state/usePlayKeys';
-import { Body, Button, Icon, Label, pressedRow, tap } from '../kit';
+import { Body, Icon, Label, pressedRow, tap } from '../kit';
+import { PickPill } from '../MenuPill';
 import { FindPlugins } from './FindPlugins';
 import { PluginNotice } from './PluginControls';
 import { SheetHeader } from '../SheetHeader';
@@ -74,8 +75,8 @@ export function VoiceRow(props: PickerProps) {
   );
 }
 
-/** The row naming a track's sound, and its maker when it's another app's, that opens the list. A Drums track's too (DrumSound.tsx). */
-export function SoundRowButton({ name, maker, disabled, onPress }: { name: string; maker?: string; disabled?: boolean; onPress: () => void }) {
+/** The row naming a track's sound, and its maker when it's another app's, that opens the list. */
+function SoundRowButton({ name, maker, disabled, onPress }: { name: string; maker?: string; disabled?: boolean; onPress: () => void }) {
   const c = useColors();
   const hover = useHover();
   return (
@@ -109,7 +110,7 @@ export function SoundRowButton({ name, maker, disabled, onPress }: { name: strin
   );
 }
 
-/** The same list behind a small button named after the sound, for the toolbars of the keyboard and the note editor. */
+/** The same list behind a pill named after the sound, at the top of the notes' editor. */
 export function VoiceButton(props: PickerProps) {
   const [open, setOpen] = useState(false);
   const opening = useInstrumentOpening();
@@ -117,7 +118,7 @@ export function VoiceButton(props: PickerProps) {
   const name = props.instruments?.picked?.name ?? SYNTH_VOICE_LABEL[voice];
   return (
     <>
-      <Button title={name} icon="pianokeys" small busy={opening && !!props.instruments?.picked} disabled={disabled} accessibilityLabel={`Sound: ${name}. Change it.`} onPress={() => setOpen(true)} />
+      <PickPill text={name} label={`Sound: ${name}. Pick another.`} busy={opening && !!props.instruments?.picked} disabled={disabled} onPress={() => setOpen(true)} />
       <SheetModal visible={open} onClose={() => setOpen(false)}>
         <VoiceSheet {...props} onClose={() => setOpen(false)} />
       </SheetModal>
@@ -134,7 +135,7 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
   const voices = instruments ? SYNTH_VOICES : PITCHED_VOICES;
   // Counted, so tapping the sound already picked plays it again.
   const [taps, setTaps] = useState(0);
-  usePlayKeys(song, storage, trackId ?? '', sound);
+  usePlayKeys(song, storage, trackId ?? '', sound, 'always');
 
   // After `usePlayKeys`, whose own effect has asked for the new sound by the time this waits for it.
   const muted = useRef(quiet);

@@ -133,6 +133,18 @@ export function narrowTracks(choice: 'narrow' | 'wide' | null, width: number, he
   return choice ? choice === 'narrow' : tracksChrome(width, height).narrowByDefault || tracksWidth < WIDE_TRACKS_FROM;
 }
 
+/**
+ * How the tracks are named beside the timeline: `wide` with every control, `narrow` with a short name, mute, solo and
+ * record, or on a phone held upright `tiles`, only each track's picture, with the picked track's controls above the
+ * transport (src/ui/song/TrackDock.tsx). A phone on its side has no height to give those, so it keeps `narrow`.
+ */
+export type TrackColumn = 'wide' | 'narrow' | 'tiles';
+
+export function trackColumn(narrow: boolean, width: number, height: number): TrackColumn {
+  if (!narrow) return 'wide';
+  return Math.min(width, height) < PHONE_BELOW && height > width ? 'tiles' : 'narrow';
+}
+
 export type SheetEdge = 'bottom' | 'right';
 
 export type SheetPlacement = {
@@ -148,6 +160,8 @@ export type SheetPlacement = {
 export const SHEET_SHARE = 0.45;
 /** What the timeline keeps beside a panel at the right's usual width, so a track's name and some of its clips stay in view. */
 export const TIMELINE_MIN_W = 240;
+/** The tallest an editor of the picked track opens at, on an iPad held upright: past this it has room to spare and the timeline shows more. */
+export const EDITOR_TALLEST = 640;
 /** The least height a panel at the bottom is dragged down to, so its header and a row stay in view. */
 export const PANEL_MIN = 160;
 /** The least width a panel at the right is dragged in to, so its sliders stay usable. */
@@ -194,8 +208,6 @@ export function dockDrag(edge: SheetEdge, from: number, dx: number, dy: number, 
 export const LYRICS_RANGE: DockRange = { least: 240, usual: 340, most: 520 };
 /** The inspector's widths at the right of Tracks and Takes in a roomy window. */
 export const INSPECTOR_RANGE: DockRange = { least: 280, usual: 380, most: 560 };
-/** The inspector's usual width while a Drums track's beats are in it: wide enough for the whole bar's 16 steps (`DrumBeats`, `MIN_STEP`). */
-export const DRUMS_INSPECTOR_USUAL = 560;
 /** The least width Takes or Tracks keeps between the sidebar and the inspector, so a row's name and time stay in view. */
 export const TAKES_MIN_W = 320;
 
@@ -213,10 +225,9 @@ export type DeskPane = { size: number; range: DockRange };
  * How wide the lyrics sidebar and the inspector are in a roomy window of `windowWidth`, and the range each divider moves
  * its pane between. The chosen widths give way when the window is narrower than they need: the inspector first, then the
  * sidebar, down to their least, so the middle keeps `TAKES_MIN_W`. A width nobody chose gives way sooner, in the same order,
- * so the middle opens at `MIDDLE_USUAL_W` in a small window. A pane that is hidden takes no room. With `drums`
- * (a Drums track's beats are in the inspector) the inspector opens at `DRUMS_INSPECTOR_USUAL`, or as near as leaves the middle its least, unless a divider chose a width.
+ * so the middle opens at `MIDDLE_USUAL_W` in a small window. A pane that is hidden takes no room.
  */
-export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths, drums: boolean): { lyrics: DeskPane; inspector: DeskPane } {
+export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths): { lyrics: DeskPane; inspector: DeskPane } {
   let lyrics = clampDock(chosen.lyrics ?? LYRICS_RANGE.usual, LYRICS_RANGE);
   let inspector = clampDock(chosen.inspector ?? INSPECTOR_RANGE.usual, INSPECTOR_RANGE);
   const room = Math.max(0, windowWidth - TAKES_MIN_W);
@@ -224,13 +235,11 @@ export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspect
   const over = () => Math.max(0, used() - Math.max(0, windowWidth - MIDDLE_USUAL_W));
   if (shown.inspector && chosen.inspector === null) inspector = Math.max(INSPECTOR_RANGE.least, inspector - over());
   if (shown.lyrics && chosen.lyrics === null) lyrics = Math.max(LYRICS_FITS_W, lyrics - over());
-  // The steps of a beat need the width, so they take what the middle can spare; the sidebar stays as it was.
-  if (shown.inspector && chosen.inspector === null && drums) inspector = Math.max(inspector, Math.min(DRUMS_INSPECTOR_USUAL, room - (shown.lyrics ? lyrics : 0)));
   if (shown.inspector && used() > room) inspector = Math.max(INSPECTOR_RANGE.least, inspector - (used() - room));
   if (shown.lyrics && used() > room) lyrics = Math.max(LYRICS_RANGE.least, lyrics - (used() - room));
   const rangeOf = (base: DockRange, other: number): DockRange => {
     const most = Math.max(base.least, Math.min(base.most, room - other));
-    return { least: base.least, usual: Math.min(base === INSPECTOR_RANGE && drums ? DRUMS_INSPECTOR_USUAL : base.usual, most), most };
+    return { least: base.least, usual: Math.min(base.usual, most), most };
   };
   return {
     lyrics: { size: lyrics, range: rangeOf(LYRICS_RANGE, shown.inspector ? inspector : 0) },
@@ -238,14 +247,45 @@ export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspect
   };
 }
 
-/**
- * How wide Takes or Tracks is between those panes. A Drums track being open doesn't count, though it widens the
- * inspector, so what follows from this width (`narrowTracks`) doesn't change when a track is picked.
- */
+/** How wide Takes or Tracks is between those panes. */
 export function deskMiddle(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths): number {
-  const panes = deskPanes(windowWidth, shown, chosen, false);
+  const panes = deskPanes(windowWidth, shown, chosen);
   return windowWidth - (shown.lyrics ? panes.lyrics.size : 0) - (shown.inspector ? panes.inspector.size : 0);
 }
+
+/** What the drawer along the bottom of Tracks in a roomy window shows: the mixer, the picked track's effects, or its part (a Drums track's beat, a Keys track's notes). */
+export type DrawerTab = 'mixer' | 'effects' | 'part';
+/** How tall the drawer was dragged, for the mixer and for the rest; null is the usual height. */
+export type DrawerSizes = { mixer: number | null; panel: number | null };
+
+/** The mixer's strips are taller than a row of cards or a beat, so its usual height is its own. */
+const DRAWER_USUAL = { mixer: 468, panel: 344 };
+/** The most of the window each opens at. */
+const DRAWER_SHARE = { mixer: 0.6, panel: 0.5 };
+const DRAWER_LEAST = 180;
+/** What the toolbar, the status bar and a few rows of the timeline keep above and below it. */
+const DRAWER_LEAVES = 300;
+
+/** Which of `DrawerSizes` a tab's height is kept in. */
+export const drawerSizeKey = (tab: DrawerTab): keyof DrawerSizes => (tab === 'mixer' ? 'mixer' : 'panel');
+
+/** How tall the drawer is in a window of `windowHeight`, and the heights its edge moves between. */
+export function drawerPane(windowHeight: number, tab: DrawerTab, chosen: DrawerSizes): DeskPane {
+  const key = drawerSizeKey(tab);
+  const most = Math.max(DRAWER_LEAST, windowHeight - DRAWER_LEAVES);
+  const usual = clampDock(Math.min(DRAWER_USUAL[key], windowHeight * DRAWER_SHARE[key]), { least: DRAWER_LEAST, usual: 0, most });
+  const range = { least: DRAWER_LEAST, usual, most };
+  return { size: clampDock(chosen[key] ?? usual, range), range };
+}
+
+/** `Settings.drawerSizes` as saved: a height that isn't a positive number is the usual one. */
+export function parseDrawerSizes(raw: Record<string, unknown>): DrawerSizes {
+  const saved = raw.drawerSizes && typeof raw.drawerSizes === 'object' ? (raw.drawerSizes as Record<string, unknown>) : {};
+  return { mixer: savedSize(saved.mixer), panel: savedSize(saved.panel) };
+}
+
+/** A size kept in the settings, or null for one that isn't. */
+const savedSize = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : null);
 
 /** Where a divider's drag leaves its pane: the sidebar grows as the finger moves right, the inspector as it moves left. */
 export function deskDrag(pane: 'lyrics' | 'inspector', from: number, dx: number, range: DockRange): number {
@@ -254,16 +294,16 @@ export function deskDrag(pane: 'lyrics' | 'inspector', from: number, dx: number,
 
 /** `Settings.deskWidths` as saved: a width that isn't a positive number is the usual one. */
 export function parseDeskWidths(raw: Record<string, unknown>): DeskWidths {
-  const width = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : null);
   const saved = raw.deskWidths && typeof raw.deskWidths === 'object' ? (raw.deskWidths as Record<string, unknown>) : {};
-  return { lyrics: width(saved.lyrics), inspector: width(saved.inspector) };
+  return { lyrics: savedSize(saved.lyrics), inspector: savedSize(saved.inspector) };
 }
 
 /**
- * The size a panel's handle left it at, as a share of the Tracks pane's height (at the bottom) or width
- * (at the right), so it keeps its proportion when the window or the phone turns. Null is the usual size.
+ * The size a panel's handle left it at, as a share of the Tracks pane's height (at the bottom, `editor` for a beat's,
+ * some notes' or a track's effects, which open taller) or width (at the right), so it keeps its proportion when the
+ * window or the phone turns. Null is the usual size.
  */
-export type PanelSize = { bottom: number | null; right: number | null };
+export type PanelSize = { bottom: number | null; right: number | null; editor: number | null };
 
 /**
  * Where a track's, clip's or mixer strip's panel goes: under the timeline. In a
@@ -272,18 +312,21 @@ export type PanelSize = { bottom: number | null; right: number | null };
  * the right, so the timeline keeps its whole height. `pane` is the size of the area the panel shares with the timeline, without the transport bar under it.
  * `chosen` (`Settings.panelSize`) is where the panel's handle left it, kept between `range`'s least and
  * most; the inspector's width is `inspectorWidth` (`deskPanes`), moved by its divider on the song screen, not by a handle.
+ * An editor of the picked track (a beat, notes, the effects) needs the height more than the timeline does, so under the
+ * timeline it opens leaving `leaves` of it, the track's own lane (`editorLeaves`); null for any other panel. `wantsWidth` is a panel that
+ * needs the width (the notes, whose keys run along it), which stays under the timeline on a phone turned sideways.
  */
-export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean, chosen: PanelSize, inspectorWidth: number): SheetPlacement {
+export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean, chosen: PanelSize, inspectorWidth: number, leaves: number | null, wantsWidth = false): SheetPlacement {
   const layout = songLayout(window.width, window.height);
   if (layout.split && inspector) return fixedPlacement('right', inspectorWidth);
-  const edge: SheetEdge = layout.slimBand ? 'right' : 'bottom';
+  const edge: SheetEdge = layout.slimBand && !wantsWidth ? 'right' : 'bottom';
   const across = edge === 'right' ? pane.width : pane.height;
   // The handle goes all the way, up to the header or to the timeline's far edge: the timeline can be covered, and the handle brings it back.
   const most = Math.max(0, across);
   const least = Math.min(edge === 'right' ? PANEL_MIN_W : PANEL_MIN, most);
-  const usual = edge === 'right' ? Math.min(across * 0.5, across - TIMELINE_MIN_W) : across * SHEET_SHARE;
+  const usual = edge === 'right' ? Math.min(across * 0.5, across - TIMELINE_MIN_W) : leaves === null ? across * SHEET_SHARE : Math.max(across * SHEET_SHARE, Math.min(EDITOR_TALLEST, across - leaves));
   const range = { least, usual: Math.round(Math.max(least, Math.min(usual, most))), most };
-  const share = chosen[edge];
+  const share = chosen[panelSizeKey(edge, leaves !== null)];
   return { edge, size: share === null ? range.usual : clampDock(share * across, range), range };
 }
 
@@ -291,12 +334,31 @@ function fixedPlacement(edge: SheetEdge, size: number): SheetPlacement {
   return { edge, size, range: { least: size, usual: size, most: size } };
 }
 
+/** The least an editor needs under the timeline on a phone, for its rows to have room between its buttons: on the shortest it covers the timeline until it's closed or its handle is pulled down. */
+export const EDITOR_LEAST = 440;
+
+/** How much of the timeline an editor under it leaves (`sheetPlacement`): the picked track's own row, or less on a short phone (`EDITOR_LEAST`). */
+export const editorLeaves = (rowH: number, paneHeight: number): number => Math.max(0, Math.min(rowH + 12, paneHeight - EDITOR_LEAST));
+
+/**
+ * How far to scroll something `height` tall whose top is `top` points down a view `view` tall so all of it shows, with
+ * `room` to spare: 0 when it already does, and as far as its top for one taller than the view.
+ */
+export function scrollToShow(it: { top: number; height: number }, view: number, room: number): number {
+  const past = it.top + it.height + room - view;
+  if (past > 0) return Math.min(past, it.top - room);
+  return Math.min(0, it.top - room);
+}
+
+/** Which of `PanelSize` a panel's size is kept in. */
+export const panelSizeKey = (edge: SheetEdge, editor: boolean): keyof PanelSize => (edge === 'bottom' && editor ? 'editor' : edge);
+
 /** `Settings.panelSize` as saved. A panel dragged up tall before it could be dragged to any height (`tallPanel`) stays as tall as it goes. */
 export function parsePanelSize(raw: Record<string, unknown>): PanelSize {
   const share = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1 ? v : null);
   const saved = raw.panelSize && typeof raw.panelSize === 'object' ? (raw.panelSize as Record<string, unknown>) : null;
-  if (!saved) return { bottom: raw.tallPanel === true ? 1 : null, right: null };
-  return { bottom: share(saved.bottom), right: share(saved.right) };
+  if (!saved) return { bottom: raw.tallPanel === true ? 1 : null, right: null, editor: null };
+  return { bottom: share(saved.bottom), right: share(saved.right), editor: share(saved.editor) };
 }
 
 /** The share of the pane a panel's handle left it at, for `Settings.panelSize`. */

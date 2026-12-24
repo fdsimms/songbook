@@ -10,6 +10,7 @@ import {
   instrumentEvents,
   instrumentNotice,
   instrumentOf,
+  soundNameOf,
   keysSoundOf,
   liveInstrumentNotice,
   setNoteInstrument,
@@ -20,6 +21,7 @@ import { MAX_NOTE_SECONDS, notePlan, notesPlaced, notesRefusal, placeNotes } fro
 import { newNoteTrack, setNoteVoice, voiceOf } from '../../src/core/noteTrack';
 import { pluginStateFiles, type PluginInfo } from '../../src/core/plugins';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
+import { SYNTH_VOICE_LABEL } from '../../src/core/synth';
 import type { Note, Song } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 23, 12);
@@ -42,6 +44,7 @@ describe("a Keys track's instrument", () => {
   it('takes the place of the synth sound, which is kept under it', () => {
     const song = on(keys());
     expect(instrumentOf(song.tracks[0])).toEqual({ ...FIELD, id: 'i1', on: true });
+    expect(soundNameOf(song.tracks[0])).toBe(FIELD.name);
     expect(keysSoundOf(song.tracks[0])).toEqual({ voice: 'piano', instrument: { ...FIELD, id: 'i1', on: true } });
   });
 
@@ -49,6 +52,7 @@ describe("a Keys track's instrument", () => {
     let song = editInstrument(on(keys()), 'k', (now) => now && { ...now, state: 'plugins/i1-x.aupreset', preset: 'Suitcase' }, NOW);
     song = setNoteVoice(song, 'k', 'piano', NOW);
     expect(instrumentOf(song.tracks[0])).toBeNull();
+    expect(soundNameOf(song.tracks[0])).toBe(SYNTH_VOICE_LABEL[voiceOf(song.tracks[0])]);
     expect(voiceOf(song.tracks[0])).toBe('piano');
     song = on(song, FIELD, 'i2');
     expect(instrumentOf(song.tracks[0])).toMatchObject({ id: 'i1', state: 'plugins/i1-x.aupreset', preset: 'Suitcase', on: true });

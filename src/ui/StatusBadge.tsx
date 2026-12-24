@@ -27,8 +27,8 @@ export const STATUS_PLURAL: Record<SongStatus, string> = {
  */
 export function Badge({ text, tone = 'plain', onColor }: { text: string; tone?: 'plain' | 'accent'; onColor?: boolean }) {
   const c = useColors();
-  const bg = onColor ? 'rgba(255, 255, 255, 0.2)' : tone === 'accent' ? c.accentSoft : c.fill;
-  const ink = onColor ? c.onColor : tone === 'accent' ? c.accent : c.inkSoft;
+  const bg = onColor ? c.onTrackSoft : tone === 'accent' ? c.accentSoft : c.fill;
+  const ink = onColor ? c.onTrack : tone === 'accent' ? c.accent : c.inkSoft;
   return (
     <View style={{ alignSelf: 'center', backgroundColor: bg, borderRadius: radius.xs, paddingHorizontal: space.sm, paddingVertical: space.xxs }}>
       <Text numberOfLines={1} style={{ color: ink, fontSize: size.caption, fontWeight: weight.semibold, ...tabular }}>

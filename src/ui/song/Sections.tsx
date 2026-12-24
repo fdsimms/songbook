@@ -4,12 +4,13 @@ import { Pressable, Text, View } from 'react-native';
 import { moveTargets } from '../../core/arrange';
 import { editSection, moveSection, moveSectionEdge, passesOf, passLengthOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
 import { replaceClip } from '../../core/song';
+import { sectionColorIndexes } from '../../core/sectionColor';
 import { formatTenths, songLength } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
 import { Body, Button, Chips, Icon, Label, NudgeRow, PanelBody, PanelHeader } from '../kit';
 import { NameField } from '../NameField';
 import { useNoteHelp } from '../TermHelp';
-import { space, useColors } from '../theme';
+import { sectionColors, space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
 import { SectionArrange } from './SectionArrange';
 import { SectionBlock } from './SectionHandles';
@@ -52,6 +53,7 @@ export function SectionLane({
   onDragging: (on: boolean) => void;
 }) {
   const c = useColors();
+  const colors = useMemo(() => sectionColorIndexes(song.sections, sectionColors.length), [song.sections]);
   const targets = useMemo(() => (selectedId ? moveTargets(song, selectedId, songLength(song)) : []), [song, selectedId]);
   return (
     <Pressable
@@ -63,6 +65,7 @@ export function SectionLane({
         <SectionBlock
           key={s.id}
           section={s}
+          tint={sectionColors[colors.get(s.id) ?? 0]}
           pps={pps}
           selected={s.id === selectedId}
           looping={s.id === loopId}

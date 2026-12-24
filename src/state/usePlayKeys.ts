@@ -10,9 +10,10 @@ import type { Storage } from './storage';
  * Keeps the live synth open on a Keys track while a keyboard for it is on screen (src/ui/song/PlayKeys.tsx),
  * and closes it when the last one goes. The note editor's Play view can open over the Tracks tab's keyboard,
  * so the synth follows the keyboard opened last, and goes back to the one below when that closes. The
- * Keys track it plays is heard while it's open, muted or not (`useKeysTrack`, src/core/volume.ts `keysTracks`).
+ * Keys track it plays is heard while it's open, muted or not (`useKeysTrack`, src/core/volume.ts `keysTracks`), except
+ * where an editor holds it open only to let a tapped note be heard (`KeysHeard`).
  *
- * A Drums track's card is one of these too (src/state/useDrumPlaying.ts), for the app's drums its beats play on.
+ * A Drums track's beat is one of these too (src/state/useDrumPlaying.ts), for the app's drums its beats play on.
  *
  * A keyboard on a screen out of view (ear training or Settings opened over the song) closes the synth, and
  * opens it again when the screen comes back: the engine isn't kept running for keys nobody can see, and
@@ -20,11 +21,18 @@ import type { Storage } from './storage';
  * keys go back through the track's effects.
  */
 
+/**
+ * Whether the track is heard whatever its mute and solo say while the keyboard is open. `asMixed` leaves both as they
+ * are, for a beat or the notes, which stay open the whole time the song is mixed: a tap still sounds while they silence it.
+ */
+export type KeysHeard = 'always' | 'asMixed';
+
 interface Opened {
   song: Song;
   storage: Storage | null;
   trackId: string;
   sound: KeysSound;
+  heard: KeysHeard;
   /** Whether the keyboard's screen is in view. */
   shown: boolean;
 }
@@ -39,8 +47,7 @@ const listeners = new Set<() => void>();
 /** Tells `useKeysTrack` when the keyboard on top plays another track, or none is left. */
 function changed(): void {
   const top = open[open.length - 1]?.current;
-  // A Drums track keeps its mute and solo: its card is open the whole time it's mixed.
-  const id = top?.shown && top.sound.voice !== null ? top.trackId : null;
+  const id = top?.shown && top.heard === 'always' ? top.trackId : null;
   const played = top?.shown ? open[open.length - 1] : null;
   if (id === heardTrack && played === playedRef) return;
   heardTrack = id;
@@ -75,7 +82,7 @@ async function apply(): Promise<boolean> {
   const top = open[open.length - 1]?.current;
   if (top?.shown) {
     setOpening(!!top.sound.instrument);
-    return openKeys(top.song, top.storage, top.trackId, top.sound).finally(() => setOpening(false));
+    return openKeys(top.song, top.storage, top.trackId, top.sound, top.heard === 'asMixed').finally(() => setOpening(false));
   }
   await closeKeys();
   return false;
@@ -98,12 +105,12 @@ export function keysReady(): Promise<boolean> {
 }
 
 /** Opens the synth while this keyboard is on screen, and says whether it's the one played from other keys (on top, and in view). */
-export function usePlayKeys(song: Song, storage: Storage | null, trackId: string, sound: KeysSound): boolean {
+export function usePlayKeys(song: Song, storage: Storage | null, trackId: string, sound: KeysSound, heard: KeysHeard): boolean {
   const shown = useIsFocused();
-  const mine = useRef<Opened>({ song, storage, trackId, sound, shown });
-  mine.current = { song, storage, trackId, sound, shown };
+  const mine = useRef<Opened>({ song, storage, trackId, sound, heard, shown });
+  mine.current = { song, storage, trackId, sound, heard, shown };
   // Its settings too: a preset picked is opened on the keys.
-  const key = `${sound.voice};${sound.voice === null && silent(song, trackId) ? 'silent' : ''};${sound.instrument ? `${sound.instrument.id}|${instrumentKey(sound.instrument)}` : ''}`;
+  const key = `${sound.voice};${heard};${heard === 'asMixed' && silent(song, trackId) ? 'silent' : ''};${sound.instrument ? `${sound.instrument.id}|${instrumentKey(sound.instrument)}` : ''}`;
 
   useEffect(() => {
     open.push(mine);

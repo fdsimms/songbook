@@ -4,8 +4,12 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { tooLoud } from '../core/levels';
 import { fadeGain } from '../core/loop';
 
+/** How far apart the bars are, and how wide each is. */
+const BAR_GAP = 5;
+const BAR_W = 3;
+
 /**
- * A recording's waveform: one bar every 3 points, the loudest moment in its slice, drawn centered.
+ * A recording's waveform: a row of rounded bars, as on the app's icon, each the loudest moment in its slice, drawn centered.
  * Draws the part of the take from `offset` for `length` seconds, quieter over a clip's fades as it will
  * sound (`fadeGain`). A flat line until the peaks are read. `marks` (seconds into the take, src/core/marks.ts)
  * are drawn as lines across it, and `playhead` as a stronger one. With `clipColor`, a bar covering a
@@ -50,7 +54,7 @@ export function Waveform({
   const { d, hot } = useMemo(() => {
     const mid = height / 2;
     if (!peaks || peaks.length === 0 || width <= 0 || length <= 0) return { d: `M0 ${mid} H${Math.max(0, width)}`, hot: '' };
-    const bars = Math.max(1, Math.floor(width / 3));
+    const bars = Math.max(1, Math.floor(width / BAR_GAP));
     let path = '';
     let hotPath = '';
     for (let i = 0; i < bars; i++) {
@@ -61,10 +65,10 @@ export function Waveform({
       const loud = clipColor != null && tooLoud(v);
       if (fadeIn > 0 || fadeOut > 0) v *= fadeGain({ offset, length, fadeIn, fadeOut }, offset + ((i + 0.5) * length) / bars);
       v = Math.min(1, v * gain);
-      // A gentle curve, so quiet singing still shows.
-      const h = Math.max(1, Math.sqrt(v) * (height - 2));
-      const x = (i * width) / bars;
-      const bar = `M${x.toFixed(1)} ${(mid - h / 2).toFixed(1)} v${h.toFixed(1)} h2 v${(-h).toFixed(1)} Z `;
+      // A gentle curve, so quiet singing still shows. The round ends add the bar's width, so silence is a dot.
+      const h = Math.max(0.1, Math.sqrt(v) * (height - 2) - BAR_W);
+      const x = ((i + 0.5) * width) / bars;
+      const bar = `M${x.toFixed(1)} ${(mid - h / 2).toFixed(1)} v${h.toFixed(1)} `;
       if (loud) hotPath += bar;
       else path += bar;
     }
@@ -75,8 +79,8 @@ export function Waveform({
   const inside = (t: number) => length > 0 && t >= offset && t <= offset + length;
   return (
     <Svg width={width} height={height}>
-      <Path d={d} fill={color} stroke={peaks ? undefined : color} strokeWidth={peaks ? 0 : 1} />
-      {hot ? <Path d={hot} fill={clipColor} /> : null}
+      <Path d={d} stroke={color} strokeWidth={peaks ? BAR_W : 1} strokeLinecap="round" fill="none" />
+      {hot ? <Path d={hot} stroke={clipColor} strokeWidth={BAR_W} strokeLinecap="round" fill="none" /> : null}
       {(marks ?? []).filter(inside).map((t, i) => (
         <Rect key={i} x={Math.min(width - 2, Math.max(0, x(t) - 1))} y={0} width={2} height={height} fill={markColor ?? color} />
       ))}
