@@ -412,10 +412,10 @@ export function LayersPane({
   // The clipboard (src/core/clipboard.ts): Copy puts clips on it and says how many ("3 clips copied"), and Paste
   // puts them at the playhead, on the tapped track, the open clip's, or the picked clips' when they're on one.
   const board = useClipBoard();
-  const [copied, setCopied] = useState<{ count: number; n: number } | null>(null);
+  const [copied, setCopied] = useState<{ text: string; n: number } | null>(null);
   const copy = (ids: readonly string[]) => {
     const count = copyToBoard(song, ids);
-    if (count > 0) setCopied((p) => ({ count, n: (p?.n ?? 0) + 1 }));
+    if (count > 0) setCopied((p) => ({ text: count === 1 ? '1 clip copied' : `${count} clips copied`, n: (p?.n ?? 0) + 1 }));
     return count;
   };
   const pickedTracks = picking ? song.tracks.filter((t) => t.clips.some((cl) => picking.includes(cl.id))) : [];
@@ -692,7 +692,8 @@ export function LayersPane({
         },
       },
     ],
-    { priority: 1, active: useIsFocused() },
+    // Over the piano roll's keys (useNoteKeys.ts) while it's clips that are picked.
+    { priority: picking ? 3 : 1, active: useIsFocused() },
   );
 
   function addSectionAtPlayhead() {

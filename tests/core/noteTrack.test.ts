@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_HISTORY, recordEdit, redo, undo } from '../../src/core/history';
 import { mergeConflict, mergeSong } from '../../src/core/merge';
-import { addNote, deleteNotes, duplicateNotes, editNotes, MIN_NOTE_LENGTH, moveNotes, newNoteTrack, notesBetween, notesEnd, notesStartingBetween, parseNoteTrack, quantizeNotes, resizeNote, setVelocity, transposeNotes, trimNoteStart } from '../../src/core/noteTrack';
+import { addNote, deleteNotes, duplicateNotes, editNotes, MIN_NOTE_LENGTH, moveNotes, newNoteTrack, notesBetween, notesEnd, notesStartingBetween, parseNoteTrack, quantizeNotes, resizeNote, shiftVelocity, transposeNotes, trimNoteStart } from '../../src/core/noteTrack';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
 import type { Note, Song } from '../../src/core/types';
 
@@ -51,9 +51,10 @@ describe('operations', () => {
     expect(trimNoteStart(notes, 'a', -3)[0]).toMatchObject({ start: 0, length: 2 });
   });
 
-  it('sets velocity, deletes and transposes', () => {
+  it('turns notes up together, deletes and transposes', () => {
     const notes = [note('a', 60, 0), note('b', 126, 1)];
-    expect(setVelocity(notes, ['a'], 500)[0].velocity).toBe(127);
+    expect(shiftVelocity(notes, ['a'], 500)[0].velocity).toBe(127);
+    expect(shiftVelocity([note('a', 60, 0), { ...note('b', 62, 0), velocity: 40 }, note('c', 64, 0)], ['a', 'b'], -10).map((n) => n.velocity)).toEqual([80, 30, 90]);
     expect(deleteNotes(notes, ['a']).map((n) => n.id)).toEqual(['b']);
     expect(transposeNotes(notes, 12).map((n) => n.pitch)).toEqual([61, 127]);
     expect(transposeNotes(notes, -12, ['a'])[0].pitch).toBe(48);

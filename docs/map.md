@@ -49,7 +49,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the song's tempo and beat as plugins are told them (songBeat.ts; PluginClock.swift in song-audio answers a plugin)
 - instruments from other apps a Keys track plays on: which are offered, the MIDI sent to one, its notices (instruments.ts)
 - the synth a Keys track is played on live (liveSynth.ts, mirrored by Synth.swift)
-- its notes entered by hand on the step grid and the piano roll (noteEntry.ts), and the chords, keys and loudness drawn around them (noteView.ts)
+- its notes entered by hand on the step grid and the piano roll (noteEntry.ts), several picked to move, copy or turn up together (notePicking.ts), and the chords, keys and loudness drawn around them (noteView.ts)
 - the keyboard it's played on (playKeys.ts)
 - played from a computer's letters and a MIDI keyboard (keysInput.ts)
 - what's played on it recorded as notes, sustain pedal included (keysRecording.ts), or kept afterward with Record off (keysCapture.ts)
@@ -192,7 +192,7 @@ Pure TypeScript, tested.
 
 - storage and settings (storage.ts, AppState.tsx)
 - a song bound to its file (useSong.ts)
-- the clips copied on the Tracks tab (clipboard.ts)
+- the clips copied on the Tracks tab, or the notes copied in the piano roll (clipboard.ts)
 - the transport bound to the engine (useTransport.ts)
 - starting a song or a take on it (playback.ts), and what the engine is given of a song (songSound.ts) and holds now (engineLoad.ts)
 - a run planned, queued, moved in and changed while it plays (runs.ts), and the song's edits followed as they're made (useLiveEdits.ts)
@@ -314,8 +314,8 @@ Pure TypeScript, tested.
   - HarmonyForm (Harmony, under Make a new version on a take)
   - NotesEditor
   - NoteLoop and NotesLane (a track's notes one at a time, looping and hearing one, and their row under it)
-  - useNoteEntry.ts (a Keys track's notes being entered: what's shown, picked and changed), NoteEntryPanel (on a phone, under the tracks) and NoteEntryTab (in the drawer of a wide window)
-  - NoteEntryParts (what both are built from: the view and mode switches, Snap, Longer notes, the picked note's settings), NotePianoRoll and NoteStepGrid
+  - useNoteEntry.ts (a Keys track's notes being entered: what's shown, picked and changed), NoteEntryPanel (on a phone, under the tracks) and NoteEntryTab (in the drawer of a wide window), and useNoteKeys.ts (the piano roll's keys)
+  - NoteEntryParts (what both are built from: the view and mode switches, Snap, Longer notes, the picked note's settings), NotesPicking (several picked notes: the bar over them and their settings), NotePianoRoll and NoteStepGrid
   - TabLane, TabEditor, TabSection and TabPaste (a track's tab as a row under it, the bar-by-bar editor it opens, the Tab section of its panel, and Paste tab)
   - PlayKeys (the keyboard a Keys track is played on and recorded from, in the notes' Play view)
   - VoicePicker (the list a sound is picked from, as a row and as a button named after the sound)
@@ -400,6 +400,7 @@ Pure TypeScript, tested.
 - theme.ts (every color and size)
 - motion.ts (how things move: a panel, a fold, a message, alike everywhere and still with Reduce Motion)
 - announce.ts (what VoiceOver says when something changes by itself: `announce`, `useAnnounced`)
+- pointer.ts (whether everything here is a mouse or trackpad, never a finger: `pointerOnly`)
 - SongsAway.tsx (on each list, when the songs are in iCloud Drive and it can't be reached)
 - Toast.tsx (a message floating over the bottom of a screen: Undo, Copied, background work)
 - AppKeys.tsx (the Mac's shortcuts everywhere: Command-1 to Command-4 for the sections, Command-comma for Settings, Command-[ for Back)

@@ -98,11 +98,12 @@ export function addNote(notes: readonly Note[], note: Omit<Note, 'id' | 'velocit
 
 /** Moves notes in time (`by` seconds, never before the song's start, the whole group stopping together) and in pitch (`semitones`, kept in range the same way). */
 export function moveNotes(notes: readonly Note[], ids: readonly string[], by: { seconds?: number; semitones?: number }): Note[] {
-  const chosen = notes.filter((n) => ids.includes(n.id));
+  const wanted = new Set(ids);
+  const chosen = notes.filter((n) => wanted.has(n.id));
   if (chosen.length === 0) return [...notes];
   const seconds = Math.max(by.seconds ?? 0, -Math.min(...chosen.map((n) => n.start)));
   const semitones = clamp(by.semitones ?? 0, LOWEST_PITCH - Math.min(...chosen.map((n) => n.pitch)), HIGHEST_PITCH - Math.max(...chosen.map((n) => n.pitch)));
-  return sortNotes(notes.map((n) => (ids.includes(n.id) ? { ...n, start: n.start + seconds, pitch: n.pitch + Math.round(semitones) } : n)));
+  return sortNotes(notes.map((n) => (wanted.has(n.id) ? { ...n, start: n.start + seconds, pitch: n.pitch + Math.round(semitones) } : n)));
 }
 
 /** Gives a note a new length, at least `MIN_NOTE_LENGTH`. */
@@ -122,14 +123,19 @@ export function trimNoteStart(notes: readonly Note[], id: string, start: number)
   );
 }
 
-/** Sets the loudness of notes. */
-export function setVelocity(notes: readonly Note[], ids: readonly string[], velocity: number): Note[] {
-  return notes.map((n) => (ids.includes(n.id) ? { ...n, velocity: clampVelocity(velocity) } : n));
+/**
+ * Turns notes up or down together by `by`, each stopping at the loudest and softest, so an accent among them stays one.
+ * With one note it sets that note's loudness.
+ */
+export function shiftVelocity(notes: readonly Note[], ids: readonly string[], by: number): Note[] {
+  const wanted = new Set(ids);
+  return notes.map((n) => (wanted.has(n.id) ? { ...n, velocity: clampVelocity(n.velocity + by) } : n));
 }
 
 /** Takes notes out. */
 export function deleteNotes(notes: readonly Note[], ids: readonly string[]): Note[] {
-  return notes.filter((n) => !ids.includes(n.id));
+  const gone = new Set(ids);
+  return notes.filter((n) => !gone.has(n.id));
 }
 
 /** Transposes notes by `semitones`, the group stopping together at the top or bottom of the range. Without `ids`, every note. */
@@ -139,7 +145,8 @@ export function transposeNotes(notes: readonly Note[], semitones: number, ids?: 
 
 /** Copies notes `by` seconds later, each with a new id, and says which ones are new. */
 export function duplicateNotes(notes: readonly Note[], ids: readonly string[], by: number, now: Date): { notes: Note[]; added: Note[] } {
-  const added = notes.filter((n) => ids.includes(n.id)).map((n, i) => tidyNote({ ...n, start: n.start + by, id: newId(new Date(now.getTime() + i)) }));
+  const wanted = new Set(ids);
+  const added = notes.filter((n) => wanted.has(n.id)).map((n, i) => tidyNote({ ...n, start: n.start + by, id: newId(new Date(now.getTime() + i)) }));
   return { notes: sortNotes([...notes, ...added]), added };
 }
 
@@ -154,12 +161,13 @@ export function duplicateNotes(notes: readonly Note[], ids: readonly string[], b
  */
 export function quantizeNotes(notes: readonly Note[], args: { bpm: number; unit: number; grid: number; swing: number; strength: number; origin: number; ids?: readonly string[] }): Note[] {
   if (!(args.bpm > 0) || !(args.grid > 0)) return [...notes];
+  const wanted = args.ids && new Set(args.ids);
   const step = gridSeconds(args.bpm, args.unit, args.grid);
   const swing = swingApplies(args.grid) ? args.swing : 0;
   const strength = clamp(args.strength, 0, 1);
   return sortNotes(
     notes.map((n) => {
-      if (args.ids && !args.ids.includes(n.id)) return n;
+      if (wanted && !wanted.has(n.id)) return n;
       const start = Math.max(0, n.start + (nearestOnGrid(n.start, step, swing, args.origin) - n.start) * strength);
       return start === n.start ? n : { ...n, start };
     }),

@@ -405,33 +405,42 @@ export function noteAtTap(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'b
   return { pitch: clampPitch(yToPitch(g, y)), start, length: step ?? fallback };
 }
 
-/** A note being dragged: which, how, and how far the finger has moved in points. */
+/** A note being dragged: which, how, the notes moved with it (`ids`, it among them), and how far the finger has moved in points. */
 export interface Drag {
   kind: 'move' | 'resize';
   id: string;
+  ids: readonly string[];
   dx: number;
   dy: number;
 }
 
 /** The pitch, start and length a note has while `drag` is held, and where it lands on release. Null when the note is gone. */
-export function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, snap: number): Note | null {
+function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, snap: number): Note | null {
   const n = notes.find((x) => x.id === drag.id);
   if (!n) return null;
   if (drag.kind === 'resize') {
     const end = snapTime(song, n.start + n.length + drag.dx / g.pps, snap);
     return { ...n, length: Math.max(snapSeconds(song, snap) ?? MIN_NOTE_LENGTH, end - n.start) };
   }
-  const start = snapTime(song, n.start + drag.dx / g.pps, snap);
+  const by = drag.dx / g.pps;
+  // A drag that hasn't gone half a step sideways leaves the time alone, so notes played off the grid can be moved up and down without landing on it.
+  const start = Math.abs(by) < (snapSeconds(song, snap) ?? 0) / 2 ? n.start : snapTime(song, n.start + by, snap);
   return { ...n, start, pitch: clampPitch(n.pitch - Math.round(drag.dy / g.rowH)) };
 }
 
-/** The notes after a drag is let go: the note moved (the group stopping at the song's start) or stretched. */
+/** The notes after a drag is let go: the note moved, and every other in `ids` as far as it was (all stopping together at the song's start and at the highest and lowest note), or stretched. */
 export function applyDrag(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, snap: number): Note[] {
   const to = draggedNote(notes, drag, g, song, snap);
   const n = notes.find((x) => x.id === drag.id);
   if (!to || !n) return [...notes];
   if (drag.kind === 'resize') return resizeNote(notes, n.id, to.length);
-  return moveNotes(notes, [n.id], { seconds: to.start - n.start, semitones: to.pitch - n.pitch });
+  return moveNotes(notes, drag.ids, { seconds: to.start - n.start, semitones: to.pitch - n.pitch });
+}
+
+/** Every note a drag moves or stretches, where it is while it's held, by id. The same as it lands (`applyDrag`). */
+export function draggedNotes(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, snap: number): ReadonlyMap<string, Note> {
+  const held = new Set(drag.kind === 'resize' ? [drag.id] : drag.ids);
+  return new Map(applyDrag(notes, drag, g, song, snap).flatMap((n) => (held.has(n.id) ? [[n.id, n] as const] : [])));
 }
 
 /** How far a finger moves, in points, before a touch on a note counts as a drag and not a tap. */

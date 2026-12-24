@@ -141,7 +141,9 @@ synth.
   note of the song's key and a square for each sixteenth note, tapped on and off, with arrows for the
   octave and Longer notes to tap where a note starts, then where it ends. A wide window opens a piano roll: tap to add a note, drag
   to move it, drag its right end to change its length, with a snap to the beat, a loudness for the note picked
-  (in a wide window, a bar for every note's loudness too), and copy, octave and remove. A switch at the top changes between the two. A tapped note is heard at once.
+  (in a wide window, a bar for every note's loudness too), and copy, octave and remove. Select picks several notes, tapped
+  one by one or with a box drawn around them (hold an empty spot, then drag; a mouse just drags), to move, turn up or down, shift an
+  octave, put on the beat, duplicate or delete together, or to copy and paste at another bar, on another Keys track or in another song. A switch at the top changes between the two. A tapped note is heard at once.
   Play, the switch's third choice, is a keyboard to play the track live, in its sound and through its
   effects, while the song plays or not; Play the keys on the track opens it too. It fits as many keys as the window is wide (three octaves or more on a phone turned
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
