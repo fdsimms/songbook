@@ -68,6 +68,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the de-esser (deess.ts)
 - stereo width (width.ts)
 - a track's volume and pan as they're played, and how a change glides (trackLevel.ts)
+- how a track's echo, reverb and distortion are mixed in, and how a change of amount glides (blend.ts)
 - the reverb every track can send to (songReverb.ts)
 - the echo every track can send to (songEcho.ts)
 - saturation (saturation.ts)
@@ -442,7 +443,7 @@ Pure TypeScript, tested.
 
 ## modules/
 
-- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), effect plugins and instruments (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
+- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), a track's echo, reverb and distortion, which are Apple's mixed in by the app (BlendedEffect.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), effect plugins and instruments (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)

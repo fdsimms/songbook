@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreMIDI
 
-// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift, TrackLevel.swift) in a
+// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift, TrackLevel.swift, BlendedEffect.swift) in a
 // real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
@@ -12,6 +12,7 @@ import CoreMIDI
 // then changes what plays while it plays, as an edit does (ClipPlayer.swift, Clicks.swift), and fails when a clip that stays stops, the
 // one taken away is still heard, or the clicks don't change over; plays a clip cut in pieces (SegmentPlayer.swift) and fails when a sample is missed or heard twice; and passes samples through the live monitor's ring (LiveMonitor.swift);
 // then plays a volume and pan (TrackLevel.swift) and fails when a side of a stereo sound is lost or a change is heard as a step;
+// then plays Apple's echo, reverb and distortion as the app mixes them in (BlendedEffect.swift) and fails when one isn't what Apple's own mix plays, or a change of amount is heard as a step;
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
@@ -80,6 +81,9 @@ let cases: [Case] = [
   Case(name: "doubler", make: { ModulationUnit.make(.doubler) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0, option: true) }),
   Case(name: "tremolo", make: { ModulationUnit.make(.tremolo) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0.5, option: false) }),
   Case(name: "volume and pan", make: { TrackLevelUnit.make() }, set: { TrackLevelUnit.setGain($0, $1 ? 2 : 1); TrackLevelUnit.setPan($0, $1 ? 0.5 : 0) }),
+  Case(name: "echo", make: { BlendedEffectUnit.make(.echo) }, set: { BlendedEffectUnit.setMix($0, 50); BlendedEffectUnit.set($0, on: $1) }),
+  Case(name: "reverb", make: { BlendedEffectUnit.make(.reverb) }, set: { BlendedEffectUnit.setMix($0, 50); BlendedEffectUnit.set($0, on: $1) }),
+  Case(name: "distortion", make: { BlendedEffectUnit.make(.distortion) }, set: { BlendedEffectUnit.load($0, preset: .multiDistortedSquared); BlendedEffectUnit.setMix($0, 50); BlendedEffectUnit.set($0, on: $1) }),
   Case(name: "phaser", make: { ModulationUnit.make(.phaser) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
 ]
 
@@ -94,6 +98,7 @@ func pulledBy(_ au: AUAudioUnit) -> PulledInput? {
   case let unit as AutoWahUnit: return unit.pulled
   case let unit as ModulationUnit: return unit.pulled
   case let unit as TrackLevelUnit: return unit.pulled
+  case let unit as BlendedEffectUnit: return unit.pulled
   default: return nil
   }
 }
@@ -589,6 +594,134 @@ func volumeAndPan() throws {
 }
 do { try volumeAndPan() } catch {
   print("FAIL volume and pan: \(error)")
+  failed = true
+}
+
+// Apple's echo, reverb and distortion with the app's own mix (BlendedEffect.swift): the same sound as Apple's mix at a
+// steady amount, and no step when the amount changes, which Apple's makes however it's asked (issue 458).
+func effectAmounts() throws {
+  let rate = 48000.0
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  /// What's heard on the left of `sound` through a unit, rendered 480 samples at a time, as often as a line moves it.
+  func heard(_ unit: AVAudioUnit, frames: Int, sound: @escaping (Int) -> Double, move: (Int) -> Void) throws -> [Double] {
+    let engine = AVAudioEngine()
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 480)
+    var at = 0
+    let source = AVAudioSourceNode(format: format) { _, _, count, list in
+      for n in 0..<Int(count) {
+        let s = Float(sound(at))
+        at += 1
+        for side in UnsafeMutableAudioBufferListPointer(list) { side.mData?.assumingMemoryBound(to: Float.self)[n] = s }
+      }
+      return noErr
+    }
+    engine.attach(source)
+    engine.attach(unit)
+    engine.connect(source, to: unit, format: format)
+    engine.connect(unit, to: engine.mainMixerNode, format: format)
+    move(0)
+    try engine.start()
+    defer { engine.stop() }
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 480)!
+    var out: [Double] = []
+    while out.count < frames {
+      move(out.count)
+      guard try engine.renderOffline(480, to: buffer) == .success else { throw NSError(domain: "render", code: 0) }
+      for n in 0..<Int(buffer.frameLength) { out.append(Double(buffer.floatChannelData![0][n])) }
+    }
+    return out
+  }
+  func say(_ ok: Bool, _ what: String) {
+    print("\(ok ? "ok  " : "FAIL") \(what)")
+    if !ok { failed = true }
+  }
+  func db(_ x: [Double]) -> Double { 20 * log10(max(1e-9, (x.reduce(0) { $0 + $1 * $1 } / Double(max(1, x.count))).squareRoot())) }
+  func largestStep(_ x: [Double]) -> Double { zip(x, x.dropFirst()).map { abs($1 - $0) }.max() ?? 1 }
+  func text(_ x: Double) -> String { String(format: "%.1f", x) }
+  /// Noise, the same every time.
+  let noise: (Int) -> Double = { n in
+    var x = UInt64(n &+ 1) &* 0x9E3779B97F4A7C15
+    x ^= x >> 30; x = x &* 0xBF58476D1CE4E5B9; x ^= x >> 27; x = x &* 0x94D049BB133111EB; x ^= x >> 31
+    return (Double(x % 1_000_000) / 1_000_000 - 0.5) * 0.5
+  }
+  let low: (Int) -> Double = { 0.25 * sin(2 * Double.pi * 220 * Double($0) / rate) }
+
+  /// Apple's own set as a track sets it, and the app's set the same.
+  struct Pair {
+    let name: String
+    let kind: BlendedEffectUnit.Kind
+    let apples: () -> AVAudioUnitEffect
+    let ours: () -> AVAudioUnit
+  }
+  let echo: [(AudioUnitParameterID, Double)] = [(1, 0.05), (2, 40), (3, 9000)]
+  let reverb: [(AudioUnitParameterID, Double)] = [(3, 1), (2, 0.008), (3, 0.05), (4, 1.5), (5, 0.8)]
+  func plain(_ subType: OSType, _ settings: [(AudioUnitParameterID, Double)]) -> AVAudioUnitEffect {
+    let unit = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: subType, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+    for (id, value) in settings { AudioUnitSetParameter(unit.audioUnit, id, kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0) }
+    return unit
+  }
+  func own(_ kind: BlendedEffectUnit.Kind, _ settings: [(AudioUnitParameterID, Double)]) -> AVAudioUnit {
+    let unit = BlendedEffectUnit.make(kind)
+    for (id, value) in settings { BlendedEffectUnit.set(unit, id, value) }
+    return unit
+  }
+  func distortion(_ name: String, _ preset: AVAudioUnitDistortionPreset) -> Pair {
+    Pair(name: "distortion (\(name))", kind: .distortion, apples: {
+      let unit = AVAudioUnitDistortion()
+      unit.loadFactoryPreset(preset)
+      return unit
+    }, ours: {
+      let unit = BlendedEffectUnit.make(.distortion)
+      BlendedEffectUnit.load(unit, preset: preset)
+      return unit
+    })
+  }
+  let pairs = [
+    Pair(name: "echo", kind: .echo, apples: { plain(kAudioUnitSubType_Delay, echo) }, ours: { own(.echo, echo) }),
+    Pair(name: "reverb", kind: .reverb, apples: { plain(kAudioUnitSubType_Reverb2, reverb) }, ours: { own(.reverb, reverb) }),
+    distortion("squared", .multiDistortedSquared), distortion("cubed", .multiDistortedCubed), distortion("radio", .speechRadioTower), distortion("tight echo", .multiEchoTight1), distortion("bit brush", .drumsBitBrush),
+  ]
+  for pair in pairs {
+    for percent in [0.0, 10, 50, 100] {
+      let apples = pair.apples()
+      AudioUnitSetParameter(apples.audioUnit, pair.kind.mix, kAudioUnitScope_Global, 0, AudioUnitParameterValue(percent), 0)
+      let was = try heard(apples, frames: 48000, sound: noise) { _ in }
+      let ours = pair.ours()
+      BlendedEffectUnit.setMix(ours, percent)
+      BlendedEffectUnit.set(ours, on: true)
+      let now = try heard(ours, frames: 48000, sound: noise) { _ in }
+      let apart = db(zip(was, now).map { $0 - $1 }) - db(was)
+      say(apart < -80, "\(pair.name) at \(Int(percent))%: \(text(apart)) dB from Apple's own mix, should be under -80; level \(text(db(now))) and \(text(db(was))), failure \((ours.auAudioUnit as? BlendedEffectUnit)?.failure ?? -1)")
+    }
+    // Off, on, off, on: the sound going in while off.
+    let switching = pair.ours()
+    BlendedEffectUnit.setMix(switching, 60)
+    let steady = try heard(switching, frames: 57600, sound: { _ in 0.25 }) { done in BlendedEffectUnit.set(switching, on: (done / 14400) % 2 == 1) }
+    let off = (steady[0..<14400] + steady[(28800 + 960)..<43200]).allSatisfy { abs($0 - 0.25) < 1e-6 }
+    say(off, "\(pair.name) off: the sound going in, as it is")
+  }
+  for pair in pairs.prefix(4) {
+    // Not the kinds that crush the sound, which are above 4 kHz however still they are.
+    let still = pair.ours()
+    BlendedEffectUnit.setMix(still, 50)
+    BlendedEffectUnit.set(still, on: true)
+    let quiet = above4k(try heard(still, frames: 96000, sound: low) { _ in }, rate: rate)
+    let moving = pair.ours()
+    BlendedEffectUnit.set(moving, on: true)
+    let buzz = above4k(try heard(moving, frames: 96000, sound: low) { done in BlendedEffectUnit.setMix(moving, 30 + 25 * sin(4 * Double.pi * Double(done) / rate)) }, rate: rate)
+    say(buzz < max(-90, quiet + 6), "\(pair.name), its amount moving twice a second under a 220 Hz tone: \(text(buzz)) dB above 4 kHz, should be under -90 or what it makes held still (\(text(quiet)))")
+  }
+  for (pair, name) in [(pairs[0], "echo"), (pairs[1], "reverb"), (pairs[2], "distortion")] {
+    // Set from a fifth to four fifths at once, on a steady sound once the effect has settled.
+    let unit = pair.ours()
+    BlendedEffectUnit.set(unit, on: true)
+    let out = try heard(unit, frames: 96000, sound: { _ in 0.25 }) { done in BlendedEffectUnit.setMix(unit, done < 72000 ? 20 : 80) }
+    let step = largestStep(Array(out[71000..<74000])), apart = abs(out[74000] - out[71999])
+    say(step < 0.002, "\(name) from 20% to 80% at once: the largest step between samples is \(String(format: "%.6f", step)), should be under 0.002, moving \(String(format: "%.4f", apart)) in all")
+  }
+}
+do { try effectAmounts() } catch {
+  print("FAIL effect amounts: \(error)")
   failed = true
 }
 

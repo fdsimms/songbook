@@ -221,18 +221,22 @@ enum Reverb2 {
     ))
   }
 
-  static func set(_ effect: AVAudioUnitEffect, mix: Double, decay: Double, decayHigh: Double, first: Double, last: Double) {
-    let unit = effect.audioUnit
-    func put(_ id: UInt32, _ value: Double) {
-      AudioUnitSetParameter(unit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0)
+  /// Fully wet, as the song reverb's is. A track's is a `BlendedEffectUnit`, given `settings` alone.
+  static func set(_ effect: AVAudioUnitEffect, decay: Double, decayHigh: Double, first: Double, last: Double) {
+    for (id, value) in [(0, 100)] + settings(decay: decay, decayHigh: decayHigh, first: first, last: last) {
+      AudioUnitSetParameter(effect.audioUnit, id, kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0)
     }
-    put(0, max(0, min(100, mix)))
-    // The max delay first, at its top, so a min delay past the old max isn't held back by it.
-    put(3, 1)
-    put(2, max(0.0001, min(1, first)))
-    put(3, max(0.0001, min(1, max(first, last))))
-    put(4, max(0.001, min(20, decay)))
-    put(5, max(0.001, min(20, decayHigh)))
+  }
+
+  /// Everything but the mix, in the order to set it: the max delay first, at its top, so a min delay past the old max isn't held back by it.
+  static func settings(decay: Double, decayHigh: Double, first: Double, last: Double) -> [(AudioUnitParameterID, Double)] {
+    [
+      (3, 1),
+      (2, max(0.0001, min(1, first))),
+      (3, max(0.0001, min(1, max(first, last)))),
+      (4, max(0.001, min(20, decay))),
+      (5, max(0.001, min(20, decayHigh))),
+    ]
   }
 }
 
@@ -556,7 +560,7 @@ final class SongReverbBus {
     // its own, so turning it down turns the whole return down. A mixer's volume stops at 1, hence 0 dB at most.
     reverb.bypass = !r.on
     bus.outputVolume = r.on ? Float(max(0, min(1, r.level))) : 0
-    Reverb2.set(reverb, mix: 100, decay: r.decay, decayHigh: r.decayHigh, first: r.firstReflection, last: r.lastReflection)
+    Reverb2.set(reverb, decay: r.decay, decayHigh: r.decayHigh, first: r.firstReflection, last: r.lastReflection)
     echo.bypass = !r.echoOn
     echoBus.outputVolume = r.echoOn ? Float(max(0, min(1, r.echoLevel))) : 0
     echo.wetDryMix = 100
@@ -577,7 +581,8 @@ final class SongReverbBus {
 /// `seat` for its level and pan, and `output`, into `destination` (the transport's music mixer, or an
 /// export's main mixer), and from `output` through `send` into the song reverb and through `echoSend`
 /// into the song echo as well.
-/// Apple's effects are always in place and bypassed while off; the app's own are wired in only while on
+/// Apple's effects are always in place and bypassed while off, and so are the echo, reverb and distortion the
+/// app mixes in itself (BlendedEffect.swift); the rest of the app's own are wired in only while on
 /// (`switched`). `apply` only sets what it's given.
 final class TrackChain {
   let input = AVAudioMixerNode()
@@ -602,11 +607,12 @@ final class TrackChain {
   let doubler = ModulationUnit.make(.doubler)
   let tremolo = ModulationUnit.make(.tremolo)
   let phaser = ModulationUnit.make(.phaser)
-  let distortion = AVAudioUnitDistortion()
+  /// Apple's, mixed in by the app so a change of amount glides (BlendedEffect.swift).
+  let distortion = BlendedEffectUnit.make(.distortion)
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
-  let echo = AVAudioUnitDelay()
-  let reverb = Reverb2.make()
+  let echo = BlendedEffectUnit.make(.echo)
+  let reverb = BlendedEffectUnit.make(.reverb)
   /// The track's volume, up to +24 dB, and its pan (TrackLevel.swift).
   let seat = TrackLevelUnit.make()
   let output = AVAudioMixerNode()
@@ -712,7 +718,6 @@ final class TrackChain {
     ToneEq.setUp(eq)
     filter.bands[0].filterType = .resonantLowPass
     filter.bands[0].bypass = false
-    distortion.bypass = true
     filter.bypass = true
     gate.bypass = true
     compressor.bypass = true
@@ -914,7 +919,7 @@ final class TrackChain {
 
   /// The effects that are turned on, by the names `order` uses.
   private var active: Set<String> = []
-  /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects stay wired in
+  /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects (BlendedEffect.swift's too) stay wired in
   /// and are bypassed instead; turning one of these on or off while playing rewires the chain (`rewire`).
   private static let switched: Set<String> = ["transientShaper", "deEsser", "autoWah", "saturation", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
@@ -998,13 +1003,12 @@ final class TrackChain {
     ModulationUnit.set(tremolo, on: m.tremoloOn, amount: m.tremoloAmount, period: m.tremoloPeriod, option: m.tremoloChoppy)
     ModulationUnit.set(phaser, on: m.phaserOn, amount: m.phaserAmount, period: m.phaserPeriod, option: false)
 
-    distortion.bypass = !m.distortionOn
-    // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
-    if distortionPreset != m.distortionPreset {
+    if m.distortionOn, distortionPreset != m.distortionPreset {
       distortionPreset = m.distortionPreset
-      distortion.loadFactoryPreset(Self.distortionPreset(m.distortionPreset))
+      BlendedEffectUnit.load(distortion, preset: Self.distortionPreset(m.distortionPreset))
     }
-    distortion.wetDryMix = Float(max(0, min(100, m.distortionMix)))
+    BlendedEffectUnit.setMix(distortion, m.distortionMix)
+    BlendedEffectUnit.set(distortion, on: m.distortionOn)
 
     filter.bypass = !m.filterOn
     // Unconfirmed without a build: Apple's docs list bandwidth as the setting for a resonant low-pass,
@@ -1017,14 +1021,16 @@ final class TrackChain {
     // Still, the cutoff is the brightness; sweeping, the transport sets it (`sweep(at:)`).
     if !sweeping { filter.bands[0].frequency = Float(sweepHigh) }
 
-    echo.bypass = !m.echoOn
-    echo.delayTime = max(0, min(2, m.echoTime))
-    echo.feedback = Float(max(-100, min(100, m.echoFeedback)))
-    echo.wetDryMix = Float(max(0, min(100, m.echoMix)))
-    echo.lowPassCutoff = Float(max(10, min(20000, m.echoLowPass)))
+    // AudioUnitParameters.h's kDelayParam_...: 1 the time (s), 2 the feedback (%), 3 the low-pass (Hz).
+    BlendedEffectUnit.set(echo, 1, max(0, min(2, m.echoTime)))
+    BlendedEffectUnit.set(echo, 2, max(-100, min(100, m.echoFeedback)))
+    BlendedEffectUnit.set(echo, 3, max(10, min(20000, m.echoLowPass)))
+    BlendedEffectUnit.setMix(echo, m.echoMix)
+    BlendedEffectUnit.set(echo, on: m.echoOn)
 
-    reverb.bypass = !m.reverbOn
-    Reverb2.set(reverb, mix: m.reverbMix, decay: m.reverbDecay, decayHigh: m.reverbDecayHigh, first: m.reverbFirstReflection, last: m.reverbLastReflection)
+    for (id, value) in Reverb2.settings(decay: m.reverbDecay, decayHigh: m.reverbDecayHigh, first: m.reverbFirstReflection, last: m.reverbLastReflection) { BlendedEffectUnit.set(reverb, id, value) }
+    BlendedEffectUnit.setMix(reverb, m.reverbMix)
+    BlendedEffectUnit.set(reverb, on: m.reverbOn)
 
     // A line sets its effect's setting in place of what was just set, from where the timeline is.
     effectLines(at: levelAt)
@@ -1046,11 +1052,9 @@ final class TrackChain {
   /// `nativeEffectLines`, read as `lineDb` reads the volume line). The filter's line moves the top of
   /// its sweep, the bottom `filterSweepOctaves` under it, as src/core/effects.ts `nativeEffects` places it.
   func effectLines(at t: Double) {
-    if reverbLine.count >= 2 {
-      AudioUnitSetParameter(reverb.audioUnit, 0, kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(0, min(100, Self.lineDb(reverbLine, at: t)))), 0)
-    }
-    if echoLine.count >= 2 { echo.wetDryMix = Float(max(0, min(100, Self.lineDb(echoLine, at: t)))) }
-    if distortionLine.count >= 2 { distortion.wetDryMix = Float(max(0, min(100, Self.lineDb(distortionLine, at: t)))) }
+    if reverbLine.count >= 2 { BlendedEffectUnit.setMix(reverb, Self.lineDb(reverbLine, at: t)) }
+    if echoLine.count >= 2 { BlendedEffectUnit.setMix(echo, Self.lineDb(echoLine, at: t)) }
+    if distortionLine.count >= 2 { BlendedEffectUnit.setMix(distortion, Self.lineDb(distortionLine, at: t)) }
     if saturationLine.count >= 2 { SaturationUnit.setDrive(saturation, Self.lineDb(saturationLine, at: t)) }
     if chorusLine.count >= 2 { ModulationUnit.setAmount(chorus, Self.lineDb(chorusLine, at: t)) }
     if doublerLine.count >= 2 { ModulationUnit.setAmount(doubler, Self.lineDb(doublerLine, at: t)) }
