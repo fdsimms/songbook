@@ -14,7 +14,7 @@ import type { LyricsVersions } from './useLyricsVersions';
  * shown (the main lyrics or a draft) that opens the list of them, and starting, renaming and deleting
  * one. On a draft, a card says the main lyrics are untouched and offers Compare with main and Use this draft.
  * `song` and `change` are the song's own; the pane shows and edits `draftId`'s view of it. `beside` sits at the
- * other end of the button's row (Edit, Read and Learn, and View), and stays when there's nothing to pick yet.
+ * other end of the button's row (View, Edit and Write), and stays when there's nothing to pick yet.
  */
 export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside }: { song: Song; change: Change; draftId: string | null; onDraft: (id: string | null) => void; versions: LyricsVersions; beside?: React.ReactNode }) {
   const c = useColors();

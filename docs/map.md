@@ -297,25 +297,28 @@ Pure TypeScript, tested.
   - AddedToTrack (where a take went when it was added to a track, with a way to it)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
   - DrumInspector (whether the inspector holds a Drums track's beats, so the song screen opens it wider)
-  - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
+  - SongDetails (the Song details sheet from More, and the row of key, capo, tempo and time under the song's title) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
   - ColorPicker (the song's color in Song details, as tiles in the colors the song list shows)
   - SetTempo (the tempo field and Tap tempo under a message that Bars, Tighten, Drums or Keys notes need a tempo, so it's set where it's needed)
-  - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
+  - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in place and in Focus writing)
   - Sections
   - SnapButton (Snap above the timeline, and the note value it snaps to)
   - RhymePanel
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
-  - WriteButton (Write, floating over the lyrics, which opens FocusWriting) and LoopButton (plays the section being written, at the top of it)
+  - LoopButton (plays the section being written, at the top of FocusWriting)
+  - LineCount (the syllables and stresses of the line being written, in place and in FocusWriting)
+  - LyricsPill (a button in the row at the top of the Lyrics tab: View, Edit, Write and Done)
   - ToolsBar (Tools in FocusWriting: a tile for each writing tool, and the look-ups) with ToolParts (what every tool is built from), ShapeBar (Shape, its ball and the pad a rhythm is tapped on), SoundsBar, DealPanel and CutUpPanel
   - ScrapsPanel (the Scraps beside the lyrics)
   - ScrapPlay (an open scrap's How it's played: tuning, capo, key, tempo, a note and its chords) with ScrapChordSheet (writing a chord by typing its frets or tapping a fretboard)
-  - ChordSheet
-  - KeySwipe (the Key pill in the Lyrics tab's View panel: swipe along it to transpose, the chords preview as the finger moves)
+  - ChordSheet (the lyrics with the chords over the words) and LyricBlock (a section of it on the Lyrics tab, as a block in the song's color with Play, and the colors its lines are drawn in)
+  - QuietBlock (a neutral block under them: Transpose, Notes and To work on)
+  - KeySwipe (the Key pill beside Transpose, under the lyrics: swipe along it to transpose, the chords preview as the finger moves)
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
   - LineReorder (touch and hold a lyric line or a section heading to lift it and move it), and fingerAt.ts (where the finger is, which it and TrackDrag read)
   - LineVersions
-  - LyricsView (the Lyrics tab's View button and its panel: syllables, rhyme scheme, stresses, Rhymes, Scraps, how chords are written and the key)
-  - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
+  - LyricsView (View on the Lyrics tab, a sheet or a floating panel: Learn, History, the lyrics font, what can be tapped, syllables, rhyme scheme, stresses, the chord tray, Rhymes, Scraps and how chords are written)
+  - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (View's History page: saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
   - useMergedWords (typing in the lyrics while another device's lines arrive: the caret stays in its line and no line is typed over)
   - Sureness (the dot for how sure the writer is of a line, shown in the edit bar)
   - Learn

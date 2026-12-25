@@ -7,11 +7,11 @@ import type { Song } from '../../core/types';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
- * The Key pill in the Lyrics tab's View panel, just above the lyrics. Drag a finger along it to move every chord: a half step per 24 points,
+ * The Key pill beside Transpose, just under the lyrics. Drag a finger along it to move every chord: a half step per 24 points,
  * rightward up (src/core/swipeTranspose.ts). The lyrics show the chords where they'd land while the finger
  * is down (`onPreview`), and lifting the finger makes the move as one change (`onCommit`), so one undo takes
- * it back. Sliding back to where it started and lifting changes nothing. The Transpose row below the lyrics
- * stays for stepping one half step at a time.
+ * it back. Sliding back to where it started and lifting changes nothing. The buttons under it
+ * step one half step at a time.
  */
 export function KeySwipe({ song, onPreview, onCommit }: { song: Song; onPreview: (steps: number) => void; onCommit: (steps: number) => void }) {
   const c = useColors();
@@ -59,7 +59,7 @@ export function KeySwipe({ song, onPreview, onCommit }: { song: Song; onPreview:
       accessible
       accessibilityLabel={key ? `Key of ${key}` : 'Chords'}
       accessibilityHint="Swipe right to move the chords up, left to move them down"
-      style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xsm, borderWidth: 1, borderColor: steps === 0 ? 'transparent' : c.accent }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xsm, borderWidth: 1, borderColor: steps === 0 ? 'transparent' : c.accent }}
     >
       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{'\u2039'}</Text>
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{key ? `Key of ${shown}` : 'Chords'}</Text>

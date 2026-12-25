@@ -1,63 +1,52 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { FONTS, fontOption, lyricsFontOf, resolveFontFace, type FontId } from '../../core/appearance';
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
-import { Icon, Label, Mark } from '../kit';
-import { dim, radius, size, space, useColors, weight } from '../theme';
+import { Mark, pressDim } from '../kit';
+import { radius, size, space, useColors, weight } from '../theme';
+
+/** What a song with no font of its own is in: the lyrics font from Settings. */
+function useSettingsFontName(): string {
+  const { settings } = useApp();
+  return `Same as Settings (${fontOption(lyricsFontOf(settings.appearance, useAppFont())).label})`;
+}
+
+/** The name of a song's lyrics font, on View's row for it (LyricsView.tsx). */
+export function useLyricsFontName(value: FontId | undefined): string {
+  const fromSettings = useSettingsFontName();
+  return value ? fontOption(value).label : fromSettings;
+}
 
 /**
- * This song's lyrics font, under its lyrics on the Lyrics tab: one of the fonts Settings offers for lyrics, or the
+ * View's page for this song's lyrics font (LyricsView.tsx): one of the fonts Settings offers for lyrics, or the
  * one chosen in Settings (the default). A song's own pick covers its lyrics, chord sheet and
  * performance view (`SongLyricsFont`, src/ui/AppFont.tsx).
  */
-export function LyricsFontPicker({ value, onChange, title }: { value: FontId | undefined; title: string; onChange: (font: FontId | undefined) => void }) {
+export function LyricsFontList({ value, onChange, title }: { value: FontId | undefined; title: string; onChange: (font: FontId | undefined) => void }) {
   const c = useColors();
-  const { settings } = useApp();
-  const appFont = useAppFont();
-  const [open, setOpen] = useState(false);
-  const fromSettings = lyricsFontOf(settings.appearance, appFont);
-  const current = value ? fontOption(value).label : `Same as Settings (${fontOption(fromSettings).label})`;
-  const rows: { id: FontId | undefined; label: string; face: FontId | undefined }[] = [
-    { id: undefined, label: `Same as Settings (${fontOption(fromSettings).label})`, face: undefined },
-    ...FONTS.map((f) => ({ id: f.id as FontId | undefined, label: f.label, face: f.id })),
-  ];
+  const fromSettings = useSettingsFontName();
+  const rows: { id: FontId | undefined; label: string }[] = [{ id: undefined, label: fromSettings }, ...FONTS.map((f) => ({ id: f.id as FontId | undefined, label: f.label }))];
   return (
-    <View style={{ gap: space.xs }}>
-      <Label>{title}</Label>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${title}: ${current}. ${open ? 'Hides' : 'Shows'} the fonts.`}
-        onPress={() => {
-          setOpen(!open);
-        }}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: pressed ? dim.pressed : 1 })}
-      >
-        <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontFamily: value ? resolveFontFace(value, weight.regular) : undefined }}>{current}</Text>
-        <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkSoft} size={12} fallback={open ? '⌃' : '⌄'} />
-      </Pressable>
-      {open ? (
-        <View accessibilityRole="radiogroup" style={{ borderRadius: radius.md, backgroundColor: c.fill, overflow: 'hidden' }}>
-          {rows.map((r) => {
-            const on = r.id === value;
-            return (
-              <Pressable
-                key={r.id ?? 'settings'}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                onPress={() => {
-                  onChange(r.id);
-                }}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: space.md, opacity: pressed ? dim.pressed : 1 })}
-              >
-                <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontFamily: r.face ? resolveFontFace(r.face, weight.regular) : undefined }}>{r.label}</Text>
-                <Mark kind="tick" on={on} size={20} />
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-      <Text style={{ color: c.inkFaint, fontSize: size.small }}>Applies to this song only.</Text>
+    <View style={{ gap: space.sm }}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={title} style={{ borderRadius: radius.md, backgroundColor: c.fill, overflow: 'hidden' }}>
+        {rows.map((r) => {
+          const on = r.id === value;
+          return (
+            <Pressable
+              key={r.id ?? 'settings'}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              onPress={() => onChange(r.id)}
+              style={pressDim({ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: space.md })}
+            >
+              <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontFamily: r.id ? resolveFontFace(r.id, weight.regular) : undefined }}>{r.label}</Text>
+              <Mark kind="tick" on={on} size={20} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={{ color: c.inkSoft, fontSize: size.small }}>Applies to this song only.</Text>
     </View>
   );
 }

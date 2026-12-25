@@ -517,7 +517,7 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */
   fit?: boolean;
-  /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */
+  /** As wide as its labels and a little shorter, to sit in a row beside other controls (the desk toolbar's Takes and Tracks). */
   compact?: boolean;
   disabled?: boolean;
   tabs?: boolean;

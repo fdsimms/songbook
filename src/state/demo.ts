@@ -286,7 +286,7 @@ export function demoSong(now: Date): Song {
     ],
     // A slant rhyme the dictionary misses, set by hand under the rhyme letters (src/core/rhymeOverrides.ts).
     rhymeOverrides: [{ id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", with: 'Leave the porch light on for me' }],
-    // How sure the writer is of each line (src/core/sureness.ts): one at every level, so the Read tab's dots, its progress bar and the Not sure yet filter all show something.
+    // How sure the writer is of each line (src/core/sureness.ts): one at every level, for the dot in the bar the lyrics are written with.
     sureness: [
       { id: 'Leave the porch light on for me', line: 'Leave the porch light on for me', level: 'done' },
       { id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", level: 'mostly' },
@@ -420,7 +420,7 @@ export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
   // In a mode (src/core/chords.ts `keyMode`), so the chord buttons offer A dorian's chords.
-  // Its own lyrics font, picked in Song details; the other songs follow the lyrics font in Settings. Not the song the
+  // Its own lyrics font, picked in the Lyrics tab's View; the other songs follow the lyrics font in Settings. Not the song the
   // preview opens first, so its lyrics start in the app's own font.
   return { ...newSong('Late Train', then), status: 'idea', key: 'A dorian', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name', lyricsFont: 'caveat' };
 }

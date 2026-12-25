@@ -22,7 +22,7 @@ export const HINTS: Record<HintId, Hint> = {
   },
   sampleLyrics: {
     title: 'Try it: put a chord over a word',
-    lines: [{ text: 'Tap Edit, then type a chord in brackets right before a word, like [G]. Read shows it above the word.' }],
+    lines: [{ text: 'Tap Write, then type a chord in brackets right before a word, like [G]. Tap the check mark and it shows above the word.' }],
   },
   sampleTakes: {
     title: 'Try it: record a take',

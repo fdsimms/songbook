@@ -32,6 +32,23 @@ function restOf(total: number, unit: LineUnit): number[] {
 }
 
 /**
+ * The line a finger at `y` points at, and whether it's on that line's lower half. Between two lines (the gap after a
+ * section, or its heading's block) it is the nearer one, so a line carried across a gap doesn't jump to the end.
+ * Null with no lines, or with the finger above the first or below the last of them.
+ */
+export function lineUnder(boxes: ReadonlyMap<number, { y: number; h: number }>, y: number): { line: number; after: boolean } | null {
+  let above: { line: number; from: number } | null = null;
+  let below: { line: number; from: number } | null = null;
+  for (const [line, b] of boxes) {
+    if (y >= b.y && y < b.y + b.h) return { line, after: y > b.y + b.h / 2 };
+    if (y >= b.y + b.h && (!above || y - b.y - b.h < above.from)) above = { line, from: y - b.y - b.h };
+    if (y < b.y && (!below || b.y - y < below.from)) below = { line, from: b.y - y };
+  }
+  if (!above || !below) return null;
+  return above.from <= below.from ? { line: above.line, after: true } : { line: below.line, after: false };
+}
+
+/**
  * Where a lifted unit lands, as a slot: the place among the other lines it goes in front of (0 is the top, and
  * the number of other lines is the end). `over` is the line the finger is on and `after` whether it is on that
  * line's lower half; with no line under it, `after` says whether it is past the end or before the start. A section
@@ -42,14 +59,19 @@ export function slotFor(lyrics: string, unit: LineUnit, over: number | null, aft
   const rest = restOf(lines.length, unit);
   let want: number;
   if (over === null) want = after ? rest.length : 0;
-  else if (over >= unit.from && over < unit.from + unit.count) want = unit.from;
+  else if (over >= unit.from && over < unit.from + unit.count) return unit.from;
   else want = rest.indexOf(over) + (after ? 1 : 0);
   if (lines[unit.from] === undefined) return want;
   const lettered = letteredSections(lyrics);
-  if (parseLine(lines[unit.from], lettered).kind !== 'section') return want;
+  const kindAt = (p: number) => parseLine(lines[rest[p]], lettered).kind;
+  if (parseLine(lines[unit.from], lettered).kind !== 'section') {
+    // The blank lines that end a section are the gap after it, so a line put at its end goes in before them.
+    if (want === rest.length || kindAt(want) === 'section') while (want > 0 && kindAt(want - 1) === 'blank') want--;
+    return want;
+  }
   let best = rest.length;
   for (let p = 0; p < rest.length; p++) {
-    if (parseLine(lines[rest[p]], lettered).kind === 'section' && Math.abs(p - want) < Math.abs(best - want)) best = p;
+    if (kindAt(p) === 'section' && Math.abs(p - want) < Math.abs(best - want)) best = p;
   }
   return best;
 }
@@ -64,11 +86,14 @@ export function moveUnit(lyrics: string, unit: LineUnit, slot: number): string {
   return lines.join('\n');
 }
 
-/** Which way a line outside the unit gives way while the unit is held over `slot`: down for the lines it is moving up past, up for those it is moving down past. */
-export function givesWay(total: number, unit: LineUnit, slot: number, line: number): 'up' | 'down' | null {
-  if (line >= unit.from && line < unit.from + unit.count) return null;
-  const at = restOf(total, unit).indexOf(line);
-  if (at < 0) return null;
-  if (line < unit.from) return slot <= at ? 'down' : null;
-  return slot > at ? 'up' : null;
+/**
+ * Where the room is made for a unit held over `slot`: right after or right before one of the lines `shown` (the ones with a
+ * place on screen, in any order; a blank line between two sections has none). Null when nothing else is shown.
+ */
+export function roomFor(total: number, unit: LineUnit, slot: number, shown: Iterable<number>): { line: number; side: 'before' | 'after' } | null {
+  const rest = restOf(total, unit);
+  const drawn = [...shown].filter((line) => rest.includes(line)).sort((a, b) => a - b);
+  if (drawn.length === 0) return null;
+  const above = drawn.filter((line) => rest.indexOf(line) < slot);
+  return above.length > 0 ? { line: above[above.length - 1], side: 'after' } : { line: drawn[0], side: 'before' };
 }

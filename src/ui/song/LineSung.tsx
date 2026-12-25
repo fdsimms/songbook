@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { sungLabel, whereSung } from '../../core/sungLine';
 import type { Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button } from '../kit';
+import { Body, Button, Card } from '../kit';
 import { space } from '../theme';
 
 /**
@@ -14,7 +14,7 @@ export function LineSung({ song, lineIndex, transport, onShow }: { song: Song; l
   const sung = useMemo(() => whereSung(song, lineIndex), [song.lyrics, song.tracks, song.takes, lineIndex]);
   if (!sung) return null;
   return (
-    <View style={{ gap: space.sm, paddingVertical: space.sm }}>
+    <Card style={{ padding: space.md, gap: space.sm, marginVertical: space.xs }}>
       <Body>{sungLabel(song, sung)}</Body>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button
@@ -28,6 +28,6 @@ export function LineSung({ song, lineIndex, transport, onShow }: { song: Song; l
         <Button title="Show on Tracks" icon="arrow.right" small onPress={() => onShow(sung.clipId, sung.at)} />
       </View>
       <Body soft>Found by matching the line's words to the words heard in the takes on the tracks.</Body>
-    </View>
+    </Card>
   );
 }

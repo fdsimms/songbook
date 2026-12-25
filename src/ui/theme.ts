@@ -243,6 +243,10 @@ export const numberColors = {
   },
 };
 
+/** The accent as text on a song's own pale block (a chord over a lyric): deepened a little on a light screen, where the accent alone is too light to read there. */
+export const paleAccent = (c: Colors, isDark: boolean): string => (isDark ? c.accent : mix(c.accent, c.ink, PALE_ACCENT));
+const PALE_ACCENT = 0.8;
+
 /** One step deeper than `paleBlock`: a pill or a round button on it. */
 export const paleWash = (block: string, c: Colors, isDark: boolean): string => mix(block, c.bg, (isDark ? PALE.dark : PALE.light) + WASH);
 

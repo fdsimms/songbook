@@ -213,7 +213,7 @@ export const TAKES_MIN_W = 320;
 
 /** What the middle keeps beside panes whose widths nobody chose: a timeline of about 320 points beside the narrow track controls. */
 export const MIDDLE_USUAL_W = 440;
-/** The least the sidebar gives way to for that, so its Edit, Read, Learn and View row stays on one line. */
+/** The least the sidebar gives way to for that, so its row of View, Edit and Write stays on one line. */
 export const LYRICS_FITS_W = 304;
 
 /** The widths the person's dividers left the lyrics sidebar and the inspector at (`Settings.deskWidths`); null is the usual width. */

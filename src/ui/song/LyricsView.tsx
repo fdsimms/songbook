@@ -1,138 +1,146 @@
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Text, View } from 'react-native';
+import type { FontId } from '../../core/appearance';
 import type { ChordView } from '../../core/chords';
 import type { Settings } from '../../core/types';
-import { Card, Divider, Icon, Row, Segmented, Switch } from '../kit';
-import { dim, radius, size, space, useColors, weight } from '../theme';
-import Animated from 'react-native-reanimated';
-import { appear } from '../motion';
+import { PanelSheet } from '../FloatingPanel';
+import { Group, IconButton, Row, Segmented, Switch } from '../kit';
+import { SheetHeader } from '../SheetHeader';
+import { size, space, useColors } from '../theme';
+import { LyricsFontList, useLyricsFontName } from './LyricsFontPicker';
 
 export const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
 
-/**
- * View, at the end of the Lyrics tab's top row: opens the panel of what the lyrics show and the tools that
- * open beside them, so the lyrics start near the top. `count` is how many of those are on, shown on the
- * button so a closed panel still says something is.
- */
-export function LyricsViewButton({ count, open, onPress }: { count: number; open: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={count > 0 ? `View, ${count} on` : 'View'}
-      accessibilityState={{ expanded: open }}
-      onPress={() => {
-        onPress();
-      }}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.xs,
-        minHeight: 34,
-        paddingHorizontal: space.md,
-        borderRadius: radius.pill,
-        backgroundColor: open ? c.accentSoft : c.fill,
-        cursor: 'pointer',
-        opacity: pressed ? dim.pressed : 1,
-      })}
-    >
-      <Text style={{ color: open ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>View</Text>
-      {count > 0 ? (
-        <View style={{ minWidth: 18, height: 18, borderRadius: radius.pill, paddingHorizontal: space.xs, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.bold }}>{count}</Text>
-        </View>
-      ) : (
-        <Icon name={open ? 'chevron.up' : 'chevron.down'} color={open ? c.accent : c.inkFaint} size={11} fallback={open ? '⌃' : '⌄'} />
-      )}
-    </Pressable>
-  );
-}
+/** What View shows: its own rows, or one of the two that open in it. */
+export type LyricsViewPage = 'main' | 'history' | 'font';
 
-/** How many of the panel's switches are on, for the button. */
-export function lyricsViewCount({ mode, settings, rhymes, scraps, marks }: { mode: 'edit' | 'read'; settings: Settings; rhymes: boolean; scraps: boolean; /** Whether Syllables, Rhyme scheme, Stresses and Chord tray are offered (read, with lyrics). */ marks: boolean }): number {
-  const shown = mode === 'read' && marks ? [settings.syllables, settings.rhymeScheme, settings.stresses, settings.chordTray] : [];
+/** How many of View's switches are on, for its button (LyricsPill.tsx), so it says something is while it's closed. */
+export function lyricsViewCount({ marks, settings, rhymes, scraps }: { /** Whether Syllables, Rhyme scheme, Stresses and Chord tray are offered (reading, with lyrics). */ marks: boolean; settings: Settings; rhymes: boolean; scraps: boolean }): number {
+  const shown = marks ? [settings.syllables, settings.rhymeScheme, settings.stresses, settings.chordTray] : [];
   return [...shown, rhymes, scraps].filter(Boolean).length;
 }
 
 /**
- * The panel View opens: in Read, what's drawn on the lyrics (syllable counts, the rhyme scheme, stresses), the chord tray, how
- * chords are written and the key. Rhymes and Scraps open their panels under the
- * lyrics in both. Each is a row with a switch, as in Settings.
+ * View, from the row at the top of the lyrics: a sheet on a phone, and a panel beside the lyrics in a roomy window. It holds
+ * everything about the lyrics but the words: learning them, their earlier versions, their font, what can be tapped on them, what's
+ * drawn on them (syllable counts, the rhyme scheme, stresses), the tools that open beside them, and how chords are written.
+ * `over` is what opens over it (the Compare lyrics sheet), which iOS only shows from inside the sheet that's up.
  */
-export function LyricsViewPanel({
-  mode,
+export function LyricsView({
+  open,
+  onClose,
+  page,
+  onPage,
   settings,
   updateSettings,
   marks,
   views,
   view,
-  keyControl,
   rhymes,
   onRhymes,
   scraps,
   onScraps,
+  onLearn,
+  history,
+  font,
+  taps,
+  over,
 }: {
-  mode: 'edit' | 'read';
+  open: boolean;
+  onClose: () => void;
+  page: LyricsViewPage;
+  onPage: (page: LyricsViewPage) => void;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
-  /** Whether Syllables, Rhyme scheme, Stresses and Chord tray are offered (read, with lyrics). */
+  /** Whether Syllables, Rhyme scheme, Stresses and Chord tray are offered (reading, with lyrics). */
   marks: boolean;
   /** The ways the chords can be written; the choice is offered when there's more than one. */
   views: ChordView[];
   view: ChordView;
-  /** The Key pill (KeySwipe), when the lyrics have chords to move. */
-  keyControl?: React.ReactNode;
   rhymes: boolean;
   onRhymes: () => void;
   scraps: boolean;
   onScraps: () => void;
+  /** Null on a draft, and with no words to learn: Learn learns the main lyrics only. */
+  onLearn: (() => void) | null;
+  /** The History page (LyricsHistory.tsx); null with nothing to save or read yet. */
+  history: React.ReactNode | null;
+  font: { title: string; value: FontId | undefined; onChange: (font: FontId | undefined) => void };
+  /** What can be tapped on the lyrics, a sentence each; none while they're being edited. */
+  taps: string[];
+  over: React.ReactNode;
 }) {
   const c = useColors();
-  const rows: React.ReactNode[] = [];
-  if (mode === 'read' && marks) {
-    rows.push(
-      <Row key="syllables" title="Syllables" subtitle="How many in each line">
-        <Switch accessibilityLabel="Syllables" value={settings.syllables} onValueChange={() => void updateSettings({ syllables: !settings.syllables })} />
-      </Row>,
-      <Row key="scheme" title="Rhyme scheme" subtitle="A letter for each rhyme">
-        <Switch accessibilityLabel="Rhyme scheme" value={settings.rhymeScheme} onValueChange={() => void updateSettings({ rhymeScheme: !settings.rhymeScheme })} />
-      </Row>,
-      <Row key="stresses" title="Stresses" subtitle="Which syllables are stressed">
-        <Switch accessibilityLabel="Stresses" value={settings.stresses} onValueChange={() => void updateSettings({ stresses: !settings.stresses })} />
-      </Row>,
-      <Row key="tray" title="Chord tray" subtitle="Chords to drag onto a word">
-        <Switch accessibilityLabel="Chord tray" value={settings.chordTray} onValueChange={() => void updateSettings({ chordTray: !settings.chordTray })} />
-      </Row>,
-    );
-  }
-  rows.push(
-    <Row key="rhymes" title="Rhymes" subtitle="Rhymes and near rhymes for a word">
-      <Switch accessibilityLabel="Rhymes" value={rhymes} onValueChange={onRhymes} />
-    </Row>,
-    <Row key="scraps" title="Scraps" subtitle="Lines and ideas that aren't a song yet">
-      <Switch accessibilityLabel="Scraps" value={scraps} onValueChange={onScraps} />
-    </Row>,
-  );
-  const chords = mode === 'read' && (views.length > 1 || keyControl);
+  const fontName = useLyricsFontName(font.value);
+  const [tapsOpen, setTapsOpen] = useState(false);
+  // The last version was deleted while its page was open.
+  const shown = page === 'history' && !history ? 'main' : page;
+  const drawn: [string, string, keyof Pick<Settings, 'syllables' | 'rhymeScheme' | 'stresses' | 'chordTray'>][] = [
+    ['Syllables', 'How many in each line', 'syllables'],
+    ['Rhyme scheme', 'A letter for each rhyme', 'rhymeScheme'],
+    ['Stresses', 'Which syllables are stressed', 'stresses'],
+    ['Chord tray', 'Chords to drag onto a word', 'chordTray'],
+  ];
   return (
-    <Animated.View entering={appear}>
-    <Card>
-      {rows.map((row, i) => (
-        <React.Fragment key={i}>
-          {i > 0 ? <Divider inset={space.lg} /> : null}
-          {row}
-        </React.Fragment>
-      ))}
-      {chords ? (
+    <PanelSheet
+      id="lyricsView"
+      open={open}
+      onClose={onClose}
+      size={{ width: 380, height: 620 }}
+      header={
+        <SheetHeader
+          title={shown === 'history' ? 'History' : shown === 'font' ? font.title : 'View'}
+          leading={shown === 'main' ? undefined : <IconButton icon="chevron.left" label="Back to View" diameter={36} color={c.accent} onPress={() => onPage('main')} fallback="‹" />}
+          onDone={onClose}
+        />
+      }
+    >
+      {shown === 'history' ? (
+        history
+      ) : shown === 'font' ? (
+        <LyricsFontList title={font.title} value={font.value} onChange={font.onChange} />
+      ) : (
         <>
-          <Divider />
-          <View style={{ padding: space.lg, gap: space.md }}>
-            {views.length > 1 ? <Segmented fit options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} /> : null}
-            {keyControl}
-          </View>
+          <Group>
+            {onLearn ? <Row title="Learn" subtitle="Learn the song by heart" onPress={onLearn} /> : null}
+            {history ? <Row title="History" subtitle="Earlier versions of these lyrics" onPress={() => onPage('history')} /> : null}
+            <Row title={font.title} subtitle={fontName} onPress={() => onPage('font')} />
+            {taps.length > 0 ? (
+              <View>
+                <Row title="What you can tap" expanded={tapsOpen} onPress={() => setTapsOpen(!tapsOpen)} />
+                {tapsOpen ? (
+                  <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm }}>
+                    {taps.map((text) => (
+                      <Text key={text} style={{ color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.45 }}>{text}</Text>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </Group>
+          <Group>
+            {marks
+              ? drawn.map(([title, subtitle, key]) => (
+                  <Row key={key} title={title} subtitle={subtitle}>
+                    <Switch accessibilityLabel={title} value={settings[key]} onValueChange={() => void updateSettings({ [key]: !settings[key] })} />
+                  </Row>
+                ))
+              : null}
+            <Row title="Rhymes" subtitle="Rhymes and near rhymes for a word">
+              <Switch accessibilityLabel="Rhymes" value={rhymes} onValueChange={onRhymes} />
+            </Row>
+            <Row title="Scraps" subtitle="Lines and ideas that aren't a song yet">
+              <Switch accessibilityLabel="Scraps" value={scraps} onValueChange={onScraps} />
+            </Row>
+            {marks && views.length > 1 ? (
+              <View style={{ padding: space.lg }}>
+                <Segmented fit options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} />
+              </View>
+            ) : null}
+          </Group>
         </>
-      ) : null}
-    </Card>
-    </Animated.View>
+      )}
+      {over}
+    </PanelSheet>
   );
 }
