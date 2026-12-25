@@ -1,5 +1,7 @@
 import { alternatesFor, lineKey } from './alternates';
 import { brackets, isChordMark, letteredSections, parseLine } from './chords';
+import { lyricBlocks, normal, withoutNumber } from './follow';
+import { caretAfter } from './mergeText';
 import { distance, fieldChange } from './textEdit';
 import type { Song } from './types';
 
@@ -127,6 +129,11 @@ export function caretBeside(lyrics: string, caret: LineCaret, by: -1 | 1, at = c
   return { line, at: Math.min(at, lineParts(lyrics.split('\n')[line], letteredSections(lyrics)).words.length) };
 }
 
+/** The caret after something other than typing changed the lyrics (Undo, a tool, another device): in the same line, wherever that went. */
+export function caretKept(from: string, to: string, caret: LineCaret): LineCaret {
+  return from === to ? caret : caretIn(to, caretAfter(from, to, cursorOf(from, caret)));
+}
+
 // ==== typing ====
 
 /** What the field held: the words of `count` lines from `line` on, a line break between them. It holds one, until a line break is typed. */
@@ -243,7 +250,8 @@ function caretAgain(text: string, parts: LineParts, at: number): number {
 /**
  * Delete pressed with the caret at the start of `line`: the line joins the one above, a space between them, and their
  * chords stay over their words. An empty line, or a key change or blank line above, is taken out, and a line with chords and
- * no words loses its last chord first. Null when there's nothing to join: the first line, or one under a section's name.
+ * no words loses its last chord first. Null when there's nothing to join: the first line, one under a section's name, or the
+ * name itself.
  */
 export function joinAbove(lyrics: string, line: number): LineEdit | null {
   const lines = lyrics.split('\n');
@@ -255,12 +263,12 @@ export function joinAbove(lyrics: string, line: number): LineEdit | null {
     lines[line] = lineOf(words, chords);
     return { lyrics: lines.join('\n'), line, at: words.length, kept: line };
   }
-  if (line <= 0 || line >= lines.length) return null;
+  if (line <= 0 || line >= lines.length || mine.kind === 'section') return null;
   const above = lineParts(lines[line - 1], lettered);
   const without = (i: number) => [...lines.slice(0, i), ...lines.slice(i + 1)].join('\n');
   if (above.kind === 'blank' || above.kind === 'key') return { lyrics: without(line - 1), line: line - 1, at: 0, kept: line - 1 };
   if (!hasWord(mine.words)) return { lyrics: without(line), line: line - 1, at: above.words.length, kept: line - 1 };
-  if (above.kind === 'section' || mine.kind === 'section') return null;
+  if (above.kind === 'section') return null;
   const gap = /\s$/.test(above.words) || above.words === '' ? '' : ' ';
   const from = above.words.length + gap.length;
   lines[line - 1] = lineOf(above.words + gap + mine.words, [...above.chords, ...mine.chords.map((c) => ({ ...c, at: c.at + from }))]);
@@ -289,6 +297,42 @@ export function renameSection(lyrics: string, line: number, name: string): strin
   if (parseLine(lines[line], letteredSections(next)).kind === 'section') return next;
   lines[line] = `[${clean}:]`;
   return lines.join('\n');
+}
+
+/**
+ * What a section added from the bar is called: its name, or its next number ("Verse 2") when there's one already. A second heading of
+ * the same name with nothing under it repeats the first (src/core/repeats.ts), which the bar has buttons of its own for.
+ */
+export function newSectionName(lyrics: string, name: string): string {
+  const same = lyricBlocks(lyrics).filter((b) => withoutNumber(b.name) === withoutNumber(name));
+  if (same.length === 0) return name;
+  return `${name} ${Math.max(...same.map((b) => Number(/\d+$/.exec(normal(b.name))?.[0] ?? 1))) + 1}`;
+}
+
+/**
+ * A section added from the bar, with an empty line under it for the caret. It goes after the section the caret is in, or on the caret's own line
+ * when that's empty. With the caret at the start of a line of words, or on the empty line above some, it's put over them, which is how
+ * lyrics with no headings yet get them.
+ */
+export function addSection(lyrics: string, caret: LineCaret, name: string): LineEdit {
+  const lines = lyrics.split('\n');
+  const lettered = letteredSections(lyrics);
+  const kindOf = (i: number) => (lines[i] === undefined ? 'none' : lineParts(lines[i], lettered).kind);
+  const heading = `[${name}]`;
+  const made = (all: string[], line: number): LineEdit => ({ lyrics: all.join('\n'), line, at: 0, kept: caret.line });
+  if (kindOf(caret.line) === 'blank') {
+    const over = kindOf(caret.line + 1) === 'lyric';
+    return made([...lines.slice(0, caret.line), heading, ...(over ? [] : ['']), ...lines.slice(caret.line + 1)], caret.line + 1);
+  }
+  if (kindOf(caret.line) === 'lyric' && caret.at === 0) return made([...lines.slice(0, caret.line), heading, ...lines.slice(caret.line)], caret.line + 1);
+  const blocks = lyricBlocks(lyrics);
+  const end = blocks.find((b) => b.heading > caret.line)?.heading ?? lines.length;
+  let last = end;
+  while (last > 0 && kindOf(last - 1) === 'blank') last--;
+  // Sections are kept as far apart as they are: with a blank line between them, or none.
+  const spaced = blocks.some((b) => b.heading > 0 && kindOf(b.heading - 1) === 'blank');
+  const gap = end < lines.length ? lines.slice(last, end) : spaced ? [''] : [];
+  return made([...lines.slice(0, last), ...gap, heading, '', ...(end < lines.length ? [...gap, ...lines.slice(end)] : [])], last + gap.length + 1);
 }
 
 // ==== chords ====

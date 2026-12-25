@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addAlternate } from '../../src/core/alternates';
 import { letteredSections } from '../../src/core/chords';
-import { baseOf, caretBeside, caretIn, chordAtCaret, chordOver, cursorOf, joinAbove, lineBelow, lineOf, lineParts, renameSection, typedLines, typeInto, withVersionsOf, type LineEdit } from '../../src/core/lineTyping';
+import { addSection, baseOf, caretBeside, caretIn, caretKept, chordAtCaret, chordOver, cursorOf, joinAbove, lineBelow, lineOf, lineParts, newSectionName, renameSection, typedLines, typeInto, withVersionsOf, type LineEdit } from '../../src/core/lineTyping';
 import { newSong } from '../../src/core/song';
 
 const now = new Date(2026, 11, 25, 12);
@@ -150,12 +150,12 @@ describe('joinAbove', () => {
     expect(seen(joinAbove('one\n\ntwo', 1)!)).toBe('one|\ntwo');
     expect(seen(joinAbove('one\n\ntwo', 2)!)).toBe('one\n|two');
     expect(seen(joinAbove('one\n{key: A}\ntwo', 2)!)).toBe('one\n|two');
-    expect(seen(joinAbove('one\n\n[Chorus]', 2)!)).toBe('one\n[|Chorus]');
   });
   it('goes up to the heading from an empty line, and leaves a full one alone', () => {
     expect(seen(joinAbove('[Verse]\n', 1)!)).toBe('[Verse|]');
     expect(joinAbove('[Verse]\nLeave', 1)).toBeNull();
     expect(joinAbove('one\n[Verse]', 1)).toBeNull();
+    expect(joinAbove('one\n\n[Verse]', 2)).toBeNull();
     expect(joinAbove('one', 0)).toBeNull();
   });
   it('takes the chords off an empty line before the line', () => {
@@ -216,6 +216,38 @@ describe('sections', () => {
   it('gets an empty line under it', () => {
     expect(seen(lineBelow('[Verse]\none', 0))).toBe('[Verse]\n|\none');
     expect(lineBelow('[Verse]\n\n[Chorus]', 0).lyrics).toBe('[Verse]\n\n[Chorus]');
+  });
+});
+
+describe('addSection', () => {
+  it('goes after the section the caret is in, with a line to write on', () => {
+    expect(seen(addSection('[Verse]\none\ntwo\n[Chorus]\nhome', { line: 1, at: 2 }, 'Bridge'))).toBe('[Verse]\none\ntwo\n[Bridge]\n|\n[Chorus]\nhome');
+    expect(seen(addSection('[Verse]\none', { line: 1, at: 3 }, 'Chorus'))).toBe('[Verse]\none\n[Chorus]\n|');
+    expect(seen(addSection('[Verse]\none', { line: 0, at: 5 }, 'Chorus'))).toBe('[Verse]\none\n[Chorus]\n|');
+  });
+  it('keeps the blank lines between sections as they are', () => {
+    expect(addSection('[Verse]\none\n\n[Chorus]\nhome\n', { line: 1, at: 2 }, 'Bridge').lyrics).toBe('[Verse]\none\n\n[Bridge]\n\n\n[Chorus]\nhome\n');
+    expect(seen(addSection('[Verse]\none\n\n[Chorus]\nhome\n', { line: 4, at: 4 }, 'Bridge'))).toBe('[Verse]\none\n\n[Chorus]\nhome\n\n[Bridge]\n|');
+  });
+  it('takes the empty line the caret is on', () => {
+    expect(seen(addSection('', { line: 0, at: 0 }, 'Verse'))).toBe('[Verse]\n|');
+    expect(seen(addSection('[Verse]\none\n', { line: 2, at: 0 }, 'Chorus'))).toBe('[Verse]\none\n[Chorus]\n|');
+  });
+  it('is put over words with no heading yet', () => {
+    expect(seen(addSection('one\ntwo', { line: 0, at: 0 }, 'Verse'))).toBe('[Verse]\n|one\ntwo');
+    expect(seen(addSection('one\n\n[G]two', { line: 1, at: 0 }, 'Chorus'))).toBe('one\n[Chorus]\n|[G]two');
+  });
+  it('takes the next number when there is one already', () => {
+    expect(newSectionName('[Verse]\none', 'Verse')).toBe('Verse 2');
+    expect(newSectionName('[Verse 1]\none\n[verse 3:]\ntwo', 'Verse')).toBe('Verse 4');
+    expect(newSectionName('[Verse]\none', 'Chorus')).toBe('Chorus');
+  });
+});
+
+describe('caretKept', () => {
+  it('stays in its line when lines are put in above it', () => {
+    expect(caretKept('one\n[G]two', 'new\none\n[G]two', { line: 1, at: 2 })).toEqual({ line: 2, at: 2 });
+    expect(caretKept('one\ntwo', 'one', { line: 1, at: 2 }).line).toBe(0);
   });
 });
 
