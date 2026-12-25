@@ -99,6 +99,8 @@ export function ChordSheet({
   const playingHeading = playing?.heading ?? null;
   const reveal = follow?.reveal;
   const wordSize = lyricSize * scale;
+  /** The column a rhyme letter takes up beside its line. */
+  const letterWidth = 22 * scale;
   const chordSize = size.small * scale;
 
   useEffect(() => {
@@ -185,7 +187,7 @@ export function ChordSheet({
         // Tapped, but not a button of its own to VoiceOver: the line says its letter and has this as an action (`lineActions`).
         accessible={false}
         {...(onScheme && !copy ? { onPress: () => onScheme(i) } : {})}
-        style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: letterWidth, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
       >
         {hue ? (
           <View style={{ width: 20 * scale, height: 20 * scale, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: hue.back }}>
@@ -284,9 +286,10 @@ export function ChordSheet({
           {note ? null : letter}
           {note ? (
             // A small soft badge right after the line's last word, sitting on its baseline, so it reads as a note on the line and not as one of its words. It goes under a line with no room for it.
-            <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: space.sm }}>
-              <View style={{ maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
-                {letter}
+            // The rhyme letter keeps a column of its own, so a badge that wraps lands under the words.
+            <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: space.sm, paddingLeft: letter ? letterWidth + space.sm : 0 }}>
+              <View style={{ maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end' }}>
+                {letter ? <View style={{ position: 'absolute', bottom: 0, left: -(letterWidth + space.sm) }}>{letter}</View> : null}
                 {words}
               </View>
               <View style={{ marginBottom: wordSize * 0.2, paddingHorizontal: space.sm, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: look.wash }}>
