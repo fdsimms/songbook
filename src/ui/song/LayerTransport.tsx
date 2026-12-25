@@ -10,6 +10,7 @@ import { NoTextScale, useTextScale } from '../AppFont';
 import { size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
+import type { KeysRecorder } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
 import { MeterBar, OverNotice } from './LayerMeters';
 import { ListeningMark } from './HeardClip';
@@ -106,7 +107,7 @@ export function backToStart(transport: Transport, loop: Section | null): void {
  * The transport: the clock, then back to the start, the metronome, Play and Record together. On Layers it also has the
  * scrubber, which the level meter takes the place of while recording (and a thin one runs along while the
  * song plays); on the Lyrics tab (`compact`) it's the same bar without it, so a song can be played and
- * recorded from the words. What a recording goes onto is on the record button's label and the armed track;
+ * recorded from the words. While a Keys track's keyboard is open, Record records that (`keys`). What a recording goes onto is on the record button's label and the armed track;
  * the playhead steps are above the timeline (`PlayheadSteps`). On a phone turned
  * sideways (`slimBand`) it's one row, the scrubber between the clock and the buttons, so the timeline keeps the height.
  */
@@ -121,6 +122,7 @@ export function LayerTransport({
   metronome,
   onMetronome,
   onRecord,
+  keys,
   compact,
   change,
 }: {
@@ -136,6 +138,8 @@ export function LayerTransport({
   metronome: boolean;
   onMetronome: () => void;
   onRecord: () => void;
+  /** A Keys track's keyboard open over this bar (PlayKeys.tsx): Record records what's played on it, until it's closed. */
+  keys: KeysRecorder | null;
   /** Leaves out the scrubber, for the Lyrics tab. */
   compact?: boolean;
   /** What the notice under the buttons changes in the song when the mix goes over full volume. */
@@ -145,6 +149,9 @@ export function LayerTransport({
   const click = useMetronomeButton(song, metronome, onMetronome);
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
+  // The microphone's own recording is always Record's to stop, whatever has been opened since.
+  const byKeys = recording ? null : keys;
+  const keying = !!byKeys?.recording;
   const counting = transport.countingIn;
   // A take playing on its own (from the Takes tab) has its own clock.
   const position = transport.playingTakeId ? transport.takePosition : transport.position;
@@ -181,7 +188,7 @@ export function LayerTransport({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? space.xs : space.sm }}>
         <View onLayout={(e) => setClockW(Math.round(e.nativeEvent.layout.width))} style={oneRow ? { width: ROW_CLOCK_W } : { flex: 1 }}>
           <NoTextScale>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: fitDigits(clockW, time.length, (tight ? size.lead : size.clock) * textScale), fontWeight: weight.semibold, ...tabular }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording || keying ? c.record : c.ink, fontSize: fitDigits(clockW, time.length, (tight ? size.lead : size.clock) * textScale), fontWeight: weight.semibold, ...tabular }}>
             {time}
           </Text>
           {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
@@ -219,17 +226,18 @@ export function LayerTransport({
           fallback="♩"
         />
         <PlayStopButton
-          playing={(running && !recording) || transport.stream.playing}
-          label={(running && !recording) || transport.stream.playing ? 'Stop' : 'Play'}
+          playing={(running && !recording && !keying) || transport.stream.playing}
+          label={(running && !recording && !keying) || transport.stream.playing ? 'Stop' : 'Play'}
           diameter={big}
-          disabled={recording}
+          disabled={recording || keying}
           onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
         />
         <RecordButton
-          recording={recording}
-          label={recording ? 'Stop recording' : `Record on ${armedName}`}
+          recording={recording || keying}
+          label={recording || keying ? 'Stop recording' : byKeys ? 'Record what you play as notes' : `Record on ${armedName}`}
           diameter={big}
-          onPress={() => (recording ? void transport.stop() : onRecord())}
+          disabled={!!byKeys && !keying && !transport.available}
+          onPress={() => (recording ? void transport.stop() : byKeys && keying ? byKeys.stop() : onRecord())}
         />
       </View>
       {oneRow ? null : scrubLine}

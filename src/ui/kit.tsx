@@ -506,6 +506,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   fit,
+  snug,
   compact,
   disabled,
   tabs,
@@ -517,6 +518,8 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */
   fit?: boolean;
+  /** Each choice as wide as its label and an equal share of what's left, for a short word beside longer ones where thirds would cut them. */
+  snug?: boolean;
   /** As wide as its labels and a little shorter, to sit in a row beside other controls (the desk toolbar's Takes and Tracks). */
   compact?: boolean;
   disabled?: boolean;
@@ -565,6 +568,7 @@ export function Segmented<T extends string>({
           tabs={tabs}
           inks={inks}
           fit={fit}
+          snug={snug}
           compact={compact}
           height={height}
           disabled={disabled && o.value !== value}
@@ -590,7 +594,7 @@ export interface SegmentInks {
   off: string;
 }
 
-function Segment({ label, on, tabs, inks, fit, compact, height, disabled, onLayout, onPress }: { label: string; on: boolean; tabs?: boolean; inks?: SegmentInks; fit?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
+function Segment({ label, on, tabs, inks, fit, snug, compact, height, disabled, onLayout, onPress }: { label: string; on: boolean; tabs?: boolean; inks?: SegmentInks; fit?: boolean; snug?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
   const c = useColors();
   const hover = useHover();
   const off = inks?.off ?? c.inkSoft;
@@ -604,7 +608,7 @@ function Segment({ label, on, tabs, inks, fit, compact, height, disabled, onLayo
       onPress={onPress}
       style={({ pressed }) => ({
         // On a card, as wide as its label needs and then a share of what's left, so "By what it took off" isn't cut beside "By hand".
-        ...(inks && !tabs ? { flexGrow: 1, flexShrink: 1 } : { flex: compact ? undefined : 1 }),
+        ...(snug || (inks && !tabs) ? { flexGrow: 1, flexShrink: 1 } : { flex: compact ? undefined : 1 }),
         minHeight: height ?? (compact ? 30 : 34),
         paddingHorizontal: compact || height ? space.md : undefined,
         alignItems: 'center',

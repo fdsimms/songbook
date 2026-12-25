@@ -459,6 +459,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
               recordFrom.current = transport.position;
               void transport.recordLayer(armedTrack ? armedTrack.id : null, null);
             }}
+            keys={null}
           />
         ) : null}
         {toasts}

@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useTextScale } from '../AppFont';
 import { Body, Button } from '../kit';
 import { MoreMenu } from '../MoreMenu';
-import { radius, size, space, useColors, useWideScale, weight } from '../theme';
+import { radius, size, space, useColors, useWideScale } from '../theme';
 import { CopiedNote } from './ClipPicking';
 import { DrawerBar } from './DeskDrawer';
 import { GridMoveCard, GridMoveEnd, GridPill } from './GridMovePanel';
@@ -56,19 +56,17 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
         <>
           {k.record(words)}
           {k.keep}
-          {k.lower}
-          {words ? <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{k.range}</Text> : null}
-          {k.higher}
+          {k.octave}
         </>,
       )}
-      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{k.status}</View>
+      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{k.status(1)}</View>
       {k.keys}
     </>
   );
   return (
     <View onLayout={(ev) => setWidth(ev.nativeEvent.layout.width)} style={{ flex: 1 }}>
       {e.view === 'play' ? (
-        <PlayKeys song={e.song} storage={e.storage} track={e.track} change={e.change} playback={e.keys} color={e.color} sounding={e.sounding} onRecording={setPlaying}>
+        <PlayKeys song={e.song} storage={e.storage} track={e.track} change={e.change} playback={e.keys} color={e.color} sounding={e.sounding} onRecorder={(r) => setPlaying(!!r?.recording)}>
           {keyboard}
         </PlayKeys>
       ) : (

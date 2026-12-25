@@ -47,7 +47,7 @@ import { radius, size, space, tabular, useColors, useSongLayout } from '../theme
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
-import type { KeysPlayback } from '../../state/useRecordKeys';
+import type { KeysPlayback, KeysRecorder } from '../../state/useRecordKeys';
 import { EmptyInspector, PanelDock } from './PanelDock';
 import { useReportInspectorShown } from './DeskReports';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
@@ -569,7 +569,10 @@ export function LayersPane({
     open(target.kind === 'wholeMix' ? { kind: 'wholeMix' } : { kind: 'track', id: target.id });
   }
 
+  // A phone's keyboard, while it's open: Record records what's played on it, not the microphone.
+  const [keysRecorder, setKeysRecorder] = useState<KeysRecorder | null>(null);
   function startRecording() {
+    if (keysRecorder) return keysRecorder.start();
     // While the song plays, recording joins in where it is.
     recordFrom.current = loopSection && !songPlaying ? loopSection.start : transport.position;
     setSelection(null);
@@ -616,7 +619,7 @@ export function LayersPane({
   // A beat or a bar along the grid; while the song plays, it goes on from there.
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song, direction, unit));
 
-  const recordOrStop = () => (recording ? void transport.stop() : startRecording());
+  const recordOrStop = () => (recording ? void transport.stop() : keysRecorder?.recording ? keysRecorder.stop() : startRecording());
   useKeyCommands(
     [
       { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running || transport.stream.playing ? transport.stop() : transport.playSong(undefined, loopSection)) },
@@ -838,7 +841,7 @@ export function LayersPane({
             </TrackAccent>
           ) : showTrack && notesShown ? (
             <TrackAccent song={song} track={showTrack}>
-              <NoteEntryPanel key={showTrack.id} song={song} storage={storage} track={showTrack} color={trackColor(song, showTrack).block} change={change} transport={transport} loopRange={loopRange} onLoop={setLoop} view={noteView} onView={setNoteView} onSeek={seek} keys={keysPlayback} onBack={() => void updateSettings({ trackPanel: null })} onClose={() => setSelection(null)} />
+              <NoteEntryPanel key={showTrack.id} song={song} storage={storage} track={showTrack} color={trackColor(song, showTrack).block} change={change} transport={transport} loopRange={loopRange} onLoop={setLoop} view={noteView} onView={setNoteView} onSeek={seek} keys={keysPlayback} onRecorder={setKeysRecorder} onBack={() => void updateSettings({ trackPanel: null })} onClose={() => setSelection(null)} />
             </TrackAccent>
           ) : showTrack ? (
             <TrackAccent song={song} track={showTrack}>
@@ -1437,6 +1440,7 @@ export function LayersPane({
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
+        keys={keysRecorder}
       />}
       {fromFiles.sheet}
       {grouping.sheet}
