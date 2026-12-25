@@ -94,7 +94,7 @@ export function LyricsPane({
   /** Set when Lyrics font is picked in Spotlight, which opens View at it; `onFontShown` clears it once it has, so the tab opened again doesn't. */
   fontAt?: number;
   onFontShown?: () => void;
-  /** Opens the Tracks tab on a clip, with the playhead at `at` (a tapped line's Show on Tracks). */
+  /** Opens the Tracks tab on a clip, with the playhead at `at` (a line's Show on Tracks). */
   showClip?: (clipId: string, at: number) => void;
   /** Whether the lyrics are being typed on, and where (`useTypingHeld`). */
   held: TypingHeld;
@@ -119,7 +119,7 @@ export function LyricsPane({
   const notesTyped = useTypedOver(song.notes);
   const written = !!song.lyrics.trim();
   const recording = transport.mode === 'recording';
-  // The line whose other versions are open under it, by its line number.
+  // The line whose other versions, and where it's sung, are open under it, by its line number.
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
   // The line last typed on, which versions that lost their line can be kept with.
   const [lastTyped, setLastTyped] = useState<number | null>(null);

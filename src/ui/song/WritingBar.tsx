@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { alternatesFor, chooseAlternate } from '../../core/alternates';
 import { stripChords } from '../../core/chords';
 import { keyAtCursor } from '../../core/keyChanges';
 import { addKeyChange, addSection, chordAtCaret, chordOver, newSectionName } from '../../core/lineTyping';
 import { SLASH_COMMANDS, type SlashName } from '../../core/slash';
+import { whereSung } from '../../core/sungLine';
 import { setSureness, surenessFor } from '../../core/sureness';
 import type { Settings, Song } from '../../core/types';
 import { lineStresses, lineSyllables } from '../../core/words';
@@ -36,13 +37,14 @@ const hintOf = (name: SlashName) => SLASH_COMMANDS.find((s) => s.name === name)!
  * comes to (its syllables, and which are stressed), then Sections, Chords, Versions and Tools, and a row of what the one picked has.
  * `said` is said in place of the line's count.
  */
-export function WritingBar({ song, change, transport, settings, updateSettings, typing, tab, onTab, onTool, onVersions, said, onDone }: { song: Song; change: Change; transport: Transport; settings: Settings; updateSettings(changes: Partial<Settings>): Promise<void>; typing: LineTyping; tab: WritingTab; onTab: (tab: WritingTab) => void; onTool: (name: SlashName) => void; /** Opens the line's versions under it, to write one. */ onVersions: () => void; said: string | null; /** Left out where Done is at the top of the screen. */ onDone?: () => void }) {
+export function WritingBar({ song, change, transport, settings, updateSettings, typing, tab, onTab, onTool, onVersions, said, onDone }: { song: Song; change: Change; transport: Transport; settings: Settings; updateSettings(changes: Partial<Settings>): Promise<void>; typing: LineTyping; tab: WritingTab; onTab: (tab: WritingTab) => void; onTool: (name: SlashName) => void; /** Opens the line's versions under it, to write one, and where it's sung. */ onVersions: () => void; said: string | null; /** Left out where Done is at the top of the screen. */ onDone?: () => void }) {
   const c = useColors();
   const { caret, raw, parts } = typing;
   const count = parts.kind === 'lyric' ? lineSyllables(raw) : 0;
   const sung = /\S/.test(parts.words) && parts.kind === 'lyric';
   const about = said ?? (parts.kind === 'section' ? 'Section name' : count > 0 ? `${count} ${count === 1 ? 'syllable' : 'syllables'}` : parts.chords.length > 0 ? 'Chords, no words' : 'New line');
   const versions = alternatesFor(song, raw)?.options ?? [];
+  const isSung = useMemo(() => sung && whereSung(song, caret.line) !== null, [song.lyrics, song.tracks, song.takes, caret.line, sung]);
   return (
     <ToolBar>
       <View style={{ minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -63,7 +65,7 @@ export function WritingBar({ song, change, transport, settings, updateSettings, 
                 tap();
                 onTab(t.value);
               }}
-              style={({ pressed }) => ({ flexGrow: 1, minHeight: 36, paddingHorizontal: space.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, cursor: 'pointer', opacity: pressed ? dim.pressed : 1 })}
+              style={({ pressed }) => ({ flexGrow: 1, minHeight: 36, paddingHorizontal: space.xs, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, cursor: 'pointer', opacity: pressed ? dim.pressed : 1 })}
             >
               <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{t.label}</Text>
             </Pressable>
@@ -121,6 +123,7 @@ export function WritingBar({ song, change, transport, settings, updateSettings, 
         {tool('timer')}
         {tool('deal')}
         {tool('cut')}
+        {isSung ? <Pick label="Where it's sung" icon="waveform" fallback="≋" hint="Shows which take sings this line, and plays it from there" onPress={onVersions} /> : null}
         <Pick label="How sure" a11y="How sure you are of this line" onPress={() => onTab('sure')} />
         <PickLine />
         {LOOK_UPS.map(({ name, title }) => (
