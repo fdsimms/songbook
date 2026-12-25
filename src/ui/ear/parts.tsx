@@ -52,12 +52,13 @@ function AnswerTile({ label }: { label: string }) {
 
 /**
  * The top of a drill's card: Play beside the question, then once it's answered the right answer beside how it went.
- * The row is as tall for both, so what's under it stays where it is.
+ * The row is as tall for both, so what's under it stays where it is. The gap is measured from Play's ring, for both, so the words
+ * don't shift when the answer takes its place.
  */
 export function DrillHead({ play, answer, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; answer?: string; over?: string; title: string; under?: string }) {
   const c = useColors();
   return (
-    <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+    <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
       {play ?? (answer ? <AnswerTile label={answer} /> : null)}
       <View style={{ flex: 1, gap: space.xxs }}>
         {over ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : null}
@@ -68,13 +69,13 @@ export function DrillHead({ play, answer, over, title, under }: { /** Play, whil
   );
 }
 
-/** One place in a run of answers: empty, the next to fill, filled, or checked right or wrong (with the right one shown). */
-export type Slot = { kind: 'empty' } | { kind: 'next' } | { kind: 'filled'; label: string } | { kind: 'right'; label: string } | { kind: 'wrong'; label: string; picked: string };
+/** One place in a run of answers: empty, the next to fill, or what was picked (`label`), then whether it was right and what it `was`. */
+export type Slot = { kind: 'empty' } | { kind: 'next' } | { kind: 'filled'; label: string } | { kind: 'right'; label: string } | { kind: 'wrong'; label: string; was: string };
 
 /** The places for `answer`, as far as `picked` has filled them, or marked once `checked`. */
 export function slotsOf(answer: readonly string[], picked: readonly string[], checked: boolean): Slot[] {
   return answer.map((a, i) => {
-    if (checked) return picked[i] === a ? { kind: 'right', label: a } : { kind: 'wrong', label: a, picked: picked[i] };
+    if (checked) return picked[i] === a ? { kind: 'right', label: a } : { kind: 'wrong', label: picked[i], was: a };
     return i < picked.length ? { kind: 'filled', label: picked[i] } : { kind: i === picked.length ? 'next' : 'empty' };
   });
 }
@@ -82,14 +83,23 @@ export function slotsOf(answer: readonly string[], picked: readonly string[], ch
 /** The most answers side by side before they go on two rows. */
 const SLOTS_ACROSS = 5;
 
-/** A run of answers being filled in, each in its number's color. */
-export function Slots({ slots }: { slots: Slot[] }) {
+const SLOT_H = 56;
+/** The right answer under a missed place, and the gap between them. */
+const WAS_H = 32;
+const WAS_GAP = space.xsm;
+
+/**
+ * A run of answers being filled in, each in its number's color. A place always holds what was picked: once it's checked,
+ * a missed one is crossed out where it is and the right answer comes in under it. `keepRoom` leaves room for that line all
+ * along, so what's under the row doesn't move as it does.
+ */
+export function Slots({ slots, keepRoom }: { slots: Slot[]; keepRoom: boolean }) {
   const across = Math.ceil(slots.length / Math.ceil(slots.length / SLOTS_ACROSS));
   const rows = Array.from({ length: Math.ceil(slots.length / across) }, (_, r) => slots.slice(r * across, (r + 1) * across));
   return (
-    <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
+    <View style={{ gap: space.md, alignSelf: 'stretch' }}>
       {rows.map((row, r) => (
-        <View key={r} style={{ flexDirection: 'row', gap: space.sm }}>
+        <View key={r} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, minHeight: keepRoom ? SLOT_H + WAS_GAP + WAS_H : SLOT_H }}>
           {row.map((s, i) => (
             <SlotBox key={i} slot={s} place={r * across + i + 1} />
           ))}
@@ -107,15 +117,24 @@ function SlotBox({ slot: s, place }: { slot: Slot; place: number }) {
   const lookOf = useNumberLook();
   const look = 'label' in s ? lookOf(s.label) : null;
   const wrong = s.kind === 'wrong';
-  const said = wrong ? `it was ${spoken(s.label)}. You picked ${spoken(s.picked)}.` : 'label' in s ? `${spoken(s.label)}${s.kind === 'right' ? ', right' : ''}` : s.kind === 'next' ? 'next to fill in' : 'empty';
+  const said = wrong ? `you picked ${spoken(s.label)}. It was ${spoken(s.was)}.` : 'label' in s ? `${spoken(s.label)}${s.kind === 'right' ? ', right' : ''}` : s.kind === 'next' ? 'next to fill in' : 'empty';
   return (
-    <View accessible accessibilityLabel={`${place}: ${said}`} style={{ flex: 1, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : wrong ? look.pale : look.bright }}>
+    <View accessible accessibilityLabel={`${place}: ${said}`} style={{ flex: 1, gap: WAS_GAP }}>
       <NoTextScale>
-        {'label' in s ? <Text style={{ color: wrong ? c.ink : c.onTrack, fontSize: size.heading, fontWeight: weight.bold }}>{s.label}</Text> : null}
-        {wrong ? <Text style={{ color: c.ink, fontSize: size.caption, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
+        <View style={{ height: SLOT_H, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : wrong ? look.pale : look.bright }}>
+          {'label' in s ? <Text style={{ color: wrong ? c.ink : c.onTrack, fontSize: size.heading, fontWeight: weight.bold, textDecorationLine: wrong ? 'line-through' : 'none' }}>{s.label}</Text> : null}
+          {/* Over the contents, so a place doesn't change size as it's filled. */}
+          {wrong || s.kind === 'next' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
+        </View>
+        {wrong ? (
+          <View style={{ height: WAS_H, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xxs, backgroundColor: lookOf(s.was).bright }}>
+            {/* Shrunk to fit five across on the narrowest phone. */}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: size.small, fontWeight: weight.bold }}>
+              It was {s.was}
+            </Text>
+          </View>
+        ) : null}
       </NoTextScale>
-      {/* Over the contents, so a place doesn't change size as it's filled. */}
-      {wrong || s.kind === 'next' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
     </View>
   );
 }
