@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
-import { ALL_SCRAPS, allTags, filterShowing, findScraps, insertScrap, markUsed, newScrap, type Scrap } from '../../core/scraps';
+import { ALL_SCRAPS, allTags, filterShowing, findScraps, insertScrap, newScrap, type Scrap } from '../../core/scraps';
 import { addTake, editSong } from '../../core/song';
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
-import { scrapToTake, useScraps } from '../../state/useScraps';
+import { noteScrapUsed, scrapToTake, useScraps } from '../../state/useScraps';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, PanelHeader, SearchField } from '../kit';
 import { FaceButton, SCRAP_CORNER, ScrapFace, useScrapLook } from '../ScrapFace';
@@ -60,12 +60,7 @@ export function ScrapsPanel({
   const line = currentLine.trim();
   const saved = !!line && scraps.some((s) => s.text === line);
 
-  async function used(scrap: Scrap) {
-    // Onto the scrap as its file has it now: the other device may have changed it since this list was
-    // read, or deleted it (then there's nothing to note).
-    const fresh = storage ? await storage.library.loadScrap(scrap.id).catch(() => scrap) : scrap;
-    if (fresh) await save(markUsed(fresh, { id: song.id, title: song.title }, new Date()), fresh);
-  }
+  const used = (scrap: Scrap) => noteScrapUsed(storage, save, scrap, song);
 
   async function putInLyrics(scrap: Scrap) {
     // Worked out on the lyrics as they are when the change lands, not as they were rendered.

@@ -56,7 +56,7 @@ export function lyricsViewCount({ mode, settings, rhymes, scraps, marks }: { mod
 
 /**
  * The panel View opens: in Read, what's drawn on the lyrics (syllable counts, the rhyme scheme, stresses), the chord tray, how
- * chords are written and the key; in Edit, Focus writing. Rhymes and Scraps open their panels under the
+ * chords are written and the key. Rhymes and Scraps open their panels under the
  * lyrics in both. Each is a row with a switch, as in Settings.
  */
 export function LyricsViewPanel({
@@ -71,7 +71,6 @@ export function LyricsViewPanel({
   onRhymes,
   scraps,
   onScraps,
-  onFocus,
 }: {
   mode: 'edit' | 'read';
   settings: Settings;
@@ -87,8 +86,6 @@ export function LyricsViewPanel({
   onRhymes: () => void;
   scraps: boolean;
   onScraps: () => void;
-  /** Edit only: opens Focus writing. */
-  onFocus?: () => void;
 }) {
   const c = useColors();
   const rows: React.ReactNode[] = [];
@@ -116,7 +113,6 @@ export function LyricsViewPanel({
       <Switch accessibilityLabel="Scraps" value={scraps} onValueChange={onScraps} />
     </Row>,
   );
-  if (mode === 'edit' && onFocus) rows.push(<Row key="focus" title="Focus writing" subtitle="The lyrics on a bare page, full screen" onPress={onFocus} />);
   const chords = mode === 'read' && (views.length > 1 || keyControl);
   return (
     <Animated.View entering={appear}>

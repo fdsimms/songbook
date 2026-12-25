@@ -12,7 +12,6 @@ import { moveUnit, unitAt } from '../../core/lineMove';
 import { editSong, isUntouched } from '../../core/song';
 import { isSung, setSureness, surenessFor } from '../../core/sureness';
 import { type Settings, type Song } from '../../core/types';
-import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
@@ -45,6 +44,7 @@ import { songFontTitle } from '../../core/songSearch';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { StressDots } from './StressDots';
 import { WorkOnList } from './WorkOn';
+import { WRITE_BUTTON_ROOM, type Writing } from './WriteButton';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
 const EDIT_BAR_ID = 'lyrics-edit-bar';
@@ -70,6 +70,7 @@ export function LyricsPane({
   reveal,
   fontAt,
   showClip,
+  writing,
 }: {
   song: Song;
   change: Change;
@@ -89,6 +90,8 @@ export function LyricsPane({
   fontAt?: number;
   /** Opens the Tracks tab on a clip, with the playhead at `at` (a tapped line's Show on Tracks). */
   showClip?: (clipId: string, at: number) => void;
+  /** Focus writing, which the screen's Write button opens. */
+  writing: Writing;
 }) {
   const c = useColors();
   const { songs } = useApp();
@@ -107,7 +110,6 @@ export function LyricsPane({
   // The one word selected in the lyrics while writing, if any (src/core/wordLookup.ts).
   const [picked, setPicked] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
-  const [focusOpen, setFocusOpen] = useState(false);
   // View's panel (LyricsView.tsx): what the lyrics show and the tools beside them.
   const [viewOpen, setViewOpen] = useState(false);
   // Set after a section heading goes in, so the caret moves below it; cleared by the next selection change.
@@ -132,8 +134,15 @@ export function LyricsPane({
   };
   const moveCaret = (at: number) => {
     setCursor(at);
-    if (mode === 'edit') setForcedSelection({ start: at, end: at });
+    if (mode === 'edit' || writing.open) setForcedSelection({ start: at, end: at });
   };
+  // Learn hides the words, so there's nothing to write on there.
+  const { open: writingOpen, setOffered } = writing;
+  useEffect(() => setOffered(mode !== 'learn'), [mode, setOffered]);
+  // Focus writing starts where the caret was left here, or at the end.
+  useEffect(() => {
+    if (writingOpen) moveCaret(Math.min(cursor, song.lyrics.length));
+  }, [writingOpen]);
   useCaretKept(arrived, (s) => (drafted && draftId ? draftView(s, draftId) : s)?.lyrics ?? null, cursor, moveCaret);
   const lyricsTyped = useTypedOver(song.lyrics);
   const notesTyped = useTypedOver(song.notes);
@@ -255,7 +264,6 @@ export function LyricsPane({
             onRhymes={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? (picked ?? lastWord(currentLine)) : '') : null)}
             scraps={scrapsOpen}
             onScraps={() => setScrapsOpen(!scrapsOpen)}
-            onFocus={mode === 'edit' ? () => setFocusOpen(true) : undefined}
           />
         ) : null}
         {mode === 'edit' ? (
@@ -300,29 +308,6 @@ export function LyricsPane({
             </LyricsFont>
             {starting ? <Button title="Add key, tempo and more" kind="ghost" onPress={() => openDetails?.()} style={{ alignSelf: 'flex-start' }} /> : null}
             {barOnKeyboard ? <InputAccessoryView nativeID={EDIT_BAR_ID}>{editBar}</InputAccessoryView> : editBar}
-            <FocusWriting
-              open={focusOpen}
-              onClose={() => setFocusOpen(false)}
-              lyrics={song.lyrics}
-              onChange={typeLyrics}
-              place={place}
-              songs={songs}
-              songId={song.id}
-              overrides={song.rhymeOverrides ?? []}
-              onNote={(text) => change((s) => editSong(s, { notes: withNote(s.notes, text) }, new Date()), { now: true })}
-              onSelectionChange={(start) => {
-                setCursor(start);
-                setForcedSelection(undefined);
-              }}
-              selection={forcedSelection}
-              cursor={cursor}
-              spotlight={settings.focusSpotlight}
-              onSpotlight={(on) => void updateSettings({ focusSpotlight: on })}
-              syllables={currentCount}
-              editBar={editBar}
-              barOnKeyboard={barOnKeyboard}
-              placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
-            />
             {currentKind === 'lyric' ? (
               <View>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>
@@ -454,6 +439,32 @@ export function LyricsPane({
         placeholder="e.g. Try the chorus a step higher"
       />
       <WorkOnList song={song} change={change} />
+      {mode === 'learn' ? null : (
+        <FocusWriting
+          open={writing.open}
+          onClose={() => writing.setOpen(false)}
+          song={song}
+          change={change}
+          transport={transport}
+          settings={settings}
+          updateSettings={updateSettings}
+          onChange={typeLyrics}
+          place={place}
+          songs={songs}
+          onSelectionChange={(start) => {
+            setCursor(start);
+            setForcedSelection(undefined);
+          }}
+          selection={forcedSelection}
+          cursor={cursor}
+          syllables={currentCount}
+          editBar={editBar}
+          barOnKeyboard={barOnKeyboard}
+          placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
+        />
+      )}
+      {/* The Write button floats over the end of the page. */}
+      <View style={{ height: mode === 'learn' ? 0 : WRITE_BUTTON_ROOM }} />
     </View>
   );
 }

@@ -3,9 +3,10 @@ import { StyleSheet, Text, View, type StyleProp, type TextInputProps, type TextS
 import { focusSpans } from '../../core/focus';
 import { repeatHint, repeatsIn } from '../../core/repeats';
 import { endOf, pieces, startOf, type Range } from '../../core/textEdit';
+import { soundPieces, type SoundMark } from '../../core/soundMarks';
 import { useTextEditing } from '../../state/textEditing';
 import { TapToFocusInput } from '../kit';
-import { radius, selectionWash, size, space, useColors } from '../theme';
+import { radius, selectionWash, size, space, trackColors, useColors, useIsDark, type Colors } from '../theme';
 
 /** Around a heading's name in the copy, so its pill has room. Non-breaking, so the name stays on one line with them. */
 const PAD = '  ';
@@ -24,6 +25,8 @@ type Pill = { x: number; y: number; width: number; height: number; line: number 
  * A heading that repeats a section (src/core/repeats.ts) says so beside its pill ("Repeats the Chorus above").
  * `marks` are the selections the input doesn't show (⌘D's other matches, src/state/textEditing.ts), drawn here: a line
  * with one is shown as written and not faded, like the caret's.
+ * `sounds` colors the words that sound alike (src/core/soundMarks.ts): on a solid color where they rhyme, underlined
+ * where they share only the vowel. Neither changes how wide a word is, so the copy still wraps as the input does.
  */
 export function LyricsTokens({
   lyrics,
@@ -33,10 +36,13 @@ export function LyricsTokens({
   pad,
   text,
   marks = [],
+  sounds,
 }: {
   lyrics: string;
   caret: number | null;
   marks?: readonly Range[];
+  /** The marks on each line, and the one sound to show, or null for all. */
+  sounds?: { lines: ReadonlyMap<number, SoundMark[]>; only: string | null };
   dim?: boolean;
   scrollY?: number;
   /** The input's padding, with its border: where its text starts. */
@@ -45,6 +51,7 @@ export function LyricsTokens({
   text: { fontSize: number; lineHeight: number };
 }) {
   const c = useColors();
+  const isDark = useIsDark();
   const [pills, setPills] = useState<Pill[]>([]);
   const spans = focusSpans(lyrics, caret);
   const repeats = repeatsIn(lyrics);
@@ -122,7 +129,17 @@ export function LyricsTokens({
                   </Text>
                 ) : (
                   <Text key={i} style={{ color: dim && !s.current ? c.inkFaint : c.ink }}>
-                    {s.text}
+                    {sounds?.lines.has(i)
+                      ? soundPieces(s.text, sounds.lines.get(i)!, sounds.only).map((p, j) =>
+                          p.mark ? (
+                            <Text key={j} style={soundStyle(p.mark, c, isDark)}>
+                              {p.text}
+                            </Text>
+                          ) : (
+                            p.text
+                          ),
+                        )
+                      : s.text}
                   </Text>
                 );
               });
@@ -132,6 +149,11 @@ export function LyricsTokens({
       </View>
     </View>
   );
+}
+
+function soundStyle(mark: SoundMark, c: Colors, isDark: boolean): TextStyle {
+  if (mark.rhymes) return { backgroundColor: trackColors.block[mark.color], color: c.onTrack };
+  return { textDecorationLine: 'underline', textDecorationColor: trackColors.line[isDark ? 'dark' : 'light'][mark.color] };
 }
 
 /**

@@ -363,6 +363,21 @@ synth.
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
   the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
   other versions of it and switch between them.
+- **Write**, floating over the lyrics, opens them full screen on a bare page. Loop at the top plays the
+  music of the section you're writing, round and round (a second verse goes round the first one's until
+  it has its own). Tools, or a `/` on an empty line, opens the writing tools. None of them writes a word
+  for you:
+  - **Shape** shows the line to match (line 2 of the first verse, for line 2 of the second) as a block for
+    each syllable, taller where it's stressed, and fills them in as you type. Once a take's words are
+    written down, the blocks are as long as they were sung, and Play goes round that line with a ball
+    on the syllable being sung. Or tap a rhythm of your own to write to.
+  - **Sounds** colors the words of each section that share a vowel, and which of those rhyme.
+  - **Deal** picks three lines from Scraps that rhyme with the line you just wrote, or are as long. Hold
+    on to one and deal again.
+  - **Cut up** takes the line you're on and the one above it apart into words, with a scrap's words too if
+    you like, to put together another way. What you make is kept as another version of the line.
+  - **Timer** is an empty page for 3, 5 or 10 minutes, where delete doesn't work until the time is up. Then
+    you pick the lines to put in Scraps. It's on the Scraps screen too, as Write without stopping.
 - **Versions of the lyrics**: History, under the lyrics, keeps a copy of them each day they change,
   and saves them under a name when asked ("Before rewriting verse 2"); a saved version stays until
   it's deleted. Any two versions can be compared line by line, and an earlier one restored (Undo

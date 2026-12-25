@@ -13,6 +13,21 @@ import { WORDS } from './wordsData';
 export const VOWELS = ['AA', 'AE', 'AH', 'AO', 'AW', 'AY', 'EH', 'ER', 'EY', 'IH', 'IY', 'OW', 'OY', 'UH', 'UW'];
 export const CONSONANTS = ['B', 'CH', 'D', 'DH', 'F', 'G', 'HH', 'JH', 'K', 'L', 'M', 'N', 'NG', 'P', 'R', 'S', 'SH', 'T', 'TH', 'V', 'W', 'Y', 'Z', 'ZH'];
 
+/**
+ * Words written one way and said two, where the dictionary's one pronunciation isn't the one a song nearly always
+ * means: it has "wind" as what's done to a clock, "tears" as rips, "lead" as the metal, "wound" as what was done to the
+ * clock and "live" as in a live show. So "tears" rhymes with "years" here, and "wind" with "pinned".
+ */
+const AS_SUNG: Record<string, string> = { wind: 'Uj1LC', tear: 'Rj1O', tears: 'Rj1OW', lead: 'Jk1C', wound: 'Uo1LC', live: 'Jj1T' };
+
+/** The ones a song means either way about as often: "I read" and "I'll read", "a bow" and "take a bow", "our lives" and "she lives". */
+const EITHER_WAY = new Set(['read', 'bow', 'bows', 'lives']);
+
+/** Whether a word is said two ways that rhyme with different words, with nothing in its spelling to say which. */
+export function saidEitherWay(word: string): boolean {
+  return EITHER_WAY.has(normalizeWord(word));
+}
+
 interface Dictionary {
   /** Word to its encoded pronunciation. */
   sounds: Map<string, string>;
@@ -37,6 +52,7 @@ function dict(): Dictionary {
     rank.set(word, order.length);
     order.push(word);
   }
+  for (const [word, said] of Object.entries(AS_SUNG)) sounds.set(word, said);
   dictionary = { sounds, order, rank };
   return dictionary;
 }
@@ -154,7 +170,7 @@ export function rhymePart(sounds: string): string {
 }
 
 /** Just the vowels of the rhyming part: "time", "mine" and "find" all have "AY". */
-function vowelsOf(part: string): string {
+export function rhymeVowels(part: string): string {
   return [...part].filter(isVowel).join('');
 }
 
@@ -203,7 +219,7 @@ function indexes(): { byPart: Map<string, string[]>; byVowels: Map<string, strin
     const a = byPart.get(part);
     if (a) a.push(word);
     else byPart.set(part, [word]);
-    const v = vowelsOf(part) + (endsOpen(part) ? '' : '+');
+    const v = rhymeVowels(part) + (endsOpen(part) ? '' : '+');
     const b = byVowels.get(v);
     if (b) b.push(word);
     else byVowels.set(v, [word]);
@@ -280,7 +296,7 @@ export function rhymesFor(word: string, limit = 60): Rhymes | null {
   const d = dict();
   // A perfect rhyme with an ending added ("hearts", "parted") is left out: it's the same rhyme again.
   // The rest come most alike first ("heart": "hard" before "not"), then most common.
-  const near = (byVowels.get(vowelsOf(part) + (endsOpen(part) ? '' : '+')) ?? [])
+  const near = (byVowels.get(rhymeVowels(part) + (endsOpen(part) ? '' : '+')) ?? [])
     .map((x, i) => ({ x, i, p: rhymePart(d.sounds.get(x)!) }))
     .filter((n) => n.x !== w && !perfectSet.has(n.x) && !n.p.startsWith(part))
     .map((n) => ({ ...n, score: consonantLikeness(part, n.p) }))

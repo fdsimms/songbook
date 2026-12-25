@@ -6,7 +6,7 @@ import { recordingBoost } from './boost';
 import { storedTakeDb } from '../core/boost';
 import { failureText, stoppedMessage } from '../core/failure';
 import { heardLevel, startLoudWatch } from '../core/levels';
-import { newScrap, scrapColor, scrapTakeName, songFromScrap, type Scrap } from '../core/scraps';
+import { markUsed, newScrap, scrapColor, scrapTakeName, songFromScrap, type Scrap } from '../core/scraps';
 import { addTake } from '../core/song';
 import { randomSongName } from '../core/songNames';
 import { startGate } from '../core/starting';
@@ -180,6 +180,15 @@ export async function scrapToNewSong(storage: Storage, scrap: Scrap, now: Date):
   if (!temp) return song;
   const take = asScrapPlays(scrap, await storage.library.importRecording(song.id, temp, scrap.duration, scrapTakeName(scrap), now));
   return storage.library.saveSong(addTake(song, take, now), song);
+}
+
+/**
+ * Notes on a scrap that it went into `song`. Onto the scrap as its file has it now: the other device may have
+ * changed it since the list it came from was read, or deleted it (then there's nothing to note).
+ */
+export async function noteScrapUsed(storage: Storage | null, save: (scrap: Scrap, base: Scrap | null) => Promise<void>, scrap: Scrap, song: Pick<Song, 'id' | 'title'>): Promise<void> {
+  const fresh = storage ? await storage.library.loadScrap(scrap.id).catch(() => scrap) : scrap;
+  if (fresh) await save(markUsed(fresh, { id: song.id, title: song.title }, new Date()), fresh);
 }
 
 type Mode = 'stopped' | 'playing' | 'recording';

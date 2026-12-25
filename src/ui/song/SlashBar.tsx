@@ -1,10 +1,11 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { rhymesFor, lineStresses, lineSyllables } from '../../core/words';
-import { usedIn, wordChoices, type Slash, type SlashName } from '../../core/slash';
+import { usedIn, wordChoices, type LookUpName, type Slash, type SlashName } from '../../core/slash';
 import type { SongSummary } from '../../core/types';
 import { pressDim, tap } from '../kit';
 import { StressDots } from './StressDots';
+import { CloseTool, ToolBar, ToolHeader } from './ToolParts';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -15,7 +16,7 @@ import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /** A command that was run: its name, and the word and line it was run on, fixed when it ran so typing on doesn't change the result. */
 export interface SlashRun {
-  name: SlashName;
+  name: LookUpName;
   word: string;
   /** The nearest line of words above where it was typed, for Stress. */
   above: string;
@@ -23,30 +24,33 @@ export interface SlashRun {
   note: string;
 }
 
-export function SlashMenu({ slash, typed, onPick }: { slash: Slash; /** Opened by typing a "/", where Return runs the first one; the chip's list is tapped. */ typed: boolean; onPick: (name: SlashName) => void }) {
+/** The list under a typed "/", over the bottom of the page. It scrolls where the page is shorter than it (a small phone with its keyboard up). */
+export function SlashMenu({ slash, onPick }: { slash: Slash; onPick: (name: SlashName) => void }) {
   const c = useColors();
   return (
     <View
       accessibilityRole="menu"
       accessibilityLabel="Commands"
-      style={{ position: 'absolute', left: space.md, right: space.md, bottom: space.sm, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, padding: space.xs }}
+      style={{ position: 'absolute', left: space.md, right: space.md, bottom: space.sm, maxHeight: '96%', backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, padding: space.xs }}
     >
-      {slash.matches.map((m, i) => (
-        <Pressable
-          key={m.name}
-          accessibilityRole="menuitem"
-          accessibilityLabel={`${m.name}, ${m.hint}`}
-          onPress={() => {
-            tap();
-            onPick(m.name);
-          }}
-          style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' })}
-        >
-          <Text style={{ width: 68, color: i === 0 ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>/{m.name}</Text>
-          <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{m.hint}</Text>
-        </Pressable>
-      ))}
-      {typed ? <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xs }}>Return runs the first one.</Text> : null}
+      <ScrollView keyboardShouldPersistTaps="always" style={{ flexGrow: 0, flexShrink: 1 }}>
+        {slash.matches.map((m, i) => (
+          <Pressable
+            key={m.name}
+            accessibilityRole="menuitem"
+            accessibilityLabel={`${m.name}, ${m.hint}`}
+            onPress={() => {
+              tap();
+              onPick(m.name);
+            }}
+            style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' })}
+          >
+            <Text style={{ width: 68, color: i === 0 ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>/{m.name}</Text>
+            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{m.hint}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xs }}>Return runs the first one.</Text>
     </View>
   );
 }
@@ -69,12 +73,13 @@ export function SlashResult({
   onClose: () => void;
 }) {
   const c = useColors();
+  // What the page's margin shows is hidden again; the rest is only closed.
+  const closeLabel = run.name === 'count' || run.name === 'scheme' ? 'Hide' : 'Close';
   const soft = { color: c.inkSoft, fontSize: size.small } as const;
   const title = (what: string, word?: string) => (
-    <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.semibold, flexShrink: 1 }}>
-      {what}
-      {word ? <Text style={{ color: c.ink }}> {word}</Text> : null}
-    </Text>
+    <ToolHeader title={what} strong={word}>
+      <CloseTool title={closeLabel} onPress={onClose} />
+    </ToolHeader>
   );
   const chip = (word: string) => (
     <Pressable
@@ -119,7 +124,6 @@ export function SlashResult({
     ) : null;
   let heading: React.ReactNode;
   let body: React.ReactNode;
-  let closeLabel = 'Close';
   if (run.name === 'rhymes') {
     const r = run.word ? rhymesFor(run.word, 30) : null;
     heading = title('Rhymes for', run.word);
@@ -171,22 +175,15 @@ export function SlashResult({
   } else if (run.name === 'count') {
     heading = title('Syllables for each line');
     body = <Text style={soft}>The number is at the right of each line.</Text>;
-    closeLabel = 'Hide';
   } else {
     heading = title('Rhyme scheme');
     body = <Text style={soft}>Lines with the same letter rhyme. A line with no letter rhymes with nothing else in its section.</Text>;
-    closeLabel = 'Hide';
   }
   return (
-    <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
-        {heading}
-        <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={pressDim({ minHeight: 40, paddingHorizontal: space.lg, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.fill })}>
-          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{closeLabel}</Text>
-        </Pressable>
-      </View>
+    <ToolBar>
+      {heading}
       {wordRow}
       {body}
-    </View>
+    </ToolBar>
   );
 }

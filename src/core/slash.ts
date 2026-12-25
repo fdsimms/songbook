@@ -8,10 +8,22 @@ import { lastWord, lineSyllables, lyricWords } from './words';
  * a short list, and the command runs on the last word of the line above, or on a word typed after it
  * ("/rhymes down"). Every command looks something up or measures something, except /note, which adds what you
  * typed after it to the song's Notes. None writes a lyric, and the "/command" text is taken back out of the
- * lyrics when it runs.
+ * lyrics when it runs. The writing tools (`TOOLS`) are commands too, so typing one opens it. The Tools button
+ * shows them all without typing (src/ui/song/ToolsBar.tsx).
  */
 
-export type SlashName = 'rhymes' | 'count' | 'scheme' | 'stress' | 'used' | 'note';
+/** The commands that show something in place of the bar. */
+export type LookUpName = 'rhymes' | 'count' | 'scheme' | 'stress' | 'used' | 'note';
+
+/** The writing tools: Shape shows the line to match as blocks (lineShape.ts), Sounds colors the words that sound alike (soundMarks.ts), and Deal offers lines from Scraps (scrapDeal.ts). */
+export const TOOLS = ['shape', 'sounds', 'deal', 'cut', 'timer'] as const;
+export type ToolName = (typeof TOOLS)[number];
+
+export type SlashName = LookUpName | ToolName;
+
+export function isTool(name: SlashName): name is ToolName {
+  return (TOOLS as readonly string[]).includes(name);
+}
 
 export const SLASH_COMMANDS: readonly { name: SlashName; hint: string }[] = [
   { name: 'rhymes', hint: 'Rhymes for the last word, or one you type' },
@@ -20,6 +32,11 @@ export const SLASH_COMMANDS: readonly { name: SlashName; hint: string }[] = [
   { name: 'stress', hint: 'Stress pattern of the line above' },
   { name: 'used', hint: 'Where a word shows up in your other songs' },
   { name: 'note', hint: "Add a note to this song's Notes, not the lyrics" },
+  { name: 'shape', hint: 'The syllables of the line to match' },
+  { name: 'sounds', hint: 'Colors the words that sound alike' },
+  { name: 'deal', hint: 'Lines from Scraps that could go here' },
+  { name: 'cut', hint: 'Two lines as words to put together another way' },
+  { name: 'timer', hint: 'Write for a few minutes without stopping' },
 ];
 
 export interface Slash {
@@ -151,10 +168,10 @@ export function withNote(notes: string, text: string): string {
 }
 
 /**
- * The commands as the "/" chip opens them: no command is typed, so no text is taken out of the lyrics, and
- * they work on the line above the caret's own line. Every command is offered.
+ * A command run from Tools: none is typed, so no text is taken out of the lyrics, and it works on the line
+ * above the caret's own line.
  */
-export function chipMenu(lyrics: string, cursor: number): Slash {
+export function untypedSlash(lyrics: string, cursor: number): Slash {
   const at = Math.max(0, Math.min(cursor, lyrics.length));
   const start = lyrics.lastIndexOf('\n', at - 1) + 1;
   return { start, end: start, query: '', arg: '', matches: SLASH_COMMANDS };
