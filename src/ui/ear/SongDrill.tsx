@@ -22,6 +22,7 @@ import { Body, Button, Empty, Loading, Notice } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
+import { NumbersHelp } from './NumbersHelp';
 import { DrillHead, PlayButton, Slots, slotsOf } from './parts';
 import { Stairs } from './Stairs';
 import { useEarSound } from './useEarSound';
@@ -119,6 +120,7 @@ export function SongDrill() {
         <DrillHead
           play={checked ? undefined : <PlayButton sounding={sounding?.name === 'question'} label={heard ? 'Hear the chords again' : 'Hear the key, then the chords'} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
           over={`In the key of ${keyName(phrase.tonic, phrase.scale)}`}
+          mark={<NumbersHelp mode="chords" tonic={phrase.tonic} scale={phrase.scale} />}
           title={checked ? `${rights} of ${q.answer.length} right` : 'A line from one of your songs'}
           under={checked ? undefined : `${q.answer.length} chords`}
         />

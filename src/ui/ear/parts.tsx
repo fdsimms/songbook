@@ -5,6 +5,7 @@ import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgre
 import { IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { appear, disappear } from '../motion';
+import { MARK_SIZE } from '../TermHelp';
 import { radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
 import { useNumberLook } from './numberLook';
 
@@ -55,13 +56,16 @@ function AnswerTile({ label }: { label: string }) {
  * The row is as tall for both, so what's under it stays where it is. The gap is measured from Play's ring, for both, so the words
  * don't shift when the answer takes its place.
  */
-export function DrillHead({ play, answer, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; answer?: string; over?: string; title: string; under?: string }) {
+export function DrillHead({ play, answer, over, mark, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; answer?: string; over: string; /** Beside `over`: what the numbers mean (NumbersHelp.tsx). Its room is kept without it. */ mark: React.ReactNode; title: string; under?: string }) {
   const c = useColors();
   return (
     <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
       {play ?? (answer ? <AnswerTile label={answer} /> : null)}
       <View style={{ flex: 1, gap: space.xxs }}>
-        {over ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : null}
+        <View style={{ minHeight: MARK_SIZE, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Text style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>{over}</Text>
+          {mark}
+        </View>
         <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
         {under ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : null}
       </View>

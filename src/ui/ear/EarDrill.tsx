@@ -18,8 +18,10 @@ import {
   type EarProgress,
   type Question,
 } from '../../core/ear';
+import { answerNote, numberName } from '../../core/earNumbers';
 import { Body, Button, Notice } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
+import { EarHint, NumbersHelp } from './NumbersHelp';
 import { DrillHead, PlayButton, Slots, slotsOf, StepCard } from './parts';
 import { HomeBall, Stairs, type StairMark } from './Stairs';
 import { useEarSound } from './useEarSound';
@@ -86,7 +88,11 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const rights = checked ? grade(q.answer, picked).filter(Boolean).length : 0;
   const what = mode === 'notes' ? (many ? 'notes' : 'note') : many ? 'chords' : 'chord';
   const ask = mode === 'notes' ? (many ? 'Which steps of the scale are these notes?' : 'Which step of the scale is this note?') : many ? 'Which chords are these?' : 'Which chord is this?';
-  const keyLine = step.context === 'song' && !checked ? 'Find 1 from the chords' : `In the key of ${keyName(q.tonic, q.scale)}`;
+  // The key is the question until it's answered, so nothing that names it shows.
+  const keyHidden = step.context === 'song' && !checked;
+  const inKey = keyName(q.tonic, q.scale);
+  const keyLine = keyHidden ? 'Find 1 from the chords' : checked && !many ? `In ${inKey}, ${q.answer[0]} is ${numberName(mode, q.answer[0], q.tonic, q.scale)}` : `In the key of ${inKey}`;
+  const help = keyHidden ? null : <NumbersHelp mode={mode} tonic={q.tonic} scale={q.scale} />;
 
   const lastNote = q.answer[q.answer.length - 1];
   // Of several, the staircase shows the last note, the one that walks home; which were right is in the row over it.
@@ -95,19 +101,22 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
 
   return (
     <View style={{ gap: space.lg }}>
+      <EarHint mode={mode} step={q.step} tonic={q.tonic} />
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.lg, gap: space.md }}>
         {!checked ? (
           <DrillHead
             play={<PlayButton sounding={sounding?.name === 'question'} label={heard ? `Hear the ${what} again` : `Hear the key, then the ${what}`} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
             over={keyLine}
+            mark={help}
             title={ask}
           />
         ) : (
           <DrillHead
             answer={many ? undefined : q.answer[0]}
             over={keyLine}
+            mark={help}
             title={many ? `${rights} of ${q.answer.length} right` : wrongAt < 0 ? "That's right." : `That was ${q.answer[0]}. You picked ${picked[0]}.`}
-            under={mode === 'notes' ? resolutionText(lastNote, q.scale) : undefined}
+            under={mode === 'notes' ? resolutionText(lastNote, q.scale) : many ? undefined : answerNote(q.scale, q.answer[0])}
           />
         )}
         {many ? <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom /> : null}

@@ -4,7 +4,11 @@
  * They name buttons as the app labels them, so a change to a label is a change here too.
  */
 
-export type HintId = 'trackButtons' | 'sampleLyrics' | 'sampleTakes' | 'sampleTracks';
+/** The song tabs' notes. */
+export type SongHintId = 'trackButtons' | 'sampleLyrics' | 'sampleTakes' | 'sampleTracks';
+/** Ear training's, whose words give an example in the key being played (`earHint`, src/core/earNumbers.ts). */
+export type EarHintId = 'earNotes' | 'earChords' | 'earFlats';
+export type HintId = SongHintId | EarHintId;
 
 export interface Hint {
   title?: string;
@@ -12,7 +16,7 @@ export interface Hint {
   lines: { strong?: string; text: string }[];
 }
 
-export const HINTS: Record<HintId, Hint> = {
+export const HINTS: Record<SongHintId, Hint> = {
   trackButtons: {
     lines: [
       { strong: 'M', text: 'mutes a track.' },
@@ -34,7 +38,8 @@ export const HINTS: Record<HintId, Hint> = {
   },
 };
 
-const IDS = Object.keys(HINTS) as HintId[];
+const EAR_IDS: Record<EarHintId, true> = { earNotes: true, earChords: true, earFlats: true };
+const IDS = [...Object.keys(HINTS), ...Object.keys(EAR_IDS)] as HintId[];
 
 export function parseHintsSeen(raw: unknown): HintId[] {
   return Array.isArray(raw) ? IDS.filter((id) => raw.includes(id)) : [];
@@ -45,8 +50,8 @@ export function withHintSeen(seen: readonly HintId[], id: HintId): HintId[] {
 }
 
 /** The one note a song's tab shows now: the sample song's first, then the tab's own, never two at once. */
-export function songHint(tab: 'lyrics' | 'takes' | 'tracks', song: { sample: boolean; tracks: number; mixer?: boolean }, seen: readonly HintId[]): HintId | null {
-  const sample: HintId = tab === 'lyrics' ? 'sampleLyrics' : tab === 'takes' ? 'sampleTakes' : 'sampleTracks';
+export function songHint(tab: 'lyrics' | 'takes' | 'tracks', song: { sample: boolean; tracks: number; mixer?: boolean }, seen: readonly HintId[]): SongHintId | null {
+  const sample: SongHintId = tab === 'lyrics' ? 'sampleLyrics' : tab === 'takes' ? 'sampleTakes' : 'sampleTracks';
   if (song.sample && !seen.includes(sample) && !(tab === 'tracks' && song.mixer)) return sample;
   // The mixer's strips don't have the red dot.
   if (tab === 'tracks' && !song.mixer && song.tracks > 0 && !seen.includes('trackButtons')) return 'trackButtons';

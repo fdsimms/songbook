@@ -475,10 +475,13 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>)
   return out;
 }
 
+/** The chords songs most often take from outside the key, lowest first. */
+export const USUAL_OUTSIDE: Record<Scale, readonly string[]> = { major: ['b3', '4m', 'b6', 'b7'], minor: ['4', '5'] };
+
 /** The buttons for naming a song's chords: the chords of its key, then the usual ones from outside it, then any others `phrase` uses. */
 export function songChoices(phrase: Pick<SongPhrase, 'scale' | 'numbers'>): { inKey: string[]; outside: string[] } {
   const inKey = phrase.scale === 'minor' ? ['1m', '2dim', 'b3', '4m', '5m', 'b6', 'b7'] : MAJOR_CHORDS;
-  const usual = phrase.scale === 'minor' ? ['5', '4'] : ['b3', '4m', 'b6', 'b7'];
+  const usual = USUAL_OUTSIDE[phrase.scale];
   const extra = [...new Set(phrase.numbers)].filter((n) => !inKey.includes(n) && !usual.includes(n));
   const order = (n: string) => (parseChordNumber(n)?.root ?? 0) * 3 + ['major', 'minor', 'dim'].indexOf(parseChordNumber(n)?.quality ?? 'major');
   return { inKey: [...inKey], outside: [...usual, ...extra].sort((a, b) => order(a) - order(b)) };

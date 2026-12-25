@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { HINTS, songHint, withHintSeen, type HintId } from '../core/hints';
+import { HINTS, songHint, withHintSeen, type Hint, type HintId } from '../core/hints';
 import { isSampleSong } from '../core/sampleSong';
 import type { Song } from '../core/types';
 import { useApp } from '../state/AppState';
@@ -15,10 +15,10 @@ export function useDismissHint(): (id: HintId) => void {
 }
 
 /** A note shown once where it's about, with "Got it" to put it away (src/core/hints.ts). */
-export function HintNote({ id }: { id: HintId }) {
+export function HintNote({ id, hint }: { id: HintId; hint: Hint }) {
   const c = useColors();
   const dismiss = useDismissHint();
-  const { title, lines } = HINTS[id];
+  const { title, lines } = hint;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: c.accentSoft }}>
       <View style={{ flex: 1, gap: space.xxs }}>
@@ -43,7 +43,7 @@ export function SongHint({ tab, song, mixer, style }: { tab: 'lyrics' | 'takes' 
   const id = songHint(tab, { sample: isSampleSong(song), tracks: song.tracks.length, mixer }, settings.hintsSeen);
   return id ? (
     <View style={style}>
-      <HintNote id={id} />
+      <HintNote id={id} hint={HINTS[id]} />
     </View>
   ) : null;
 }

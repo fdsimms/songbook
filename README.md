@@ -447,6 +447,8 @@ synth.
   hear the right answer against yours, or after the key again when you got it wrong. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
   the iPhone and the Mac share it.
+  Once you answer, it says which note or chord the number was in that key (in A, b3 is C major). The ⓘ beside
+  the key explains the numbers and plays each one in that key.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
   a month. A Home Screen widget shows the songs changed last, each a block in its color, and records an
   idea.
