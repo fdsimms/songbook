@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, findNodeHandle, PanResponder, Platform, View } from 'react-native';
-import { Hover } from '../../../modules/hover';
+import { Animated, PanResponder, Platform, View } from 'react-native';
 import { clampDock, DOCK_STEP, DOCK_TAP_WITHIN, deskDrag, type DockRange } from '../../core/layout';
 import { radius, useColors } from '../theme';
-import { useHover } from '../useHover';
+import { useHover, useResizePointer } from '../useHover';
 
 /** Two taps on the divider within this many milliseconds put its pane back to its usual width. */
 const DOUBLE_TAP_MS = 350;
@@ -51,15 +50,7 @@ export function DeskDivider({
 
   useEffect(() => shift.setValue(0), [width, shift]);
 
-  // The Mac's and an iPad's pointer becomes the resize pointer over the strip (React Native's `cursor` only reaches the web).
-  useEffect(() => {
-    // Checked before findNodeHandle, which throws on the web, where there's no Hover module.
-    if (!Hover?.resizeCursor) return;
-    const tag = hover.props.ref.current ? findNodeHandle(hover.props.ref.current) : null;
-    if (tag == null) return;
-    Hover.resizeCursor(tag);
-    return () => Hover?.removeResizeCursor?.(tag);
-  }, [hover.props.ref]);
+  useResizePointer(hover.props.ref);
 
   const drag = useMemo(() => {
     const moved = (dx: number) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampDock, EDITOR_TALLEST, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, drawerPane, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, panelSizeKey, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, trackColumn, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize, editorLeaves, listOpensAt, scrollToShow } from '../../src/core/layout';
+import { clampDock, EDITOR_TALLEST, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, drawerPane, parseDeskWidths, TAKES_MIN_W, draggedColumn, isColumnDrag, PANEL_MIN, PANEL_MIN_W, panelShare, panelSizeKey, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, trackColumn, trackColumns, trackWidthOf, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize, editorLeaves, listOpensAt, scrollToShow } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -53,17 +53,6 @@ describe('the Tracks tab chrome', () => {
     const roomy = { foldedBand: false, narrowByDefault: false, oneRowToolbar: false };
     expect(tracksChrome(820, 1180)).toEqual(roomy);
     expect(tracksChrome(1180, 820)).toEqual(roomy);
-  });
-
-  it('lets the person\'s own choice win over the default', () => {
-    expect(narrowTracks(null, 393, 852, 393)).toBe(true);
-    expect(narrowTracks(null, 1440, 900, 720)).toBe(false);
-    expect(narrowTracks('wide', 393, 852, 393)).toBe(false);
-    expect(narrowTracks('narrow', 1440, 900, 720)).toBe(true);
-  });
-  it('starts them narrow in a roomy window that leaves Tracks little room', () => {
-    expect(narrowTracks(null, 1024, 768, 440)).toBe(true);
-    expect(narrowTracks('wide', 1024, 768, 440)).toBe(false);
   });
 });
 
@@ -346,14 +335,69 @@ describe('fitDigits', () => {
 });
 
 describe('trackColumn', () => {
-  it('is tiles only on a phone held upright, where the picked track has a row of its own', () => {
-    expect(trackColumn(true, 393, 852)).toBe('tiles');
-    expect(trackColumn(true, 852, 393)).toBe('narrow');
-    expect(trackColumn(true, 1024, 768)).toBe('narrow');
-    expect(trackColumn(true, 820, 1180)).toBe('narrow');
+  /** What shows for a choice in a window, where Tracks has the whole width unless told otherwise. */
+  const shown = (choice: Parameters<typeof trackColumn>[0], [w, h]: readonly [number, number], { compact = false, tracks = w } = {}) => trackColumn(choice, compact, w, h, tracks);
+  const upright = [393, 852] as const;
+  const sideways = [852, 393] as const;
+  const mac = [1440, 900] as const;
+
+  it('starts as small as it goes on a phone, with every control in a roomy window', () => {
+    expect(shown(null, upright)).toBe('tiles');
+    expect(shown(null, sideways)).toBe('narrow');
+    expect(shown(null, mac, { tracks: 720 })).toBe('wide');
   });
-  it('has every control when it is not narrow, on a phone too', () => {
-    expect(trackColumn(false, 393, 852)).toBe('wide');
+  it('starts narrow in a roomy window that leaves Tracks little room', () => {
+    expect(shown(null, [1024, 768], { tracks: 440 })).toBe('narrow');
+    expect(shown('wide', [1024, 768], { tracks: 440 })).toBe('wide');
+  });
+  it('shows only tiles on a phone held upright, where the picked track has a row of its own', () => {
+    expect(shown('narrow', upright)).toBe('tiles');
+    expect(shown('narrow', sideways)).toBe('narrow');
+    expect(shown('narrow', [820, 1180])).toBe('narrow');
+    expect(shown('narrow', mac)).toBe('narrow');
+  });
+  it('shows the names, or every control, where that was chosen, on a phone held upright too', () => {
+    expect(shown('names', upright)).toBe('narrow');
+    expect(shown('names', mac)).toBe('narrow');
+    expect(shown('wide', upright)).toBe('wide');
+  });
+  it('shows the names in the shortest rows, which have no room for every control', () => {
+    expect(shown('wide', upright, { compact: true })).toBe('narrow');
+    expect(shown('wide', mac, { compact: true })).toBe('narrow');
+    expect(shown(null, mac, { compact: true })).toBe('narrow');
+    expect(shown('narrow', upright, { compact: true })).toBe('tiles');
+  });
+});
+
+describe('dragging the track controls', () => {
+  const widths = { tiles: 76, narrow: 104, wide: 190 };
+
+  it('remembers each column of a window as the choice that shows it there again', () => {
+    for (const [w, h] of [[393, 852], [852, 393], [820, 1180], [1440, 900]]) {
+      for (const column of trackColumns(w, h)) expect(trackColumn(trackWidthOf(column, w, h), false, w, h, w)).toBe(column);
+    }
+  });
+  it('has three sizes on a phone held upright and two everywhere else', () => {
+    expect(trackColumns(393, 852)).toEqual(['tiles', 'narrow', 'wide']);
+    expect(trackColumns(852, 393)).toEqual(['narrow', 'wide']);
+    expect(trackColumns(820, 1180)).toEqual(['narrow', 'wide']);
+  });
+  it('takes the size nearest to where the edge has been dragged, past either end too', () => {
+    const phone = trackColumns(393, 852);
+    expect(draggedColumn(phone, widths, 76, 10)).toBe('tiles');
+    expect(draggedColumn(phone, widths, 76, 20)).toBe('narrow');
+    expect(draggedColumn(phone, widths, 76, 80)).toBe('wide');
+    expect(draggedColumn(phone, widths, 76, 300)).toBe('wide');
+    expect(draggedColumn(phone, widths, 190, -40)).toBe('wide');
+    expect(draggedColumn(phone, widths, 190, -60)).toBe('narrow');
+    expect(draggedColumn(phone, widths, 190, -300)).toBe('tiles');
+    expect(draggedColumn(trackColumns(1440, 900), widths, 190, -300)).toBe('narrow');
+  });
+  it('is only a drag that goes clearly sideways', () => {
+    expect(isColumnDrag(12, 3)).toBe(true);
+    expect(isColumnDrag(-12, 3)).toBe(true);
+    expect(isColumnDrag(6, 0)).toBe(false);
+    expect(isColumnDrag(20, 15)).toBe(false);
   });
 });
 
