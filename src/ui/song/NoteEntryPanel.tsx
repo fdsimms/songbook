@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import type { KeysRecorder } from '../../state/useRecordKeys';
 import { useTextScale } from '../AppFont';
 import { IconButton, Body } from '../kit';
 import { MoreMenu } from '../MoreMenu';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors } from '../theme';
 import { CopiedNote } from './ClipPicking';
 import { GridMoveKnobs, GridMoveStrip, GridPill, MoveEnds } from './GridMovePanel';
 import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, pickedRowH, SnapPill, ViewSwitch, type PickedRow, type StageSize } from './NoteEntryParts';
@@ -17,49 +18,73 @@ const PHONE: StageSize = { keysW: 48, rowH: 22, loudness: 44, squares: { least: 
 /** Shorter than this (a small phone) and what's round the notes is closer together, so they keep room, and loudness is a knob and not bars. */
 const ROOMY_FROM = 480;
 const SHORT: StageSize = { ...PHONE, rowH: 19, loudness: 0, squares: { least: 26, most: 40 }, tabH: 30 };
-/** As wide as this and the header has the views too. Where it's short as well (a phone turned sideways), what's under the notes goes beside them, so they keep the height. */
+/** As wide as this and the header has the sound too. Where it's short as well (a phone turned sideways), what's under the notes goes beside them, so they keep the height. */
 const WIDE_FROM = 600;
 const SIDEWAYS: StageSize = { ...PHONE, loudness: 0 };
 const SIDE_W = 200;
 /** Text larger than this and the picked note's settings take two rows. */
 const ONE_ROW_TO = 1.2;
-const TITLED_FROM = 350;
+/** Narrower than this, in the size text is on a phone, and More goes down beside the sound, so the views keep their words. */
+const MORE_UP_FROM = 360;
 /** With larger text on a small phone there isn't room for all of it: the notes keep this much, and what's under them scrolls. */
 const NOTES_LEAST = 110;
 const ALL_IN_MORE = { zoom: true, grid: true };
 
 /**
  * A Keys track's notes on a phone, under the timeline (useNoteEntry.ts): the step grid, the piano roll or the keyboard,
- * with the tools for each under it. It fills the dock and has no scroll of its own round it (PanelDock.tsx `fill`). Back
+ * with the tools for each under it. The switch between them is its title, and the sound is on a row of its own, with the
+ * keyboard's octave. It fills the dock and has no scroll of its own round it (PanelDock.tsx `fill`). Back
  * goes to the track's other settings (TrackPanel.tsx). A wide window has it in its drawer (NoteEntryTab.tsx).
  */
-export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & { onBack: () => void; onClose: () => void }) {
+export function NoteEntryPanel({ onBack, onClose, onRecorder, ...props }: NoteEntryProps & { onBack: () => void; onClose: () => void; /** The keyboard, while it's open, for the transport's Record (PlayKeys.tsx). */ onRecorder: (recorder: KeysRecorder | null) => void }) {
   const c = useColors();
   const e = useNoteEntry(props);
   const [{ width, height }, setRoom] = useState({ width: 0, height: 0 });
   const [playing, setPlaying] = useState(false);
   const scale = useTextScale();
   const wide = width >= WIDE_FROM;
+  const moreUp = width / scale >= MORE_UP_FROM;
   const short = height < ROOMY_FROM;
   const beside = wide && short;
   const gap = short ? space.xsm : space.smd;
   const row: PickedRow = beside ? 'knob' : short ? 'short' : 'number';
+  const sound = <TrackSoundButton song={e.song} storage={e.storage} track={e.track} change={e.change} quiet={e.recording} disabled={playing} />;
+  const more = <MoreMenu items={e.actions(ALL_IN_MORE)} label="More for these notes" icon="ellipsis" fallback="⋯" diameter={36} color={c.ink} background={c.fill} />;
   const header = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg }}>
       <IconButton icon="chevron.left" label={`${e.track.name} settings`} color={c.ink} background={c.fill} diameter={36} fallback="‹" onPress={onBack} />
-      {/* The switch under it says as much where there's no room for the word. */}
-      <View style={{ flex: wide ? undefined : 1 }}>{width >= TITLED_FROM ? <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>Notes</Text> : null}</View>
-      {wide ? (
-        <View style={{ flex: 1, paddingLeft: space.sm }}>
-          <Views entry={e} compact disabled={playing} />
-        </View>
-      ) : null}
-      <TrackSoundButton song={e.song} storage={e.storage} track={e.track} change={e.change} quiet={e.recording} disabled={playing} />
-      <MoreMenu items={e.actions(ALL_IN_MORE)} label="More for these notes" icon="ellipsis" fallback="⋯" diameter={36} color={c.ink} background={c.fill} />
+      <View style={{ flex: 1 }}>
+        {width === 0 ? null : wide ? (
+          <PickedBar entry={e}>
+            <View style={{ flexDirection: 'row' }}>
+              <ViewSwitch entry={e} compact disabled={playing} />
+            </View>
+          </PickedBar>
+        ) : (
+          <ViewSwitch entry={e} snug={!moreUp} disabled={playing} />
+        )}
+      </View>
+      {wide ? sound : null}
+      {moreUp ? more : null}
       <IconButton icon="xmark" label="Close" color={c.ink} background={c.fill} diameter={36} fallback="×" onPress={onClose} />
     </View>
   );
   const inset = { paddingHorizontal: space.lg } as const;
+  /** Under the switch: the sound, and the keyboard's octave (`end`). While notes are picked, what can be done with them. */
+  const soundRow = (end: React.ReactNode) => (
+    <View style={[inset, { flexDirection: 'row', alignItems: 'center', gap: space.sm }]}>
+      {/* It has nothing for notes being moved onto the grid, whose title needs the room. */}
+      {moreUp || e.gridMove.open ? null : more}
+      <View style={{ flex: 1 }}>
+        <PickedBar entry={e}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 36 }}>
+            {sound}
+            {end}
+          </View>
+        </PickedBar>
+      </View>
+    </View>
+  );
   return (
     <View
       onLayout={(ev) => {
@@ -69,62 +94,69 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
       style={{ flex: 1, gap, paddingTop: space.xs }}
     >
       {header}
-      {width === 0 || wide ? null : (
-        <View style={inset}>
-          <Views entry={e} disabled={playing} />
-        </View>
-      )}
       {width === 0 ? null : e.view === 'play' ? (
-        <PlayKeys song={e.song} storage={e.storage} track={e.track} change={e.change} playback={e.keys} color={e.color} sounding={e.sounding} onRecording={setPlaying}>
+        <PlayKeys
+          song={e.song}
+          storage={e.storage}
+          track={e.track}
+          change={e.change}
+          playback={e.keys}
+          color={e.color}
+          sounding={e.sounding}
+          onRecorder={(r) => {
+            setPlaying(!!r?.recording);
+            onRecorder(r);
+          }}
+        >
           {(k) => (
             <View style={{ flex: 1, gap }}>
-              <View style={[inset, { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }]}>
-                {k.record(false)}
-                {k.lower}
-                {width >= 360 ? <Text numberOfLines={1} style={{ flex: wide ? undefined : 1, textAlign: 'center', color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{k.range}</Text> : null}
-                {k.higher}
+              {wide ? null : soundRow(k.octave(true))}
+              <View style={[inset, { flexDirection: 'row', alignItems: 'center', gap: wide ? space.md : space.sm }]}>
+                {wide ? k.octave(true) : null}
+                <View style={{ flex: 1 }}>{k.status(wide ? 1 : 2)}</View>
                 {k.keep}
-                {wide ? <View style={{ flex: 1 }}>{k.status}</View> : null}
               </View>
-              {wide ? null : <View style={inset}>{k.status}</View>}
               {k.keys}
             </View>
           )}
         </PlayKeys>
       ) : (
-        <View style={[inset, { flex: 1, flexDirection: beside ? 'row' : 'column', gap: beside ? space.lg : gap, paddingBottom: gap }]}>
-          {beside ? null : <NoTempo entry={e} />}
-          <View style={{ flex: 1, minHeight: NOTES_LEAST }}>
-            <NoteStage entry={e} sizes={beside ? SIDEWAYS : short ? SHORT : PHONE} />
+        <View style={{ flex: 1, gap }}>
+          {wide ? null : soundRow(null)}
+          <View style={[inset, { flex: 1, flexDirection: beside ? 'row' : 'column', gap: beside ? space.lg : gap, paddingBottom: gap }]}>
+            {beside ? null : <NoTempo entry={e} />}
+            <View style={{ flex: 1, minHeight: NOTES_LEAST }}>
+              <NoteStage entry={e} sizes={beside ? SIDEWAYS : short ? SHORT : PHONE} />
+            </View>
+            <Under scrolls={!beside && short && scale > ONE_ROW_TO} width={beside ? SIDE_W : undefined}>
+              {beside ? <NoTempo entry={e} /> : null}
+              {e.view === 'roll' && e.gridMove.open ? (
+                <>
+                  <GridMoveKnobs entry={e} diameter={pickedRowH(row)} stacked={beside} />
+                  <Tools>
+                    <MoveEnds entry={e} />
+                    <GridPill entry={e} />
+                  </Tools>
+                </>
+              ) : e.view === 'roll' ? (
+                <>
+                  <PickedNote entry={e} stacked={beside || scale > ONE_ROW_TO} row={row} />
+                  <Tools>
+                    <ModeSwitch entry={e} />
+                    <SnapPill entry={e} />
+                  </Tools>
+                </>
+              ) : (
+                <>
+                  <Body soft style={{ fontSize: size.caption }}>{hintOf(e)}</Body>
+                  <Tools>
+                    <LongerNotes entry={e} />
+                    <OctaveRows entry={e} />
+                  </Tools>
+                </>
+              )}
+            </Under>
           </View>
-          <Under scrolls={!beside && short && scale > ONE_ROW_TO} width={beside ? SIDE_W : undefined}>
-            {beside ? <NoTempo entry={e} /> : null}
-            {e.view === 'roll' && e.gridMove.open ? (
-              <>
-                <GridMoveKnobs entry={e} diameter={pickedRowH(row)} stacked={beside} />
-                <Tools>
-                  <MoveEnds entry={e} />
-                  <GridPill entry={e} />
-                </Tools>
-              </>
-            ) : e.view === 'roll' ? (
-              <>
-                <PickedNote entry={e} stacked={beside || scale > ONE_ROW_TO} row={row} />
-                <Tools>
-                  <ModeSwitch entry={e} />
-                  <SnapPill entry={e} />
-                </Tools>
-              </>
-            ) : (
-              <>
-                <Body soft style={{ fontSize: size.caption }}>{hintOf(e)}</Body>
-                <Tools>
-                  <LongerNotes entry={e} />
-                  <OctaveRows entry={e} />
-                </Tools>
-              </>
-            )}
-          </Under>
         </View>
       )}
       <CopiedNote copied={e.copied} />
@@ -132,13 +164,13 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
   );
 }
 
-/** The switch between the views, and in its place, while notes are picked, what can be done with them, or while they're moved onto the grid its Cancel and Done. It keeps its room, so nothing under it moves. */
-function Views({ entry: e, compact, disabled }: { entry: NoteEntry; compact?: boolean; disabled: boolean }) {
+/** What's in it, and in its place, while notes are picked, what can be done with them, or while they're moved onto the grid its Cancel and Done. It keeps its room, so nothing under it moves. */
+function PickedBar({ entry: e, children }: { entry: NoteEntry; children: React.ReactNode }) {
   const away = e.picking || e.gridMove.open;
   return (
     <View style={{ justifyContent: 'center' }}>
-      <View pointerEvents={away ? 'none' : 'auto'} accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'} style={{ alignItems: compact ? 'flex-start' : undefined, opacity: away ? 0 : 1 }}>
-        <ViewSwitch entry={e} compact={compact} disabled={disabled} />
+      <View pointerEvents={away ? 'none' : 'auto'} accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'} style={{ opacity: away ? 0 : 1 }}>
+        {children}
       </View>
       {away ? (
         <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>

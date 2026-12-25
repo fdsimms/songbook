@@ -9,7 +9,7 @@ import { Dial, Dials, PlainInk } from './EffectCardParts';
 import type { NoteEntry } from './useNoteEntry';
 
 /**
- * Move notes onto the grid, open (useGridMove.ts). On a phone its title, Cancel and Done take the place of the switch over
+ * Move notes onto the grid, open (useGridMove.ts). On a phone its title, Cancel and Done take the place of the sound over
  * the roll, its knobs that of the picked note, and its other settings that of the tools, so nothing moves; a wide
  * window has all of it in the card beside the roll.
  */
