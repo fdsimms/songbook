@@ -1,9 +1,8 @@
 import React, { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { showChord } from '../../core/chords';
-import { songLength } from '../../core/timeline';
 import type { Song } from '../../core/types';
-import { ballStops, rowRuns, wordsLaneKind, wordsRow, type RowLine, type WordsLaneKind } from '../../core/wordsRow';
+import { ballOf, rowRuns, wordsRow, type Ball, type RowLine } from '../../core/wordsRow';
 import { useApp } from '../../state/AppState';
 import { useTextScale } from '../AppFont';
 import { pressPosition } from '../kit';
@@ -11,10 +10,11 @@ import { size, space, useColors, weight } from '../theme';
 
 /**
  * The song's words and chords along the timeline, under its sections, each where it's sung (src/core/wordsRow.ts).
- * The ball that bounces along them is drawn with the playhead (Playhead.tsx), in the room kept for it at the top.
+ * A line the app hasn't heard, so only guesses the place of, is in gray. The ball that bounces along the heard ones is
+ * drawn with the playhead (Playhead.tsx), in the room kept for it at the top.
  */
 
-/** The room at the top of the row that the ball bounces in. */
+/** The room at the top of the row that the ball bounces in, while the song has a line for it to be over. */
 export const BALL_LANE = 22;
 const CHORD_H = 15;
 const WORD_H = 18;
@@ -25,33 +25,37 @@ const LETTER = 0.52;
 const CHORD_LETTER = 0.68;
 
 export interface WordsLaneShape {
-  kind: WordsLaneKind;
+  /** Whether the song has words that can be placed, so there's a row to show or hide. */
+  any: boolean;
+  /** 0 when there's no row: no words to place, or it's hidden. */
   height: number;
   lines: readonly RowLine[];
-  /** When the ball lands. */
-  stops: readonly number[];
+  ball: Ball;
 }
+
+const NO_BALL: Ball = { parts: [], stops: [] };
 
 /** What the row shows for a song and how tall it is; no height when there's nothing for it or it's hidden (`Settings.wordsLane`). */
 export function useWordsLane(song: Song): WordsLaneShape {
   const { settings } = useApp();
   const scale = useTextScale();
   const shown = settings.wordsLane;
+  const lines = useMemo(() => wordsRow(song), [song]);
   return useMemo(() => {
-    const lines = shown ? wordsRow(song) : [];
-    const kind = wordsLaneKind(lines, song.bpm, shown);
-    const height = kind === 'none' ? 0 : BALL_LANE + (kind === 'words' ? Math.ceil((CHORD_H + WORD_H) * scale) + UNDER : 4);
-    return { kind, height, lines, stops: kind === 'none' ? [] : ballStops(song, lines, songLength(song)) };
-  }, [song, shown, scale]);
+    const any = lines.length > 0;
+    if (!any || !shown) return { any, height: 0, lines: [], ball: NO_BALL };
+    const ball = ballOf(song, lines);
+    return { any, height: (ball.parts.length > 0 ? BALL_LANE : 0) + Math.ceil((CHORD_H + WORD_H) * scale) + UNDER, lines, ball };
+  }, [song, lines, shown, scale]);
 }
 
 /** The row's name, beside it. */
 export function WordsLaneHeader({ shape, narrow }: { shape: WordsLaneShape; narrow: boolean }) {
   const c = useColors();
-  if (shape.kind === 'none') return null;
+  if (shape.height === 0) return null;
   return (
     <View style={{ height: shape.height, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'flex-end', paddingHorizontal: space.smd, paddingBottom: UNDER }}>
-      {shape.kind === 'words' ? <Text style={{ color: c.inkSoft, fontSize: size.tiny, lineHeight: WORD_H }}>{narrow ? 'Words' : 'Words and chords'}</Text> : null}
+      <Text style={{ color: c.inkSoft, fontSize: size.tiny, lineHeight: WORD_H }}>{narrow ? 'Words' : 'Words and chords'}</Text>
     </View>
   );
 }
@@ -73,21 +77,21 @@ export function WordsLane({ song, shape, pps, width, onSeek }: { song: Song; sha
       ),
     [lines, pps, view, song, scale],
   );
-  if (shape.kind === 'none') return null;
+  if (shape.height === 0) return null;
   return (
     <Pressable
-      accessibilityLabel={shape.kind === 'words' ? 'Words and chords' : 'Bouncing ball'}
+      accessibilityLabel="Words and chords"
       onPress={(e) => onSeek(pressPosition(e).x / pps)}
       style={{ width, height: shape.height, borderBottomWidth: 1, borderBottomColor: c.border }}
     >
       {runs.map((r, i) => (
         <View key={i} pointerEvents="none" style={{ position: 'absolute', left: r.x, bottom: UNDER, width: r.width }}>
           {r.chord ? (
-            <Text numberOfLines={1} style={{ color: c.accent, fontSize: size.tiny, lineHeight: CHORD_H, fontWeight: weight.bold }}>
+            <Text numberOfLines={1} style={{ color: r.heard ? c.accent : c.inkSoft, fontSize: size.tiny, lineHeight: CHORD_H, fontWeight: weight.bold }}>
               {r.chord}
             </Text>
           ) : null}
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.small, lineHeight: WORD_H }}>
+          <Text numberOfLines={1} style={{ color: r.heard ? c.ink : c.inkSoft, fontSize: size.small, lineHeight: WORD_H }}>
             {r.text}
           </Text>
         </View>

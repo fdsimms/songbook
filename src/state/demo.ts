@@ -278,7 +278,8 @@ export function demoSong(now: Date): Song {
       // Its chorus lined up with this song's, for comparing the two (Compare, under the whole mix).
       { id: 'tref', name: 'Harbor Lights', volume: 1, pan: 0, muted: false, solo: false, reference: true, clips: [{ id: 'cref', takeId: 'harbor', start: 0, offset: 62, length: 48 }] },
     ],
-    sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
+    // Nobody has sung the second verse yet, so its words over the tracks are only a guess, in gray with no ball (src/core/wordsRow.ts).
+    sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS, { id: 's3', name: 'Verse 2', start: 16 * BAR, end: 18 * BAR }],
     // Another way the first line could go, and the second ending in a rhyme for "me" (src/core/alternates.ts).
     alternates: [
       { id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] },

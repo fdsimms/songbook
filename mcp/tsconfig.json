@@ -2,6 +2,8 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    // Its own, or it and the app's typecheck would overwrite each other's.
+    "tsBuildInfoFile": "./.tsbuildinfo",
     "module": "esnext",
     "moduleResolution": "bundler",
     "types": ["node"],
