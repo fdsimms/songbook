@@ -1401,6 +1401,9 @@ public class SongAudioModule: Module {
   /// carries it to the track's effects on this one. Nil for a recording started from a stop, which is on `engine`.
   private var liveRecorder: AVAudioEngine?
   private let liveMonitor = LiveMonitor()
+  /// The microphone while the song plays and nothing records (`listen`), and what each time it listened left for `takeListened`.
+  private let listening = Listening()
+  private var listened: [[String: Any]] = []
 
   /// The transport: when playback started (host time) and the timeline time it started at.
   private var startHost: UInt64 = 0 { didSet { tellClock() } }
@@ -1526,10 +1529,11 @@ public class SongAudioModule: Module {
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval")
+    /// `onListening` { id, on, level } about 20 times a second while it listens (`listen`), and once with `on` false when it ends.
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval", "onListening")
 
     OnCreate {
-      PlayedTap.removeLeftovers()
+      PlayedTap.removeLeftovers([PlayedTap.prefix, Listening.prefix])
       let center = NotificationCenter.default
       self.observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -1546,6 +1550,11 @@ public class SongAudioModule: Module {
         // The engine recording into the song that's playing (`recordLive`) was stopped by the change: end here, with what it heard.
         if let recorder = self.liveRecorder, changed === recorder {
           if !recorder.isRunning { self.endByItself("route") }
+          return
+        }
+        // The one only listening: the song goes on without it.
+        if self.listening.runs(on: changed) {
+          if !changed.isRunning { self.endListening() }
           return
         }
         guard changed === self.engine else { return }
@@ -1816,6 +1825,8 @@ public class SongAudioModule: Module {
         self.startAt = self.position(at: now)
         self.startHost = now
       }
+      // A recording at another speed or key wouldn't fit the song.
+      if r != 1 || p != 0 { self.endListening() }
       self.rate = r
       self.timePitch.rate = Float(r)
       self.timePitch.pitch = Float(p)
@@ -1954,6 +1965,27 @@ public class SongAudioModule: Module {
       self.recordLive(monitor: monitor, monitorTrack: monitorTrack, inputs: inputs, keepPlayed: keepPlayed, promise: promise)
     }.runOnQueue(.main)
 
+    /// Listens to the microphone while the song plays, without recording (Listening.swift, src/core/listening.ts), until
+    /// the playhead is moved, the speed or key is changed, a recording starts or anything stops, or this is called again. `id` is the caller's own,
+    /// `inputs` is `recordInputs`', and with `keepPlayed` what the mixer plays is written beside it. The playback isn't
+    /// touched. `onListening` { id, on, level } says how loud it is and when it ends. Rejects when the microphone can't be started like this.
+    AsyncFunction("listen") { (id: String, inputs: [[Int]], keepPlayed: Bool) throws in
+      try self.listen(id: id, inputs: inputs, keepPlayed: keepPlayed)
+    }.runOnQueue(.main)
+
+    /// Stops listening. What it heard waits for `takeListened`.
+    AsyncFunction("endListening") {
+      self.endListening()
+    }.runOnQueue(.main)
+
+    /// What was heard each time it listened since this was last called, oldest first, each as `stop` returns a recording
+    /// with its `id`, in temporary files the caller deletes.
+    AsyncFunction("takeListened") { () -> [[String: Any]] in
+      let heard = self.listened
+      self.listened = []
+      return heard
+    }.runOnQueue(.main)
+
     /// The section the next play or record loops round, for filter sweeps (`moveSweeps`); 0 long for none.
     AsyncFunction("setSweepLoop") { (start: Double, length: Double) in
       self.sweepLoopStart = start
@@ -1964,7 +1996,8 @@ public class SongAudioModule: Module {
     /// file in the same format, and returns its path. Cuts a loop recording into one take per pass;
     /// where the cuts go is decided in src/core/loop.ts (`splitPasses`).
     AsyncFunction("extract") { (path: String, from: Double, length: Double) throws -> String in
-      try Self.extract(path: path, from: from, length: length)
+      let made = try Self.extract(path: path, from: from, length: length)
+      return Self.convertToLossless(made) ?? made
     }
 
     /// Opens `length` seconds of the audio file at `path` from `from` seconds in (to the end when `length`
@@ -2980,6 +3013,7 @@ public class SongAudioModule: Module {
     let recording = !recordOutputs.isEmpty
     recordLock.unlock()
     guard running, !recording else { throw SeekFailedException() }
+    endListening()
     // A seek's fade still going would turn the music down under the grain; this takes its place.
     seekGeneration += 1
     musicMixer.outputVolume = 1
@@ -2998,6 +3032,8 @@ public class SongAudioModule: Module {
   /// The second half of a seek: the players stopped and started again from `startAt` with what JS gave,
   /// and the volume brought back up over the lead (an effect's tail is still ringing behind it).
   private func restartTransport(at startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord]) throws {
+    // What's heard from here is somewhere else in the song; JS listens again.
+    endListening()
     for (player, _, _, _) in clips { player.stop() }
     for r in retiring { r.player.stop() }
     self.clicks.stop()
@@ -3176,6 +3212,7 @@ public class SongAudioModule: Module {
       engine.disconnectNodeOutput(monitorMixer)
       monitoring = false
     }
+    endListening()
     let result = endRecording()
     if engine.isRunning && !tuning { engine.stop() }
     if running { startAt = stoppedAt }
@@ -3384,7 +3421,7 @@ public class SongAudioModule: Module {
 
   /// One file of a recording: where it is, which input channels (zero-based) go into it, or nil for every
   /// channel the input node gives, as a recording from one input has always been.
-  private final class RecordOutput {
+  final class RecordOutput {
     let path: String
     let channels: [Int]?
     var file: AVAudioFile?
@@ -3414,11 +3451,9 @@ public class SongAudioModule: Module {
     return used.isEmpty ? nil : used
   }
 
-  private func beginRecording(_ base: String, inputs asked: [[Int]], on recorder: AVAudioEngine) throws {
-    let input = recorder.inputNode
-    let format = input.outputFormat(forBus: 0)
-    guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
-
+  /// The files a recording of `format` is written to as it goes, named from `base`: one per group of `asked`, or one
+  /// holding every channel when those can't be had (`usableInputs`).
+  static func openOutputs(_ base: String, inputs asked: [[Int]], format: AVAudioFormat) throws -> [RecordOutput] {
     // PCM in a .caf, not ALAC in an .m4a: an .m4a is only readable once it is finished, and a .caf is
     // readable however far it got, so a take cut off by a crash or a dead battery can be recovered.
     // `endRecording` converts it to lossless ALAC when the recording stops. Every input's file is written
@@ -3455,6 +3490,15 @@ public class SongAudioModule: Module {
       }
       throw error
     }
+    return outputs
+  }
+
+  private func beginRecording(_ base: String, inputs asked: [[Int]], on recorder: AVAudioEngine) throws {
+    let input = recorder.inputNode
+    let format = input.outputFormat(forBus: 0)
+    guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
+
+    let outputs = try Self.openOutputs(base, inputs: asked, format: format)
 
     recordLock.lock()
     recordOutputs = outputs
@@ -3491,6 +3535,7 @@ public class SongAudioModule: Module {
       promise.reject(LiveRecordingException())
       return
     }
+    endListening()
     reanchor()
     let recorder = AVAudioEngine()
     let base = (Self.recordingFolder() as NSString).appendingPathComponent("take-\(UUID().uuidString)")
@@ -3508,6 +3553,29 @@ public class SongAudioModule: Module {
       return
     }
     waitForMicrophone(recorder, until: Self.now() + Self.liveWait, promise)
+  }
+
+  /// `listen`. Unconfirmed without a device, as for `recordLive`: that the engine playing isn't disturbed by the second one starting.
+  private func listen(id: String, inputs: [[Int]], keepPlayed: Bool) throws {
+    endListening()
+    recordLock.lock()
+    let recording = !recordOutputs.isEmpty
+    recordLock.unlock()
+    guard running, !recording, !tuning, rate == 1, !speedOn, appliedInput == inputChoice else { throw LiveRecordingException() }
+    reanchor()
+    ownConfigUntil = Self.now() + 1.5
+    // The timeline as it runs from here: listening ends before that changes.
+    let (from, began) = (startAt, AVAudioTime.seconds(forHostTime: startHost))
+    listening.onLevel = { [weak self] level in self?.sendEvent("onListening", ["id": id, "on": true, "level": level]) }
+    try listening.start(id: id, inputs: inputs, under: keepPlayed ? engine.mainMixerNode : nil, route: Self.routeReport()) { from + AVAudioTime.seconds(forHostTime: $0) - began }
+  }
+
+  /// Stops listening if it is, and holds what was heard for `takeListened`.
+  private func endListening() {
+    guard listening.on else { return }
+    let id = listening.id
+    if let heard = listening.stop() { listened.append(heard) }
+    sendEvent("onListening", ["id": id, "on": false, "level": 0])
   }
 
   private func waitForMicrophone(_ recorder: AVAudioEngine, until: Double, _ promise: Promise) {
@@ -3538,7 +3606,7 @@ public class SongAudioModule: Module {
 
   /// The channels of `group` from `buffer` as a buffer of their own (one input, or a stereo pair), in
   /// `out.scratch`. The tap hands over float, non-interleaved buffers (`usableInputs` checked the format).
-  private static func picked(_ group: [Int], from buffer: AVAudioPCMBuffer, into out: RecordOutput) -> AVAudioPCMBuffer? {
+  static func picked(_ group: [Int], from buffer: AVAudioPCMBuffer, into out: RecordOutput) -> AVAudioPCMBuffer? {
     guard let source = buffer.floatChannelData else { return nil }
     if out.scratch == nil || out.scratch!.frameCapacity < buffer.frameLength {
       guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: buffer.format.sampleRate, channels: AVAudioChannelCount(group.count), interleaved: false),

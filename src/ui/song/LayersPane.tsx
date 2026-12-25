@@ -55,6 +55,7 @@ import { useReportInspectorShown } from './DeskReports';
 import { MoreMenu } from '../MoreMenu';
 import { linesMenuItem, snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
+import { useLaneInView } from './useLaneInView';
 import { useRowInView } from './useRowInView';
 import { NotesLaneHeader, NotesLaneRow, NOTES_H, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, TAB_H, showsTab } from './TabLane';
@@ -89,6 +90,7 @@ import { TrackAccent } from './TrackAccent';
 import { TrackDock } from './TrackDock';
 import { NewTrackSlot } from './NewTrackSlot';
 import { HEADER_W, NEW_ROW_H, NewTrackHeader, TrackHeader } from './TrackHeader';
+import { HeardButtons, HeardClip, heardShown, offerShown } from './HeardClip';
 import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, movePlayhead, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LANE_H, LaneHeaders, LaneRows } from './TakeLanes';
 import { HeldScrollView, ScrollHoldContext, TimelineScrollContext, useHoldFlag, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
@@ -169,6 +171,7 @@ export function LayersPane({
   setLoopRange,
   controls,
   onAtStart,
+  onHeardLane,
   onScroll,
   focus,
 }: {
@@ -191,6 +194,8 @@ export function LayersPane({
   controls: { current: LayerControls | null };
   /** Told when the timeline's scroll reaches or leaves its start, so the desk toolbar's Back to the start can dim. Back at true when the pane goes. */
   onAtStart: (atStart: boolean) => void;
+  /** Told whether the lane what was just played is offered in can be seen (`useLaneInView`). */
+  onHeardLane: (shown: boolean) => void;
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
   onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   /** What Spotlight picked to open here (src/ui/song/TrackCommands.ts); `n` changes with each pick. */
@@ -719,6 +724,8 @@ export function LayersPane({
     height: track ? rowH : NEW_ROW_H,
     under: !track ? 0 : (lanesOpen === track.id && lanesOf(song, track).length > 1 ? lanesOf(song, track).length * LANE_H : 0) + (showsNotes(track) ? NOTES_H : 0) + (showsTab(track) ? TAB_H : 0),
   }));
+  // The lane what was just played is drawn in: the armed track's, or its group's while that's folded over it.
+  const heardIn = lanes.findIndex(({ track }) => (track ? track.id === armedTrack?.id || (armedTrack !== null && folded.includes(track.id) && groupOf(song.tracks, armedTrack)?.id === track.id) : !armedTrack));
   const latestRows = useRef(rows);
   latestRows.current = rows;
   // Touch and hold a track's name and drag it to another place, or onto a group (src/ui/song/TrackDrag.tsx).
@@ -776,6 +783,7 @@ export function LayersPane({
     const visible = pane.height - (dock.edge === 'bottom' ? dock.size : 0);
     return rowsTop.current + lanesTop + rowTop(rows, lane) - Math.max(0, Math.min(rowH / 2, (visible - rowH) / 2));
   });
+  const heardLane = useLaneInView(() => (mixing || heardIn < 0 ? null : { top: rowsTop.current + lanesTop + rowTop(rows, heardIn), height: rows[heardIn].height }), onHeardLane);
   // A newly selected clip opens on its own controls, with its panel put away.
   useEffect(() => {
     setScope('clip');
@@ -902,8 +910,12 @@ export function LayersPane({
     <TimelineScrollContext.Provider value={timelineScroll}>
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
-      <HeldScrollView ref={page} flag={pageHeld} style={{ flex: 1 }} {...rowInView} onScroll={(e) => {
+      <HeldScrollView ref={page} flag={pageHeld} style={{ flex: 1 }} {...rowInView} onLayout={(e) => {
+          rowInView.onLayout();
+          heardLane.sized(e.nativeEvent.layout.height);
+        }} onScroll={(e) => {
           pageY.current = e.nativeEvent.contentOffset.y;
+          heardLane.scrolled(pageY.current);
           onScroll(e);
         }} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
@@ -1205,7 +1217,7 @@ export function LayersPane({
               />
               <BeatGrid pps={pps} grid={song} width={width} />
               <WordsLane song={song} shape={wordsLane} pps={pps} width={width} onSeek={(t) => !justDragged() && seek(t)} />
-              {lanes.map(({ track }) => (
+              {lanes.map(({ track }, i) => (
                 <React.Fragment key={track?.id ?? 'new'}>
                 <Pressable
                   accessibilityLabel={track ? `${track.name} timeline` : 'New track timeline'}
@@ -1293,6 +1305,7 @@ export function LayersPane({
                       }}
                     />
                   ) : null}
+                  {i === heardIn ? <HeardClip transport={transport} pps={pps} height={track ? rowH : NEW_ROW_H} color={trackColor(song, armedTrack).line} /> : null}
                 </Pressable>
                 {track && lanesOpen === track.id && lanesOf(song, track).length > 1 ? (
                   <LaneRows song={song} track={track} color={trackColor(song, track)} pps={pps} width={width} storage={storage} change={change} locked={recording} />
@@ -1316,14 +1329,18 @@ export function LayersPane({
               ) : null}
             </View>
           </HeldScrollView>
-          <NewTrackSlot
-            armed={armed === 'new'}
-            growing={recording && transport.recordingTrack === 'new'}
-            disabled={recording}
-            settings={settings}
-            storage={storage}
-            onPick={(newTrackSound) => void updateSettings({ newTrackSound })}
-          />
+          {/* Keep and × take the place of the row's Sound button while what was just played is on it. */}
+          {!armedTrack && offerShown(transport)?.clip ? null : (
+            <NewTrackSlot
+              armed={armed === 'new'}
+              growing={(recording && transport.recordingTrack === 'new') || (!armedTrack && heardShown(transport))}
+              disabled={recording}
+              settings={settings}
+              storage={storage}
+              onPick={(newTrackSound) => void updateSettings({ newTrackSound })}
+            />
+          )}
+          {heardIn >= 0 ? <HeardButtons transport={transport} top={lanesTop + rowTop(rows, heardIn)} height={rows[heardIn].height} onKeep={() => void transport.listening.keep(armedTrack?.id ?? null)} /> : null}
           </View>
         </View>
         )}

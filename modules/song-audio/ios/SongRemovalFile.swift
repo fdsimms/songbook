@@ -14,15 +14,15 @@ final class PlayedTap {
   private var due: AVAudioFramePosition?
   private var rate = 0.0
 
-  /// Deletes files left by a recording the app was closed during, as it opens: they're of no use without it.
-  static func removeLeftovers() {
+  /// Deletes temporary files the app was closed before it was done with, as it opens, by how their names start.
+  static func removeLeftovers(_ prefixes: [String]) {
     let folder = NSTemporaryDirectory()
-    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix(prefix) {
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where prefixes.contains(where: name.hasPrefix) {
       try? FileManager.default.removeItem(atPath: (folder as NSString).appendingPathComponent(name))
     }
   }
 
-  private static let prefix = "played-"
+  static let prefix = "played-"
 
   /// Starts recording what `node` plays, which nothing else may have a tap on.
   func start(on node: AVAudioNode) {

@@ -7,7 +7,7 @@ import { Toast, useShownFor } from '../Toast';
 import { dim, size, space, useColors, weight } from '../theme';
 
 /** How long the toast stays up after an undo or redo (ms). */
-const SHOWN_MS = 4000;
+export const UNDO_SHOWN_MS = 4000;
 
 /**
  * Says what an undo or redo just did ("Undid" over "Moved a clip on Track 1"), with a button that
@@ -17,7 +17,7 @@ const SHOWN_MS = 4000;
  */
 export function UndoToast({ step, bottom, disabled, onUndo, onRedo }: { step: StepDone | null; bottom: number; disabled: boolean; onUndo: () => void; onRedo: () => void }) {
   const c = useColors();
-  const [shown, hide] = useShownFor(step?.n, SHOWN_MS);
+  const [shown, hide] = useShownFor(step?.n, UNDO_SHOWN_MS);
   useAnnounced(step ? `${step.kind === 'undo' ? 'Undid' : 'Redid'} ${step.what}` : null, step?.n);
   if (!step || !shown) return null;
   const undone = step.kind === 'undo';

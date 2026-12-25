@@ -6,7 +6,7 @@
  */
 
 /** A setting simple enough to change from its search result: a switch, or light and dark. */
-export type SettingControl = 'theme' | 'metronome' | 'monitor' | 'songOut' | 'appleMusic' | 'findPlugins';
+export type SettingControl = 'theme' | 'metronome' | 'monitor' | 'songOut' | 'listen' | 'appleMusic' | 'findPlugins';
 
 export interface SettingsEntry {
   id: string;
@@ -35,6 +35,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'rawInput', title: "Phone's voice processing", group: 'Recording', keywords: ['processing', 'voice processing', 'agc', 'measurement mode', 'raw', 'studio'] },
   { id: 'monitor', title: 'Hear yourself while recording', group: 'Recording', keywords: ['monitor', 'monitoring', 'input monitoring', 'direct monitoring', 'headphones'], control: 'monitor' },
   { id: 'songOut', title: 'Take the song out of speaker recordings', group: 'Recording', keywords: ['bleed', 'spill', 'leak', 'echo', 'no headphones', 'speaker', 'microphone'], control: 'songOut' },
+  { id: 'listen', title: 'Listen while the song plays', group: 'Recording', keywords: ['keep', 'just played', 'capture', 'without recording', 'forgot to record', 'play along', 'jam', 'orange dot', 'microphone'], control: 'listen' },
   { id: 'measure', title: 'Measure the recording delay', shown: 'Measure', group: 'Recording delay', keywords: DELAY_KEYWORDS },
   { id: 'adjustDelay', title: 'Adjust by hand', group: 'Recording delay', keywords: ['nudge', ...DELAY_KEYWORDS], route: '/delay' },
   { id: 'speaker', title: 'Speaker', group: 'Recording delay', keywords: DELAY_KEYWORDS, route: '/delay' },

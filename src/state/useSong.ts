@@ -47,8 +47,8 @@ export function useSong(id: string): {
   redo(): void;
   canUndo: boolean;
   canRedo: boolean;
-  /** What the next undo and the next redo would take back or put back, null where there is none. For the shake's question. */
-  next: { undo: string | null; redo: string | null };
+  /** What the next undo and the next redo would take back or put back, null where there is none. For the shake's question. `top` is the step itself, to tell whether it's still the last thing done. */
+  next: { undo: string | null; redo: string | null; top: unknown };
   /** The edit the last undo or redo reversed or reapplied, for the toast that says so; `n` is new each time. Null before the first. */
   lastStep: StepDone | null;
   /** Why the last save failed, while it hasn't succeeded since; null once saved. */
@@ -233,6 +233,7 @@ export function useSong(id: string): {
   const next = {
     undo: nextUndo ? describeStep(nextUndo.before, nextUndo.after) : null,
     redo: nextRedo ? describeStep(nextRedo.before, nextRedo.after) : null,
+    top: nextUndo ?? null,
   };
   return { song, missing, unread, saveError, saves, arrived, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, next, lastStep, flush: save, reload };
 }

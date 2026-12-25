@@ -60,6 +60,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - a track's effects saved as a sound of your own (savedSounds.ts)
 - the sound picked for the next new track, heard while it's recorded (newTrackSound.ts)
 - taking the song out of a recording made over the speaker: when, and the version without it put in its place (speakerTakes.ts), and how (songRemoval.ts, mirrored by SongRemoval.swift)
+- keeping what was just played without Record pressed: when the microphone listens, whether anyone played along, how much is kept and where it lands (listening.ts)
 - a plugin's settings saved as a preset of your own, kept beside the songs (pluginPresets.ts)
 - effects copied from another track (copyEffects.ts)
 - a track's effects (effects.ts) and the order they play in (effectOrder.ts)
@@ -225,6 +226,7 @@ Pure TypeScript, tested.
 - cleaning a track or a take and finding its hum (useClean.ts, clean.ts)
 - the new track a recording is about to make, with its sound's plugin settings copied in (newTrackStart.ts)
 - taking the song out of a recording made over the speaker, after Stop (songRemoval.ts)
+- listening while the song plays, and holding what was played until it's kept or put away (useListening.ts), with the levels that tell whether anyone played (heardPlaying.ts)
 - tuning a track or a take (useTune.ts, tune.ts; statusStore.ts holds what they report)
 - making a harmony (harmony.ts)
 - suggesting a comp (compSuggest.ts)
@@ -360,6 +362,7 @@ Pure TypeScript, tested.
   - SectionArrange (playing a section twice or moving it)
   - SoundMenu (the Sound button over a track's effects, saved sounds included)
   - TakenOutToast (that the song was taken out of a recording made over the speaker, with Undo)
+  - HeardClip (what was just played without Record pressed, as a dashed clip in its lane with Keep, and the microphone mark beside the bar and beat) and HeardToasts (the same in a message where the lane can't be seen, which useLaneInView tells)
   - NewTrackSlot (the New track row beside its header, with the Sound button for the next recording onto a new track)
   - PluginPresets (Yours under a plugin's presets, and saving one)
   - CopyEffects (Copy effects from another track)
@@ -434,6 +437,7 @@ Pure TypeScript, tested.
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
 - SwipeDismiss.tsx (swiping a floating card, the undo toast, sideways or down to dismiss it; the thresholds are src/core/swipeDismiss.ts)
 - ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)
+- ListenSwitch.tsx (Listen while the song plays, in Settings and its search result: it asks for the microphone)
 - RecordingGroup.tsx and SharingGroup.tsx (Settings' Recording and Sharing groups; Sharing's choices are song/ShareChoices.tsx, which the Share panel uses too)
 - AppFont.tsx (the font, light or dark and text size, applied to every Text)
 
@@ -450,7 +454,7 @@ Pure TypeScript, tested.
 
 ## modules/
 
-- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), a track's echo, reverb and distortion, which are Apple's mixed in by the app (BlendedEffect.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), what plays kept while the microphone records over the speaker and taken out of the recording after (SongRemovalFile.swift, with SongRemoval.swift), effect plugins and instruments (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
+- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), listening without recording while it plays (Listening.swift), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), a track's echo, reverb and distortion, which are Apple's mixed in by the app (BlendedEffect.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), what plays kept while the microphone records over the speaker and taken out of the recording after (SongRemovalFile.swift, with SongRemoval.swift), effect plugins and instruments (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)

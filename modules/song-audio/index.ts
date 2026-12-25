@@ -162,6 +162,11 @@ export interface FinishedRecording extends RouteReport {
   played?: { path: string; firstSampleAt: number };
 }
 
+/** What the microphone heard while the song played without Record pressed (`listen`): a recording as `stop` returns one, in files left in the temporary folder. */
+export interface ListenedRecording extends FinishedRecording {
+  id: string;
+}
+
 /** Another arrangement for what's playing to turn into (src/core/run.ts `rearranged`). */
 export interface NativeRearrange {
   /** Every clip of it, as `load` takes them. */
@@ -245,7 +250,17 @@ export interface SongAudioNative {
    * when the microphone can't be started like this: stop and record from there then.
    */
   recordLive(monitor: boolean, monitorTrack: string, inputs: InputGroup[], keepPlayed: boolean): Promise<StartedRecording>;
-  /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
+  /**
+   * Listens to the microphone while the song plays, without recording (src/state/useListening.ts), `inputs` and `keepPlayed`
+   * as for `recordLive`. It ends by itself when the playhead is moved, the speed or key is changed, a recording starts or
+   * anything stops, which `onListening` says, and what it heard is then `takeListened`'s. The playback isn't touched.
+   * Rejects when the microphone can't be started beside it.
+   */
+  listen(id: string, inputs: InputGroup[], keepPlayed: boolean): Promise<void>;
+  endListening(): Promise<void>;
+  /** What was heard each time it listened since the last call, oldest first. Its files are the caller's to delete. */
+  takeListened(): Promise<ListenedRecording[]>;
+  /** Copies part of an audio file to a new temporary file in the same format (lossless from an uncompressed one); returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
   /** The section the next play or record loops round (start and length in seconds), so filter sweeps follow song time; 0 long for none. */
   setSweepLoop(start: number, length: number): Promise<void>;
@@ -458,6 +473,8 @@ export interface SongAudioNative {
   addListener(event: 'onInstrument', listener: (e: { id: string; done: number }) => void): { remove(): void };
   /** How far along a `removeSong` is, 0 to 1. */
   addListener(event: 'onSongRemoval', listener: (e: { id: string; done: number }) => void): { remove(): void };
+  /** About 20 times a second while it listens (`listen`), with how loud the microphone is, 0 to 1, and once with `on` false when it ends. */
+  addListener(event: 'onListening', listener: (e: { id: string; on: boolean; level: number }) => void): { remove(): void };
   /** The MIDI keyboards plugged in changed while the synth is armed. */
   addListener(event: 'onMidiSources', listener: (e: { names: string[] }) => void): { remove(): void };
 }

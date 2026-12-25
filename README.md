@@ -333,6 +333,13 @@ synth.
   is taken out of the recording, on the phone, and the version without it plays on the track ("Take 7, song taken out").
   The recording stays in Takes as the microphone heard it, and Undo puts it back on the track. Settings, Recording
   turns it off. It takes out what the speaker played, clicks included; a voice stays as it was sung.
+- **Keep what you just played** without having pressed Record: with Listen while the song plays on (Settings, Recording; off
+  until you turn it on), the microphone listens while the song plays. When you stop, what you played is a dashed
+  clip on the track a recording would go on, with Keep beside it, and a message with Keep anywhere the clip can't be seen.
+  Keep makes it a take lined up with the song, one for each time round a loop, with the song taken out of it over the
+  speaker. It holds the last thing you played, up to 10 minutes, until you play along again or close the song, and deletes
+  what you don't keep. If you were quiet, nothing is offered. It doesn't listen while the song plays over AirPlay, or at
+  another speed or key.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
   to a recent song right there (done when you next open Tinpan), and open Tinpan.

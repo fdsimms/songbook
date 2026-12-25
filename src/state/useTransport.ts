@@ -17,6 +17,7 @@ import { carriesOn, isSongsPlayback, latestTakeFile, placeOf, playbackOver, rest
 import { startGate } from '../core/starting';
 import { takeForEmptySong } from '../core/takeGroups';
 import { countInBarsOf, takeCountInCut } from '../core/countIn';
+import { listensTo } from '../core/listening';
 import { heardPosition, outputLag } from '../core/heard';
 import { clickGridOf } from '../core/grid';
 import { heardRaw } from '../core/hearRaw';
@@ -50,6 +51,7 @@ import { noteRecording } from './recoveryNote';
 import { inputsToRecord, startedInputs, type StartedRecording } from './recordInputs';
 import { keptUnder, takeSongOut, type RecordedTake } from './songRemoval';
 import { useInputMeters } from './useInputMeters';
+import { useListening, type Listening } from './useListening';
 import { useKeysTrack } from './usePlayKeys';
 import type { SongClock } from '../core/keysRecording';
 import type { Change } from './useSong';
@@ -150,6 +152,8 @@ export interface Transport {
   /** Comparing the mix with a reference (src/core/reference.ts), null when not; not saved with the song. */
   comparing: Comparing | null;
   setComparing(fn: (c: Comparing | null) => Comparing | null): void;
+  /** What was just played without Record pressed, to keep or put away (src/state/useListening.ts). */
+  listening: Listening;
   /** How Same loudness is getting on (src/state/loudnessMatch.ts). */
   loudnessMatch: LoudnessMatch;
   /** Taking turns with the song's reference on Apple Music (src/state/useStreamReference.ts). */
@@ -526,13 +530,13 @@ export function useTransport(args: {
    * then has the song taken out of it, which nothing here waits for.
    */
   const settle = useCallback(
-    async (whole: FinishedRecording, t: Target | null, marked: number[]) => {
+    async (whole: FinishedRecording, t: Target | null, marked: number[], under: PlayedUnder): Promise<{ takes: RecordedTake[]; landed: boolean }> => {
       const st = latest.current.storage;
       const { played } = whole;
       if (!t) {
         if (st && played) void st.files.remove(played.path).catch(() => {});
         if (st) await keepInScraps(st, whole);
-        return;
+        return { takes: [], landed: false };
       }
       const song = songNow();
       const base = song ? nextTakeName(song) : '';
@@ -551,12 +555,41 @@ export function useTransport(args: {
         while (song && starts.length < made) starts.push((await newTrackStart(latest.current.settings.newTrackSound, song, st)).track);
         if (landings.length > 0) latest.current.change((cur) => landed(cur, landings, starts, () => newId(now), now), { now: true });
         if (song && st && played) {
-          void takeSongOut({ song, recording: whole, played, takes, under: bleed.current ?? 'song', onTrack: landings.length > 0, keepLevel: t.kind === 'punch', storage: st, change: latest.current.change });
+          void takeSongOut({ song, recording: whole, played, takes, under, onTrack: landings.length > 0, keepLevel: t.kind === 'punch', storage: st, change: latest.current.change });
         }
       }
+      return { takes, landed: landings.length > 0 };
     },
     [settleOne],
   );
+
+  // Hearing what's played along while the song plays, to keep it after (Settings, Listen while the song plays).
+  const listening = useListening({
+    engine,
+    latest,
+    on: listensTo({
+      on: settings.listen,
+      asItIs: mode === 'playing' && playing.current?.kind === 'song' && !version.current && playingAlone === null && comparing === null,
+      speed: playbackSpeed(practice, 'song'),
+    }),
+    playing: () => ({ from: lag.current.from, loop: playing.current?.kind === 'song' ? playing.current.loop : null }),
+    save: async (recording, { trackId, from, loop }, under) => {
+      const s = songNow();
+      if (!s) throw new Error('The song is closed.');
+      setSaving(true);
+      try {
+        const onto = s.tracks.find((t) => t.id === trackId) ?? null;
+        const { target: t, problem } = await withStart(loop ? { kind: 'loop', trackId: onto?.id ?? null, section: loop } : { kind: 'layer', trackId: onto?.id ?? null, from }, s, latest.current.settings);
+        if (problem) setMessage(problem);
+        const { takes, landed: placed } = await settle(recording, t, [], under ?? 'song');
+        return { names: takes.map((x) => x.take.name), track: placed ? (onto?.name ?? null) : undefined };
+      } finally {
+        setSaving(false);
+      }
+    },
+    say: setMessage,
+    noMicrophone: NO_MICROPHONE,
+  });
 
   /** Stops the engine and saves a recording in progress. What ends by itself (the end of the song, a punch) stops through here. */
   const halt = useCallback((taken = false): Promise<void> => {
@@ -613,7 +646,7 @@ export function useTransport(args: {
         else if (t?.kind === 'punch') setPosition(t.range.start);
         else if (t?.kind === 'loop' || t?.kind === 'beatbox') setPosition(t.section.start);
         else if (what?.kind === 'song') setPosition(Math.max(0, what.loop ? loopTime(p, what.loop).time : p));
-        if (result) await settle(result, t, marked);
+        if (result) await settle(result, t, marked, bleed.current ?? 'song');
       } catch (e) {
         setMessage(failureText("Couldn't save the recording.", e));
       } finally {
@@ -693,6 +726,7 @@ export function useTransport(args: {
     }
     setLooping(loop);
     setPass(loop ? 1 : 0);
+    listening.again();
     showPlaying(what, null, carriedOn ? heardNow(at) : at, true);
     return true;
   };
@@ -725,6 +759,7 @@ export function useTransport(args: {
           setLooping(what.loop);
           setPass(1);
         }
+        listening.again();
         setMode('playing');
         showPlaying(what, null, at, true);
       } catch (e) {
@@ -1364,6 +1399,7 @@ export function useTransport(args: {
     comparing,
     setComparing,
     loudnessMatch,
+    listening,
     stream,
     mark,
     scrubTo: scrub.feed,

@@ -6,13 +6,14 @@ import { useApp } from '../state/AppState';
 import { useInputs } from '../state/useInputs';
 import { clampTyped } from '../core/typedValue';
 import { Group, Row, Slider, Switch } from './kit';
+import { ListenSwitch } from './ListenSwitch';
 import { TypedValue } from './TypedValue';
 import { size, space, useColors } from './theme';
 
 /**
  * Settings' Recording group: the microphone (chosen on its own screen, src/ui/screens/MicrophoneSettings.tsx),
- * its input level, the phone's processing for speech, hearing yourself in wired headphones, and taking the song out of
- * what's recorded without any.
+ * its input level, the phone's processing for speech, hearing yourself in wired headphones, taking the song out of
+ * what's recorded without any, and listening while the song plays.
  */
 export function RecordingGroup() {
   const c = useColors();
@@ -78,6 +79,9 @@ export function RecordingGroup() {
       </Row>
       <Row title="Take the song out of speaker recordings" subtitle="Without headphones, the microphone hears the song too.">
         <Switch value={settings.songOut} onValueChange={(songOut) => void updateSettings({ songOut })} accessibilityLabel="Take the song out of speaker recordings" />
+      </Row>
+      <Row title="Listen while the song plays" subtitle="So you can keep what you just played without pressing Record. iOS shows its orange microphone dot while it listens.">
+        <ListenSwitch />
       </Row>
     </Group>
   );
