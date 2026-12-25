@@ -30,6 +30,7 @@ import { FADE_SHAPES } from '../../src/core/fadeShape';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
 import { STARTING_SOUNDS, SOUND_NAME } from '../../src/core/sounds';
+import { MOST_TIMES, ROOM_RING, START_AMOUNT } from '../../src/core/realRoom';
 import { FIND_EFFECT_KINDS, FIND_PLUGINS, findPluginsOf } from '../../src/core/findPlugins';
 import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../src/core/synth';
 import { MATCH_AMOUNTS, MATCH_AMOUNT_LABEL, MATCH_MOST_BANDS, MATCH_MOST_DB } from '../../src/core/matchEq';
@@ -431,6 +432,13 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     shown: [S('Clean up', 'ui/song/CleanUp.tsx')],
   },
   {
+    id: 'realRoom',
+    name: 'Real room',
+    where: `${EFFECTS}: Real room's card comes first, and is last under Add an effect if it isn't there. Tap its name, put the phone where the track should be heard, pick Times through and tap Record the room.`,
+    does: `Plays the track out loud in an actual place (a stairwell, a bathroom, a glass jar) and records what comes back, lined up with it. Amount blends the track and the room. Each time through plays the last recording back into the room, up to ${MOST_TIMES} times, so the room takes over more; Times through on the card moves between them while the song plays. Every room is kept under Rooms recorded for this track. It always comes before the other effects, and doesn't change the recordings.`,
+    shown: [S('Real room', 'core/realRoom.ts'), S('Amount', 'core/realRoom.ts'), S('Times through', 'core/realRoom.ts'), S('Record the room', 'ui/song/RealRoomCard.tsx'), S('Rooms recorded for this track', 'ui/song/RealRoomCard.tsx')],
+  },
+  {
     id: 'pitchCorrection',
     name: 'Pitch correction',
     where: `${SECTION('Fix the recording')}.`,
@@ -487,6 +495,7 @@ const VALUES: Record<string, string> = {
   glue: `Amount from 0% to 100%, starting at ${pct(DEFAULT_WHOLE_MIX.glue.amount)}. At 50% it turns down from ${dB(GLUE_MIDDLE.glueThreshold)}, slowly (${ms(GLUE_MIDDLE.glueAttack)} attack, ${ms(GLUE_MIDDLE.glueRelease)} release), and lifts the mix back up by ${dB(GLUE_MIDDLE.glueGain)} so turning it on does not make the song quieter.`,
   duck: `By from ${DUCK_LEAST} dB to ${DUCK_MOST} dB. On each hit, Back up in is ${DUCK_BACK_BEATS.join(', ')} beats, starting at ${DEFAULT_DUCK_BACK}, and Hits starts at ${DRUM_SOUND_LABEL[DEFAULT_DUCK_SOUND]}.`,
   clipVolume: `From ${dB(LEAST_VOLUME_DB)} to ${dB(MOST_VOLUME_DB)}, in tenths of a dB, starting at 0 dB, as recorded. It comes before the track's effects.`,
+  realRoom: `Amount from 0% to 100%, starting at ${pct(START_AMOUNT)}. Recording takes as long as everything the track plays, with ${ROOM_RING} seconds after each part for the room to ring, once for each time through. The microphone hears everything else in the room too, and a phone's speaker has little bass.`,
   soundRow: `Starting sounds: ${STARTING_SOUNDS.map((x) => SOUND_NAME[x]).join(', ')}.`,
   keysSound: `Tinpan's sounds: ${SYNTH_VOICES.map((v) => SYNTH_VOICE_LABEL[v]).join(', ')}. Find instruments lists ${findPluginsOf('instrument').map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}.`,
   findPlugins: `${FIND_EFFECT_KINDS.map((k) => `${k.title}: ${FIND_PLUGINS.filter((p) => p.kind === k.kind).map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}`).join('. ')}.`,

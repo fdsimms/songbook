@@ -1,5 +1,6 @@
 import { soundFromTrack, type SavedSound } from '../core/savedSounds';
 import { withSound } from '../core/sounds';
+import { ROOM_RING, roomFile } from '../core/realRoom';
 import { MIX_CHECKS, type MixCheckKind, type MixCheckResult } from '../core/mixCheck';
 import type { MixMeasure } from '../core/mixdown';
 import { newAlbum } from '../core/album';
@@ -25,7 +26,7 @@ import { newNoteTrack, sortNotes } from '../core/noteTrack';
 import { notePlan, placeNotes } from '../core/noteSound';
 import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums, setBass, setRoll, withVelocity } from '../core/drums';
 import type { Job } from '../core/jobs';
-import type { Album, DrumSteps, EqBand, Note, Setlist, Song, Track } from '../core/types';
+import type { Album, DrumSteps, EqBand, Note, RecordedRoom, Setlist, Song, Track } from '../core/types';
 
 /**
  * What the web preview starts with, so its screens have something in them: a song with takes and
@@ -60,6 +61,16 @@ function demoTab(now: Date) {
   });
   return tab;
 }
+
+/** A room the guitar's whole take was played in, `times` through. */
+const demoRoom = (id: string, name: string, times: number, now: Date): RecordedRoom => ({
+  id,
+  name,
+  recordedAt: daysAgo(now, 2),
+  parts: [{ takeId: 'guitar', from: 0, to: 48, at: 0, file: 'audio/guitar.m4a', db: 3 }],
+  ring: ROOM_RING,
+  passes: Array.from({ length: times }, (_, i) => ({ file: roomFile(id, i + 1, 'm4a'), start: 0.62, db: 9 })),
+});
 
 export function demoSong(now: Date): Song {
   // The sample song's id (src/core/sampleSong.ts), so the preview shows its badge and its Try it notes.
@@ -171,6 +182,12 @@ export function demoSong(now: Date): Song {
         effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), transientShaper: { on: true, attack: 0.3, sustain: -0.2 }, saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
+        // Played in two places and recorded there (src/core/realRoom.ts): a stairwell five times through, and the third of them heard.
+        rooms: [
+          demoRoom('stairwell', 'Stairwell', 5, now),
+          demoRoom('jar', 'Glass jar', 1, now),
+        ],
+        room: { on: true, amount: 0.4, times: 3, roomId: 'stairwell' },
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
         duck: { on: true, under: 't2', db: 4 },
         // Moves further left for the chorus, out of the Vocal's way (src/core/lines.ts).

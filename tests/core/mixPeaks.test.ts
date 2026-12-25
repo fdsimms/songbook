@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mixPeaks, pictureFiles, songPicture, tileBars } from '../../src/core/mixPeaks';
 import { addClip, addTake, addTrack, editTrack, newSong, newTrack } from '../../src/core/song';
 import type { Song, Take } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 11, 12);
 
@@ -91,5 +92,14 @@ describe("a song's picture", () => {
     expect(songPicture(s, {})).toEqual([]);
     expect(pictureFiles(newSong('Song', NOW))).toEqual([]);
     expect(songPicture(newSong('Song', NOW), {})).toEqual([]);
+  });
+});
+
+describe('Real room', () => {
+  it('changes nothing in the picture: the clips are drawn, not the room', () => {
+    const s = songInARoom();
+    expect(pictureFiles(s)).toEqual(['audio/vox.m4a']);
+    const levels = { 'audio/vox.m4a': Array.from({ length: 200 }, () => 0.5) };
+    expect(mixPeaks(s, levels)).toEqual(mixPeaks(songInARoom({ room: undefined }), levels));
   });
 });

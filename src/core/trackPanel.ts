@@ -24,6 +24,7 @@ import { pluginsOf } from './plugins';
 import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName, tuneOf } from './tune';
 import { duckOf } from './duck';
 import { groupOf } from './groups';
+import { REAL_ROOM, canHaveRoom, heardRoom } from './realRoom';
 import type { EffectLineKind, Song, Track, TrackClean, TrackEffects, TrackPanelSection, TrackTune } from './types';
 import { widthName } from './width';
 
@@ -66,7 +67,7 @@ export const CLEAN_ABOUT = 'Takes out hiss and hum.';
 /** Every effect, in the order Add an effect lists them: the ones most tracks use first. */
 export const ADD_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'transientShaper', 'reverb', 'echo', 'deEsser', 'gate', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'autoWah', 'filter', 'width'];
 
-type Paneled = Pick<Track, 'effects' | 'plugins' | 'effectOrder'>;
+type Paneled = Pick<Track, 'effects' | 'plugins' | 'effectOrder'> & Partial<Pick<Track, 'room' | 'rooms' | 'isGroup' | 'reference'>>;
 
 /** A list as a sentence would have it: "Gate", "Gate and Filter", "Gate, Filter and Width". */
 export function listed(names: readonly string[]): string {
@@ -75,18 +76,25 @@ export function listed(names: readonly string[]): string {
 }
 
 /** One row of the effects in a track's panel. */
-export type StripStep = { step: string; on: boolean; name: string } & ({ kind: 'effect'; effect: EffectStep } | { kind: 'plugin'; pluginId: string });
+export type StripStep = { step: string; on: boolean; name: string } & ({ kind: 'effect'; effect: EffectStep } | { kind: 'plugin'; pluginId: string } | { kind: 'room' });
+
+/** Real room's step, the same as its `ControlStep`. */
+export const ROOM_STEP = 'room';
 
 /**
  * The effects a track's panel lists, in the order they play (`effectOrderOf`): every plugin on the
  * track, on or off, since a plugin stays until it's removed; every effect that's on; and the effects
  * in `kept`, the ones added or switched off since the panel opened, so switching one off to hear the
  * difference doesn't take its row away. An effect that's off is back under Add an effect next time.
+ *
+ * Real room (src/core/realRoom.ts) is before them all, since it's mixed in with the recordings, and is there on or
+ * off for as long as the track has a room recorded.
  */
 export function stripSteps(track: Paneled, kept: ReadonlySet<string>): StripStep[] {
   const effects = effectsOf(track);
   const plugins = pluginsOf(track);
-  return effectOrderOf(track).flatMap((s): StripStep[] => {
+  const room: StripStep[] = canHaveRoom(track) && (track.rooms?.length || kept.has(ROOM_STEP)) ? [{ step: ROOM_STEP, kind: 'room', name: REAL_ROOM, on: heardRoom(track) !== null }] : [];
+  const steps = effectOrderOf(track).flatMap((s): StripStep[] => {
     const plugin = plugins.find((p) => pluginStep(p.id) === s);
     if (plugin) return [{ step: s, kind: 'plugin', pluginId: plugin.id, name: plugin.name, on: plugin.on }];
     const effect = s as EffectStep;
@@ -94,12 +102,18 @@ export function stripSteps(track: Paneled, kept: ReadonlySet<string>): StripStep
     const on = effects[effect].on;
     return on || kept.has(s) ? [{ step: s, kind: 'effect', effect, name: EFFECT_NAME[effect], on }] : [];
   });
+  return [...room, ...steps];
 }
 
 /** What Add an effect lists: every effect the panel isn't showing, in `ADD_EFFECTS` order. */
 export function addableEffects(track: Paneled, kept: ReadonlySet<string>): EffectKey[] {
   const shown = new Set(stripSteps(track, kept).map((s) => s.step));
   return ADD_EFFECTS.filter((k) => !shown.has(k));
+}
+
+/** Whether Add an effect lists Real room: on a track that can have one, until its card is there. */
+export function offersRoom(track: Paneled, kept: ReadonlySet<string>): boolean {
+  return canHaveRoom(track) && !stripSteps(track, kept).some((s) => s.kind === 'room');
 }
 
 /** How many of its effects and plugins are on, for the top of the Effects panel. */
@@ -109,10 +123,10 @@ export function effectsOnText(track: Paneled): string {
 }
 
 /** The track's effects and plugins with each of `steps` switched on or off, and the rest as they are: All off, and turning the same ones back on. */
-export function withStepsOn(track: Paneled, steps: readonly string[], on: boolean): Pick<Track, 'effects' | 'plugins'> {
+export function withStepsOn(track: Paneled, steps: readonly string[], on: boolean): Pick<Track, 'effects' | 'plugins' | 'room'> {
   const effects = { ...effectsOf(track) };
   for (const key of EFFECT_STEPS) if (steps.includes(key)) Object.assign(effects, { [key]: { ...effects[key], on } });
-  return { effects, ...(track.plugins ? { plugins: track.plugins.map((p) => (steps.includes(pluginStep(p.id)) ? { ...p, on } : p)) } : {}) };
+  return { effects, ...(track.room && steps.includes(ROOM_STEP) ? { room: { ...track.room, on } } : {}), ...(track.plugins ? { plugins: track.plugins.map((p) => (steps.includes(pluginStep(p.id)) ? { ...p, on } : p)) } : {}) };
 }
 
 /** What the song's tempo and meter make of the effects' times. */

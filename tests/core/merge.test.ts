@@ -10,6 +10,8 @@ import { addSection } from '../../src/core/loop';
 import { saveMixVersion, updateMixVersion } from '../../src/core/mixVersions';
 import { DEFAULT_WHOLE_MIX, wholeMixOf } from '../../src/core/wholeMix';
 import type { DrumBeat, Drums, Song, Take, TrackPlugin, TrackTune } from '../../src/core/types';
+import { addPass, addRoom } from '../../src/core/realRoom';
+import { recordedRoom, songInARoom } from '../support/realRoom';
 
 const T0 = new Date(2026, 11, 11, 12);
 const T1 = new Date(2026, 11, 11, 12, 5);
@@ -586,5 +588,29 @@ describe('a song saved by a device that still writes `drums: true` on a made tak
     expect(b.takes.find((t) => t.id === 'm')?.made).toBe(true);
     const merged = mergeSong(b, editSong(b, { lyrics: 'x' }, T1), editSong(parseSong(serializeSong(b)), { bpm: 70 }, T2));
     expect(merged.takes.find((t) => t.id === 'm')?.made).toBe(true);
+  });
+});
+
+describe('Real room', () => {
+  it('keeps rooms recorded on both devices, and a time through added on one', () => {
+    const b = songInARoom();
+    const phone = addPass(addRoom(b, 'v', recordedRoom('jar', 'Glass jar', 1), T1), 'v', 'jar', { file: 'rooms/jar-2.m4a', start: 0.6, db: 0 }, T1);
+    const mac = addRoom(b, 'v', recordedRoom('hall', 'Hallway', 1), T2);
+    const merged = mergeSong(b, mac, phone);
+    expect(merged.tracks[0].rooms?.map((r) => [r.id, r.passes.length]).sort()).toEqual([['hall', 1], ['jar', 2], ['stair', 3]]);
+  });
+
+  it('keeps a track deleted on one device when a room was recorded on it on the other', () => {
+    const b = songInARoom();
+    const phone = addRoom(b, 'v', recordedRoom('jar', 'Glass jar', 1), T1);
+    const mac = removeTrack(b, 'v', T2);
+    expect(mergeSong(b, phone, mac).tracks.map((t) => t.id)).toEqual(['v']);
+    expect(mergeSong(b, mac, phone).tracks.map((t) => t.id)).toEqual(['v']);
+  });
+
+  it('keeps every room when two copies of a song are put together', () => {
+    const a = songInARoom();
+    const merged = mergeConflict(addRoom(a, 'v', recordedRoom('jar'), T1), addRoom(a, 'v', recordedRoom('hall'), T2));
+    expect(merged.tracks[0].rooms?.map((r) => r.id).sort()).toEqual(['hall', 'jar', 'stair']);
   });
 });

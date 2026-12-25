@@ -158,6 +158,7 @@ function describeTrack(b: Track, a: Track): string {
   if (b.pan !== a.pan) return `Changed ${a.name} pan`;
   if (b.muted !== a.muted) return `${a.muted ? 'Muted' : 'Unmuted'} ${a.name}`;
   if (b.solo !== a.solo) return `${a.solo ? 'Soloed' : 'Unsoloed'} ${a.name}`;
+  if (JSON.stringify([b.room, b.rooms]) !== JSON.stringify([a.room, a.rooms])) return `Changed ${a.name} Real room`;
   if (JSON.stringify(b.effects) !== JSON.stringify(a.effects)) return `Changed ${a.name} effects`;
   return `Changed ${a.name}`;
 }

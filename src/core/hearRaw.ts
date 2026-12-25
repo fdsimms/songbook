@@ -7,20 +7,21 @@ import type { Song, Track } from './types';
  * Hear in mono it is how the song is being listened to now, so it's the transport's (`Transport.raw`),
  * not the song's, and never in Share mix. It turns off what a track and the song add to the recordings:
  * a track's effects, their amounts over the song, plugins, the song reverb and echo sends, ducking,
- * Clean up and pitch correction, and the song reverb, song echo and whole mix. What stays is the
+ * Clean up, pitch correction and Real room, and the song reverb, song echo and whole mix. What stays is the
  * balance: volume, pan, their lines, mute, solo, groups and the clips. A reference track plays the same
  * either way, as it does in every mix version (`songMixOf`).
  */
 
 const PROCESSING = ['effects', 'effectLines', 'effectOrder', 'plugins', 'songReverbSend', 'sendLine', 'songEchoSend', 'echoSendLine', 'duck'] as const;
 
-/** The track without its processing. Pitch correction and Clean up are turned off, keeping their settings. */
+/** The track without its processing. Pitch correction, Clean up and Real room are turned off, keeping their settings. */
 export function rawTrack(track: Track): Track {
   if (track.reference) return track;
   const out: Record<string, unknown> = { ...track };
   for (const key of PROCESSING) delete out[key];
   if (track.tune) out.tune = { ...track.tune, on: false };
   if (track.clean) out.clean = { ...track.clean, on: false };
+  if (track.room) out.room = { ...track.room, on: false };
   return out as unknown as Track;
 }
 

@@ -1,6 +1,6 @@
 import React, { useContext, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import type { EffectStep } from '../../core/effectOrder';
+import type { ControlStep } from '../../core/effectOrder';
 import { lineIsOn } from '../../core/lines';
 import { mixVersionsSummary } from '../../core/mixVersions';
 import { CHIP_GAP, mixerParts, stripWidth, type MixerParts } from '../../core/mixerLayout';
@@ -47,7 +47,7 @@ import { useTrackColor } from './trackColor';
 export type MixerOpen =
   | { kind: 'track'; id: string }
   | { kind: 'trackEffects'; id: string }
-  | { kind: 'effect'; track: string; effect: EffectStep }
+  | { kind: 'effect'; track: string; effect: ControlStep }
   | { kind: 'songReverb' | 'songEcho' | 'wholeMix' | 'compare' | 'mixVersions' | 'mixCheck' };
 
 /** What's open now, as LayersPane's selection has it: only these fields are read. */
@@ -55,7 +55,7 @@ export interface MixerSelected {
   kind: string;
   id?: string;
   track?: string;
-  effect?: EffectStep;
+  effect?: ControlStep;
 }
 
 export function Mixer({

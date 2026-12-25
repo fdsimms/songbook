@@ -4,6 +4,7 @@ import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
 import { EFFECT_WORDS, controlMatches } from '../../src/core/effectSearch';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Song } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const now = new Date(2026, 11, 15, 12);
 
@@ -65,5 +66,19 @@ describe('controlMatches', () => {
   it("doesn't use \"comp\", which is comping takes", () => {
     for (const effect of EFFECT_STEPS) expect(EFFECT_WORDS[effect]).not.toContain('comp');
     expect(Object.keys(EFFECT_WORDS).sort()).toEqual(Object.keys(STEP_LABEL).sort());
+  });
+});
+
+describe('Real room', () => {
+  it('is found on the picked track by its name and other words, with what it is set to', () => {
+    const s = songInARoom();
+    expect(controlMatches('real room', s, 'v')[0]).toMatchObject({ title: 'Real room', context: 'Vocal', subtitle: 'Stairwell, once through, 50%', target: { effect: 'room' } });
+    expect(controlMatches('stairwell', s, 'v').map((m) => m.title)).toContain('Real room');
+    expect(controlMatches('real room', songInARoom({ rooms: undefined, room: undefined }), 'v')[0].subtitle).toBe('No room recorded yet');
+  });
+
+  it('is not offered on a reference or a group', () => {
+    expect(controlMatches('real room', songInARoom({ reference: true }), 'v')).toEqual([]);
+    expect(controlMatches('real room', songInARoom({ isGroup: true, clips: [] }), 'v')).toEqual([]);
   });
 });

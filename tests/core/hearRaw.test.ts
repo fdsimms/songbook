@@ -4,9 +4,10 @@ import { heardRaw, rawSummary } from '../../src/core/hearRaw';
 import { nativeSongReverb, songReverbOf } from '../../src/core/songReverb';
 import { nativeSongEcho } from '../../src/core/songEcho';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
-import { mixOf } from '../../src/core/timeline';
+import { mixOf, scheduleOf } from '../../src/core/timeline';
 import { nativeWholeMix, NO_WHOLE_MIX } from '../../src/core/wholeMix';
 import type { Song, Track } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const T0 = new Date(2026, 11, 16, 12);
 
@@ -83,5 +84,14 @@ describe('rawSummary', () => {
   it('says whether processing is on', () => {
     expect(rawSummary(true)).toBe('Processing off');
     expect(rawSummary(false)).toBe('Processing on');
+  });
+});
+
+describe('Real room', () => {
+  it('is left out, keeping its settings', () => {
+    const s = songInARoom();
+    const raw = heardRaw(s, true);
+    expect(scheduleOf(raw).map((c) => c.file)).toEqual(['audio/vox.m4a']);
+    expect(raw.tracks[0].room).toEqual({ ...s.tracks[0].room, on: false });
   });
 });

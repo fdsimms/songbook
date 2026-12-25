@@ -69,8 +69,8 @@ const keepsNone: Keeps<unknown> = () => false;
 const keptTrack: Keeps<Track> = (base, kept, side) => {
   // Its color isn't a change of its own: putting the tracks in another order gives every one its color (src/core/trackOrder.ts).
   if (side === 'ours') return !same({ ...kept, color: undefined }, { ...base, color: undefined });
-  const before = new Set([...base.clips, ...(base.lanes ?? []), ...(base.notes?.notes ?? [])].map((c) => c.id));
-  return [...kept.clips, ...(kept.lanes ?? []), ...(kept.notes?.notes ?? [])].some((c) => !before.has(c.id));
+  const before = new Set([...base.clips, ...(base.lanes ?? []), ...(base.rooms ?? []), ...(base.notes?.notes ?? [])].map((c) => c.id));
+  return [...kept.clips, ...(kept.lanes ?? []), ...(kept.rooms ?? []), ...(kept.notes?.notes ?? [])].some((c) => !before.has(c.id));
 };
 
 function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeItem: (b: T, o: T, t: T) => T, keeps: Keeps<T> = keepsChangedHere): T[] {
@@ -167,7 +167,7 @@ function mergeDrums(b: Drums, o: Drums, t: Drums): Drums {
 
 /** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
 function mergeTrack(b: Track, o: Track, t: Track): Track {
-  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums', 'notes', 'tab', 'tune', 'plugins']);
+  const track = mergeFields(b, o, t, ['clips', 'lanes', 'rooms', 'effects', 'effectLines', 'drums', 'notes', 'tab', 'tune', 'plugins']);
   const tune = mergeTune(b.tune, o.tune, t.tune);
   if (tune) track.tune = tune;
   else delete track.tune;
@@ -198,6 +198,10 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
   const lanes = mergeList(b.lanes ?? [], o.lanes ?? [], t.lanes ?? [], (bc, oc, tc) => mergeFields(bc, oc, tc, []));
   if (lanes.length > 0) track.lanes = lanes;
   else delete track.lanes;
+  // Rooms recorded on two devices at once are both kept too: neither can be made again.
+  const rooms = mergeList(b.rooms ?? [], o.rooms ?? [], t.rooms ?? [], (br, or, tr) => mergeFields(br, or, tr, []));
+  if (rooms.length > 0) track.rooms = rooms;
+  else delete track.rooms;
   return track;
 }
 
@@ -415,7 +419,7 @@ export function mergeConflict(a: Song, b: Song): Song {
   };
   // A track both have, emptied of everything on it that merges one at a time.
   const emptied = (track: Track): Track => {
-    const { lanes: _lanes, plugins: _plugins, effects: _effects, effectLines: _lines, ...t } = inBoth(track, newer.tracks);
+    const { lanes: _lanes, rooms: _rooms, plugins: _plugins, effects: _effects, effectLines: _lines, ...t } = inBoth(track, newer.tracks);
     return {
       ...t,
       clips: [],

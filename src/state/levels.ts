@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { duckFiles, hitFiles, hitLevelsKey, type Levels } from '../core/duck';
-import { scheduleOf } from '../core/timeline';
+import { recordedSchedule } from '../core/timeline';
 import { ONSET_BUCKET } from '../core/tighten';
 import type { Song } from '../core/types';
 import { PEAK_BUCKET, readPeaks } from './peaks';
@@ -8,7 +8,7 @@ import type { Storage } from './storage';
 
 /** What the dips read: each recording by `PEAK_BUCKET`, and finely, under `hitLevelsKey`, where a track goes down on its hits. */
 function reads(song: Song): { file: string; key: string; bucket: number }[] {
-  const schedule = scheduleOf(song);
+  const schedule = recordedSchedule(song);
   return [
     ...duckFiles(song, schedule).map((file) => ({ file, key: file, bucket: PEAK_BUCKET })),
     ...hitFiles(song, schedule).map((file) => ({ file, key: hitLevelsKey(file), bucket: ONSET_BUCKET })),

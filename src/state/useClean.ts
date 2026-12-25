@@ -76,6 +76,8 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
       if (cleared.current !== songId && opened) {
         cleared.current = songId;
         await storage.library.clearOldCleaned(opened).catch(() => undefined);
+        // And rooms long deleted (src/core/realRoom.ts).
+        await storage.library.clearOldRooms(opened, new Date()).catch(() => undefined);
       }
       for (const item of work ? work.split(',') : []) {
         const [trackId, takeId, key] = item.split(':');

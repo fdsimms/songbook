@@ -7,6 +7,7 @@ import type { Album, Setlist, Song, Track } from './types';
 import type { Scrap } from './scraps';
 import { versionTrackMixes, wholeMixesOf } from './mixVersions';
 import { pluginStateFiles } from './plugins';
+import { roomFiles } from './realRoom';
 import { savedLyricsFile } from './savedLyrics';
 import { UNTITLED } from './song';
 
@@ -111,7 +112,7 @@ function byId<T extends { id: string }>(first: readonly T[] | undefined, second:
 
 /**
  * The files of `from`'s folder the merged song names, each relative to a song's folder: every take's
- * recording, the cleaned and tuned copies its tracks play and its plugins' settings (`needed`), and a
+ * recording, the cleaned and tuned copies its tracks play, the rooms they were recorded in and their plugins' settings (`needed`), and a
  * deleted take's file, wherever it waits (`trashed`: in `deleted/`, or still in `audio/` when moving it
  * there failed; one that's in neither is left out, as it is when the take is restored).
  */
@@ -119,6 +120,7 @@ export function mergeFiles(from: Song): { needed: string[]; trashed: string[][] 
   const needed = new Set<string>(from.takes.map((t) => t.file));
   for (const t of from.tracks) for (const made of [...Object.values(t.cleaned ?? {}), ...Object.values(t.tuned ?? {})]) needed.add(made.file);
   for (const f of pluginStateFiles(from.tracks)) needed.add(f);
+  for (const f of roomFiles(from.tracks)) needed.add(f);
   for (const t of from.tracks) for (const f of sampleFiles(t.drums?.rows)) needed.add(f);
   return { needed: [...needed], trashed: (from.deletedTakes ?? []).map((d) => [trashedFile(d.take.file), d.take.file]) };
 }

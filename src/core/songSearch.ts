@@ -1,5 +1,5 @@
 import { controlMatches, recentControlMatches, type ControlMatch, type RecentControl } from './effectSearch';
-import type { EffectStep } from './effectOrder';
+import type { ControlStep } from './effectOrder';
 import { nameTier } from './spotlight';
 import { plain } from './search';
 import { formatTime } from './timeline';
@@ -14,8 +14,8 @@ import type { Song } from './types';
 /** What the Tracks tab opens: a track's or a section's panel, or one of the mixer's strips or buttons. */
 export type LayersTarget =
   | { kind: 'track'; id: string }
-  /** One of a track's effects, alone in the panel under the timeline (src/core/effectSearch.ts). */
-  | { kind: 'effect'; track: string; effect: EffectStep }
+  /** One of a track's effects, or its Real room, alone in the panel under the timeline (src/core/effectSearch.ts). */
+  | { kind: 'effect'; track: string; effect: ControlStep }
   /** `at`: the song time to bring into view, inside the clip (a lyric line's Show on Tracks). */
   | { kind: 'clip'; id: string; at?: number }
   | { kind: 'section'; id: string; loop?: boolean }

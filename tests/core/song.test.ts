@@ -26,6 +26,7 @@ import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addClip, addTrack, lyricPreview, newTrack, quotedLyrics, titleFromLyrics } from '../../src/core/song';
 import { randomSongName } from '../../src/core/songNames';
 import type { Note, Song, TabNote, Take } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -637,5 +638,15 @@ describe('needsName', () => {
 
   it('leaves a song made with its own title alone', () => {
     expect(needsName(newSong('Harbor', new Date(2026, 11, 1, 12)))).toBe(false);
+  });
+});
+
+describe('Real room', () => {
+  it('is saved with its track and read back, and one that makes no sense is left out', () => {
+    const s = songInARoom();
+    expect(parseSong(serializeSong(s)).tracks[0]).toMatchObject({ room: s.tracks[0].room, rooms: s.tracks[0].rooms });
+    const odd = parseSong(JSON.stringify({ ...s, tracks: [{ ...s.tracks[0], room: { on: true }, rooms: [{ id: 'x', parts: [], passes: [] }] }] })).tracks[0];
+    expect(odd).not.toHaveProperty('room');
+    expect(odd).not.toHaveProperty('rooms');
   });
 });

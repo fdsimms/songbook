@@ -1,9 +1,10 @@
 import { strength } from './effects';
-import { EFFECT_STEPS, STEP_LABEL, type EffectStep } from './effectOrder';
+import { EFFECT_STEPS, STEP_LABEL, type ControlStep, type EffectStep } from './effectOrder';
+import { REAL_ROOM, canHaveRoom, roomSummary } from './realRoom';
 import { plain } from './search';
 import { beatUnitOf } from './timeSignature';
-import { effectSummary } from './trackPanel';
-import type { Song } from './types';
+import { ROOM_STEP, effectSummary, type SummaryTimes } from './trackPanel';
+import type { Song, Track } from './types';
 import { wholeMixOf } from './wholeMix';
 
 /**
@@ -34,14 +35,25 @@ export const EFFECT_WORDS: Record<EffectStep, readonly string[]> = {
   width: ['wide', 'wider', 'stereo', 'narrow'],
 };
 
+/** Other words for Real room. */
+export const ROOM_WORDS: readonly string[] = ['room', 'rooms', 'reamp', 're-amp', 'stairwell', 'bathroom', 'hallway', 'jar', 'place', 'speaker', 'ambience', 'space'];
+
+const CONTROLS: readonly { step: ControlStep; name: string; words: readonly string[] }[] = [
+  ...EFFECT_STEPS.map((step) => ({ step, name: STEP_LABEL[step], words: EFFECT_WORDS[step] })),
+  { step: ROOM_STEP, name: REAL_ROOM, words: ROOM_WORDS },
+];
+const nameOf = (step: ControlStep) => (step === ROOM_STEP ? REAL_ROOM : STEP_LABEL[step]);
+/** What it's set to now, as its card says while it's shut. */
+const settingOf = (track: Track, step: ControlStep, times: SummaryTimes) => (step === ROOM_STEP ? roomSummary(track) : effectSummary(track, step, times));
+
 const GLUE_WORDS = ['compress', 'compression', 'compressor', 'squash', 'bus', 'master'];
 
 /** The words of a name, each to be started by a word of the search. */
 const wordsOf = (text: string) => plain(text).split(/[^\p{L}\p{N}']+/u).filter(Boolean);
 const startsOne = (w: string, words: readonly string[]) => words.some((x) => x.startsWith(w));
 
-/** Where a control opens: one effect of one track, or the whole mix's panel for Glue. */
-export type ControlTarget = { kind: 'effect'; track: string; effect: EffectStep } | { kind: 'wholeMix' };
+/** Where a control opens: one effect of one track (Real room among them), or the whole mix's panel for Glue. */
+export type ControlTarget = { kind: 'effect'; track: string; effect: ControlStep } | { kind: 'wholeMix' };
 
 export interface ControlMatch {
   id: string;
@@ -67,11 +79,12 @@ export function controlMatches(query: string, song: Pick<Song, 'tracks' | 'whole
   if (words.length === 0) return [];
   const times = { bpm: song.bpm, beatsPerBar: song.beatsPerBar, beatUnit: beatUnitOf(song) };
   const out: ControlMatch[] = [];
-  for (const effect of EFFECT_STEPS) {
-    const label = wordsOf(STEP_LABEL[effect]);
-    const other = EFFECT_WORDS[effect].flatMap(wordsOf);
+  for (const { step, name: called, words: others } of CONTROLS) {
+    const label = wordsOf(called);
+    const other = others.flatMap(wordsOf);
     const isEffectWord = (w: string) => startsOne(w, label) || startsOne(w, other);
     for (const track of song.tracks) {
+      if (step === ROOM_STEP && !canHaveRoom(track)) continue;
       const name = wordsOf(track.name);
       const trackWords = words.filter((w) => !isEffectWord(w));
       const effectWords = words.filter(isEffectWord);
@@ -82,10 +95,10 @@ export function controlMatches(query: string, song: Pick<Song, 'tracks' | 'whole
       const tier = isPicked ? byName + 0.25 : named ? byName + 0.5 : 0.5 + byName / 10;
       const trackName = track.name.trim() || 'Track';
       out.push({
-        id: `control:${track.id}:${effect}`,
-        title: isPicked ? STEP_LABEL[effect] : `${STEP_LABEL[effect]} on ${trackName}`,
-        subtitle: effectSummary(track, effect, times),
-        target: { kind: 'effect', track: track.id, effect },
+        id: `control:${track.id}:${step}`,
+        title: isPicked ? called : `${called} on ${trackName}`,
+        subtitle: settingOf(track, step, times),
+        target: { kind: 'effect', track: track.id, effect: step },
         ...(isPicked ? { context: trackName } : {}),
         tier,
       });
@@ -104,7 +117,7 @@ export function controlMatches(query: string, song: Pick<Song, 'tracks' | 'whole
 /** An effect opened from Spotlight, kept to offer again (`Settings.recentControls`). */
 export interface RecentControl {
   track: string;
-  effect: EffectStep;
+  effect: ControlStep;
 }
 
 /** How many are kept, across every song's tracks. */
@@ -121,7 +134,7 @@ export function rememberControl(recent: readonly RecentControl[], control: Recen
 export function parseRecentControls(raw: unknown): RecentControl[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((r): r is RecentControl => !!r && typeof r === 'object' && typeof (r as RecentControl).track === 'string' && (EFFECT_STEPS as readonly string[]).includes((r as RecentControl).effect))
+    .filter((r): r is RecentControl => !!r && typeof r === 'object' && typeof (r as RecentControl).track === 'string' && CONTROLS.some((x) => x.step === (r as RecentControl).effect))
     .map(({ track, effect }) => ({ track, effect }))
     .slice(0, RECENT_CONTROLS_KEPT);
 }
@@ -135,5 +148,5 @@ export function recentControlMatches(song: Pick<Song, 'tracks' | 'bpm' | 'beatsP
   return recent
     .filter((r) => r.track === track.id)
     .slice(0, RECENT_CONTROLS_SHOWN)
-    .map((r) => ({ id: `control:${track.id}:${r.effect}`, title: STEP_LABEL[r.effect], subtitle: effectSummary(track, r.effect, times), target: { kind: 'effect', track: track.id, effect: r.effect }, context: trackName, tier: 0 }));
+    .map((r) => ({ id: `control:${track.id}:${r.effect}`, title: nameOf(r.effect), subtitle: settingOf(track, r.effect, times), target: { kind: 'effect', track: track.id, effect: r.effect }, context: trackName, tier: 0 }));
 }

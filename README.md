@@ -103,6 +103,12 @@ synth.
   before an amp plugin, say, or EQ after distortion). Each one hears what the one before it made. The
   ones that aren't used wait under Add an effect. On a phone they open under the track, and in a wide window they
   sit side by side in the drawer along the bottom. Drag the handle up to make either taller.
+- **Real room** on a track: put the phone in a stairwell, a bathroom, a glass jar or a piano, and Tinpan plays the
+  track out loud there, records what comes back and lines it up with it. Amount blends the two. Times through, up to
+  five, plays each recording back into the room, so the room takes over a little more every time; all of them are kept, to
+  move between while the song plays. Every room recorded for a track is kept too, under its own name. Moving, trimming or
+  splitting a clip doesn't mean recording it again. It comes before the track's other effects and never changes the recordings. It
+  takes as long as the track does, once for each time through, and the microphone hears whatever else is going on.
 - **Turn down under another track**: a track can go down a few dB while another one sounds and come
   back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
@@ -208,8 +214,8 @@ synth.
   refused with the reason.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
-  lines, effects, plugins, group and pitch correction (on or off, its key and Strength, or Speed and
-  Amount), with the song reverb, the song echo and the whole mix, but not the clips, Clean up or the
+  lines, effects, plugins, group, pitch correction (on or off, its key and Strength, or Speed and
+  Amount) and which room Real room plays through, with the song reverb, the song echo and the whole mix, but not the clips, Clean up or the
   notes changed with Edit notes, which stay with the track whichever version plays. A track whose pitch
   correction a switch changed is tuned again in the background, and the panel says "Tuning" until it's
   done. A version saved before versions kept pitch correction leaves it as it is, and says so. After a

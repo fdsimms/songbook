@@ -9,7 +9,8 @@
  * (`tests/mcp/mixGuide.test.ts`).
  */
 
-import { EFFECT_STEPS, STEP_LABEL, type EffectStep } from './effectOrder';
+import { EFFECT_STEPS, STEP_LABEL, type ControlStep, type EffectStep } from './effectOrder';
+import { REAL_ROOM, canHaveRoom } from './realRoom';
 import type { LayersTarget, PartTarget, SongPart } from './songSearch';
 import { listed } from './trackPanel';
 import type { Song } from './types';
@@ -127,6 +128,7 @@ export const GOALS: readonly GuideGoal[] = [
       { control: 'songReverb', how: 'Send several tracks to it so they share one room; the parts you want further back get more.' },
       { control: 'reverb', how: 'Set Wait before it starts to 20 to 50 ms: the vocal stays clear and still has a tail.' },
       { control: 'songEcho', how: 'An echo in time with the song adds space without washing things out.' },
+      { control: 'realRoom', how: 'Put the phone in a stairwell or a bathroom and record the part playing there. It sounds like that place because it is.' },
       { control: 'eq', how: 'Cutting a little treble on a part makes it sound further away.' },
     ],
     listen: 'Some parts in front, some behind; the vocal still clear.',
@@ -167,6 +169,7 @@ export const GOALS: readonly GuideGoal[] = [
       { control: 'saturation', how: 'For warm, tape-like grit: raise it until it starts to fuzz, then back off a little.' },
       { control: 'distortion', how: 'For more obvious dirt, on one part rather than everything.' },
       { control: 'bitcrusher', how: 'For the grainy sound of an old sampler: lower Crush or Sample rate a little at a time, and blend it in with Amount.' },
+      { control: 'realRoom', how: 'Record the part through a jar or a small room a few times. Each time through wears it down a little more.' },
     ],
     listen: 'The part still sits in the mix and the words are still clear. Lo-fi on every track at once usually sounds broken rather than vintage.',
   },
@@ -359,10 +362,13 @@ export function goalParts(query: string, song: Song, picked: string | null): Son
   const seen = new Set<string>();
   for (const t of goal.try) {
     const id = `goal:${goal.id}:${t.control}`;
-    const effect = t.control === 'lowCut' ? 'eq' : EFFECT_CONTROLS.includes(t.control) ? (t.control as EffectStep) : null;
+    const effect: ControlStep | null = t.control === 'lowCut' ? 'eq' : t.control === 'realRoom' ? 'room' : EFFECT_CONTROLS.includes(t.control) ? (t.control as EffectStep) : null;
+    // A group or a reference has no recordings of its own to play in a room.
+    if (effect === 'room' && track && !canHaveRoom(track)) continue;
     if (effect) {
-      const title = t.control === 'lowCut' ? 'Cut low rumble' : STEP_LABEL[effect];
-      const target: PartTarget = track ? { tab: 'layers', open: { kind: 'effect', track: track.id, effect } } : { search: STEP_LABEL[effect] };
+      const name = effect === 'room' ? REAL_ROOM : STEP_LABEL[effect];
+      const title = t.control === 'lowCut' ? 'Cut low rumble' : name;
+      const target: PartTarget = track ? { tab: 'layers', open: { kind: 'effect', track: track.id, effect } } : { search: name };
       parts.push({ id, kind: 'control', title, subtitle: t.how, target });
     } else if (MIX_ROWS[t.control]) {
       parts.push({ id, kind: 'panel', title: MIX_ROWS[t.control].title, subtitle: t.how, target: { tab: 'layers', open: MIX_ROWS[t.control].open } });

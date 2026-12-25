@@ -26,7 +26,7 @@ export function MixVersionsPanel({ song, change, disabled, onDone }: { song: Son
   const [naming, setNaming] = useState<string | null>(null);
   const help = useNoteHelp(
     'Mix versions',
-    "A version keeps every track's volume, left and right, mute, changes over the song, effects, plugins, group and pitch correction, with the song reverb, the song echo and the whole mix. It doesn't keep the recordings, where they sit, Clean up or the notes you changed with Edit notes. Tap a version to switch to it, while the song plays to compare them. Undo goes back to the mix you had.",
+    "A version keeps every track's volume, left and right, mute, changes over the song, effects, plugins, group, pitch correction and which room Real room plays through, with the song reverb, the song echo and the whole mix. It doesn't keep the recordings, where they sit, Clean up or the notes you changed with Edit notes. Tap a version to switch to it, while the song plays to compare them. Undo goes back to the mix you had.",
   );
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
@@ -102,6 +102,7 @@ function VersionRow({
   const saved = shortDateTime(v.savedAt);
   // Saved before versions kept pitch correction: switching to it leaves pitch correction as it is.
   const noTune = !v.keepsTune && song.tracks.some((t) => t.tune);
+  const noRoom = !v.keepsRoom && song.tracks.some((t) => t.room);
 
   function confirmDelete() {
     const remove = () => change((s) => deleteMixVersion(s, v.id, new Date()), { now: true });
@@ -125,6 +126,7 @@ function VersionRow({
           <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{v.name}</Text>
           {saved ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{`Saved ${saved}`}</Text> : null}
           {noTune ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Doesn't keep pitch correction</Text> : null}
+          {noRoom ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Doesn't keep Real room</Text> : null}
           {playing ? <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold }}>Playing now</Text> : null}
           {changed ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Changed since saved</Text> : null}
         </Pressable>

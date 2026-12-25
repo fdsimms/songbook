@@ -6,7 +6,7 @@ import { space } from '../theme';
 type Measured = Pick<React.ComponentRef<typeof View>, 'measureInWindow'>;
 
 /** Scrolls the panel something is in until it's in view; does nothing outside one. */
-const PanelViewContext = createContext<(it: Measured) => void>(() => undefined);
+const PanelViewContext = createContext<(it: Measured, above?: number) => void>(() => undefined);
 
 /** A panel's scroll (PanelDock.tsx) that can bring what opens in it into view. */
 export function usePanelScroll() {
@@ -14,10 +14,10 @@ export function usePanelScroll() {
   const frame = useRef<React.ComponentRef<typeof View>>(null);
   const y = useRef(0);
   const show = useMemo(
-    () => (it: Measured) =>
+    () => (it: Measured, above = 0) =>
       frame.current?.measureInWindow((_x, top, _w, height) =>
         it.measureInWindow((_ix, itTop, _iw, itHeight) => {
-          const by = scrollToShow({ top: itTop - top, height: itHeight }, height, space.lg);
+          const by = scrollToShow({ top: itTop - top - above, height: itHeight + above }, height, space.lg);
           if (by !== 0) scroll.current?.scrollTo({ y: Math.max(0, y.current + by), animated: true });
         }),
       ),
@@ -28,12 +28,12 @@ export function usePanelScroll() {
 
 export const PanelViewProvider = PanelViewContext.Provider;
 
-/** Settings that open under what was tapped, brought into view as they do: they'd otherwise open past the panel's end with nothing to say so. */
-export function OpensInView({ children }: { children: React.ReactNode }) {
+/** Settings that open under what was tapped, brought into view as they do, with `above` points of what's over them: they'd otherwise open past the panel's end with nothing to say so. */
+export function OpensInView({ above, children }: { above?: number; children: React.ReactNode }) {
   const show = useContext(PanelViewContext);
   const ref = useRef<React.ComponentRef<typeof View>>(null);
   return (
-    <View ref={ref} onLayout={() => ref.current && show(ref.current)}>
+    <View ref={ref} onLayout={() => ref.current && show(ref.current, above)}>
       {children}
     </View>
   );

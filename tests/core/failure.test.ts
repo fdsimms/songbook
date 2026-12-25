@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorDetail, errorReport, failureText, stoppedMessage, fixedInSettingsApp, IN_SETTINGS_APP, unreadFilesText, unreadSongText } from '../../src/core/failure';
+import { errorDetail, errorReport, failureText, stoppedBecause, stoppedMessage, fixedInSettingsApp, IN_SETTINGS_APP, unreadFilesText, unreadSongText } from '../../src/core/failure';
 
 describe('errorDetail', () => {
   it("cuts an Expo native error down to its last cause", () => {
@@ -91,5 +91,11 @@ describe('unreadFilesText', () => {
   it('says how many, one or several', () => {
     expect(unreadFilesText(1, 'song')).toBe("1 song is still downloading from iCloud, or couldn't be read.");
     expect(unreadFilesText(2, 'saved sound')).toBe("2 saved sounds are still downloading from iCloud, or couldn't be read.");
+  });
+});
+
+describe('stoppedBecause', () => {
+  it('ends a sentence of its own', () => {
+    expect(stoppedBecause('taken')).toBe('something else in Tinpan started playing or recording');
   });
 });

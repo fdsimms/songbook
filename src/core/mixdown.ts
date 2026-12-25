@@ -5,7 +5,7 @@ import { effectOrderOf } from './effectOrder';
 import { fromDb, integratedLoudness, toDb } from './loudness';
 import { newId } from './id';
 import { exportFileName, sideBySideTitle } from './song';
-import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
+import { mixLength, mixOf, recordedSchedule, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
 import { echoSendLineOf, panLineOf, sendLineOf } from './lines';
 import { echoSendOf, songEchoOf } from './songEcho';
@@ -246,17 +246,17 @@ export interface StemPlan {
  * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix, and the
  * whole mix's EQ and Width (not its Glue or Saturation: src/core/wholeMix.ts `WholeMixUse`); a track in a group plays through
  * the group's volume and effects, as in the mix. As recorded, each is without volume, pan, effects,
- * plugins, groups, clean up or pitch correction.
+ * plugins, groups, clean up, pitch correction or Real room.
  */
 export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemRender, levels: Levels): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
   const chosen = stemChoices(song).filter((t) => trackIds.includes(t.id));
   if (chosen.length === 0) return null;
-  // As recorded is without clean up and pitch correction too: each track plays its takes' own files.
-  const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => ({ ...t, ...(t.tune ? { tune: { ...t.tune, on: false } } : {}), ...(t.clean ? { clean: { ...t.clean, on: false } } : {}), effects: undefined })) });
+  // As recorded is without clean up, pitch correction and Real room too: each track plays its takes' own files.
+  const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => ({ ...t, ...(t.tune ? { tune: { ...t.tune, on: false } } : {}), ...(t.clean ? { clean: { ...t.clean, on: false } } : {}), ...(t.room ? { room: { ...t.room, on: false } } : {}), effects: undefined })) });
   // As long as the longest of the stems picked, with what rings on after it; tracks not picked add nothing.
   let length = 0;
   // Dips from the whole song: a track turned down under one that isn't a stem still is, so the stems add up to the mix.
-  const lines = sound === 'mix' ? trackLines(song, schedule, levels) : {};
+  const lines = sound === 'mix' ? trackLines(song, recordedSchedule(song), levels) : {};
   const tailOf = (t: Track) => (sound === 'mix' ? effectsTail(t, t.volume, song.bpm, songReverbOf(song), songEchoOf(song)) : 0);
   const entryOf = (t: Track, into: string): MixEntry =>
     sound === 'mix'
@@ -265,14 +265,15 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemRe
   const stems = chosen.map((t, i): StemPlan => {
     const tracks = stemTracks(song, t);
     const group = t.isGroup ? t : groupOf(song.tracks, t);
-    const last = tracks.reduce((m, x) => x.clips.reduce((n, c) => Math.max(n, c.start + c.length), m), 0);
+    const ids = new Set(tracks.map((x) => x.id));
+    const plays = schedule.filter((c) => ids.has(c.trackId));
+    const last = plays.reduce((m, c) => Math.max(m, c.start + c.length), 0);
     // A track's effects, then its group's: their tails add up (`effectsTail`).
     const groupTail = sound === 'mix' && group ? tailOf(group) : 0;
     for (const x of tracks) length = Math.max(length, last + tailOf(x) + groupTail);
     const mix = tracks.map((x) => entryOf(x, sound === 'mix' && group ? group.id : ''));
     if (sound === 'mix' && group) mix.push(entryOf(group, ''));
-    const ids = new Set(tracks.map((x) => x.id));
-    return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => ids.has(c.trackId)), mix };
+    return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: plays, mix };
   });
   return { stems, length, songReverb: sound === 'mix' ? nativeSongReverb(song) : NO_SONG_REVERB, wholeMix: sound === 'mix' ? nativeWholeMix(song, 'stems') : NO_WHOLE_MIX };
 }
@@ -328,7 +329,7 @@ export function mergePlan(song: Song, trackIds: readonly string[], levels: Level
   const length = mixLength(alone);
   if (length <= 0) return null;
   // Dips from the whole song, in song time like every volume line: the track it's turned down under may not be merged.
-  const lines = trackLines(song, scheduleOf(song), levels);
+  const lines = trackLines(song, recordedSchedule(song), levels);
   const mix = mixOf(alone, levels).map((e) => ({ ...e, volumeLine: lines[e.trackId] ?? [] }));
   return { schedule: scheduleOf(alone), mix, start, length, songReverb: nativeSongReverb(alone) };
 }
