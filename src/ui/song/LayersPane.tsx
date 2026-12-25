@@ -962,7 +962,7 @@ export function LayersPane({
             </ClipStrip>
           ) : picking ? (
             <ClipsStrip ids={picking} change={change} lines={settings.linesFollowClips} onPicked={setPicked} onDone={() => setSelection(null)} onCopy={() => void copy(picking)} disabled={recording} iconsOnly={!words}>
-              <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={recording} />
+              <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={recording} iconOnly={!words} />
             </ClipsStrip>
           ) : (
           <View onLayout={sizeBar} style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
@@ -1005,7 +1005,7 @@ export function LayersPane({
               <Button title="Add audio track" icon="plus" small disabled={recording} onPress={addPlainTrack} />
             )}
             {chrome.oneRowToolbar || !grouping.offered ? null : <Button title="Group tracks" icon="square.stack.3d.up" small disabled={recording} onPress={grouping.open} />}
-            {mixing ? null : <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={recording} />}
+            {mixing ? null : <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={recording} iconOnly={!words} />}
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
@@ -1093,7 +1093,8 @@ export function LayersPane({
                 onPress={toggleNarrow}
               />
             )}
-            {words ? trailing : <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{trailing}</View>}
+            {/* Nothing goes here on a phone, not even an empty box: the row's gap before it would start a second row where the icons just fit. */}
+            {words ? trailing : null}
           </View>
           )}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>

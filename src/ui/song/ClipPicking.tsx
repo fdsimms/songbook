@@ -68,8 +68,10 @@ export async function pasteFromBoard(change: Change, storage: Storage | null, so
 /**
  * "Paste 3 clips", while the clipboard holds clips this song can take; nothing otherwise (ones whose
  * recordings have gone, or another song's where there's no songs folder to copy them through, as in the web preview).
+ * With `iconOnly` it's a round icon like the rest of a phone's toolbar: its words would take a second row on a narrow one,
+ * and the timeline would move as a clip is opened. "3 clips copied" has said how many by then, and VoiceOver still does.
  */
-export function PasteButton({ song, storage, board, onto, at, change, lines, onPicked, disabled }: { song: Song; storage: Storage | null; board: ClipBoard | null; onto: string | null; at: number; change: Change; lines: boolean; onPicked: (ids: string[]) => void; disabled: boolean }) {
+export function PasteButton({ song, storage, board, onto, at, change, lines, onPicked, disabled, iconOnly }: { song: Song; storage: Storage | null; board: ClipBoard | null; onto: string | null; at: number; change: Change; lines: boolean; onPicked: (ids: string[]) => void; disabled: boolean; iconOnly: boolean }) {
   const pasting = usePasting();
   const count = board ? pasteCount(song, board, onto) : 0;
   if (!board || count === 0 || (!storage && board.songId !== song.id)) return null;
@@ -77,7 +79,7 @@ export function PasteButton({ song, storage, board, onto, at, change, lines, onP
   const what = count === 1 ? 'the clip' : `the ${count} clips`;
   return (
     <Button
-      title={count === 1 ? 'Paste 1 clip' : `Paste ${count} clips`}
+      title={iconOnly ? undefined : count === 1 ? 'Paste 1 clip' : `Paste ${count} clips`}
       icon="doc.on.clipboard"
       small
       busy={pasting}
