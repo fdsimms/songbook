@@ -37,6 +37,8 @@ export interface Handoff {
   /** False once paused from the lock screen: `at` is where it was paused. */
   playing: boolean;
   at: number;
+  /** It played to its end and is held at its start (`at`): the lock screen can play it again, and the bar doesn't show it. */
+  ended: boolean;
 }
 
 let carried: { key: string; hand(): Handoff } | null = null;
@@ -56,7 +58,7 @@ export function carryOn(handoff: Handoff): void {
     showNowPlaying(
       owner,
       controls,
-      nowPlayingOf({ source: h.source, what: h.what, label: h.one?.label, at: h.at, length: length(), speed: playbackSpeed(h.practice, h.what.kind).rate, playing: h.playing, carried: true }),
+      nowPlayingOf({ source: h.source, what: h.what, label: h.one?.label, at: h.at, length: length(), speed: playbackSpeed(h.practice, h.what.kind).rate, playing: h.playing, bar: !h.ended }),
     );
 
   const end = () => {
@@ -81,9 +83,9 @@ export function carryOn(handoff: Handoff): void {
     timer = setInterval(() => {
       const p = engine.position();
       if (playbackOver(h.what, p, length())) {
-        // Held paused at the start, so the lock screen's Play starts it again.
+        // Held paused at the start, so the lock screen's Play starts it again. The bar goes: it's over.
         stopFollowing();
-        h = { ...h, playing: false, at: restartAt(h.what) };
+        h = { ...h, playing: false, at: restartAt(h.what), ended: true };
         void stopEngine();
         show();
         return;
@@ -112,7 +114,7 @@ export function carryOn(handoff: Handoff): void {
       else if (h.what.kind === 'song' && h.song) at = await startSong(engine, owner, { ...h, song: heardAlone(h.song, h.what.alone) }, from, h.what.loop, resume);
       else return end();
       if (done) return;
-      h = { ...h, playing: true, at };
+      h = { ...h, playing: true, at, ended: false };
       show();
       follow();
     } catch {
@@ -155,7 +157,7 @@ export function carryOn(handoff: Handoff): void {
         updateNowPlaying(owner, { at }, true);
         return;
       }
-      h = { ...h, what, at: to };
+      h = { ...h, what, at: to, ended: false };
       show();
     },
     stop: async () => {

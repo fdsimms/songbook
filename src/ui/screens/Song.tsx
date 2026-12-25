@@ -1,5 +1,5 @@
 import { Stack, useIsFocused, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, useWindowDimensions, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
@@ -51,6 +51,7 @@ import { useSaidRecording } from '../song/useSaidRecording';
 import { SongDetailsContext, SongDetailsSheet, SongSummary, type DetailsAt } from '../song/SongDetails';
 import { useShareSong } from '../song/ShareSong';
 import { songToastLift } from '../Toast';
+import { NO_OTHER_PLAYING, OtherPlayingContext, OtherPlayingLine, useOtherPlayingLift } from '../OtherPlayingLine';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -68,6 +69,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const { split, slimBand, lyricsBeside } = useSongLayout();
   const win = useWindowDimensions();
   const chrome = useTracksChrome();
+  const otherLift = useOtherPlayingLift(useContext(OtherPlayingContext));
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, unread, saveError, saves, arrived, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
@@ -284,7 +286,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError ?? (merged ? `"${merged}" was merged into this song.` : null);
   // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
-  const toastBottom = insets.bottom + songToastLift(split);
+  const toastBottom = insets.bottom + songToastLift(split) + otherLift;
   const toasts = (
     <>
       <HeardToasts songId={song.id} transport={transport} inLane={tab === 'layers' && heardLane} bottom={toastBottom} step={lastStep?.n} undoTop={next.top} disabled={locked} onKeep={() => void transport.listening.keep(armedTrack?.id ?? null)} onUndo={undo} />
@@ -397,6 +399,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             {settings.deskLyrics ? <DeskDivider pane="lyrics" width={widths.lyrics.size} range={widths.lyrics.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: null } })} /> : null}
             {deskReports.inspectorShown ? <DeskDivider pane="inspector" bottom={deskReports.drawerHeight} width={widths.inspector.size} range={widths.inspector.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: null } })} /> : null}
           </View>
+          <OtherPlayingLine background={c.surface} />
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
             <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} />
           </View>
@@ -436,7 +439,10 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
         ) : lyricsBeside ? (
           <View style={{ flex: 1, flexDirection: 'row' }}>
             <View style={{ flex: 1, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
-            <View style={{ flex: 1, paddingTop: space.sm }}>{recordingSide('takes')}</View>
+            {/* What else is playing shows once, over the transport under both. */}
+            <OtherPlayingContext.Provider value={NO_OTHER_PLAYING}>
+              <View style={{ flex: 1, paddingTop: space.sm }}>{recordingSide('takes')}</View>
+            </OtherPlayingContext.Provider>
           </View>
         ) : (
           lyrics

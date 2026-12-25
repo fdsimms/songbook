@@ -54,7 +54,8 @@ export async function playSound(s: Sound): Promise<void> {
   const engine = SongAudio;
   if (!engine) throw new Error(NO_ENGINE);
   const mine = ++latest;
-  const key = JSON.stringify(s);
+  // By what's heard: the same sound may light something as it plays, or not (`Sound.parts`).
+  const key = JSON.stringify([s.tones, s.duration]);
   let file = made.get(key);
   if (!file) {
     const samples = await render(s);

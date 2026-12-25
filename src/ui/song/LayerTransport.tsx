@@ -12,6 +12,7 @@ import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
 import type { KeysRecorder } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
+import { OtherPlayingLine } from '../OtherPlayingLine';
 import { MeterBar, OverNotice } from './LayerMeters';
 import { ListeningMark } from './HeardClip';
 import { MarkPad } from './MarkPad';
@@ -182,6 +183,8 @@ export function LayerTransport({
     </View>
   );
   return (
+    <>
+    <OtherPlayingLine background={c.player} />
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.player, paddingHorizontal: tight ? space.md : space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
       {recording ? <MarkPad transport={transport} /> : null}
       {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. A narrower one sets them closer still (`tightTransport`). */}
@@ -243,5 +246,6 @@ export function LayerTransport({
       {oneRow ? null : scrubLine}
       {mixLevel?.wentOver ? <OverNotice song={song} change={change} loudestId={mixLevel.loudestId} /> : null}
     </View>
+    </>
   );
 }
