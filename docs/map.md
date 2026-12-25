@@ -161,6 +161,8 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - Shape: the syllables of the line to match as blocks, as they were sung or tapped, how the line being written fills them, the bars to loop and the ball over them (lineShape.ts)
 - Sounds: which words of a section share a vowel or rhyme, and the color each sound gets (soundMarks.ts)
 - Deal: which lines from Scraps fit after the one being written, and dealing three of them (scrapDeal.ts)
+- Cut up: which two lines are taken apart, their words, and the line made from them (cutUp.ts)
+- writing without stopping: the times offered, what the page keeps when something is deleted, and the lines to pick from (nonstop.ts)
 - which shortcut a key goes to (keys.ts)
 - Atom's text shortcuts: several selections at once (⌘D), typing at all of them, moving, copying and joining lines (textEdit.ts), and undo inside a text box while it has the cursor (textHistory.ts)
 - "Record an idea" requests (requests.ts)
@@ -294,7 +296,7 @@ Pure TypeScript, tested.
   - RhymePanel
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - WriteButton (Write, floating over the lyrics, which opens FocusWriting) and LoopButton (plays the section being written, at the top of it)
-  - ToolsBar (Tools in FocusWriting: a tile for each writing tool, and the look-ups) with ToolParts (what every tool is built from), ShapeBar (Shape, its ball and the pad a rhythm is tapped on), SoundsBar and DealPanel
+  - ToolsBar (Tools in FocusWriting: a tile for each writing tool, and the look-ups) with ToolParts (what every tool is built from), ShapeBar (Shape, its ball and the pad a rhythm is tapped on), SoundsBar, DealPanel and CutUpPanel
   - ScrapsPanel (the Scraps beside the lyrics)
   - ScrapPlay (an open scrap's How it's played: tuning, capo, key, tempo, a note and its chords) with ScrapChordSheet (writing a chord by typing its frets or tapping a fretboard)
   - ChordSheet
@@ -402,6 +404,7 @@ Pure TypeScript, tested.
 - ScrapFace.tsx (a scrap as a block in its own color: Scraps and the lyrics' Scraps panel)
 - ScrapBlock.tsx (a scrap in Scraps, opened to change, share or delete it)
 - ScrapComposer.tsx (writing or recording a new scrap, above the list)
+- NonstopPage.tsx (writing without stopping: the times, the page with its clock, and picking the lines for Scraps; from Scraps and Focus writing's Timer)
 - ScrapFilters.tsx (All, Lyrics, Music and each tag above the scraps)
 - RecordingBar.tsx (the wide Record button along the bottom, and the time and level while it records: Takes and Scraps)
 - FloatingPanel.tsx (PanelSheet: a sheet that floats over the song screen in a roomy window, dragged by its header and resized by its corner, and a page sheet elsewhere; the Notes editor uses it)

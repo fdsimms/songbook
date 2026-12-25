@@ -34,21 +34,21 @@ export function SlashMenu({ slash, onPick }: { slash: Slash; onPick: (name: Slas
       style={{ position: 'absolute', left: space.md, right: space.md, bottom: space.sm, maxHeight: '96%', backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, padding: space.xs }}
     >
       <ScrollView keyboardShouldPersistTaps="always" style={{ flexGrow: 0, flexShrink: 1 }}>
-      {slash.matches.map((m, i) => (
-        <Pressable
-          key={m.name}
-          accessibilityRole="menuitem"
-          accessibilityLabel={`${m.name}, ${m.hint}`}
-          onPress={() => {
-            tap();
-            onPick(m.name);
-          }}
-          style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' })}
-        >
-          <Text style={{ width: 68, color: i === 0 ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>/{m.name}</Text>
-          <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{m.hint}</Text>
-        </Pressable>
-      ))}
+        {slash.matches.map((m, i) => (
+          <Pressable
+            key={m.name}
+            accessibilityRole="menuitem"
+            accessibilityLabel={`${m.name}, ${m.hint}`}
+            onPress={() => {
+              tap();
+              onPick(m.name);
+            }}
+            style={pressDim({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' })}
+          >
+            <Text style={{ width: 68, color: i === 0 ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>/{m.name}</Text>
+            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{m.hint}</Text>
+          </Pressable>
+        ))}
       </ScrollView>
       <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xs }}>Return runs the first one.</Text>
     </View>

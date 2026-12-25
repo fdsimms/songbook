@@ -9,7 +9,7 @@ describe('slashAt', () => {
     const lyrics = `${verse}/`;
     const s = slashAt(lyrics, lyrics.length)!;
     expect(s.query).toBe('');
-    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used', 'note', 'shape', 'sounds', 'deal']);
+    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used', 'note', 'shape', 'sounds', 'deal', 'cut', 'timer']);
     expect([s.start, s.end]).toEqual([verse.length, verse.length + 1]);
   });
 

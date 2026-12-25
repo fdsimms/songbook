@@ -374,6 +374,10 @@ synth.
   - **Sounds** colors the words of each section that share a vowel, and which of those rhyme.
   - **Deal** picks three lines from Scraps that rhyme with the line you just wrote, or are as long. Hold
     on to one and deal again.
+  - **Cut up** takes the line you're on and the one above it apart into words, with a scrap's words too if
+    you like, to put together another way. What you make is kept as another version of the line.
+  - **Timer** is an empty page for 3, 5 or 10 minutes, where delete doesn't work until the time is up. Then
+    you pick the lines to put in Scraps. It's on the Scraps screen too, as Write without stopping.
 - **Versions of the lyrics**: History, under the lyrics, keeps a copy of them each day they change,
   and saves them under a name when asked ("Before rewriting verse 2"); a saved version stays until
   it's deleted. Any two versions can be compared line by line, and an earlier one restored (Undo

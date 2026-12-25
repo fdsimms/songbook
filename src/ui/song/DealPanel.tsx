@@ -44,6 +44,15 @@ export function DealPanel({ song, cursor, onPut, onClose }: { song: Pick<Song, '
           <CloseTool onPress={onClose} />
         </ToolHeader>
       }
+      footer={
+        empty || !loaded ? null : (
+          <ToolButtons>
+            <Button title="Deal again" kind="primary" disabled={more === 0} onPress={() => setHand((h) => deal(h, fits, Math.random))} />
+            {to.word ? <Chip title="Rhymes" on={only.rhymes} onPress={() => setOnly({ ...only, rhymes: !only.rhymes })} /> : null}
+            {to.syllables > 0 ? <Chip title="Same length" on={only.sameLength} onPress={() => setOnly({ ...only, sameLength: !only.sameLength })} /> : null}
+          </ToolButtons>
+        )
+      }
     >
       {!loaded ? <Loading label="Reading your scraps" /> : null}
       {cards.length > 0 ? (
@@ -69,13 +78,6 @@ export function DealPanel({ song, cursor, onPut, onClose }: { song: Pick<Song, '
       ) : null}
       {loaded ? <ToolNote>{note}</ToolNote> : null}
       {loaded && unreadable > 0 ? <ToolNote>{unreadFilesText(unreadable, 'scrap')}</ToolNote> : null}
-      {empty || !loaded ? null : (
-        <ToolButtons>
-          <Button title="Deal again" kind="primary" disabled={more === 0} onPress={() => setHand((h) => deal(h, fits, Math.random))} />
-          {to.word ? <Chip title="Rhymes" on={only.rhymes} onPress={() => setOnly({ ...only, rhymes: !only.rhymes })} /> : null}
-          {to.syllables > 0 ? <Chip title="Same length" on={only.sameLength} onPress={() => setOnly({ ...only, sameLength: !only.sameLength })} /> : null}
-        </ToolButtons>
-      )}
     </ToolPanel>
   );
 }

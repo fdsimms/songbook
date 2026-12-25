@@ -1,6 +1,6 @@
 import type { SFSymbol } from 'expo-symbols';
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SLASH_COMMANDS, TOOLS, type LookUpName, type SlashName, type ToolName } from '../../core/slash';
 import { Icon, pressDim, tap } from '../kit';
 import { useHover } from '../useHover';
@@ -12,7 +12,12 @@ export const TOOL_LOOK: Record<ToolName, { title: string; icon: SFSymbol; fallba
   shape: { title: 'Shape', icon: 'square.grid.3x1.below.line.grid.1x2', fallback: '▂', color: trackColors.block[4] },
   sounds: { title: 'Sounds', icon: 'waveform', fallback: '∿', color: trackColors.block[1] },
   deal: { title: 'Deal', icon: 'rectangle.stack', fallback: '▤', color: trackColors.block[0] },
+  cut: { title: 'Cut up', icon: 'scissors', fallback: '✂', color: trackColors.block[2] },
+  timer: { title: 'Timer', icon: 'timer', fallback: '◷', color: trackColors.block[3] },
 };
+
+/** Room for a tile's name at the usual text size: all five fit across the narrowest phone, and with larger text they go onto a second row. */
+const LEAST_TILE = 52;
 
 const LOOK_UPS: Record<LookUpName, string> = { rhymes: 'Rhymes', count: 'Syllables', scheme: 'Rhyme scheme', stress: 'Stress', used: 'Used in songs', note: 'Note' };
 
@@ -26,7 +31,7 @@ export function ToolsBar({ on, onPick, onClose }: { on: readonly ToolName[]; onP
       <ToolHeader title="Tools">
         <CloseTool onPress={onClose} />
       </ToolHeader>
-      <View style={{ flexDirection: 'row', gap: space.xsm }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
         {TOOLS.map((name) => (
           <Tile key={name} name={name} on={on.includes(name)} onPress={() => onPick(name)} />
         ))}
@@ -54,6 +59,7 @@ export function ToolsBar({ on, onPick, onClose }: { on: readonly ToolName[]; onP
 function Tile({ name, on, onPress }: { name: ToolName; on: boolean; onPress: () => void }) {
   const c = useColors();
   const hover = useHover();
+  const { fontScale } = useWindowDimensions();
   const { title, icon, fallback, color } = TOOL_LOOK[name];
   return (
     <Pressable
@@ -67,7 +73,8 @@ function Tile({ name, on, onPress }: { name: ToolName; on: boolean; onPress: () 
         onPress();
       }}
       style={({ pressed }) => ({
-        flex: 1,
+        flexGrow: 1,
+        flexBasis: LEAST_TILE * fontScale,
         minHeight: 62,
         alignItems: 'center',
         justifyContent: 'center',

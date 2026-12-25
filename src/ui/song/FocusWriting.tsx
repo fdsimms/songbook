@@ -3,7 +3,7 @@ import { InputAccessoryView, KeyboardAvoidingView, Modal, Platform, Text, TextIn
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { writtenLines } from '../../core/focus';
 import { caretPlace } from '../../core/caretPlace';
-import { shapeFor, type LineShape } from '../../core/lineShape';
+import type { LineShape } from '../../core/lineShape';
 import { putCard, type DealCard } from '../../core/scrapDeal';
 import { commandWord, gutters, isTool, lineAbove, replaceWord, slashAt, slashSubmitted, untypedSlash, withNote, withoutSlash, type Slash, type SlashName, type ToolName } from '../../core/slash';
 import { editSong } from '../../core/song';
@@ -13,6 +13,8 @@ import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
 import { LyricsFont } from '../AppFont';
 import { Chip, Notice } from '../kit';
+import { NonstopPage } from '../NonstopPage';
+import { CutUpPanel } from './CutUpPanel';
 import { DealPanel } from './DealPanel';
 import { LoopButton } from './LoopButton';
 import { LyricsTokens } from './SectionTokens';
@@ -22,15 +24,14 @@ import { SlashMenu, SlashResult, type SlashRun } from './SlashBar';
 import { ShapeBar, TapPanel } from './ShapeBar';
 import { SoundsBar } from './SoundsBar';
 import { ToolsBar, ToolsButton } from './ToolsBar';
-import { lyricSize, size, space, useColors, weight } from '../theme';
+import { pageSize, size, space, useColors, weight } from '../theme';
 
 const FOCUS_BAR_ID = 'focus-edit-bar';
-const FONT = lyricSize + 2;
 
 /** What's in place of the bar: a tool, the list of them, or where Shape's rhythm is tapped. */
 type OpenTool = ToolName | 'menu' | 'tap';
 /** The ones that are only tapped, which take the keyboard's place (`ToolPanel`); the others sit over it. */
-const PANELS: readonly OpenTool[] = ['deal', 'tap'];
+const PANELS: readonly OpenTool[] = ['deal', 'cut', 'tap'];
 
 /**
  * Focus writing: the lyrics on a bare page, full screen, with the chord and section bar over the keyboard and the line
@@ -101,15 +102,17 @@ export function FocusWriting({
   const panel = tool !== null && PANELS.includes(tool) ? tool : null;
   // The rhythm tapped in Shape, which every line is matched to until it's let go.
   const [tapped, setTapped] = useState<LineShape | null>(null);
+  // How many lines Timer put in Scraps, said until it's dismissed.
+  const [kept, setKept] = useState(0);
   // The rhyme last put in the lyrics, so the next one replaces it.
   const [inserted, setInserted] = useState('');
   const slash = slashAt(lyrics, cursor);
   const sounds = useMemo(() => (open && settings.focusSounds ? soundMarks(lyrics) : null), [open, settings.focusSounds, lyrics]);
   // The one sound picked in Sounds, until none of the section's words have it.
   const [soundPicked, setSoundPicked] = useState<string | null>(null);
-  const families = sounds?.familiesAt(lyrics.slice(0, cursor).split('\n').length - 1) ?? [];
+  const families = sounds?.familiesAt(caretPlace(lyrics, cursor).index) ?? [];
   const onlySound = families.some((f) => f.sound === soundPicked) ? soundPicked : null;
-  const page = { fontSize: FONT, lineHeight: FONT * 1.6, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xxl };
+  const page = { fontSize: pageSize, lineHeight: pageSize * 1.6, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xxl };
   const margin = gutters(lyrics, song.rhymeOverrides ?? [], { count: ran?.name === 'count', scheme: ran?.name === 'scheme' });
   const showMargin = ran?.name === 'count' || ran?.name === 'scheme';
 
@@ -118,8 +121,8 @@ export function FocusWriting({
     setTool(name);
     if (name === 'sounds') void updateSettings({ focusSounds: true });
     // The panel goes where the keyboard was. A Mac has no keyboard to put away, so the caret stays there to type on.
-    if (!PANELS.includes(name)) input.current?.focus();
-    else if (barOnKeyboard) input.current?.blur();
+    if (name === 'timer' || (PANELS.includes(name) && barOnKeyboard)) input.current?.blur();
+    else if (!PANELS.includes(name)) input.current?.focus();
   };
   const closeTool = () => {
     setTool(null);
@@ -175,6 +178,7 @@ export function FocusWriting({
   ) : null;
   const close = () => {
     setTool(null);
+    setKept(0);
     onClose();
   };
   const closeSounds = () => {
@@ -186,7 +190,7 @@ export function FocusWriting({
     (tool === 'menu' ? (
       <ToolsBar on={sounds ? ['sounds'] : []} onPick={(name) => runSlash(untypedSlash(lyrics, cursor), name)} onClose={closeTool} />
     ) : tool === 'shape' ? (
-      <ShapeBar song={song} found={shapeFor(song, cursor)} raw={caretPlace(lyrics, cursor).raw} tapped={tapped} transport={transport} onTap={() => openTool('tap')} onUntap={() => setTapped(null)} onClose={closeTool} />
+      <ShapeBar song={song} cursor={cursor} tapped={tapped} transport={transport} onTap={() => openTool('tap')} onUntap={() => setTapped(null)} onClose={closeTool} />
     ) : tool === 'sounds' ? (
       <SoundsBar families={families} only={onlySound} onOnly={setSoundPicked} onOff={closeSounds} onClose={closeTool} />
     ) : (
@@ -196,7 +200,10 @@ export function FocusWriting({
       </View>
     ));
   return (
-    <Modal visible={open} presentationStyle="fullScreen" animationType="fade" onRequestClose={close}>
+    <Modal visible={open} presentationStyle="fullScreen" animationType="fade" onRequestClose={() => {
+        // What's written against the clock isn't kept anywhere until its lines are picked.
+        if (tool !== 'timer') close();
+      }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
           <Chip title="Spotlight" icon="scope" fallback="◎" on={settings.focusSpotlight} onPress={() => void updateSettings({ focusSpotlight: !settings.focusSpotlight })} />
@@ -206,6 +213,7 @@ export function FocusWriting({
           <HeaderButton icon="checkmark" label="Done" onPress={close} fallback="✓" />
         </View>
         {transport.message ? <Notice text={transport.message} onDismiss={transport.clearMessage} style={{ marginHorizontal: space.lg, marginBottom: space.sm }} /> : null}
+        {kept > 0 ? <Notice done text={`${kept} ${kept === 1 ? 'line is' : 'lines are'} in Scraps.`} onDismiss={() => setKept(0)} style={{ marginHorizontal: space.lg, marginBottom: space.sm }} /> : null}
         <LyricsFont>
           <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', overflow: 'hidden' }}>
             <TextInput
@@ -231,7 +239,7 @@ export function FocusWriting({
               autoCorrect={false}
               style={[page, { flex: 1, color: 'transparent', backgroundColor: 'transparent', textAlignVertical: 'top' }]}
             />
-            <LyricsTokens lyrics={lyrics} caret={cursor} marks={editing.marks} sounds={sounds ? { lines: sounds.lines, only: onlySound } : undefined} dim={settings.focusSpotlight} scrollY={scrollY} pad={{ left: space.xl, right: space.xl, top: space.md }} text={{ fontSize: FONT, lineHeight: FONT * 1.6 }} />
+            <LyricsTokens lyrics={lyrics} caret={cursor} marks={editing.marks} sounds={sounds ? { lines: sounds.lines, only: onlySound } : undefined} dim={settings.focusSpotlight} scrollY={scrollY} pad={{ left: space.xl, right: space.xl, top: space.md }} text={{ fontSize: pageSize, lineHeight: pageSize * 1.6 }} />
             {showMargin ? (
               <View
                 pointerEvents="none"
@@ -260,6 +268,7 @@ export function FocusWriting({
           </View>
         )}
         {panel === 'deal' ? <DealPanel song={song} cursor={cursor} onPut={putDealt} onClose={closeTool} /> : null}
+        {panel === 'cut' ? <CutUpPanel song={song} cursor={cursor} change={change} onClose={closeTool} /> : null}
         {panel === 'tap' ? (
           <TapPanel
             onDone={(shape) => {
@@ -271,11 +280,22 @@ export function FocusWriting({
         ) : null}
         {barOnKeyboard ? <InputAccessoryView nativeID={FOCUS_BAR_ID}>{bar}</InputAccessoryView> : panel ? null : bar}
       </KeyboardAvoidingView>
+      {/* Over the page and not in its place, so the caret is where it was left when the time is up. */}
+      {tool === 'timer' ? (
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
+          <NonstopPage
+            onClose={(lines) => {
+              setKept(lines);
+              closeTool();
+            }}
+          />
+        </View>
+      ) : null}
     </Modal>
   );
 }
 
 /** A number or letter in the margin of a line: as high as the line's first row, in the page's own padding. */
 function marginText(color: string) {
-  return { position: 'absolute', top: 0, width: space.xl, textAlign: 'center', color, fontSize: size.body, fontWeight: weight.semibold, lineHeight: FONT * 1.6 } as const;
+  return { position: 'absolute', top: 0, width: space.xl, textAlign: 'center', color, fontSize: size.body, fontWeight: weight.semibold, lineHeight: pageSize * 1.6 } as const;
 }

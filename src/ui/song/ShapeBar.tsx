@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { partName } from '../../core/caretPlace';
-import { LINE_LOOP, TAPPED_AFTER_MS, ballOver, fillShape, lineLoop, shapeSound, tappedShape, withTap, type LineShape, type ShapeFor } from '../../core/lineShape';
+import { caretPlace, partName } from '../../core/caretPlace';
+import { LINE_LOOP, TAPPED_AFTER_MS, ballOver, fillShape, lineLoop, shapeFor, shapeSound, tappedShape, withTap, type LineShape } from '../../core/lineShape';
 import type { Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { useEarSound } from '../ear/useEarSound';
@@ -22,7 +22,10 @@ const HOP = 14;
  * the caret's line is typed. Play goes round the bars it was sung in, with a ball on the syllable being sung, and on
  * to the next line's as the caret moves to it. A rhythm tapped in (`TapPanel`) takes the line's place until it's let go.
  */
-export function ShapeBar({ song, found, raw, tapped, transport, onTap, onUntap, onClose }: { song: Song; found: ShapeFor; /** The caret's line, as written. */ raw: string; tapped: LineShape | null; transport: Transport; onTap: () => void; onUntap: () => void; onClose: () => void }) {
+export function ShapeBar({ song, cursor, tapped, transport, onTap, onUntap, onClose }: { song: Song; cursor: number; tapped: LineShape | null; transport: Transport; onTap: () => void; onUntap: () => void; onClose: () => void }) {
+  // Kept between renders: the song's position comes in while it plays, and finding the words sung reads the whole song.
+  const found = useMemo(() => shapeFor(song, cursor), [song, cursor]);
+  const { raw } = caretPlace(song.lyrics, cursor);
   const shape = tapped ?? (found.kind === 'shape' ? found.shape : null);
   const loop = !tapped && found.kind === 'shape' ? lineLoop(song, found.shape, found.name) : null;
   const looping = transport.mode === 'playing' && transport.looping?.id === LINE_LOOP;

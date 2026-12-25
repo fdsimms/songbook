@@ -16,7 +16,7 @@ import { lastWord, lineSyllables, lyricWords } from './words';
 export type LookUpName = 'rhymes' | 'count' | 'scheme' | 'stress' | 'used' | 'note';
 
 /** The writing tools: Shape shows the line to match as blocks (lineShape.ts), Sounds colors the words that sound alike (soundMarks.ts), and Deal offers lines from Scraps (scrapDeal.ts). */
-export const TOOLS = ['shape', 'sounds', 'deal'] as const;
+export const TOOLS = ['shape', 'sounds', 'deal', 'cut', 'timer'] as const;
 export type ToolName = (typeof TOOLS)[number];
 
 export type SlashName = LookUpName | ToolName;
@@ -35,6 +35,8 @@ export const SLASH_COMMANDS: readonly { name: SlashName; hint: string }[] = [
   { name: 'shape', hint: 'The syllables of the line to match' },
   { name: 'sounds', hint: 'Colors the words that sound alike' },
   { name: 'deal', hint: 'Lines from Scraps that could go here' },
+  { name: 'cut', hint: 'Two lines as words to put together another way' },
+  { name: 'timer', hint: 'Write for a few minutes without stopping' },
 ];
 
 export interface Slash {

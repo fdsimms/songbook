@@ -1,7 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { whereDeletedGo } from '../../core/deleted';
 import { failureText, unreadFilesText } from '../../core/failure';
@@ -11,7 +11,8 @@ import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { useApp } from '../../state/AppState';
 import { canPickAudioFiles, importAsScraps, pickAudioFiles } from '../../state/pickAudio';
 import { useScrapAudio, useScraps } from '../../state/useScraps';
-import { Body, Empty, Notice, SearchField } from '../kit';
+import { Body, Button, Empty, Notice, SearchField } from '../kit';
+import { NonstopPage } from '../NonstopPage';
 import { SongsAway } from '../SongsAway';
 import { ScrapBlock } from '../ScrapBlock';
 import { ScrapComposer } from '../ScrapComposer';
@@ -26,7 +27,7 @@ import { space, useContentMax } from '../theme';
 /**
  * The rummage bin: loose lines, titles and hummed ideas that aren't a song yet (src/core/scraps.ts).
  * Write one down at the top or record one from the bar at the bottom; search and narrow by kind or tag
- * between them. Each is a block in its own color (ScrapBlock.tsx). They're used from a song's Lyrics tab (Scraps, beside Rhymes), which notes the song on the scrap. "Record an idea" (on the song
+ * between them. Write without stopping, under it, is a page and a timer (NonstopPage.tsx). Each is a block in its own color (ScrapBlock.tsx). They're used from a song's Lyrics tab (Scraps, beside Rhymes), which notes the song on the scrap. "Record an idea" (on the song
  * list, or from outside the app) opens this screen with a `recordRequest`, and it starts recording.
  * Swiping a scrap left starts picking several to delete together (RowSelection.tsx).
  */
@@ -45,6 +46,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
     setFilter(ALL_SCRAPS);
   }, [startQuery]);
   const [open, setOpen] = useState<string | null>(null);
+  const [nonstop, setNonstop] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What's typed now, for a recording that stops later.
   const newScrapBox = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -198,6 +200,13 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
           onRecord={recordOrStop}
           onAdd={() => void add()}
         />
+        <View style={{ flexDirection: 'row' }}>
+          <Button title="Write without stopping" icon="timer" small disabled={recording} onPress={() => setNonstop(true)} />
+        </View>
+        {/* Closed only from the page itself: what's written there isn't kept until its lines are picked. */}
+        <Modal visible={nonstop} presentationStyle="fullScreen" animationType="fade" onRequestClose={() => undefined}>
+          <NonstopPage onClose={() => setNonstop(false)} />
+        </Modal>
 
         {error || audio.message ? <Notice text={(error ?? audio.message)!} /> : null}
         <SongsAway />
