@@ -1,5 +1,6 @@
 import { newId } from './id';
 import { snapGridOf, snapPoint, type ClickGrid, type SnapGrid } from './grid';
+import { fadeCurve } from './fadeShape';
 import { clicksFor, countIn, MIN_CLIP, setFade, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
@@ -166,13 +167,11 @@ export const FADE_STEPS = 8;
 
 /**
  * The level a clip plays at, `x` seconds into its file: rising over the fade in and falling over the
- * fade out on an equal-power curve (sin from 0 to 90°), which sounds even rather than sudden at the
- * quiet end.
+ * fade out, each along its shape (`fadeCurve`).
  */
-export function fadeGain(c: Pick<ScheduledClip, 'offset' | 'length' | 'fadeIn' | 'fadeOut'>, x: number): number {
-  const curve = (f: number) => Math.sin((Math.min(1, Math.max(0, f)) * Math.PI) / 2);
-  const rise = c.fadeIn > 0 ? curve((x - c.offset) / c.fadeIn) : 1;
-  const fall = c.fadeOut > 0 ? curve((c.offset + c.length - x) / c.fadeOut) : 1;
+export function fadeGain(c: Pick<ScheduledClip, 'offset' | 'length' | 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'>, x: number): number {
+  const rise = c.fadeIn > 0 ? fadeCurve(c.fadeInShape, (x - c.offset) / c.fadeIn) : 1;
+  const fall = c.fadeOut > 0 ? fadeCurve(c.fadeOutShape, (c.offset + c.length - x) / c.fadeOut) : 1;
   return rise * fall;
 }
 

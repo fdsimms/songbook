@@ -10,7 +10,7 @@
 
 import { barIndexAt, barSeconds, barStart, beatSeconds, snapPoint, type SnapGrid } from './grid';
 import { fitInto, PUNCH_FADE } from './punch';
-import { MIN_CLIP, setFade } from './timeline';
+import { fadeFields, MIN_CLIP, setFade, withoutFades } from './timeline';
 import type { Clip, Song, Take, Track } from './types';
 
 /** A recording a stretch of the track can be taken from, placed whole on the timeline. */
@@ -101,11 +101,7 @@ function joinTouching(clips: readonly Clip[]): Clip[] {
     if (last && last.takeId === c.takeId && (last.db ?? 0) === (c.db ?? 0) && Math.abs(anchorOf(last) - anchorOf(c)) < 1e-3 && c.start <= last.start + last.length + 1e-3) {
       const lastEnd = last.start + last.length;
       const end = c.start + c.length;
-      const joined: Clip = { ...last, length: Math.max(lastEnd, end) - last.start };
-      delete joined.fadeOut;
-      const fadeOut = end >= lastEnd ? c.fadeOut : last.fadeOut;
-      if (fadeOut) joined.fadeOut = fadeOut;
-      out[out.length - 1] = joined;
+      out[out.length - 1] = { ...withoutFades(last), length: Math.max(lastEnd, end) - last.start, ...fadeFields(last, 'in'), ...fadeFields(end >= lastEnd ? c : last, 'out') };
     } else {
       out.push(c);
     }

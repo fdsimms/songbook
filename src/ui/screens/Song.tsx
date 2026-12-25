@@ -30,6 +30,7 @@ import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
 import { ChordDragProvider, ChordDrawer, DragScrollView } from '../song/ChordDrag';
 import { LyricsPane } from '../song/LyricsPane';
+import { WriteButton, useWriting } from '../song/WriteButton';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
 import { TakesPane } from '../song/TakesPane';
@@ -144,6 +145,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
+  const writing = useWriting();
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
   const reveal = useCallback((node: HostInstance) => {
@@ -308,6 +310,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
 
   const lyrics = (
     <ChordDragProvider change={change}>
+    <View style={{ flex: 1 }}>
     <DragScrollView
       ref={lyricsScroll}
       contentInsetAdjustmentBehavior="automatic"
@@ -323,9 +326,12 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             transport.setPosition(at);
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });
           }}
+          writing={writing}
         />
       </View>
     </DragScrollView>
+    <WriteButton writing={writing} />
+    </View>
     <ChordDrawer song={song} shown={settings.chordTray} />
     </ChordDragProvider>
   );

@@ -47,7 +47,7 @@ synth.
   recording joins in there, with no count-in. Tracks and clips can be moved, trimmed, added and deleted while the song plays, and
   you hear the change as it goes on; only a recording locks them. Drag a track by its name (hold it first) between two others to put
   it there, or onto a group to put it in it; Move up, Move down and Duplicate are in the ⋯ of its panel. Mute, play one track alone, set
-  volume (drag the fader along the bottom of the track's header, double tap for 0 dB) and left/right (the yellow knob beside its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on). A volume or effect line moves and copies with the clip it's over (Lines move with clips in the Snap menu turns that off). Snap snaps trims, drawn cuts, the loop range, the playhead and comp picks to bars, beats, eighths, sixteenths or eighth-note triplets, picked beside the Snap button and kept on this device; a clip moved with it on goes by whole steps, so one that starts just before the beat still does. Split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. A clip moved, duplicated, pasted or trimmed over others on its track plays in place of them: they're trimmed or split around it, with a short crossfade at each edge, and one Undo puts them back. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
+  volume (drag the fader along the bottom of the track's header, double tap for 0 dB) and left/right (the yellow knob beside its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip until it lifts, then drag it along its track, to another one, or onto New track for one of its own; a dashed outline shows where it lands, and it takes that track's volume and effects), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on). A volume or effect line moves and copies with the clip it's over (Lines move with clips in the Snap menu turns that off). Snap snaps trims, drawn cuts, the loop range, the playhead and comp picks to bars, beats, eighths, sixteenths or eighth-note triplets, picked beside the Snap button and kept on this device; a clip moved with it on goes by whole steps, so one that starts just before the beat still does. Split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. A clip moved, duplicated, pasted or trimmed over others on its track plays in place of them: they're trimmed or split around it, with a short crossfade at each edge, and one Undo puts them back. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume. On a phone held upright each track is only its picture: tap one for
   its volume, mute, solo and record above the transport, and Sound for the rest.
@@ -61,6 +61,12 @@ synth.
   effect to open it, or a strip's name for the track's panel. The song reverb, the song echo and the
   whole mix have strips at the end, and Compare, Mix versions and Check the mix are above the strips.
   On a phone, Timeline switches back.
+- **Slide the sound**: in a clip's panel, turn it on and drag the clip to play a different part of its recording.
+  The clip's edges stay where they are, and the rest of the recording shows faintly past them.
+- **Fades**: in a clip's panel, give the fade in and the fade out a shape each: Round, Straight, Steep or S-curve.
+  The clip draws the curve. Picking a shape where there's no fade makes a short one.
+- **Exact times**: in a clip's panel, where it starts, its edges, the sound inside it and its fades, in steps of a
+  millisecond, 10 milliseconds, a tenth of a second or a beat. Hold − or + to keep going.
 - **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
   track's effects, so a quiet line or a take recorded hotter than the rest can be matched by ear.
   Split at the playhead first to change one line. The clip's waveform follows, with its dB on it.
@@ -363,6 +369,21 @@ synth.
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
   the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
   other versions of it and switch between them.
+- **Write**, floating over the lyrics, opens them full screen on a bare page. Loop at the top plays the
+  music of the section you're writing, round and round (a second verse goes round the first one's until
+  it has its own). Tools, or a `/` on an empty line, opens the writing tools. None of them writes a word
+  for you:
+  - **Shape** shows the line to match (line 2 of the first verse, for line 2 of the second) as a block for
+    each syllable, taller where it's stressed, and fills them in as you type. Once a take's words are
+    written down, the blocks are as long as they were sung, and Play goes round that line with a ball
+    on the syllable being sung. Or tap a rhythm of your own to write to.
+  - **Sounds** colors the words of each section that share a vowel, and which of those rhyme.
+  - **Deal** picks three lines from Scraps that rhyme with the line you just wrote, or are as long. Hold
+    on to one and deal again.
+  - **Cut up** takes the line you're on and the one above it apart into words, with a scrap's words too if
+    you like, to put together another way. What you make is kept as another version of the line.
+  - **Timer** is an empty page for 3, 5 or 10 minutes, where delete doesn't work until the time is up. Then
+    you pick the lines to put in Scraps. It's on the Scraps screen too, as Write without stopping.
 - **Versions of the lyrics**: History, under the lyrics, keeps a copy of them each day they change,
   and saves them under a name when asked ("Before rewriting verse 2"); a saved version stays until
   it's deleted. Any two versions can be compared line by line, and an earlier one restored (Undo
@@ -473,7 +494,8 @@ record or play, and nothing it does is saved.
   `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.tinpan`.
 - `targets/widget`: the widget extension holding the Recent songs widget and the "Record an idea"
   control, added by `plugins/withWidgetExtension.js`.
-- `.github/workflows/ios.yml` builds the app for the simulator on a Mac runner, so the Swift is
+- `.github/workflows/ios.yml` plays test sounds through the app's own effects and engine parts
+  (`modules/song-audio/check`) and builds the app for the simulator, on one Mac runner, so the Swift is
   compiled on every change to it.
 - `src/core/wordsData.ts`: the pronouncing dictionary behind syllables and rhymes, generated by
   `scripts/build-words.mjs` from the CMU Pronouncing Dictionary (BSD-style license) and, for word

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { tooLoud } from '../core/levels';
 import { fadeGain } from '../core/loop';
+import type { FadeShape } from '../core/types';
 
 /** How far apart the bars are, and how wide each is. */
 const BAR_GAP = 5;
@@ -26,6 +27,8 @@ export function Waveform({
   color,
   fadeIn = 0,
   fadeOut = 0,
+  fadeInShape,
+  fadeOutShape,
   gain = 1,
   marks,
   markColor,
@@ -40,6 +43,9 @@ export function Waveform({
   color: string;
   fadeIn?: number;
   fadeOut?: number;
+  /** How those fades go (src/core/fadeShape.ts); Round when left out. */
+  fadeInShape?: FadeShape;
+  fadeOutShape?: FadeShape;
   /** The clip's own volume as a gain (src/core/timeline.ts `clipGain`): the bars grow or shrink with it, up to the full height. */
   gain?: number;
   marks?: readonly number[];
@@ -58,7 +64,7 @@ export function Waveform({
       let v = 0;
       for (let j = from; j < to && j < peaks.length; j++) v = Math.max(v, peaks[j]);
       const loud = clipColor != null && tooLoud(v);
-      if (fadeIn > 0 || fadeOut > 0) v *= fadeGain({ offset, length, fadeIn, fadeOut }, offset + ((i + 0.5) * length) / bars);
+      if (fadeIn > 0 || fadeOut > 0) v *= fadeGain({ offset, length, fadeIn, fadeOut, fadeInShape, fadeOutShape }, offset + ((i + 0.5) * length) / bars);
       v = Math.min(1, v * gain);
       // A gentle curve, so quiet singing still shows. The round ends add the bar's width, so silence is a dot.
       const h = Math.max(0.1, Math.sqrt(v) * (height - 2) - BAR_W);
@@ -68,7 +74,7 @@ export function Waveform({
       else path += bar;
     }
     return { d: path, hot: hotPath };
-  }, [peaks, bucket, offset, length, width, height, fadeIn, fadeOut, gain, clipColor]);
+  }, [peaks, bucket, offset, length, width, height, fadeIn, fadeOut, fadeInShape, fadeOutShape, gain, clipColor]);
   if (width <= 0) return <View style={{ height }} />;
   const x = (t: number) => ((t - offset) / length) * width;
   const inside = (t: number) => length > 0 && t >= offset && t <= offset + length;

@@ -190,6 +190,19 @@ export async function saveActivity(text: string): Promise<void> {
   await native.writeText(join(f.local, 'activity.json'), text);
 }
 
+/** What was written without stopping (src/ui/NonstopPage.tsx) and not picked over yet, in case the app is closed first; null or empty when there's none. */
+export async function loadNonstop(): Promise<string | null> {
+  if (!native) return (await memoryFiles()).readText('/nonstop.txt');
+  const f = await nativeFolders();
+  return native.readText(join(f.local, 'nonstop.txt'));
+}
+
+export async function saveNonstop(text: string): Promise<void> {
+  if (!native) return (await memoryFiles()).writeText('/nonstop.txt', text);
+  const f = await nativeFolders();
+  await native.writeText(join(f.local, 'nonstop.txt'), text);
+}
+
 export async function saveSettings(settings: Settings): Promise<void> {
   if (!native) {
     webSettings = settings;

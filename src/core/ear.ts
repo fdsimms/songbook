@@ -213,7 +213,8 @@ function numbers(labels: readonly string[]): { root: number; quality: Quality }[
   return labels.map((l) => parseChordNumber(l)).filter((c): c is { root: number; quality: Quality } => !!c);
 }
 
-function sound(tones: Tone[]): Sound {
+/** `tones` as something to play, with room for the last to fall away. */
+export function sound(tones: Tone[]): Sound {
   const end = tones.reduce((e, t) => Math.max(e, t.at + t.length), 0);
   return { tones, duration: end + TAIL };
 }

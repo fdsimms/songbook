@@ -21,7 +21,9 @@ import {
   fadesOf,
   practiceClicks,
   setFade,
+  slipClip,
   tapTempo,
+  formatMillis,
   formatTenths,
   formatTime,
   rulerStep,
@@ -326,6 +328,7 @@ describe('formatTenths and rulerStep', () => {
     expect(formatTenths(7.46)).toBe('0:07.4');
     expect(formatTenths(0)).toBe('0:00.0');
     expect(formatTenths(61.99)).toBe('1:01.9');
+    expect([7.4124, 0, 59.9996, 3725.05].map(formatMillis)).toEqual(['0:07.412', '0:00.000', '1:00.000', '1:02:05.050']);
   });
   it('spaces ruler labels for the zoom', () => {
     expect(rulerStep(80)).toBe(1);
@@ -437,6 +440,22 @@ describe('the count-in on the beat grid', () => {
       { time: -0.5, accent: false },
     ]);
     expect(clicksFor({ grid: clickGridOf({ bpm: 120, beatsPerBar: 4 }), from: 10.2, until: 11, countInBars: 0, metronome: false }).startAt).toBe(10.2);
+  });
+});
+
+describe('slipClip', () => {
+  const c: Clip = { id: 'c', takeId: 't', start: 3, offset: 2, length: 4, fadeIn: 1 };
+
+  it('slides the recording inside the clip, whose edges and fades stay', () => {
+    expect(slipClip(c, { duration: 10 }, 0.5)).toEqual({ ...c, offset: 1.5 });
+    expect(slipClip(c, { duration: 10 }, -0.5)).toEqual({ ...c, offset: 2.5 });
+  });
+
+  it('stops where the recording does at either end', () => {
+    expect(slipClip(c, { duration: 10 }, 9).offset).toBe(0);
+    expect(slipClip(c, { duration: 10 }, -9).offset).toBe(6);
+    // A clip as long as its recording has nowhere to slide to.
+    expect(slipClip({ ...c, offset: 0, length: 10 }, { duration: 10 }, -3).offset).toBe(0);
   });
 });
 
@@ -556,6 +575,12 @@ describe('barBeatLabel', () => {
   it('names the bar and beat with a tempo, and the time without one', () => {
     expect(barBeatLabel(2.5, { bpm: 120, beatsPerBar: 4 })).toBe('Bar 2, beat 2');
     expect(barBeatLabel(7.3, { bpm: null, beatsPerBar: 4 })).toBe(formatTenths(7.3));
+  });
+
+  it('counts a start a hair before a beat as that beat', () => {
+    expect(barBeatLabel(5.2, { bpm: 92, beatsPerBar: 4 })).toBe('Bar 3, beat 1');
+    expect(barBeatLabel(5.1, { bpm: 92, beatsPerBar: 4 })).toBe('Bar 2, beat 4');
+    expect(barBeatLabel(0, { bpm: 92, beatsPerBar: 4 })).toBe('Bar 1, beat 1');
   });
 });
 

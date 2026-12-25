@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipMenu, commandWord, gutters, insertWord, lineAbove, slashAt, replaceWord, slashSubmitted, usedIn, wordChoices, withNote, withoutSlash } from '../../src/core/slash';
+import { SLASH_COMMANDS, untypedSlash, commandWord, gutters, insertWord, lineAbove, slashAt, replaceWord, slashSubmitted, usedIn, wordChoices, withNote, withoutSlash } from '../../src/core/slash';
 import type { SongSummary } from '../../src/core/types';
 
 const verse = '[Verse]\nI have tumbled down\nEvery hill in town\n';
@@ -9,7 +9,7 @@ describe('slashAt', () => {
     const lyrics = `${verse}/`;
     const s = slashAt(lyrics, lyrics.length)!;
     expect(s.query).toBe('');
-    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used', 'note']);
+    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used', 'note', 'shape', 'sounds', 'deal', 'cut', 'timer']);
     expect([s.start, s.end]).toEqual([verse.length, verse.length + 1]);
   });
 
@@ -152,19 +152,19 @@ describe('/note', () => {
   });
 });
 
-describe('chipMenu', () => {
+describe('untypedSlash', () => {
   it('offers every command on the caret line, with nothing typed to take out', () => {
     const lyrics = `${verse}`;
-    const m = chipMenu(lyrics, lyrics.length);
-    expect(m.matches).toHaveLength(6);
+    const m = untypedSlash(lyrics, lyrics.length);
+    expect(m.matches).toHaveLength(SLASH_COMMANDS.length);
     expect(m.start).toBe(lyrics.length);
     expect(m.arg).toBe('');
     expect(commandWord(lyrics, m)).toBe('town');
   });
   it('reads the line above the caret line, not the caret line itself', () => {
     const lyrics = 'first line\nsecond line';
-    expect(commandWord(lyrics, chipMenu(lyrics, 15))).toBe('line');
-    expect(lineAbove(lyrics, chipMenu(lyrics, 15).start)).toBe('first line');
+    expect(commandWord(lyrics, untypedSlash(lyrics, 15))).toBe('line');
+    expect(lineAbove(lyrics, untypedSlash(lyrics, 15).start)).toBe('first line');
   });
 });
 

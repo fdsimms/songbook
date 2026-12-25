@@ -29,6 +29,7 @@ import { useAnnounced } from './announce';
 import { appear, disappear, duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useNameInput } from './useNameInput';
+import { usePressRepeat } from './usePressRepeat';
 import { useScrollHold } from './song/ScrollHold';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextEditing } from '../state/textEditing';
@@ -229,11 +230,19 @@ export function IconButton({
   );
 }
 
+/** One of a stepper's buttons. With `repeat` it goes on while it's held (`usePressRepeat`). */
+export interface StepButton {
+  title: string;
+  onPress: () => void;
+  label: string;
+  repeat?: boolean;
+}
+
 /**
  * A value with a stepper under it that moves it in steps (a clip's position, the playback speed): the
  * buttons sit side by side in one rounded group, smaller than a full button, so several rows fit a panel.
  */
-export function NudgeRow({ label, value, buttons, disabled, inline }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[]; disabled?: boolean; /** One row, as Settings' rows are: the name and its value at the left, a small stepper at the right (a form, such as Song details). */ inline?: boolean }) {
+export function NudgeRow({ label, value, buttons, disabled, inline }: { label: string; value: string; buttons: StepButton[]; disabled?: boolean; /** One row, as Settings' rows are: the name and its value at the left, a small stepper at the right (a form, such as Song details). */ inline?: boolean }) {
   const c = useColors();
   if (inline) {
     return (
@@ -262,7 +271,7 @@ export function NudgeRow({ label, value, buttons, disabled, inline }: { label: s
  * end of a row, and `tight` narrows a compact one's buttons for a row with little room to spare;
  * `disabled` greys it out (a change that couldn't be heard until the next Play).
  */
-export function Stepper({ buttons, compact, tight, short, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; tight?: boolean; /** Buttons 24 points tall instead of 34, for a row only 28 tall (the ruler's corner). */ short?: boolean; disabled?: boolean }) {
+export function Stepper({ buttons, compact, tight, short, disabled }: { buttons: StepButton[]; compact?: boolean; tight?: boolean; /** Buttons 24 points tall instead of 34, for a row only 28 tall (the ruler's corner). */ short?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? dim.disabled : 1 }}>
@@ -273,9 +282,10 @@ export function Stepper({ buttons, compact, tight, short, disabled }: { buttons:
   );
 }
 
-function StepperButton({ button: b, first, compact, tight, short, disabled }: { button: { title: string; onPress: () => void; label: string }; first: boolean; compact?: boolean; tight?: boolean; short?: boolean; disabled?: boolean }) {
+function StepperButton({ button: b, first, compact, tight, short, disabled }: { button: StepButton; first: boolean; compact?: boolean; tight?: boolean; short?: boolean; disabled?: boolean }) {
   const c = useColors();
   const hover = useHover();
+  const repeat = usePressRepeat(b.repeat && !disabled ? b.onPress : null);
   return (
     <Pressable
       {...hover.props}
@@ -283,7 +293,10 @@ function StepperButton({ button: b, first, compact, tight, short, disabled }: { 
       accessibilityLabel={b.label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
+      onPressIn={repeat.start}
+      onPressOut={repeat.stop}
       onPress={() => {
+        if (repeat.held()) return;
         tap();
         b.onPress();
       }}

@@ -100,6 +100,10 @@ export function demoSong(now: Date): Song {
       '',
       ...SAMPLE_CHORUS,
       '',
+      // A second verse with one line so far, for the writing tools in Focus writing: Deal has scraps that rhyme with it.
+      '[Verse 2]',
+      'Radio on, turned down low',
+      '',
       // The last chorus is a step higher: a key change (src/core/keyChanges.ts), then a heading on its own, which repeats the chorus above it (src/core/repeats.ts) in that key.
       '{key: A}',
       '[Chorus]',
@@ -239,7 +243,7 @@ export function demoSong(now: Date): Song {
         },
         // Its filter opens up into the chorus (src/core/lines.ts, an effect's line).
         effectLines: { filter: { on: true, points: [{ at: CHORUS.start - 4, value: 0.35 }, { at: CHORUS.start, value: 0.85 }] } },
-        clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
+        clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeInShape: 'steep', fadeOut: 4, fadeOutShape: 's' }],
       },
       // Doubled, a second take spread left and right (src/core/modulation.ts).
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, autoWah: { on: true, sensitivity: 0.6, resonance: 0.5, direction: 'up', amount: 0.7 }, distortion: { on: true, kind: 'radio', amount: 0.4 }, doubler: { on: true, amount: 0.5, spread: true } }, clips: [
@@ -461,6 +465,9 @@ export function demoScraps(now: Date, songId: string): Scrap[] {
     used,
     newScrap('Gravel Road Hymn', ['title'], at(60 * 24 * 5)),
     newScrap("Every radio I own still plays your songs", ['line'], at(60 * 24)),
+    newScrap('Anywhere the wheels will go', ['line'], at(60 * 24 * 4)),
+    newScrap('Headlights on a gravel road\nSay it soft and say it slow', [], at(60 * 24 * 6)),
+    newScrap('Coffee going cold', [], at(60 * 24 * 7)),
     newScrap('G  Em  C  D, but the D rings on into the next bar', ['chords'], at(90)),
     newScrap('Walking home melody', ['hum'], at(12), { file: 'walking-home-melody.m4a', duration: 27 }),
     newScrap('', [], at(60 * 24 * 3), { file: 'kitchen-riff.m4a', duration: 14 }),

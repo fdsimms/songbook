@@ -224,6 +224,7 @@ export const GOALS: readonly GuideGoal[] = [
       { control: 'pan', how: 'With a Left and right line, parts can spread out for the chorus.' },
       { control: 'filter', how: 'A Filter brightness line opening into the chorus is a common build.' },
       { control: 'phaser', how: 'A Phaser amount line brought up for one section makes it sound different from the rest.' },
+      { control: 'fades', how: 'A long, Steep fade in on the clip that leads into the chorus swells into it.' },
     ],
     listen: 'Does the chorus arrive, without the verse sounding small?',
   },

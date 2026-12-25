@@ -90,6 +90,9 @@ export interface TakeMark {
   text: string;
 }
 
+/** How a fade goes between silent and full (src/core/fadeShape.ts). */
+export type FadeShape = 'round' | 'straight' | 'steep' | 's';
+
 export interface Clip {
   id: string;
   takeId: string;
@@ -102,6 +105,9 @@ export interface Clip {
   /** Seconds the clip fades in over at its start, and out over at its end (src/core/timeline.ts `setFade`). Absent is none. */
   fadeIn?: number;
   fadeOut?: number;
+  /** How each fade rises or falls (src/core/fadeShape.ts), kept only with a fade. Absent is Round. */
+  fadeInShape?: FadeShape;
+  fadeOutShape?: FadeShape;
   /** How much louder or quieter than as recorded the clip plays, in dB, before the track's effects (src/core/timeline.ts `setClipDb`). Absent is as recorded. */
   db?: number;
 }
@@ -1010,6 +1016,8 @@ export interface Settings {
   chordTray: boolean;
   /** In Focus writing, fade every line but the one being written (src/core/focus.ts). */
   focusSpotlight: boolean;
+  /** In Focus writing, color the words that sound alike (src/core/soundMarks.ts). */
+  focusSounds: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
   chordView: ChordView;
   /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */

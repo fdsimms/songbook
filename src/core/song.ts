@@ -27,7 +27,8 @@ import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
-import { fastestBpm, meterTempo, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
+import { storedFadeShape } from './fadeShape';
+import { fadeFields, fastestBpm, meterTempo, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
 import { storedTakeDb } from './boost';
 import { isWithoutSong } from './speakerTakes';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
@@ -481,8 +482,8 @@ function parseClip(v: unknown): Clip {
   const c = obj(v);
   const clip: Clip = { id: str(c.id), takeId: str(c.takeId), start: num(c.start, 0), offset: num(c.offset, 0), length: num(c.length, 0) };
   // A fade is kept only when there is one, so a song without fades reads back the same.
-  if (num(c.fadeIn, 0) > 0) clip.fadeIn = num(c.fadeIn, 0);
-  if (num(c.fadeOut, 0) > 0) clip.fadeOut = num(c.fadeOut, 0);
+  const fades = { fadeIn: num(c.fadeIn, 0), fadeOut: num(c.fadeOut, 0), fadeInShape: storedFadeShape(c.fadeInShape), fadeOutShape: storedFadeShape(c.fadeOutShape) };
+  Object.assign(clip, fadeFields(fades, 'in'), fadeFields(fades, 'out'));
   // Likewise a volume, which is kept only when it isn't as recorded.
   const db = setClipDb(clip, num(c.db, 0)).db;
   if (db !== undefined) clip.db = db;
