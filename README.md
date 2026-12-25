@@ -52,8 +52,9 @@ synth.
   the whole mix and says when it went over full volume. On a phone held upright each track is only its picture: tap one for
   its volume, mute, solo and record above the transport, and Sound for the rest.
 - **Words over the tracks**: a row along the top of the timeline shows each lyric line, with its chords, where the take on
-  the timeline sings it (from the words Tinpan heard in it), and a ball that bounces along them while the song plays. Without
-  heard words, the ball bounces on the beat. The quotation marks beside Section hide the row.
+  the timeline sings it (from the words Tinpan heard in it), and a ball that bounces along them while the song plays. A line
+  Tinpan hasn't heard is in gray, since where it goes is a guess, and has no ball. The quotation marks beside Section
+  hide the row.
 - **Mixer**: in a wide window it's in a drawer along the bottom, beside the picked track's effects and its beat or notes.
   On a phone, the sliders button at the top of the Tracks tab opens it. It shows every track as a
   strip side by side, scrolling sideways: its fader and meter, left and right, mute and solo, how much

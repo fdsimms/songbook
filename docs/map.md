@@ -135,7 +135,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the hold that tells two fingers making a loop range from a pinch to zoom, and snapping to a bar (loopFingers.ts)
 - how tall the Tracks rows are and the up and down pinch that picks it (trackHeight.ts)
 - where each Tracks row sits with its recordings, notes and tab under it (trackRows.ts)
-- the words and chords over the tracks, when each is sung, and where the ball lands (wordsRow.ts)
+- the words and chords over the tracks, when each is sung, and where the ball shows and lands (wordsRow.ts)
 - which of the pale colors a section gets, the same for every Chorus (sectionColor.ts)
 - what a Drums or Keys clip shows in place of a waveform (clipMarks.ts)
 - where a track's line is hidden behind a clip's name (laneLine.ts)

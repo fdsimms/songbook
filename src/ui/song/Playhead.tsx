@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { ballLift } from '../../core/wordsRow';
+import { ballLift, ballShown } from '../../core/wordsRow';
 import type { Transport } from '../../state/useTransport';
 import { radius, useColors } from '../theme';
 import { BALL_LANE, type WordsLaneShape } from './WordsLane';
@@ -47,8 +47,9 @@ export function useSmoothPosition(transport: Transport, held: number | null): nu
 
 /**
  * The playhead: a line down the timeline from a round head in the ruler, and the ball over the words, which lands on
- * each word as it's sung and on the beat where there are none (`ballStops`, src/core/wordsRow.ts). The line stops for
- * the words, so it never crosses them. With Reduce Motion on, the ball goes along without bouncing.
+ * each word as it's sung (`ballOf`, src/core/wordsRow.ts). The ball is only there over lines that were heard; elsewhere
+ * the line goes on through the room kept for it. The line stops for the words, so it never crosses them. With Reduce
+ * Motion on, the ball goes along without bouncing.
  *
  * In a component of its own, so a frame of it redraws this and not the timeline.
  */
@@ -58,23 +59,26 @@ export function Playhead({ transport, held, pps, rulerH, wordsTop, words }: { tr
   const at = useSmoothPosition(transport, held);
   const x = at * pps;
   const line = { position: 'absolute', left: (HEAD - LINE_W) / 2, width: LINE_W, backgroundColor: c.playhead } as const;
-  // Stopped, it rests wherever the playhead was put rather than hanging in the air between two words.
-  const resting = still || words.kind === 'none' || (held === null && transport.mode === 'stopped');
-  const lift = resting ? 0 : ballLift(words.stops, at);
+  // Stopped, the ball rests wherever the playhead was put rather than hanging in the air between two words, and is there or not, never half faded.
+  const stopped = held === null && transport.mode === 'stopped';
+  const { parts, stops } = words.ball;
+  const lift = still || stopped ? 0 : ballLift(stops, at);
+  const shown = stopped ? Math.round(ballShown(parts, at)) : ballShown(parts, at);
   // At the very start the head and the ball sit just inside the timeline's edge, which would cut them in half.
   const inset = Math.max(0, HEAD / 2 - x);
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: HEAD, zIndex: 2, transform: [{ translateX: x - HEAD / 2 }] }}>
-      {words.kind === 'words' ? (
+      {words.height > 0 ? (
         <>
           <View style={{ ...line, top: rulerH - HEAD, height: wordsTop - rulerH + HEAD }} />
+          {parts.length > 0 ? <View style={{ ...line, top: wordsTop, height: BALL_LANE, opacity: 1 - shown }} /> : null}
           <View style={{ ...line, top: wordsTop + words.height, bottom: 0 }} />
         </>
       ) : (
         <View style={{ ...line, top: rulerH - HEAD, bottom: 0 }} />
       )}
       <View style={{ position: 'absolute', left: inset, top: rulerH - HEAD - 2, width: HEAD, height: HEAD, borderRadius: radius.pill, backgroundColor: c.playhead }} />
-      {words.kind === 'none' ? null : (
+      {shown === 0 ? null : (
         <View
           style={{
             position: 'absolute',
@@ -86,6 +90,7 @@ export function Playhead({ transport, held, pps, rulerH, wordsTop, words }: { tr
             borderWidth: RING,
             borderColor: c.surface,
             backgroundColor: c.accent,
+            opacity: shown,
             transform: [{ translateY: -lift * HOP }],
           }}
         />
