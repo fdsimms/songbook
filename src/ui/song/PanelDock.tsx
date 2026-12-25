@@ -1,8 +1,9 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import { Animated, Easing, PanResponder, Pressable, Text, View } from 'react-native';
 import Reanimated, { useReducedMotion } from 'react-native-reanimated';
 import { appear, duration } from '../motion';
 import { Icon, pressDim } from '../kit';
+import { SettledScrollView } from '../SettledScrollView';
 import { PaneContext, radius, size, space, useColors, weight } from '../theme';
 import { clampDock, DOCK_STEP, dockDrag, dockDrop, type DockRange, type SheetEdge } from '../../core/layout';
 import { PanelViewProvider, usePanelScroll } from './PanelView';
@@ -136,9 +137,9 @@ export function PanelDock({
       {fill ? <View style={{ flex: 1 }}>{children}</View> : (
       <PanelViewProvider value={view.show}>
       <View ref={view.frame} style={{ flex: 1 }}>
-      <ScrollView ref={view.scroll} onScroll={view.onScroll} scrollEventThrottle={32} scrollEnabled={!held} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
+      <SettledScrollView ref={view.scroll} onScroll={view.onScroll} scrollEventThrottle={32} scrollEnabled={!held} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
         {children}
-      </ScrollView>
+      </SettledScrollView>
       </View>
       </PanelViewProvider>
       )}

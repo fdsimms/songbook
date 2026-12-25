@@ -1,7 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { whereDeletedGo } from '../../core/deleted';
 import { failureText, unreadFilesText } from '../../core/failure';
@@ -13,6 +13,7 @@ import { canPickAudioFiles, importAsScraps, pickAudioFiles } from '../../state/p
 import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Empty, Notice, SearchField } from '../kit';
 import { NonstopPage } from '../NonstopPage';
+import { SettledScrollView } from '../SettledScrollView';
 import { SongsAway } from '../SongsAway';
 import { ScrapBlock } from '../ScrapBlock';
 import { ScrapComposer } from '../ScrapComposer';
@@ -182,7 +183,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         column={COLUMN.form}
         actions={canPickAudioFiles ? <HeaderButton icon="square.and.arrow.down" label="Add audio files" onPress={() => void addFromFiles()} disabled={!storage || importing} fallback="+" /> : undefined}
       />
-      <ScrollView
+      <SettledScrollView
         scrollEnabled={!selection.painting}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
@@ -255,7 +256,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
             )}
           </PaintList>
         )}
-      </ScrollView>
+      </SettledScrollView>
       {selecting ? (
         <SelectBar
           noun="scraps"

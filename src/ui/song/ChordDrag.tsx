@@ -7,6 +7,7 @@ import { editSong } from '../../core/song';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { tap } from '../kit';
+import { SettledScrollView } from '../SettledScrollView';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -214,7 +215,7 @@ export function DragScrollView({ ref, onScroll, ...props }: ScrollViewProps & { 
     store?.scrolled(contentOffset.y, Math.max(0, contentSize.height - layoutMeasurement.height));
   };
   const held = useSyncExternalStore(store ? store.subscribe : noSubscribe, () => store?.held ?? false);
-  return <ScrollView ref={set} {...props} scrollEnabled={!held} onScroll={report} scrollEventThrottle={16} />;
+  return <SettledScrollView ref={set} {...props} scrollEnabled={!held} onScroll={report} scrollEventThrottle={16} />;
 }
 
 /** One word on the sheet, which a chord can be dropped on. `offset` is where it starts in the line's words (chords left out). Outside a `ChordDragProvider` it is a plain view. */
