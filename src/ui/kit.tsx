@@ -99,6 +99,9 @@ export function Body({ children, soft, style, numberOfLines }: { children: React
 
 type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'record';
 
+/** How tall a `small` button is, and how wide one that's only an icon is: a phone's toolbar works out how many fit from it (src/core/clipButtons.ts). */
+export const SMALL_BUTTON = 34;
+
 export function Button({
   title,
   icon,
@@ -155,9 +158,9 @@ export function Button({
       }}
       style={({ pressed }) => [
         {
-          minHeight: small ? 34 : 44,
+          minHeight: small ? SMALL_BUTTON : 44,
           // The icon alone is a circle (AirPlay and the Tracks tab's toolbar on a phone), the same size as `MoreMenu`'s beside it.
-          ...(title ? { paddingHorizontal: small ? space.md : space.lg } : { width: small ? 34 : 44 }),
+          ...(title ? { paddingHorizontal: small ? space.md : space.lg } : { width: small ? SMALL_BUTTON : 44 }),
           borderRadius: radius.pill,
           backgroundColor: lit && !solid ? (kind === 'ghost' ? c.hoverWash : c.hover) : bg,
           cursor: 'pointer',

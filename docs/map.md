@@ -196,6 +196,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - a cover's original on Apple Music (original.ts)
 - the light or dark, font and text size settings (appearance.ts)
 - which layout the song screen takes for a window (layout.ts)
+- which of an open clip's buttons fit a phone's row, and which go behind More (clipButtons.ts)
 - the sections a roomy window's sidebar lists (sidebar.ts)
 - the roomy song list's table: its columns' widths, and which fit beside the title at a width (songTable.ts)
 - the Takes tab grouped by track, its open and closed groups, which takes are bright and its search, and choosing which of a track's takes plays (takeGroups.ts), and the take the main Play plays when no track has a clip
@@ -381,6 +382,7 @@ Pure TypeScript, tested.
   - Tighten (a clip or its track to the beat) and TightenTracks (the tracks tightened with it)
   - DrawCut (a line drawn down through an open clip to cut it)
   - ReverseClip and FitClip (a clip played backward, or fitted to the song's tempo and key)
+  - ClipStrip (the open clip's buttons above the timeline, and More where a phone's row has no room for all of them)
   - ClipPicking (the bar above the timeline while several clips are picked, Paste, and the note that says what was copied)
   - ClipVolume (a clip's own volume, and its badge on the timeline)
   - ClipWords (a take's heard words along its clips)
