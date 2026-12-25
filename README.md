@@ -450,7 +450,9 @@ synth.
   color, and a ball hops back to 1 as the note walks home. A right answer ripples along the stairs and
   counts how many you've had in a row. You move on after 18 of the last 20 right, when the stairs turn into the
   steps around the one you finished and the ball hops up to the next. You can hear the right answer against yours, or after the
-  key again when you got it wrong, and once you've answered, tap any chord or note to hear it. Your songs plays a line from one of your own
+  key again when you got it wrong, and once you've answered, tap any chord or note to hear it. It also
+  says which chord or note the number is in that key (in A, b3 is C major), and the ⓘ beside the key explains the
+  numbers and plays each of them in that key. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords, with
   the inversions you wrote (D/F#) once you've reached those steps. Progress is kept with the songs, so
   the iPhone and the Mac share it.

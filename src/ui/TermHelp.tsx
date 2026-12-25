@@ -37,7 +37,8 @@ export function useNoteHelp(name?: string, text?: string, extra?: string | null,
 /** The mark's height. A row whose mark comes and goes is this tall without it too, so nothing under it moves. */
 export const MARK_SIZE = 22;
 
-function TermHelpButton({ name, open, color, onPress }: { name: string; open: boolean; color?: string; onPress: () => void }) {
+/** The mark on its own, for an explanation that opens somewhere other than under the row (ear training's opens a sheet). */
+export function TermHelpButton({ name, open, color, onPress }: { name: string; open: boolean; color?: string; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable

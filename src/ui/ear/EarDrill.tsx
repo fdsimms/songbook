@@ -28,14 +28,18 @@ import {
   type Question,
 } from '../../core/ear';
 import { BEFORE_DONE } from '../../core/earCheer';
+import { answerNote, answersReached, numberName } from '../../core/earNumbers';
 import { prepareSound } from '../../state/earAudio';
 import { useAnnounced } from '../announce';
 import { Body, Button, Notice, SMALL_BUTTON, success } from '../kit';
 import { radius, size, space, useColors } from '../theme';
-import { DrillHead, PlayButton, Slots, slotsOf, StepCard, TapToHear } from './parts';
+import { EarHint, NumbersHelp } from './NumbersHelp';
+import { DrillHead, PlayButton, Slots, slotsOf, StepCard, TapToHear, type HeadWords } from './parts';
 import { HomeBall, Stairs, type StairMark } from './Stairs';
 import { NextStep, StepDoneStairs } from './StepDone';
 import { useEarSound } from './useEarSound';
+
+const longest = (texts: readonly string[]) => texts.reduce((a, b) => (b.length > a.length ? b : a), '');
 
 /** Questions in one key before moving to another. */
 const PER_KEY = 10;
@@ -129,9 +133,22 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const rights = checked ? grade(q.answer, picked).filter(Boolean).length : 0;
   const what = mode === 'notes' ? (many ? 'notes' : 'note') : many ? 'chords' : 'chord';
   const ask = mode === 'notes' ? (many ? 'Which steps of the scale are these notes?' : 'Which step of the scale is this note?') : many ? 'Which chords are these?' : 'Which chord is this?';
-  const keyLine = step.context === 'song' && !checked ? 'Find 1 from the chords' : `In the key of ${keyName(q.tonic, q.scale)}`;
+  // The key is the question until it's answered, so nothing that names it shows.
+  const keyHidden = step.context === 'song' && !checked;
+  const inKey = keyName(q.tonic, q.scale);
+  const keyLine = keyHidden ? 'Find 1 from the chords' : `In the key of ${inKey}`;
+  const help = keyHidden ? null : <NumbersHelp mode={mode} tonic={q.tonic} scale={q.scale} asked={answersReached(mode, q.step)} />;
 
   const lastNote = q.answer[q.answer.length - 1];
+  const cheer = rightText(rightsInRow(progress, mode), q.answer.length);
+  const words = (label: string, wrong: string | null): HeadWords => ({
+    over: `In ${inKey}, ${label} is ${numberName(mode, label, q.tonic, q.scale)}`,
+    title: wrong === null ? cheer : `That was ${label}. You picked ${wrong}.`,
+    under: mode === 'notes' ? resolutionText(label, q.scale) : answerNote(q.scale, label),
+  });
+  // The longest of each over every answer the step has, never this one's: a head made to fit the answer would give it away.
+  const every = many ? [] : step.choices.map((label) => words(label, longest(step.choices)));
+  const room = many ? undefined : { over: longest(every.map((w) => w.over)), title: longest(every.map((w) => w.title)), under: longest(every.map((w) => w.under ?? '')) };
   // Of several, the staircase shows the last note, the one that walks home; which were right is in the row over it.
   const marks: Record<string, StairMark> | undefined = !checked ? undefined : many ? (mode === 'notes' ? { [lastNote]: 'right' } : {}) : { ...(wrongAt >= 0 ? { [picked[0]]: 'wrong' as const } : {}), [q.answer[0]]: 'right' };
   const mixUp = mode === 'chords' && wrongAt >= 0 ? mixUpText(q.answer[wrongAt], picked[wrongAt]) : null;
@@ -142,6 +159,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
 
   return (
     <View style={{ gap: space.lg }}>
+      <EarHint mode={mode} step={q.step} tonic={q.tonic} />
       <View
         onLayout={(e) => {
           if (!celebrating) cardHeight.current = e.nativeEvent.layout.height;
@@ -149,19 +167,21 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
         style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.lg, gap: celebrating ? space.sm : space.md, minHeight: celebrating ? cardHeight.current : undefined, justifyContent: 'space-between' }}
       >
         {celebrating && finished ? (
-          <DrillHead tile={{ done: finished.step }} over={steps[finished.step].title} title={doneText(mode, finished.step)} />
+          <DrillHead tile={{ done: finished.step }} over={steps[finished.step].title} title={doneText(mode, finished.step)} mark={null} />
         ) : !checked ? (
           <DrillHead
             play={<PlayButton sounding={sounding?.name === 'question'} label={heard ? `Hear the ${what} again` : `Hear the key, then the ${what}`} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
             over={keyLine}
+            mark={help}
             title={ask}
+            room={room}
           />
         ) : (
           <DrillHead
             tile={many ? undefined : { label: q.answer[0], right }}
-            over={keyLine}
-            title={right ? rightText(rightsInRow(progress, mode), q.answer.length) : many ? `${rights} of ${q.answer.length} right` : `That was ${q.answer[0]}. You picked ${picked[0]}.`}
-            under={mode === 'notes' ? resolutionText(lastNote, q.scale) : undefined}
+            {...(many ? { over: keyLine, title: right ? cheer : `${rights} of ${q.answer.length} right`, under: mode === 'notes' ? resolutionText(lastNote, q.scale) : undefined } : words(q.answer[0], right ? null : picked[0]))}
+            mark={help}
+            room={room}
           />
         )}
         {celebrating && finished ? (

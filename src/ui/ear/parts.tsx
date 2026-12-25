@@ -7,6 +7,7 @@ import { bassOf, numberOfStep } from '../../core/earStairs';
 import { Icon, IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { appear, disappear, pop } from '../motion';
+import { MARK_SIZE } from '../TermHelp';
 import { dim, numberColors, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
 import { BlockLabel, Foot, FOOT, useCheerClock } from './Block';
 import { fittingSize } from './fittingSize';
@@ -73,21 +74,45 @@ function Tile({ tile }: { tile: HeadTile }) {
   );
 }
 
+/** The lines beside Play or the answer. */
+export interface HeadWords {
+  over: string;
+  title: string;
+  under?: string;
+}
+
 /**
  * The top of a drill's card: Play beside the question, then once it's answered the right answer beside how it went.
- * The row is as tall for both, so what's under it stays where it is. The gap is measured from Play's ring, for both, so the words
+ * The row is as tall for both, so what's under it stays where it is: `room` holds the longest words it could answer with,
+ * drawn unseen in the same place, since on a narrow phone or in larger text they're taller than Play. The gap is measured from Play's ring, for both, so the words
  * don't shift when the answer takes its place.
  */
-export function DrillHead({ play, tile, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; over?: string; title: string; under?: string }) {
-  const c = useColors();
+export function DrillHead({ play, tile, over, mark, title, under, room }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; over: string; /** Beside `over`: what the numbers mean (NumbersHelp.tsx). Its room is kept without it. */ mark: React.ReactNode; title: string; under?: string; room?: HeadWords }) {
   return (
     <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
       {play ?? (tile ? <Tile key={'done' in tile ? 'done' : 'answer'} tile={tile} /> : null)}
-      <View style={{ flex: 1, gap: space.xxs }}>
-        {over ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : null}
-        <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
-        {under ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : null}
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+        <HeadLines over={over} mark={mark} title={title} under={under} />
+        {room ? (
+          <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: '100%', marginLeft: '-100%', opacity: 0 }}>
+            <HeadLines {...room} mark={<View style={{ width: MARK_SIZE }} />} />
+          </View>
+        ) : null}
       </View>
+    </View>
+  );
+}
+
+function HeadLines({ over, mark, title, under }: HeadWords & { mark: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ width: '100%', gap: space.xxs }}>
+      <View style={{ minHeight: MARK_SIZE, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <Text style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>{over}</Text>
+        {mark}
+      </View>
+      <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
+      {under ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : null}
     </View>
   );
 }

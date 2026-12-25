@@ -737,6 +737,9 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>,
   return out;
 }
 
+/** The chords songs most often take from outside the key, lowest first. */
+export const USUAL_OUTSIDE: Record<Scale, readonly string[]> = { major: ['b3', '4m', 'b6', 'b7'], minor: ['4', '5'] };
+
 /**
  * The answers for naming a song's chords: the chords of its key, and the rest, which are the usual ones from outside it, with
  * `inversions` the usual inversions, and any others `phrase` uses. The usual ones are there whether or not this line has
@@ -744,7 +747,7 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>,
  */
 export function songChoices(phrase: Pick<SongPhrase, 'scale' | 'numbers'>, inversions: boolean): { inKey: string[]; outside: string[] } {
   const inKey = phrase.scale === 'minor' ? ['1m', '2dim', 'b3', '4m', '5m', 'b6', 'b7'] : MAJOR_CHORDS;
-  const usual = phrase.scale === 'minor' ? ['5', '4'] : ['b3', '4m', 'b6', 'b7'];
+  const usual = [...USUAL_OUTSIDE[phrase.scale]];
   if (inversions) usual.push(...(phrase.scale === 'minor' ? ['b3/5', '5/7', 'b6/1', 'b7/2'] : INVERSIONS));
   const extra = [...new Set(phrase.numbers)].filter((n) => !inKey.includes(n) && !usual.includes(n));
   /** Up from 1, and on the same number by its kind, then by how far up its bass note is in the chord. */
