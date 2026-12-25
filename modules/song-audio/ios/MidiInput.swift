@@ -20,6 +20,7 @@ final class MidiInput {
   private var client = MIDIClientRef()
   private var port = MIDIPortRef()
   private var connected: [MIDIEndpointRef] = []
+  private var networkWatch: NSObjectProtocol?
   private(set) var open = false
 
   /// Starts listening to every source. Returns false when CoreMIDI wouldn't make a client (no MIDI server).
@@ -52,12 +53,19 @@ final class MidiInput {
     port = input
     open = true
     connectAll()
+    // A computer connecting over the network, or leaving, adds and removes no source, so it's told of here.
+    networkWatch = NotificationCenter.default.addObserver(forName: Notification.Name(MIDINetworkNotificationSessionDidChange), object: nil, queue: .main) { [weak self] _ in
+      guard let self = self, self.open else { return }
+      self.onSources?()
+    }
     return true
   }
 
   func stop() {
     guard open else { return }
     open = false
+    if let watch = networkWatch { NotificationCenter.default.removeObserver(watch) }
+    networkWatch = nil
     for source in connected { MIDIPortDisconnectSource(port, source) }
     connected = []
     MIDIPortDispose(port)
@@ -66,9 +74,22 @@ final class MidiInput {
     client = MIDIClientRef()
   }
 
-  /// The names of the keyboards plugged in now, leaving out any that are offline.
+  /// The names of the keyboards plugged in now, leaving out any that are offline and the network session while
+  /// nothing is connected to it.
   static func sourceNames() -> [String] {
-    sources().map { name(of: $0) }.filter { !$0.isEmpty }
+    sourceNames(leavingOut: idleNetworkSource())
+  }
+
+  static func sourceNames(leavingOut idle: MIDIEndpointRef?) -> [String] {
+    sources().filter { $0 != idle }.map { name(of: $0) }.filter { !$0.isEmpty }
+  }
+
+  /// iOS's own source for MIDI over the network ("Network Session 1"), while nothing is connected to it. iOS
+  /// lists it, and not as offline, on a phone with no keyboard at all, so its name would say one is playing.
+  /// It's still listened to (`connectAll`), so notes are heard as soon as something does connect.
+  static func idleNetworkSource() -> MIDIEndpointRef? {
+    let session = MIDINetworkSession.default()
+    return session.connections().isEmpty ? session.sourceEndpoint() : nil
   }
 
   private static func sources() -> [MIDIEndpointRef] {
