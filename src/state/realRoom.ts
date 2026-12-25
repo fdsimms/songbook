@@ -32,6 +32,7 @@ import {
   tooLoud,
   type RoomPlay,
 } from '../core/realRoom';
+import { recordUnprocessed } from '../core/recordingInput';
 import { LAG_SURE, LAG_WINDOW, findLag } from '../core/songRemoval';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { AS_RECORDED } from '../core/speed';
@@ -47,6 +48,7 @@ import { ONE_MIX, keepInScraps, setSpeedFor, startingFresh } from './playback';
 import { readMono, writeTurnedUp } from './samples';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
+import { inputOptionsNow } from './useInputOptions';
 import type { Change } from './useSong';
 import { NO_MICROPHONE } from './useTransport';
 
@@ -290,7 +292,7 @@ async function timeThrough(args: { engine: Engine; turn: Turn; plays: RoomPlay[]
     turn.check();
     turn.start();
     // Never monitored: the microphone is to hear the room, not itself.
-    await engine.record(0, [], false, segments, '', false);
+    await recordUnprocessed(engine, inputOptionsNow(), () => engine.record(0, [], false, segments, '', false));
   });
   const began = Date.now();
   const passed = () => (Date.now() - began) / 1000 / seconds;

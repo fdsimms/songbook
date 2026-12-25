@@ -84,6 +84,25 @@ export function nativeInputOptions(settings: Pick<Settings, 'input' | 'stereo' |
   return { uid: settings.input ?? '', stereo: settings.stereo, raw: settings.rawInput, gains: settings.inputGains, channels: neededChannels(armed) };
 }
 
+/**
+ * Starts a recording (`start`, which asks the engine for it straight away) without the phone's processing for
+ * speech, whatever Settings says, and leaves the engine as it was (`set`) for the next one. For a recording of a
+ * place (src/state/realRoom.ts): that processing works on a voice, and would change how the room rings.
+ *
+ * The engine keeps the choice and reads it only as a recording starts, taking what it's asked in order. So the three
+ * are asked for together, with nothing awaited between them: nothing else can start recording with this one's choice.
+ */
+export function recordUnprocessed<T>(engine: { setInputOptions(options: NativeInputOptions): Promise<void> }, set: NativeInputOptions, start: () => Promise<T>): Promise<T> {
+  if (set.raw) return start();
+  const ask = (options: NativeInputOptions) => void engine.setInputOptions(options).catch(() => undefined);
+  ask({ ...set, raw: true });
+  try {
+    return start();
+  } finally {
+    ask(set);
+  }
+}
+
 /** Reads `Settings.inputGains` from a saved file: only numbers, held to 0 to 1. */
 export function parseInputGains(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};

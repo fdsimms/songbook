@@ -24,6 +24,7 @@ import {
   pairOf,
   parseArmedInputs,
   recordedInputs,
+  recordUnprocessed,
   recordingPlan,
   setArmed,
   setInputChoice,
@@ -90,6 +91,47 @@ describe('nativeInputOptions', () => {
     expect(nativeInputOptions({ ...DEFAULT_SETTINGS, input: 'USB-1', armedInputs }).channels).toBe(4);
     expect(nativeInputOptions({ ...DEFAULT_SETTINGS, input: null, armedInputs }).channels).toBe(0);
     expect(nativeInputOptions({ ...DEFAULT_SETTINGS, input: 'USB-2', armedInputs }).channels).toBe(0);
+  });
+});
+
+describe('recordUnprocessed', () => {
+  /** An engine that notes what it's asked, in order. */
+  function engine() {
+    const asked: string[] = [];
+    return {
+      asked,
+      setInputOptions: async (o: { raw: boolean; uid: string }) => void asked.push(`${o.uid} ${o.raw ? 'unprocessed' : 'processed'}`),
+      record: async () => {
+        asked.push('record');
+        return 'file.wav';
+      },
+    };
+  }
+  const set = { ...nativeInputOptions(DEFAULT_SETTINGS), uid: 'USB-1' };
+
+  it("records without the phone's processing on the same microphone, and puts the choice back", async () => {
+    const e = engine();
+    expect(await recordUnprocessed(e, set, e.record)).toBe('file.wav');
+    expect(e.asked).toEqual(['USB-1 unprocessed', 'record', 'USB-1 processed']);
+  });
+
+  it('asks for all three before anything else can ask for something', () => {
+    const e = engine();
+    void recordUnprocessed(e, set, e.record);
+    e.asked.push('someone else');
+    expect(e.asked).toEqual(['USB-1 unprocessed', 'record', 'USB-1 processed', 'someone else']);
+  });
+
+  it("puts the choice back when the recording can't start, and says why it couldn't", async () => {
+    const e = engine();
+    await expect(recordUnprocessed(e, set, () => Promise.reject(new Error('no microphone')))).rejects.toThrow('no microphone');
+    expect(e.asked).toEqual(['USB-1 unprocessed', 'USB-1 processed']);
+  });
+
+  it('only records when the processing is off already', async () => {
+    const e = engine();
+    await recordUnprocessed(e, { ...set, raw: true }, e.record);
+    expect(e.asked).toEqual(['record']);
   });
 });
 

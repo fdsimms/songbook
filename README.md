@@ -115,7 +115,8 @@ synth.
   five, plays each recording back into the room, so the room takes over a little more every time; all of them are kept, to
   move between while the song plays. Every room recorded for a track is kept too, under its own name. Moving, trimming or
   splitting a clip doesn't mean recording it again. It comes before the track's other effects and never changes the recordings. It
-  takes as long as the track does, once for each time through, and the microphone hears whatever else is going on.
+  takes as long as the track does, once for each time through, and the microphone hears whatever else is going on. The phone's voice
+  processing is always off for it, so the room is recorded as it sounds.
 - **Turn down under another track**: a track can go down a few dB while another one sounds and come
   back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
