@@ -135,7 +135,7 @@ first. The PR body says `Mock: <shown and picked>` or `Mock: skipped, <why>`.
   `Switch`; a new gesture calls `useScrollHold` (`src/ui/song/ScrollHold.tsx`) as the drag starts.
 - **Nothing moves when a control's state changes.** Selection is an outline over the contents, not a
   thicker border; an element that comes and goes keeps its space (`MARK_SIZE`); loading draws the
-  final frame.
+  final frame. The owner's exception: an instrument picked in the Sound list opens its settings under it.
 - **A layout change is checked in every shape**: the narrowest phone, the two-column song list, a
   roomy window's desk layout and larger text, and a Mac (a pointer, no on-screen keyboard, so no
   `InputAccessoryView`). The PR says which were checked in the web preview; reading the code isn't one.

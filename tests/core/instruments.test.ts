@@ -13,6 +13,8 @@ import {
   soundNameOf,
   keysSoundOf,
   liveInstrumentNotice,
+  pickedNow,
+  presetPicked,
   setNoteInstrument,
 } from '../../src/core/instruments';
 import { mergeSong } from '../../src/core/merge';
@@ -32,6 +34,37 @@ const note = (id: string, pitch: number, start: number, length: number, velocity
 
 const keys = (notes: Note[] = [note('a', 60, 1, 0.5)]): Song => ({ ...newSong('Song', NOW), tracks: [{ ...newNoteTrack('Keys', NOW), id: 'k', notes: { notes, voice: 'piano' } }] });
 const on = (song: Song, i: PluginInfo = FIELD, id = 'i1') => setNoteInstrument(song, 'k', asInstrument(i, song.tracks[0].notes?.instrument, id), NOW);
+
+describe('the instrument picked in the Sound list', () => {
+  const picked = asInstrument(FIELD, undefined, 'i1');
+  const set = (state: string, preset?: string) => ({ ...picked, state, ...(preset ? { preset } : {}) });
+
+  it('has the settings the track has for it now, not the ones it was picked with', () => {
+    const song = editInstrument(on(keys()), 'k', (now) => now && { ...now, state: 'plugins/i1-x.aupreset', preset: 'Suitcase' }, NOW);
+    expect(pickedNow(picked, instrumentOf(song.tracks[0]))).toMatchObject({ state: 'plugins/i1-x.aupreset', preset: 'Suitcase' });
+  });
+
+  it('is the one picked until the track is on it, and none once a Tinpan sound is picked', () => {
+    expect(pickedNow(picked, null)).toBe(picked);
+    expect(pickedNow(picked, asInstrument(GLASS, undefined, 'i2'))).toBe(picked);
+    expect(pickedNow(null, picked)).toBeNull();
+  });
+
+  it('is heard when one of its presets is picked', () => {
+    expect(presetPicked(picked, set('a', 'Suitcase'))).toBe(true);
+    expect(presetPicked(set('a', 'Suitcase'), set('b', 'Dyno'))).toBe(true);
+    // Back to the preset after its controls were changed.
+    expect(presetPicked(set('b'), set('c', 'Suitcase'))).toBe(true);
+  });
+
+  it("isn't when its settings are saved as a preset, its controls are closed, or another instrument is picked", () => {
+    expect(presetPicked(set('a'), set('a', 'Mine'))).toBe(false);
+    expect(presetPicked(set('a', 'Suitcase'), set('b', 'Suitcase'))).toBe(false);
+    expect(presetPicked(set('a', 'Suitcase'), set('b'))).toBe(false);
+    expect(presetPicked(null, set('a', 'Suitcase'))).toBe(false);
+    expect(presetPicked(set('a'), { ...asInstrument(GLASS, undefined, 'i2'), state: 'b', preset: 'Suitcase' })).toBe(false);
+  });
+});
 
 describe('the instruments offered', () => {
   it("are other apps' instruments, each once, by name: not effects, Apple's or Tinpan's own synth", () => {

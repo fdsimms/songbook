@@ -104,7 +104,7 @@ export function Songs() {
   useSampleSong();
   // A song still playing from its closed screen has its bar above the two buttons.
   const now = useNowPlaying();
-  const carried = !!now?.carried;
+  const carried = !!now?.bar;
   const jobs = useJobs();
   const working = toastJobs(jobs).length > 0;
   const [barHeight, setBarHeight] = useState(0);
@@ -222,7 +222,7 @@ export function Songs() {
     setRemoving(ids);
     const held = player.playingKey ?? player.pausedKey;
     if (held && list.some((s) => held === playKeyOf(s))) await player.stop();
-    if (now?.carried && [...ids].some((id) => now.key === `song:${id}`)) await stopCarried();
+    if (now && [...ids].some((id) => now.key === `song:${id}`)) await stopCarried();
     let failedCount = 0;
     let last: unknown = null;
     for (const song of list) {

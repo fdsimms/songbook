@@ -11,6 +11,7 @@ import { size, space, tabular, useColors, useSongLayout, weight } from '../theme
 import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
 import type { Change } from '../../state/useSong';
+import { OtherPlayingLine } from '../OtherPlayingLine';
 import { MeterBar, OverNotice } from './LayerMeters';
 import { ListeningMark } from './HeardClip';
 import { MarkPad } from './MarkPad';
@@ -60,7 +61,7 @@ export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | 
  * The buttons that move the playhead a bar or a beat (`stepPlayheadBy`), for the toolbar above the timeline on
  * Layers (a phone's is in the ruler's corner) and a roomy window's status bar. Nothing without a tempo or while `canMovePlayhead` is false.
  */
-export function PlayheadSteps({ song, transport, ruler, beatsOnly }: { song: Song; transport: Transport; /** Short buttons that fit the ruler's corner on a phone, where the toolbar has no room for them. */ ruler?: boolean; /** Leaves out the bar steps, for the corner of Narrow track controls. */ beatsOnly?: boolean }) {
+export function PlayheadSteps({ song, transport, ruler, beatsOnly }: { song: Song; transport: Transport; /** Short buttons that fit the ruler's corner on a phone, where the toolbar has no room for them. */ ruler?: boolean; /** Leaves out the bar steps, for the corner over a column that doesn't show every control. */ beatsOnly?: boolean }) {
   if (!song.bpm || !canMovePlayhead(transport)) return null;
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
@@ -175,6 +176,8 @@ export function LayerTransport({
     </View>
   );
   return (
+    <>
+    <OtherPlayingLine background={c.player} />
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.player, paddingHorizontal: tight ? space.md : space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
       {recording ? <MarkPad transport={transport} /> : null}
       {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. A narrower one sets them closer still (`tightTransport`). */}
@@ -238,5 +241,6 @@ export function LayerTransport({
       {oneRow ? null : scrubLine}
       {mixLevel?.wentOver ? <OverNotice song={song} change={change} loudestId={mixLevel.loudestId} /> : null}
     </View>
+    </>
   );
 }
