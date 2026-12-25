@@ -445,13 +445,14 @@ synth.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. Each step adds one new note or chord, which comes up more often than the others.
-  Inversions (1/3, 5/7, 4/6 and 1/5) come after the chords from outside the key, each asked against the chord with the
-  same bass note, so the bass alone doesn't give it away. You answer on a staircase of the key, where each step has its own
+  After the chords from outside the key come inversions (1/3, 5/7, 4/6 and 1/5), 7ths (5⁷, 4maj7, 2m7) and sus chords,
+  each asked against the chord with the same bass note, so the bass alone doesn't give it away. You answer on a staircase of the key, where each step has its own
   color, and a ball hops back to 1 as the note walks home. A right answer ripples along the stairs and
   counts how many you've had in a row. You move on after 18 of the last 20 right, when the stairs turn into the
   steps around the one you finished and the ball hops up to the next. You can hear the right answer against yours, or after the
   key again when you got it wrong, and once you've answered, tap any chord or note to hear it. Your songs plays a line from one of your own
-  songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
+  songs (any with a key and chords) for you to name its chords, with
+  the inversions you wrote (D/F#) once you've reached those steps. Progress is kept with the songs, so
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
   a month. A Home Screen widget shows the songs changed last, each a block in its color, and records an

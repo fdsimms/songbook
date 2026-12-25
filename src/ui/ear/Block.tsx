@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { glowAt, jumpAt, lightAt, type Move } from '../../core/earCheer';
+import { tileLines } from '../../core/earStairs';
 import { dim, size, space, stroke, weight } from '../theme';
 import { fittingSize } from './fittingSize';
 
@@ -25,7 +26,7 @@ const FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as c
 const STILL: Move = { delay: 0, rise: 0 };
 
 /** How tall a tile's strip is (`Face.foot`). */
-const FOOT = space.sm;
+export const FOOT = space.sm;
 
 /** A strip along the bottom of what it's in, which clips it to its corners. */
 export function Foot({ color, height, faint }: { color: string; height: number; faint: boolean }) {
@@ -90,14 +91,29 @@ export function Block({ face, faint, lit, stays, move, ...shape }: Omit<Shape, '
   );
 }
 
-const SIZES = [size.clock, size.heading, size.body, size.caption, size.micro];
+/** Sizes for a block's number, largest first, and for the two lines of a 7th or a sus chord: on a step, and on the answer's own tile (`big`). */
+const SIZES = {
+  step: { alone: [size.clock, size.heading, size.body, size.caption, size.micro], number: [size.body, size.caption], kind: size.micro },
+  big: { alone: [size.display, size.title, size.clock], number: [size.title], kind: size.lead },
+};
 
-/** A block's number, as large as fits across it. */
-export function BlockLabel({ text, width, color, struck }: { text: string; width: number; color: string; struck?: boolean }) {
-  const fontSize = fittingSize(text, width - space.xsm, SIZES);
-  return (
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color, fontSize, fontWeight: weight.bold, textDecorationLine: struck ? 'line-through' : 'none' }}>
-      {text}
+/** A block's number, as large as fits across it, with the kind of 7th or sus chord under it (`tileLines`). */
+export function BlockLabel({ text, width, color, struck, big }: { text: string; width: number; color: string; struck?: boolean; big?: boolean }) {
+  const { number, kind } = tileLines(text);
+  const sizes = big ? SIZES.big : SIZES.step;
+  const line = (words: string, fontSize: number, lineHeight?: number) => (
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color, fontSize, lineHeight, fontWeight: weight.bold, textDecorationLine: struck ? 'line-through' : 'none' }}>
+      {words}
     </Text>
+  );
+  const across = width - space.xsm;
+  if (!kind) return line(number, fittingSize(number, across, sizes.alone));
+  const top = fittingSize(number, across, sizes.number);
+  // Close together, so the check fits under them too.
+  return (
+    <View style={{ alignItems: 'center' }}>
+      {line(number, top, top + space.xxs)}
+      {line(kind, sizes.kind, sizes.kind + space.xxs)}
+    </View>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHORD_STEPS, HOME_EACH, NOTE_STEPS, songChoices } from '../../src/core/ear';
-import { ballAt, bassOf, isFlat, numberOf, numberOfStep, stairAt, stairsFor, STEP_BARS_HEIGHT, stepBars, STEPS_SHOWN, stepsShown, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
+import { ballAt, bassOf, isFlat, numberOf, numberOfStep, stairAt, stairsFor, STEP_BARS_HEIGHT, stepBars, STEPS_SHOWN, stepsShown, tileLines, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
 
 const WIDTH = 326;
 /** The width the card leaves on the narrowest phone. */
@@ -13,9 +13,9 @@ const touch = (a: Stair, b: Stair) => a.x < b.x + b.width - 0.01 && b.x < a.x + 
 const all: [string, 'notes' | 'chords', 'major' | 'minor', readonly string[]][] = [
   ...NOTE_STEPS.map((s) => [`notes: ${s.title}`, 'notes', s.scale, s.choices] as [string, 'notes', 'major', readonly string[]]),
   ...CHORD_STEPS.map((s) => [`chords: ${s.title}`, 'chords', s.scale, s.choices] as [string, 'chords', 'major', readonly string[]]),
-  ...(['major', 'minor'] as const).map((scale) => {
-    const { inKey, outside } = songChoices({ scale, numbers: ['1', '1m', '2', '3', '6', 'b2', 'b2m', 'b7m', '7', '7dim'] });
-    return [`songs in ${scale}`, 'chords', scale, [...inKey, ...outside]] as [string, 'chords', 'major' | 'minor', readonly string[]];
+  ...([['major', false], ['minor', false], ['major', true], ['minor', true]] as const).map(([scale, inversions]) => {
+    const { inKey, outside } = songChoices({ scale, numbers: ['1', '1m', '2', '3', '6', 'b2', 'b2m', 'b7m', '7', '7dim', ...(inversions ? ['6m/1', '2m/4', '3m/5'] : [])] }, inversions);
+    return [`songs in ${scale}${inversions ? ', with inversions' : ''}`, 'chords', scale, [...inKey, ...outside]] as [string, 'chords', 'major' | 'minor', readonly string[]];
   }),
 ];
 
@@ -64,6 +64,20 @@ describe('stairsFor', () => {
 
   it('is as tall before its width is known', () => {
     for (const [, mode, scale, choices] of all) expect(stairsFor(mode, scale, choices, 0, false).height).toBe(stairsFor(mode, scale, choices, WIDTH, false).height);
+  });
+});
+
+describe('tileLines', () => {
+  it('puts the kind of a 7th or a sus chord on a line of its own, and nothing else', () => {
+    expect(['5⁷', '4maj7', '2m7', '1sus4', '1sus2'].map(tileLines)).toEqual([
+      { number: '5', kind: '7' },
+      { number: '4', kind: 'maj7' },
+      { number: '2m', kind: '7' },
+      { number: '1', kind: 'sus4' },
+      { number: '1', kind: 'sus2' },
+    ]);
+    // A step's own number goes on the same blocks (`stepBars`), and 17 isn't a 1 with a 7.
+    for (const x of ['1', 'b7', '6m', '7dim', '1/3', '17', '27']) expect(tileLines(x)).toEqual({ number: x, kind: null });
   });
 });
 

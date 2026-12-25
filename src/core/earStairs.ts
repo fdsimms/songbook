@@ -171,6 +171,15 @@ export function bassOf(label: string): string | null {
   return label.split('/')[1] ?? null;
 }
 
+/**
+ * How it's written on a tile: its number, then under it the kind of 7th or sus chord it is ("4" and "maj7", "2m" and "7"),
+ * which would be too small to read beside it. Null for the kind of anything else, which goes on one line.
+ */
+export function tileLines(label: string): { number: string; kind: string | null } {
+  const m = /^(b?\d)(⁷|maj7|sus\d)$/.exec(label) ?? /^(b?\dm)(7)$/.exec(label);
+  return m ? { number: m[1], kind: m[2] === '⁷' ? '7' : m[2] } : { number: label, kind: null };
+}
+
 /** Whether a note or a chord's root is flat, drawn as an outline in its number's color, so it's never taken for the plain one. */
 export function isFlat(label: string): boolean {
   return label.startsWith('b');

@@ -8,15 +8,15 @@ import { Icon, IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { appear, disappear, pop } from '../motion';
 import { dim, numberColors, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
-import { Foot, useCheerClock } from './Block';
+import { BlockLabel, Foot, FOOT, useCheerClock } from './Block';
 import { fittingSize } from './fittingSize';
 import { useNumberLook } from './numberLook';
 
-/** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor", "1/3" is "1 over 3". */
+/** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor", "1/3" is "1 over 3", "5⁷" is "5 seven" (not "57"). */
 export function spoken(label: string): string {
   return label
     .split('/')
-    .map((n) => n.replace(/^b/, 'flat ').replace(/dim$/, ' diminished').replace(/m$/, ' minor'))
+    .map((n) => n.replace(/^b/, 'flat ').replace('⁷', ' seven').replace('maj7', ' major seven').replace('m7', ' minor seven').replace(/sus(\d)$/, ' sus $1').replace(/dim$/, ' diminished').replace(/m$/, ' minor'))
     .join(' over ');
 }
 
@@ -66,9 +66,7 @@ function Tile({ tile }: { tile: HeadTile }) {
         {done ? (
           <Icon name="checkmark" color={c.onTrack} size={size.title} fallback="✓" />
         ) : (
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: fittingSize(tile.label, HEAD - 2 * space.xs, [size.display, size.title, size.clock]), fontWeight: weight.bold }}>
-            {tile.label}
-          </Text>
+          <BlockLabel text={tile.label} width={HEAD} color={c.onTrack} big />
         )}
       </Animated.View>
     </NoTextScale>
@@ -109,6 +107,8 @@ export function slotsOf(answer: readonly string[], picked: readonly string[], ch
 const SLOTS_ACROSS = 5;
 
 const SLOT_H = 56;
+/** A place's width on the narrowest phone, with that many side by side: what a long one ("4m/b6") has to fit. */
+const SLOT_W = 44;
 /** The right answer under a missed place, and the gap between them. */
 const WAS_H = 32;
 const WAS_GAP = space.xsm;
@@ -147,6 +147,7 @@ function SlotBox({ slot: s, place, clock, onHear, lit }: { slot: Slot; place: nu
   const c = useColors();
   const lookOf = useNumberLook();
   const look = 'label' in s ? lookOf(s.label) : null;
+  const bass = 'label' in s ? bassOf(s.label) : null;
   const wrong = s.kind === 'wrong';
   const sounding = 'label' in s && lit === s.label;
   const pale = wrong && !sounding;
@@ -161,7 +162,12 @@ function SlotBox({ slot: s, place, clock, onHear, lit }: { slot: Slot; place: nu
           style={{ height: SLOT_H, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : pale ? look.pale : look.bright }}
         >
           {sounding && look ? <SoundingRing color={look.bright} corner={radius.md} /> : null}
-          {'label' in s ? <Text style={{ color: pale ? c.ink : c.onTrack, fontSize: size.heading, fontWeight: weight.bold, textDecorationLine: wrong ? 'line-through' : 'none' }}>{s.label}</Text> : null}
+          {bass ? (
+            <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, overflow: 'hidden' }}>
+              <Foot color={lookOf(bass).bright} height={FOOT} faint={pale} />
+            </View>
+          ) : null}
+          {'label' in s ? <Text numberOfLines={1} style={{ color: pale ? c.ink : c.onTrack, fontSize: fittingSize(s.label, SLOT_W - space.xs, [size.heading, size.body, size.caption, size.micro]), fontWeight: weight.bold, textDecorationLine: wrong ? 'line-through' : 'none' }}>{s.label}</Text> : null}
           {/* Over the contents, so a place doesn't change size as it's filled. */}
           {wrong || s.kind === 'next' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
         </Hearable>
