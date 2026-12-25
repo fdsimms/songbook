@@ -30,6 +30,7 @@ import { cleanedFile } from './clean';
 import { versionTrackMixes, versionTunes, wholeMixesOf } from './mixVersions';
 import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
+import { KEEP_ROOM_DAYS, roomFile, roomFiles, roomIdOf } from './realRoom';
 import { tunedFile } from './tune';
 import { trashedFile } from './trash';
 import { OutsideFolderError, checked, isInnerPath, isPlainName } from './storedNames';
@@ -57,6 +58,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take, TakePart } from
  *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
  *     <songs>/<id>/cleaned/<key>.m4a  a take cleaned by a track's Clean up (src/core/clean.ts)
  *     <songs>/<id>/tuned-parts/, cleaned-parts/  the same for a long take: only the parts its clips play (src/core/takeParts.ts)
+ *     <songs>/<id>/rooms/<room>-<n>.m4a  a track played out loud in a room and recorded there, the nth time through (src/core/realRoom.ts)
  *     <songs>/<id>/plugins/<id>-<time>.aupreset  a track's plugin's settings (src/core/plugins.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
  *     <songs>/Recently Deleted/<id>.json, .m4a  a deleted scrap and its recording, until it is emptied (src/core/scrapTrash.ts)
@@ -694,6 +696,29 @@ export class Library {
     const known = new Set(song.tracks.flatMap((t) => Object.values(t.cleaned ?? {}).map((x) => x.file)));
     await this.cleanMade(song.id, 'cleaned', known);
     await this.cleanMade(song.id, 'cleaned-parts', known);
+  }
+
+  /**
+   * Moves a time through a room (src/core/realRoom.ts) the engine recorded to `tempPath` into the song; returns its
+   * file. Like `importRecording`, a song deleted meanwhile is refused rather than given a folder again.
+   */
+  async importRoom(songId: string, tempPath: string, roomId: string, n: number): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
+    return this.importMade(songId, tempPath, (ext) => roomFile(roomId, n, ext));
+  }
+
+  /**
+   * Removes the recordings of rooms nothing names anymore, `KEEP_ROOM_DAYS` after they were made. The app can't make
+   * one again, so one that isn't named yet stays: undo may bring its room back, or the other device's song file, which
+   * names it, may still be on its way. Only when a song is opened.
+   */
+  async clearOldRooms(song: Song, now: Date): Promise<void> {
+    const known = roomFiles(song.tracks);
+    for (const name of await this.files.list(join(this.folder(song.id), 'rooms'))) {
+      const made = idTime(roomIdOf(name));
+      if (known.has(`rooms/${name}`) || !made || now.getTime() - made.getTime() < KEEP_ROOM_DAYS * 86_400_000) continue;
+      await this.files.remove(this.path(song.id, `rooms/${name}`));
+    }
   }
 
   /** Moves a plugin's settings the engine wrote to `tempPath` into the song as `file` (`pluginStateFile`); returns that file. */

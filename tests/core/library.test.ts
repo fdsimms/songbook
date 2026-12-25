@@ -5,6 +5,8 @@ import { editScrap, markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
 import { NO_PROGRESS, recordAnswer } from '../../src/core/ear';
 import { addToAlbum, coverFile, editAlbum, newAlbum } from '../../src/core/album';
+import { newId } from '../../src/core/id';
+import { recordedRoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -924,5 +926,36 @@ describe('files a newer Tinpan wrote', () => {
     await lib.saveAlbum(editAlbum(album, { name: 'LP' }, LATER), album);
     await lib.saveEarProgress(recordAnswer(NO_PROGRESS, 'notes', 0, true, LATER, 'a1').progress);
     for (const p of paths) expect(JSON.parse(files.data.get(p)!).later, p).toEqual({ a: 1 });
+  });
+});
+
+describe("a song's rooms", () => {
+  const file = async (files: MemoryFiles, name: string) => {
+    await files.writeText(`/tmp/${name}`, name);
+    return `/tmp/${name}`;
+  };
+
+  it('are kept in their own folder, and are never offered back as stray recordings', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    const kept = await lib.importRoom(song.id, await file(files, 'take.m4a'), 'stair', 2);
+    expect(kept).toBe('rooms/stair-2.m4a');
+    expect(await files.exists(lib.path(song.id, kept))).toBe(true);
+    expect(await lib.strayRecordings(song)).toEqual([]);
+    await expect(lib.importRoom('gone', await file(files, 'x.m4a'), 'stair', 1)).rejects.toThrow(SongGoneError);
+  });
+
+  it('are cleared only once nothing names them and they are a month old', async () => {
+    const { lib, files } = setup();
+    const id = newId(NOW);
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    const kept = await lib.importRoom(song.id, await file(files, 'a.m4a'), id, 1);
+    const named = addTrack(song, { ...newTrack('Vocal', NOW), rooms: [{ ...recordedRoom(id), passes: [{ file: kept, start: 0, db: 0 }] }] }, NOW);
+    const days = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
+    await lib.clearOldRooms(named, days(90));
+    await lib.clearOldRooms(song, days(29));
+    expect(await files.exists(lib.path(song.id, kept))).toBe(true);
+    await lib.clearOldRooms(song, days(31));
+    expect(await files.exists(lib.path(song.id, kept))).toBe(false);
   });
 });

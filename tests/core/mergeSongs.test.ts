@@ -6,6 +6,7 @@ import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist } from '../../src/core/setlist';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import type { Song, Take, Track } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 16, 12);
 const LATER = new Date(2026, 11, 16, 13);
@@ -225,5 +226,11 @@ describe('mergeSongInto', () => {
   it('refuses when a song isn’t there anymore', async () => {
     const { lib, into } = await setup();
     await expect(mergeSongInto(lib, 'gone', into.id, LATER)).rejects.toBeInstanceOf(MergeGoneError);
+  });
+});
+
+describe('Real room', () => {
+  it('has every time through copied with the song', () => {
+    expect(mergeFiles(songInARoom()).needed).toEqual(['audio/vox.m4a', 'rooms/stair-1.m4a', 'rooms/stair-2.m4a', 'rooms/stair-3.m4a']);
   });
 });

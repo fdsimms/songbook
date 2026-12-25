@@ -23,6 +23,8 @@ import { songReverbLevelOf, songReverbWithLevel } from '../../src/core/songRever
 import { songEchoLevelOf, songEchoWithLevel } from '../../src/core/songEcho';
 import { addTake, addTrack, editSong, editTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
 import type { Song, TakeNotes, TrackTune } from '../../src/core/types';
+import { addRoom, setRoom } from '../../src/core/realRoom';
+import { recordedRoom, songInARoom } from '../support/realRoom';
 
 const T0 = new Date(2026, 11, 13, 12);
 const T1 = new Date(2026, 11, 13, 12, 5);
@@ -344,5 +346,40 @@ describe('pitch correction', () => {
     expect(v).toMatchObject({ name: 'Renamed', keepsTune: true, tracks: { vox: { tune: tune(ROBOT) } } });
     const [w] = mergeSong(base, theirs, ours).mixVersions!;
     expect(w).toMatchObject({ name: 'Renamed', keepsTune: true });
+  });
+});
+
+describe('Real room in a version', () => {
+  const room = (s: Song) => s.tracks[0].room;
+
+  it('is kept as which room and how, and put back on switching', () => {
+    const saved = saveMixVersion(songInARoom(), 'Stairs', T0);
+    const [v] = saved.mixVersions!;
+    expect(v).toMatchObject({ keepsRoom: true, tracks: { v: { room: { on: true, amount: 0.5, times: 1, roomId: 'stair' } } } });
+    expect(v.tracks.v).not.toHaveProperty('rooms');
+    expect(mixChanged(saved, v)).toBe(false);
+    const louder = setRoom(saved, 'v', { amount: 0.9, times: 3 }, T1);
+    expect(mixChanged(louder, v)).toBe(true);
+    expect(room(switchMixVersion(louder, v.id, T2))).toEqual({ on: true, amount: 0.5, times: 1, roomId: 'stair' });
+  });
+
+  it('is turned off by a version with none, and rooms recorded since stay', () => {
+    const none = saveMixVersion(songInARoom({ room: undefined }), 'Dry', T0);
+    const [v] = none.mixVersions!;
+    expect(mixChanged(setRoom(none, 'v', { on: false }, T1), v)).toBe(false);
+    const since = addRoom(setRoom(none, 'v', { on: true }, T1), 'v', recordedRoom('jar'), T1);
+    expect(mixChanged(since, v)).toBe(true);
+    const back = switchMixVersion(since, v.id, T2);
+    expect(room(back)?.on).toBe(false);
+    expect(back.tracks[0].rooms).toHaveLength(2);
+  });
+
+  it('is left alone by a version from before versions kept it, and read back from a file', () => {
+    const saved = saveMixVersion(songInARoom(), 'Stairs', T0);
+    const read = parseSong(serializeSong(saved));
+    expect(read.mixVersions).toEqual(saved.mixVersions);
+    const old = { ...saved, mixVersions: saved.mixVersions!.map(({ keepsRoom: _k, ...v }) => ({ ...v, tracks: { v: { volume: 1, pan: 0, muted: false } } })) };
+    expect(mixChanged(old, old.mixVersions[0])).toBe(false);
+    expect(room(switchMixVersion(old, old.mixVersions[0].id, T1))).toEqual(room(saved));
   });
 });

@@ -16,6 +16,7 @@ import { trackLines, type Levels } from './duck';
 import { groupOf } from './groups';
 import { placedFades } from './fades';
 import { placeInCopy } from './takeParts';
+import { heardRoom, throughRoom, type PlacedClip } from './realRoom';
 
 /**
  * The arithmetic of the layered timeline, kept here rather than in Swift so it can be tested.
@@ -70,7 +71,7 @@ export interface MixEntry extends NativeEffects, NativeEffectLines {
  * under another (src/core/duck.ts); a recording not read yet makes no dips.
  */
 export function mixOf(song: Song, levels: Levels): MixEntry[] {
-  const lines = trackLines(song, scheduleOf(song), levels);
+  const lines = trackLines(song, recordedSchedule(song), levels);
   return song.tracks.map((t) => ({
     trackId: t.id,
     gain: trackGain(t, song.tracks),
@@ -91,15 +92,16 @@ export function mixOf(song: Song, levels: Levels): MixEntry[] {
 
 /**
  * How long a mix of the song runs: to the end of the last clip that's heard (mute and solo as they are,
- * `trackGain`), plus as long as its track rings on with reverb or echo (`effectsTail`), so Share mix
- * doesn't cut off the last echo or add silence for a muted track. 0 when nothing is heard. The timeline
+ * `trackGain`), plus as long as its track rings on in the room it plays through (src/core/realRoom.ts) and with
+ * reverb or echo (`effectsTail`), so Share mix doesn't cut off the last echo or add silence for a muted track. 0 when nothing is heard. The timeline
  * itself runs to the last clip of any track (`songLength`).
  */
 export function mixLength(song: Song): number {
   let out = 0;
   for (const t of song.tracks) {
     const gain = trackGain(t, song.tracks);
-    const last = t.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
+    const rings = heardRoom(t) ? scheduleOf({ takes: song.takes, tracks: [t] }) : [];
+    const last = [...t.clips.map(clipEnd), ...rings.map((c) => c.start + c.length)].reduce((m, end) => Math.max(m, end), 0);
     if (gain <= 0 || last <= 0) continue;
     // Its group's effects come after its own, so their tails add up.
     const group = groupOf(song.tracks, t);
@@ -161,18 +163,26 @@ export function playedAudio(
   return { file: take.file, offset: clip.offset };
 }
 
-export function scheduleOf(song: Song): ScheduledClip[] {
+/** Each clip of a track as it plays on its own, before Real room. */
+function placedClips(track: Track, takes: ReadonlyMap<string, Take>): PlacedClip[] {
+  return track.clips.flatMap((clip) => {
+    const take = takes.get(clip.takeId);
+    if (!take || clip.length <= 0) return [];
+    const gain = clipGain(clip, take);
+    return [{ clip, take, entry: { trackId: track.id, ...playedAudio(track, take, clip), start: clip.start, length: clip.length, ...placedFades(track, clip), ...(gain !== 1 ? { gain } : {}) } }];
+  });
+}
+
+/** Everything the song plays: each track's clips, and the room of a track that plays through one (src/core/realRoom.ts). */
+export function scheduleOf(song: Pick<Song, 'takes' | 'tracks'>): ScheduledClip[] {
   const takes = new Map(song.takes.map((t) => [t.id, t]));
-  const out: ScheduledClip[] = [];
-  for (const track of song.tracks) {
-    for (const c of track.clips) {
-      const take = takes.get(c.takeId);
-      if (!take || c.length <= 0) continue;
-      const gain = clipGain(c, take);
-      out.push({ trackId: track.id, ...playedAudio(track, take, c), start: c.start, length: c.length, ...placedFades(track, c), ...(gain !== 1 ? { gain } : {}) });
-    }
-  }
-  return out;
+  return song.tracks.flatMap((track) => throughRoom(track, placedClips(track, takes)));
+}
+
+/** The clips alone, each once at its own level whatever room its track plays through: what a dip under a track, and a picture of the song, go by. */
+export function recordedSchedule(song: Pick<Song, 'takes' | 'tracks'>): ScheduledClip[] {
+  const takes = new Map(song.takes.map((t) => [t.id, t]));
+  return song.tracks.flatMap((track) => placedClips(track, takes).map((p) => p.entry));
 }
 
 // ==== Where a recording lands ====

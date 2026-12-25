@@ -41,6 +41,28 @@ export async function readMono(path: string, rate: number, from: number, length:
   return (await readAudio(path, rate, from, length, false)).samples;
 }
 
+/** The audio file at `path` turned up by `gain`, its own channels at its own rate, in a new temporary file; returns its path. A piece at a time, so a long one is never held whole. */
+export async function writeTurnedUp(path: string, gain: number): Promise<string> {
+  const engine = SongAudio!;
+  const read = await engine.openRead(path, 0, 0, 0, true);
+  let id: string | null = null;
+  try {
+    id = await engine.openWrite(read.rate, read.channels);
+    for (;;) {
+      const text = await engine.readMore(read.id, PIECE_FRAMES);
+      if (!text) break;
+      const samples = pcmFromBase64(text);
+      for (let i = 0; i < samples.length; i++) samples[i] *= gain;
+      await engine.writeMore(id, pcmToBase64(samples));
+    }
+    return await engine.finishWrite(id);
+  } catch (e) {
+    void engine.closeRead(read.id).catch(() => undefined);
+    if (id !== null) void engine.cancelWrite(id).catch(() => undefined);
+    throw e;
+  }
+}
+
 /** Samples at `rate`, one array or one per channel (one or two), written by the engine to a temporary file as a recording is; returns its path. */
 export async function writeAudio(samples: Float32Array | readonly Float32Array[], rate: number): Promise<string> {
   const channels = samples instanceof Float32Array ? [samples] : samples;

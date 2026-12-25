@@ -168,6 +168,10 @@ export interface Track {
    * `tune` is on. Absent is none made.
    */
   tuned?: Record<string, MadeCopy>;
+  /** Real room: which of `rooms` it plays through, and how (src/core/realRoom.ts). Absent is none. */
+  room?: TrackRoom;
+  /** The rooms it has been recorded in, oldest first (src/core/realRoom.ts). Absent is none. */
+  rooms?: RecordedRoom[];
   /** Effect plugins (Audio Units from other apps) on everything the track plays, in the order they play (src/core/plugins.ts). Absent is none. */
   plugins?: TrackPlugin[];
   /**
@@ -199,6 +203,50 @@ export interface TrackDuck {
   sound?: DrumSound;
   /** Beats it takes to come back up after a hit (`DUCK_BACK_BEATS`). Absent is `DEFAULT_DUCK_BACK`. */
   back?: number;
+}
+
+/** How a track plays through a room it was recorded in (src/core/realRoom.ts). */
+export interface TrackRoom {
+  on: boolean;
+  /** 0 (only the track) to 1 (only the room). */
+  amount: number;
+  /** How many times it went through the room, 1 to `MOST_TIMES`: which of the room's `passes` plays. */
+  times: number;
+  /** Which of the track's `rooms`. */
+  roomId: string;
+}
+
+/** A track played out loud in a room and recorded there (src/core/realRoom.ts). */
+export interface RecordedRoom {
+  id: string;
+  name: string;
+  recordedAt: string;
+  /** What was played, one stretch after another with `ring` seconds of quiet after each. */
+  parts: RoomPart[];
+  /** Seconds the room was left to ring after each part. */
+  ring: number;
+  /** The recordings: the first of the track, and each after it of the one before. */
+  passes: RoomPass[];
+}
+
+/** A stretch of a take (`from` to `to`, seconds into it) played in the room, `at` seconds into what was played. */
+export interface RoomPart extends TakePart {
+  takeId: string;
+  at: number;
+  /** The file it was played from: the take's own, or its cleaned or tuned copy at the time. */
+  file: string;
+  /** How far it was turned up to be played, in dB, which is taken off again when it's heard. */
+  db: number;
+}
+
+/** One time through the room. */
+export interface RoomPass {
+  /** The microphone's recording, `rooms/<room>-<n>.m4a`. */
+  file: string;
+  /** How far into it what was played starts to be heard, in seconds. */
+  start: number;
+  /** How far it's turned up to be as loud as what was played, in dB. */
+  db: number;
 }
 
 /** An effect plugin on a track, or the instrument a Keys track plays on: an Audio Unit another app installed, such as an amp sim (src/core/plugins.ts, src/core/instruments.ts). */
@@ -832,9 +880,9 @@ export interface Song {
 /** What a mix version keeps of a track's pitch correction: how it sounds, not the notes changed by hand or whether they're shown. */
 export type MixTune = Omit<TrackTune, 'notes' | 'showNotes'>;
 
-/** What a mix version keeps of a track: its mix and pitch correction, not its clips, Clean up or the notes changed by hand. */
+/** What a mix version keeps of a track: its mix, pitch correction and Real room, not its clips, the rooms it was recorded in, Clean up or the notes changed by hand. */
 export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> &
-  Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'songEchoSend' | 'duck' | 'group'>> & {
+  Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'songEchoSend' | 'duck' | 'group' | 'room'>> & {
     /** Its pitch correction, on or off (src/core/mixVersions.ts). Absent is none, in a version that `keepsTune`. */
     tune?: MixTune;
   };
@@ -851,6 +899,8 @@ export interface MixVersion {
    * version saved before versions kept it: switching to one leaves pitch correction as it is.
    */
   keepsTune?: true;
+  /** Keeps each track's Real room (`TrackMix.room`), so a track without it had none. Absent on a version from before, as `keepsTune` is. */
+  keepsRoom?: true;
   songReverb?: Song['songReverb'];
   songEcho?: Song['songEcho'];
   wholeMix?: Song['wholeMix'];

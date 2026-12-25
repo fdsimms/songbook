@@ -3,6 +3,7 @@ import { drumsRunOn, untilNextStep } from './drums';
 import { clickGridOf } from './grid';
 import { fadeInAt, loopClicks, loopLength, loopSegments, loopTime, nextPassStart, sameLoop, songSegments, type Loop, type Segment } from './loop';
 import { punchRun, punchSegments, type PunchRange } from './punch';
+import { isRoomFile } from './realRoom';
 import { layerSegments, loopLayerSegments } from './recordOver';
 import { clicksFor, scheduleOf, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Song } from './types';
@@ -203,6 +204,8 @@ export function changeAt(song: Song, was: readonly ScheduledClip[], now: readonl
   let retuned = false;
   for (let i = 0; i < now.length; i++) {
     if (sameClip(was[i], now[i])) continue;
+    // Another room picked, or another time through it (src/core/realRoom.ts): compared by switching between them.
+    if (isRoomFile(was[i].file) || isRoomFile(now[i].file)) return atOnce;
     const track = song.tracks.find((t) => t.id === now[i].trackId);
     if (track?.drums || track?.notes) made = true;
     // A tuned take is the same clip playing another file.

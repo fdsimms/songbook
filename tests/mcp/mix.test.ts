@@ -9,6 +9,8 @@ import { soundFromTrack } from '../../src/core/savedSounds';
 import { withSound } from '../../src/core/sounds';
 import { DEFAULT_WHOLE_MIX } from '../../src/core/wholeMix';
 import { Library, MemoryFiles } from '../../src/core/library';
+import { setRoom } from '../../src/core/realRoom';
+import { recordedRoom, songInARoom } from '../support/realRoom';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
 
@@ -225,5 +227,16 @@ describe('get_mix', () => {
     expect(await tool.run(ctx, { id: saved.id })).toMatchObject({ title: 'Porch Light', tracks: [{ name: 'Vocal', leftAndRight: '60% right' }] });
     expect(new Map(files.data)).toEqual(before);
     await expect(tool.run(ctx, { id: 'nope' })).rejects.toThrow('list_songs');
+  });
+});
+
+describe('Real room in get_mix', () => {
+  it('names the room, how it is set and what else was recorded', () => {
+    const s = songInARoom({ rooms: [recordedRoom(), recordedRoom('jar', 'Glass jar', 1)] });
+    const [vocal] = describeMix(s, []).tracks as Record<string, unknown>[];
+    expect(vocal.realRoom).toEqual({ room: 'Stairwell', amount: '50%', timesThrough: 1, timesRecorded: 3, otherRooms: ['Glass jar'] });
+    const off = describeMix(setRoom(s, 'v', { on: false }, NOW), []).tracks as Record<string, unknown>[];
+    expect(off[0].realRoom).toMatchObject({ off: true, room: 'Stairwell' });
+    expect((describeMix(songInARoom({ rooms: undefined, room: undefined }), []).tracks as Record<string, unknown>[])[0]).not.toHaveProperty('realRoom');
   });
 });

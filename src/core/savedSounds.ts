@@ -12,7 +12,8 @@ import type { Track, TrackEffects, TrackPlugin, TuneSettings } from './types';
  * settings, the order they play in, its plugins with their settings, and its pitch correction) saved
  * under a name ("My lead vocal"), to start any track from in any song. Pitch correction is kept as how
  * it pulls (on or off, Strength or Speed and Amount), not the key it pulls to, which is the song's: a
- * sound picked in another song keeps the track's own key (`withSavedSound`). They sit beside the songs as files, like setlists, so
+ * sound picked in another song keeps the track's own key (`withSavedSound`). Not Real room, whose rooms are recordings of
+ * one track (src/core/realRoom.ts); saving a sound says so. They sit beside the songs as files, like setlists, so
  * the iPhone and the Mac share them:
  *
  *     <songs>/Sounds/<id>.json                    the sound

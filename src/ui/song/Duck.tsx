@@ -6,7 +6,7 @@ import { DRUM_SOUNDS } from '../../core/drums';
 import { rowsShown } from '../../core/drumTracks';
 import { DEFAULT_DUCK_DB, DUCK_BACK_BEATS, DUCK_LEAST, DUCK_MOST, duckBack, duckChoices, duckDips, duckHint, duckSound, hasDrumHits, hitDips, withDips, type Levels } from '../../core/duck';
 import { echoTimeLabel } from '../../core/effects';
-import { scheduleOf } from '../../core/timeline';
+import { recordedSchedule } from '../../core/timeline';
 import { beatUnitOf } from '../../core/timeSignature';
 import type { Song, Track, TrackDuck } from '../../core/types';
 import { drawnLinePoints, lineOn } from '../../core/volume';
@@ -132,7 +132,7 @@ function HitShape({ db, back }: { db: number; back: number }) {
  */
 export function DuckLane({ song, track, levels, pps, width, height, color }: { song: Song; track: Track; levels: Levels; pps: number; width: number; height: number; color: string }) {
   // A kick every beat is over a thousand points in a long song, and Tracks redraws while it plays.
-  const dips = useMemo(() => duckDips(song, track, scheduleOf(song), levels), [song, track, levels]);
+  const dips = useMemo(() => duckDips(song, track, recordedSchedule(song), levels), [song, track, levels]);
   if (dips.length === 0) return null;
   const points = drawnLinePoints(withDips(lineOn(track) ? track.volumeLine!.points : [], dips));
   const path = 'M' + [[0, lineY(points[0].db, height)], ...points.map((p) => [p.at * pps, lineY(p.db, height)]), [width, lineY(points[points.length - 1].db, height)]].map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');

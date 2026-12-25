@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { ADD_EFFECTS, EFFECT_NAME, addableEffects, cleanSummary, effectSummary, effectsNote, effectsOnText, effectsSummary, fixSummary, hasSoundRow, listed, overTheSongSummary, routingSummary, stripSteps, tuneSummary, withStepsOn } from '../../src/core/trackPanel';
+import { ADD_EFFECTS, EFFECT_NAME, ROOM_STEP, addableEffects, cleanSummary, effectSummary, effectsNote, effectsOnText, effectsSummary, fixSummary, hasSoundRow, listed, offersRoom, overTheSongSummary, routingSummary, stripSteps, tuneSummary, withStepsOn } from '../../src/core/trackPanel';
 import type { Track, TrackEffects, TrackPlugin } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const on = (...keys: (keyof TrackEffects)[]): TrackEffects => {
   const e = { ...DEFAULT_EFFECTS } as TrackEffects;
@@ -145,5 +146,32 @@ describe('a whole chain at once', () => {
     expect(effectsOnText({ ...t, ...off })).toBe('No effects on');
     expect(withStepsOn({ ...t, ...off }, steps, true)).toEqual({ effects: t.effects, plugins: t.plugins });
     expect(withStepsOn(track({ effects: on('eq') }), ['reverb'], true)).toEqual({ effects: on('eq', 'reverb') });
+  });
+});
+
+describe('Real room among the effects', () => {
+  const t = songInARoom({ effects: on('eq') }).tracks[0];
+
+  it('is first, on or off, for as long as a room is recorded', () => {
+    expect(stripSteps(t, new Set()).map((s) => [s.name, s.on])).toEqual([['Real room', true], ['EQ', true]]);
+    expect(stripSteps({ ...t, room: { ...t.room!, on: false } }, new Set())[0]).toMatchObject({ kind: 'room', on: false });
+    expect(offersRoom(t, new Set())).toBe(false);
+    expect(effectsOnText(t)).toBe('2 effects on');
+  });
+
+  it('is offered under Add an effect with none recorded, never on a group or a reference', () => {
+    expect(stripSteps(track(), new Set())).toEqual([]);
+    expect(offersRoom(track(), new Set())).toBe(true);
+    expect(stripSteps(track(), new Set([ROOM_STEP])).map((s) => s.kind)).toEqual(['room']);
+    expect(offersRoom(track({ isGroup: true }), new Set())).toBe(false);
+    expect(offersRoom(track({ reference: true }), new Set())).toBe(false);
+  });
+
+  it('goes off and back on with the rest', () => {
+    const off = withStepsOn(t, [ROOM_STEP, 'eq'], false);
+    expect(off.room).toEqual({ ...t.room, on: false });
+    expect(effectsOnText({ ...t, ...off })).toBe('No effects on');
+    expect(withStepsOn({ ...t, ...off }, [ROOM_STEP], true).room).toEqual(t.room);
+    expect(withStepsOn(t, ['eq'], false)).not.toHaveProperty('room');
   });
 });
