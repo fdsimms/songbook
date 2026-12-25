@@ -232,9 +232,12 @@ const byStart = (a: Section, b: Section) => a.start - b.start;
 
 // ==== The three moves ====
 
+/** Whether a track is a reference, which keeps its lines as it keeps its clips. */
+const isReference = (song: Song, id: string) => !!song.tracks.find((t) => t.id === id)?.reference;
+
 /** The track as a gap of `seconds` opens at `at`. */
 function trackOpened(song: Song, track: Track, at: number, seconds: number, newId: () => string): Track {
-  const out = withLinesMoved(track, linePointsOpened(at, seconds));
+  const out = track.reference ? { ...track } : withLinesMoved(track, linePointsOpened(at, seconds));
   if (holdsRecordings(track)) {
     out.clips = clipsOpened(track.clips, at, seconds, newId);
     if (track.lanes) out.lanes = track.lanes.map((l) => (l.start >= at ? { ...l, start: l.start + seconds } : l));
@@ -258,7 +261,7 @@ export function openGap(given: Song, at: number, seconds: number, newId: () => s
     takes: takesReaching(song, (played) => playedOpened(played, at, seconds)),
     tracks: song.tracks.map((t) => trackOpened(song, t, at, seconds, newId)),
     sections: sectionsOpened(song.sections, at, seconds),
-    ...(song.mixVersions ? { mixVersions: versionsMoved(song.mixVersions, () => fn) } : {}),
+    ...(song.mixVersions ? { mixVersions: versionsMoved(song.mixVersions, (id) => (isReference(song, id) ? null : fn)) } : {}),
     ...(song.deletedTakes ? { deletedTakes: song.deletedTakes.map((d) => ({ ...d, clips: d.clips.map((c) => (c.clip.start >= at ? { ...c, clip: { ...c.clip, start: c.clip.start + seconds } } : c)) })) } : {}),
     updatedAt: now.toISOString(),
   };
@@ -281,7 +284,7 @@ export function closeGap(given: Song, from: number, to: number, newId: () => str
     ...song,
     takes: takesReaching(song, (played) => playedClosed(played, from, to)),
     tracks: song.tracks.map((t) => {
-      const out = withLinesMoved(t, fn);
+      const out = t.reference ? { ...t } : withLinesMoved(t, fn);
       if (isMadeTrack(t)) out.clips = madeMoved(song, t, (clips) => madeClosed(clips, from, to));
       if (holdsRecordings(t)) {
         out.clips = clipsClosed(t.clips, from, to, newId);
@@ -294,7 +297,7 @@ export function closeGap(given: Song, from: number, to: number, newId: () => str
       return out;
     }),
     sections,
-    ...(song.mixVersions ? { mixVersions: versionsMoved(song.mixVersions, () => fn) } : {}),
+    ...(song.mixVersions ? { mixVersions: versionsMoved(song.mixVersions, (id) => (isReference(song, id) ? null : fn)) } : {}),
     ...(song.deletedTakes
       ? { deletedTakes: song.deletedTakes.map((d) => ({ ...d, clips: d.clips.map((c) => (c.clip.start >= to ? { ...c, clip: { ...c.clip, start: c.clip.start - seconds } } : c)) })) }
       : {}),
@@ -315,7 +318,7 @@ function copyStretch(given: Song, from: number, to: number, at: number, newId: (
   return {
     ...song,
     tracks: song.tracks.map((t) => {
-      const out = withLinesMoved(t, fn);
+      const out = t.reference ? { ...t } : withLinesMoved(t, fn);
       if (isMadeTrack(t)) out.clips = madeCopied(t.clips, from, to, at, newId);
       if (holdsRecordings(t)) {
         out.clips = [...t.clips, ...clipsCopied(t.clips, from, to, at, newId)].sort((a, b) => a.start - b.start);
@@ -332,7 +335,7 @@ function copyStretch(given: Song, from: number, to: number, at: number, newId: (
       return out;
     }),
     sections: [...song.sections, ...copies.map((c) => c.section)].sort(byStart),
-    ...(song.mixVersions ? { mixVersions: versionsMoved(song.mixVersions, () => fn) } : {}),
+    ...(song.mixVersions ? { mixVersions: versionsMoved(song.mixVersions, (id) => (isReference(song, id) ? null : fn)) } : {}),
     updatedAt: now.toISOString(),
   };
 }

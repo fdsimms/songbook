@@ -1,5 +1,5 @@
 import { markEqs } from './eq';
-import { gridRefusal, withGrid, type RecordingsOnGrid } from './gridChange';
+import { countedIn, gridRefusal, withGrid, type RecordingsOnGrid } from './gridChange';
 import { newId } from './id';
 import { barOneOf, parseBarOne } from './grid';
 import { beatUnitOf, defaultGrouping, feltBeats, UNITS } from './timeSignature';
@@ -27,7 +27,7 @@ import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
-import { fastestBpm, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
+import { fastestBpm, meterTempo, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
 import { storedTakeDb } from './boost';
 import { isWithoutSong } from './speakerTakes';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
@@ -140,30 +140,22 @@ export function editSong(
   // Going from one tempo to another, or moving bar 1, moves what's on the beats with it (`withGrid`,
   // src/core/gridChange.ts), unless that would put a note before the song's start (`gridRefusal`): then nothing changes.
   if (('bpm' in changes || 'barOne' in changes) && gridRefusal(song, changes)) return song;
+  // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
+  if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
   if ('bpm' in changes || 'barOne' in changes) {
-    const moved = withGrid(song, 'bpm' in changes ? (changes.bpm ?? null) : song.bpm, barOneOf(next), recordings, newId);
+    // A new time signature in the same edit counts first, so the tempo moves what it would have on its own.
+    const from = countedIn(song, next);
+    const moved = withGrid(from, 'bpm' in changes ? (changes.bpm ?? null) : from.bpm, barOneOf(next), recordings, newId);
     Object.assign(next, { tracks: moved.tracks, sections: moved.sections, takes: moved.takes });
     if (moved.mixVersions) next.mixVersions = moved.mixVersions;
     if (moved.deletedTakes) next.deletedTakes = moved.deletedTakes;
   }
-  // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
-  if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
   // A new time signature keeps the pulse the song is felt in: 6/8 at 150 dotted quarters (450 eighths stored)
   // becomes 4/4 at 150, and back. A beat that lasts as long as before moves nothing written on it.
   if (('beatsPerBar' in changes || 'beatUnit' in changes) && !('bpm' in changes)) next.bpm = meterTempo(song, next);
   // A grouping that no longer adds up, or is the signature's own, is an absent field.
   if (next.grouping && (next.grouping.reduce((a, b) => a + b, 0) !== next.beatsPerBar || next.grouping.join() === defaultGrouping(next.beatsPerBar, beatUnitOf(next)).join())) delete next.grouping;
   return touched(next, now);
-}
-
-/**
- * The stored tempo `to` (a new time signature) has for the pulse `from` is felt in (`feltBeats`): the same felt
- * beats a minute, counted in the new meter's beat note, kept within what the new meter can have (`fastestBpm`).
- */
-export function meterTempo(from: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, to: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number | null {
-  if (!from.bpm) return from.bpm;
-  const stored = Math.round((from.bpm / feltBeats(from)) * feltBeats(to));
-  return Math.min(fastestBpm(to), Math.max(SLOWEST_BPM, stored));
 }
 
 /**

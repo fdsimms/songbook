@@ -5,7 +5,8 @@ import { simplified, versionsMoved, withLinesMoved, type PointsMove } from './li
 import { holdsRecordings, isMadeTrack, playedOf, windowAt } from './madeClips';
 import { MIN_NOTE_LENGTH } from './noteTrack';
 import { cutHole, PUNCH_FADE } from './punch';
-import { MIN_CLIP, setFade, trimStart } from './timeline';
+import { beatUnitOf } from './timeSignature';
+import { meterTempo, MIN_CLIP, setFade, trimStart } from './timeline';
 import type { Clip, Song, Track } from './types';
 
 /**
@@ -23,7 +24,8 @@ import type { Clip, Song, Track } from './types';
  */
 export type RecordingsOnGrid = 'stay' | 'move';
 
-type Grid = Pick<Song, 'bpm' | 'barOne'>;
+type Meter = Pick<Song, 'beatsPerBar' | 'beatUnit'>;
+type Grid = Pick<Song, 'bpm' | 'barOne'> & Meter;
 
 /** A time this far before the song's start is rounding, not a note moved off the start. */
 const EPS = 1e-6;
@@ -33,8 +35,18 @@ function gridMove(from: number, at: number, k: number): (t: number) => number {
   return (t) => at + (t - from) * k;
 }
 
-/** Where a time on `before`'s beats goes on `after`'s, or null when nothing moves: no tempo on one side, or the same bars. */
-export function gridMoveOf(before: Grid, after: Grid): ((t: number) => number) | null {
+/**
+ * The song counted in `meter`, at the same speed: 4/4 at 120 is 6/8 at 360, since a compound meter's tempo counts
+ * its eighths (`meterTempo`). Its bars don't move, so a time signature on its own moves nothing.
+ */
+export function countedIn<S extends Grid>(song: S, meter: Meter): S {
+  const same = song.beatsPerBar === meter.beatsPerBar && beatUnitOf(song) === beatUnitOf(meter);
+  return same ? song : { ...song, beatsPerBar: meter.beatsPerBar, beatUnit: meter.beatUnit, bpm: meterTempo(song, meter) };
+}
+
+/** Where a time on `was`'s beats goes on `after`'s, or null when nothing moves: no tempo on one side, or the same bars, whatever they're counted in. */
+export function gridMoveOf(was: Grid, after: Grid): ((t: number) => number) | null {
+  const before = countedIn(was, after);
   const from = barOneOf(before);
   const at = barOneOf(after);
   if (!before.bpm || !after.bpm || (before.bpm === after.bpm && from === at)) return null;
@@ -120,7 +132,7 @@ export function withGrid(song: Song, bpm: number | null, barOne: number, recordi
  * gets there, when bar 1 moves earlier or the tempo slows. `editSong` leaves the song as it is for such a
  * change, and every place a tempo or bar 1 is set says this instead.
  */
-export function gridRefusal(song: Pick<Song, 'bpm' | 'barOne' | 'tracks'>, changes: Partial<Grid>): string | null {
+export function gridRefusal(song: Grid & Pick<Song, 'tracks'>, changes: Partial<Grid>): string | null {
   const moved = gridMoveOf(song, { ...song, ...changes });
   if (!moved) return null;
   const early = (ts: readonly number[]) => ts.filter((t) => moved(t) < -EPS).length;
@@ -134,9 +146,11 @@ export function gridRefusal(song: Pick<Song, 'bpm' | 'barOne' | 'tracks'>, chang
     : `That tempo would put ${what} before the song starts. Move them first, or pick a faster tempo.`;
 }
 
-/** Whether going to `bpm` is worth asking about the recordings: the song has bars before and after, and a recording that would start somewhere else on the new ones. */
-export function asksAboutRecordings(song: Song, bpm: number | null): boolean {
-  const move = gridMoveOf(song, { ...song, bpm });
+/** Whether going to the tempo in `changes` (and its time signature, when that changes too) is worth asking about the recordings: the song has bars before and after, and a recording that would start somewhere else on the new ones. */
+export function asksAboutRecordings(was: Song, changes: Pick<Song, 'bpm'> & Partial<Meter>): boolean {
+  const after = { ...was, ...changes };
+  const song = countedIn(was, after);
+  const move = gridMoveOf(song, after);
   if (!move) return false;
   return song.tracks.some((t) => holdsRecordings(t) && runsOf(song, t).some((r) => r.clips.length > 0 && Math.abs(shiftOf(r, song, move)) > 1e-3));
 }

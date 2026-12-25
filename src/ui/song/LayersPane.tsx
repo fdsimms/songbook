@@ -410,6 +410,8 @@ export function LayersPane({
   // A tap picks a clip without opening its panel, which its strip's Settings opens, as a section's More does.
   // A roomy window's inspector is always there, so there it opens with the tap.
   const [clipPanel, setClipPanel] = useState(false);
+  // The clip (`selectedKey`) a double tap is selecting to open its panel, when its first tap put the clip away.
+  const panelFor = useRef<string | null>(null);
   const clipPanelShown = clipPanel || inspector;
   // The clips picked with Select, and how far the others go while one of them is dragged (seconds, held by `groupShift`).
   const picking = selection?.kind === 'clips' ? selection.ids : null;
@@ -787,7 +789,8 @@ export function LayersPane({
   // A newly selected clip opens on its own controls, with its panel put away.
   useEffect(() => {
     setScope('clip');
-    setClipPanel(false);
+    setClipPanel(panelFor.current !== null && panelFor.current === selectedKey);
+    panelFor.current = null;
   }, [selectedKey]);
   // A picked clip that's gone (an undo, the other device) drops out of the picked ones.
   useEffect(() => {
@@ -1254,7 +1257,11 @@ export function LayersPane({
                             setSelection({ kind: 'clip', id: clip.id });
                           }}
                           // A double tap opens the clip's panel, as the Settings button does.
-                          onSettings={recording ? undefined : () => setClipPanel(true)}
+                          onSettings={recording ? undefined : () => {
+                            if (selection?.kind === 'clip' && selection.id === clip.id) return setClipPanel(true);
+                            panelFor.current = `clip:${clip.id}`;
+                            setSelection({ kind: 'clip', id: clip.id });
+                          }}
                           locked={recording}
                           snap={snapGrid}
                           onDrag={picking ? (by) => setGroupDrag(by === null ? null : groupShift(pickedClips(song, picking), by)) : undefined}

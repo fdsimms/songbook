@@ -10,7 +10,7 @@ import type { Song } from '../core/types';
  * since they fit the bars to the recording.
  */
 export function askRecordings(song: Song, bpm: number | null, set: (recordings: RecordingsOnGrid) => void, keep: () => void = () => {}) {
-  if (!asksAboutRecordings(song, bpm)) return set('stay');
+  if (!asksAboutRecordings(song, { bpm })) return set('stay');
   // The web preview has no alerts, and nothing to hear either way.
   if (Platform.OS === 'web') return set('move');
   const q = recordingsQuestion(tempoLabel(song, bpm), tempoLabel(song));

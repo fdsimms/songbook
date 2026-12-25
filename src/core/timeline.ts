@@ -436,6 +436,16 @@ export function tempoRangeOf(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): { lo
   return { low: SLOWEST_BPM, high: Math.floor(fastestBpm(song) / feltBeats(song)) };
 }
 
+/**
+ * The stored tempo `to` (a new time signature) has for the pulse `from` is felt in (`feltBeats`): the same felt
+ * beats a minute, counted in the new meter's beat note, kept within what the new meter can have (`fastestBpm`).
+ */
+export function meterTempo(from: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, to: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number | null {
+  if (!from.bpm) return from.bpm;
+  const stored = Math.round((from.bpm / feltBeats(from)) * feltBeats(to));
+  return Math.min(fastestBpm(to), Math.max(SLOWEST_BPM, stored));
+}
+
 /** What a tempo out of range is refused with: `TEMPO_RANGE`, or the dotted quarters' range in a compound meter. */
 export function tempoRangeText(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): string {
   const felt = feltName(song);

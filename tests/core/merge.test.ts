@@ -7,7 +7,8 @@ import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addSection } from '../../src/core/loop';
 import { saveMixVersion, updateMixVersion } from '../../src/core/mixVersions';
-import type { DrumBeat, Drums, Song, Take } from '../../src/core/types';
+import { wholeMixOf } from '../../src/core/wholeMix';
+import type { DrumBeat, Drums, Song, Take, TrackPlugin, TrackTune } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 11, 12);
 const T1 = new Date(2026, 11, 11, 12, 5);
@@ -30,6 +31,39 @@ describe('mergeSong', () => {
     expect(merged.lyrics).toBe('new words');
     expect(merged.takes.map((t) => t.id)).toEqual(['a', 'b']);
     expect(merged.updatedAt).toBe(T2.toISOString());
+  });
+
+  describe('pitch correction and plugins changed on both devices', () => {
+    const plugin = (id: string, state = '') => ({ id, type: 'aufx', subtype: 'abcd', manufacturer: 'Demo', name: id, maker: 'Demo', on: true, state });
+    const onTrack = (s: Song, extra: Partial<Song['tracks'][number]>): Song => ({ ...s, tracks: s.tracks.map((t) => ({ ...t, ...extra })) });
+    const tuneOf = (extra: Partial<TrackTune>): TrackTune => ({ on: true, tonic: 0, scale: 'major', detailed: false, strength: 2, speed: 2, amount: 4, ...extra });
+    const moved = (to: number) => ({ edits: [{ start: 1, end: 2, to, drift: 0, vibrato: 2 }], splits: [] });
+
+    it("keeps notes moved on one and the setting changed on the other, take by take", () => {
+      const b = onTrack(base(), { tune: tuneOf({ notes: { a: moved(60) } }) });
+      const mac = onTrack(b, { tune: tuneOf({ strength: 3, notes: { a: moved(60) } }) });
+      const phone = onTrack(b, { tune: tuneOf({ notes: { a: moved(62), b: moved(64) } }) });
+      const kept = tuneOf({ strength: 3, notes: { a: moved(62), b: moved(64) } });
+      expect(mergeSong(b, mac, phone).tracks[0].tune).toEqual(kept);
+      expect(mergeSong(b, phone, mac).tracks[0].tune).toEqual(kept);
+      // Notes put back on one device are gone from both.
+      expect(mergeSong(b, onTrack(b, { tune: tuneOf({}) }), mac).tracks[0].tune).toEqual(tuneOf({ strength: 3 }));
+    });
+
+    it('keeps a plugin added on one and the settings changed on the other, on a track and on the whole mix', () => {
+      const amp = plugin('amp', 'plugins/amp-1.aupreset');
+      const changed = plugin('amp', 'plugins/amp-2.aupreset');
+      const verb = plugin('verb');
+      const on = (s: Song, plugins: TrackPlugin[]): Song => ({ ...onTrack(s, { plugins }), wholeMix: { ...wholeMixOf(s), plugins } });
+      const b = on(base(), [amp]);
+      const merged = mergeSong(b, on(b, [changed]), on(b, [amp, verb]));
+      expect(merged.tracks[0].plugins).toEqual([changed, verb]);
+      expect(merged.wholeMix!.plugins).toEqual([changed, verb]);
+      // Taken off on one device, it's off both.
+      const removed = mergeSong(b, on(b, []), on(b, [amp, verb]));
+      expect(removed.tracks[0].plugins).toEqual([verb]);
+      expect(removed.wholeMix!.plugins).toEqual([verb]);
+    });
   });
 
   it('keeps recordings to comp from kept on both devices, and drops one whose take is gone', () => {
@@ -378,6 +412,13 @@ describe('mergeConflict', () => {
     expect(merged.takes.map((t) => t.id).sort()).toEqual(['a', 'b', 'c']);
     expect(merged.key).toBe('E');
     expect(merged.updatedAt).toBe(T2.toISOString());
+  });
+
+  it("keeps a drum sound of its own that only the earlier version has, and its row's settings", () => {
+    const own = { sample: { file: 'samples/a.wav', name: 'Stomp', duration: 1 } };
+    const withRows = (rows: Drums['rows'], at: Date): Song => ({ ...base(), updatedAt: at.toISOString(), tracks: [{ ...base().tracks[0], id: 't', clips: [], drums: { beats: {}, rows } }] });
+    const merged = mergeConflict(withRows({ 'own-abc': own, kick: { db: -3 }, snare: { pan: 0.5 } }, T1), withRows({ kick: { db: -6 } }, T2));
+    expect(merged.tracks[0].drums!.rows).toEqual({ kick: { db: -6 }, snare: { pan: 0.5 }, 'own-abc': own });
   });
 
   it('keeps clips added to the same track on both, and marks on the same take', () => {

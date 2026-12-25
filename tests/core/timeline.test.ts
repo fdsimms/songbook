@@ -10,6 +10,7 @@ import {
   snapMove,
   playheadAt,
   stepPlayhead,
+  meterTempo,
   barBeat,
   clicksFor,
   clipDbOf,
@@ -670,6 +671,10 @@ describe('the dotted-quarter click in 6/8, 9/8 and 12/8', () => {
 });
 
 describe('the tempo as it is counted', () => {
+  it('stays none in a new time signature', () => {
+    expect(meterTempo({ bpm: null, beatsPerBar: 4 }, { beatsPerBar: 6, beatUnit: 8 })).toBeNull();
+  });
+
   const six = { beatsPerBar: 6, beatUnit: 8 };
   const four = { beatsPerBar: 4 };
 

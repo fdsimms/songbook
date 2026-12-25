@@ -328,6 +328,8 @@ class ShareViewController: UIViewController {
 
   private func showSongs() {
     nameField.resignFirstResponder()
+    // Kept now, since Back fills the field from the saved name again.
+    flushName()
     show(title: "Add to which song?", detail: nil, busy: false)
     for song in offeredSongs() {
       actions.addArrangedSubview(makeSong(song) { [weak self] in

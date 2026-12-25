@@ -153,6 +153,24 @@ describe('Library', () => {
     expect(await lib.findCleaned(song.id, 'def', null)).toBe('cleaned/def.caf');
   });
 
+  it("doesn't make a folder again for a song that was deleted on the other device", async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    await lib.deleteSong(song.id);
+    await files.writeText('/tmp/made.m4a', 'made');
+    const gone = expect.objectContaining({ name: 'SongGoneError' });
+    await expect(lib.importMadeTake(song.id, '/tmp/made.m4a', 'abc')).rejects.toEqual(gone);
+    await expect(lib.importTuned(song.id, '/tmp/made.m4a', 'abc', null)).rejects.toEqual(gone);
+    await expect(lib.importPluginState(song.id, '/tmp/made.m4a', 'plugins/a-1.aupreset')).rejects.toEqual(gone);
+    await expect(lib.copySoundFiles('sound', song.id, [{ from: 'plugins/a.aupreset', to: 'plugins/b.aupreset' }])).rejects.toEqual(gone);
+    await expect(lib.copyPluginPreset('preset', song.id, 'plugins/a-1.aupreset')).rejects.toEqual(gone);
+    expect(await lib.listSongs()).toMatchObject({ songs: [], unreadable: expect.anything() });
+    expect(await files.exists(lib.path(song.id, 'plugins'))).toBe(false);
+    // So the one in Recently Deleted comes back where it was.
+    const [{ folder }] = (await lib.deletedSongs()).songs;
+    expect(await lib.restoreSong(folder)).toBe(song.id);
+  });
+
   it('keeps plugin settings in their own folder and clears out ones no track uses', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);

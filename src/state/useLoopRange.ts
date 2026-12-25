@@ -12,14 +12,14 @@ import type { Transport } from './useTransport';
  * Moving the playhead out of the loop while the song goes round it leaves the loop (`movePlayhead`), so Loop is
  * switched off then, with the range kept: what the button says is what's heard.
  */
-export function useLoopRange(song: Pick<Song, 'id' | 'bpm' | 'barOne'> | null, transport: Pick<Transport, 'mode' | 'looping'>): [LoopRange | null, (range: LoopRange | null) => void] {
+export function useLoopRange(song: Pick<Song, 'id' | 'bpm' | 'barOne' | 'beatsPerBar' | 'beatUnit'> | null, transport: Pick<Transport, 'mode' | 'looping'>): [LoopRange | null, (range: LoopRange | null) => void] {
   const [range, setRange] = useState<LoopRange | null>(null);
   const was = useRef(song);
   useEffect(() => {
     const before = was.current;
     was.current = song;
     if (before && song && before.id === song.id) setRange((r) => r && rangeOnGrid(r, before, song));
-  }, [song?.id, song?.bpm, song?.barOne]);
+  }, [song?.id, song?.bpm, song?.barOne, song?.beatsPerBar, song?.beatUnit]);
   const { mode, looping } = transport;
   const round = useRef(looping);
   useEffect(() => {

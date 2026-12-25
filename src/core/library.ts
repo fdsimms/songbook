@@ -696,6 +696,7 @@ export class Library {
 
   /** Moves a plugin's settings the engine wrote to `tempPath` into the song as `file` (`pluginStateFile`); returns that file. */
   async importPluginState(songId: string, tempPath: string, file: string): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     await this.files.makeDir(join(this.folder(songId), 'plugins'));
     await this.files.move(tempPath, this.path(songId, file));
     return file;
@@ -716,6 +717,7 @@ export class Library {
   }
 
   private async importMade(songId: string, tempPath: string, fileOf: (ext: string) => string): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     const file = fileOf(/\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
     await this.files.makeDir(join(this.folder(songId), file.split('/')[0]));
     const to = this.path(songId, file);
@@ -1106,6 +1108,7 @@ export class Library {
 
   /** Copies a saved sound's plugin settings into a song (`withSavedSound`'s copies), before the song names them. */
   async copySoundFiles(soundId: string, songId: string, copies: readonly FileCopy[]): Promise<void> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     for (const c of copies) {
       await this.files.makeDir(join(this.folder(songId), c.to.split('/')[0]));
       await this.files.copy(this.soundPath(soundId, c.from), this.path(songId, c.to));
@@ -1207,6 +1210,7 @@ export class Library {
 
   /** Copies a preset's settings into a song as `file` (`pluginStateFile`), before a track names it; returns that file. */
   async copyPluginPreset(id: string, songId: string, file: string): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     await this.files.makeDir(join(this.folder(songId), 'plugins'));
     await this.files.copy(this.pluginPresetPath(pluginPresetFile(id)), this.path(songId, file));
     return file;

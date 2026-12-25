@@ -165,7 +165,13 @@ function mergeDrums(b: Drums, o: Drums, t: Drums): Drums {
 
 /** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
 function mergeTrack(b: Track, o: Track, t: Track): Track {
-  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums', 'notes', 'tab']);
+  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums', 'notes', 'tab', 'tune', 'plugins']);
+  const tune = mergeTune(b.tune, o.tune, t.tune);
+  if (tune) track.tune = tune;
+  else delete track.tune;
+  const plugins = mergePlugins(b.plugins, o.plugins, t.plugins);
+  if (plugins) track.plugins = plugins;
+  else delete track.plugins;
   const effects = mergeKeys(b.effects, o.effects, t.effects, DEFAULT_EFFECTS);
   if (effects) track.effects = effects;
   else delete track.effects;
@@ -193,6 +199,19 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
   return track;
 }
 
+function mergeTune(base: Track['tune'], ours: Track['tune'], theirs: Track['tune']): Track['tune'] {
+  if (!base || !ours || !theirs) return pick(base, ours, theirs);
+  const { notes: _n, ...rest } = mergeFields(base, ours, theirs, ['notes']);
+  const notes = mergeKeys(base.notes, ours.notes, theirs.notes, {});
+  return { ...rest, ...(notes && Object.keys(notes).length > 0 ? { notes } : {}) };
+}
+
+function mergePlugins(base: Track['plugins'], ours: Track['plugins'], theirs: Track['plugins']): Track['plugins'] {
+  const [b, o, t] = [base ?? [], ours ?? [], theirs ?? []];
+  const out = mergeOrder(b, o, t, mergeList(b, o, t, (bp, op, tp) => mergeFields(bp, op, tp, [])));
+  return out.length > 0 ? out : undefined;
+}
+
 function mergeNotes(base: NoteTrack | undefined, ours: NoteTrack | undefined, theirs: NoteTrack | undefined): NoteTrack | undefined {
   if (!base || !ours || !theirs) return pick(base, ours, theirs);
   return { ...mergeFields(base, ours, theirs, ['notes']), notes: sortNotes(mergeList(base.notes, ours.notes, theirs.notes, (b, o, t) => mergeFields(b, o, t, []))) };
@@ -209,7 +228,11 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   merged.notes = mergeText(base.notes, ours.notes, theirs.notes).text;
   merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
   const wholeMix = mergeKeys(base.wholeMix, ours.wholeMix, theirs.wholeMix);
-  if (wholeMix) merged.wholeMix = wholeMix;
+  if (wholeMix) {
+    const plugins = mergePlugins(base.wholeMix?.plugins, ours.wholeMix?.plugins, theirs.wholeMix?.plugins);
+    const { plugins: _p, ...mix } = wholeMix;
+    merged.wholeMix = plugins ? { ...mix, plugins } : mix;
+  }
   else delete merged.wholeMix;
   // In time order, as every edit to a section leaves them: one added on the other device lands in its place.
   merged.sections = mergeList(base.sections, ours.sections, theirs.sections, (b, o, t) => mergeFields(b, o, t, [])).sort((a, b) => a.start - b.start);
@@ -359,7 +382,7 @@ export function mergeConflict(a: Song, b: Song): Song {
     clips: [],
     ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}),
     ...(tab && newerTracks.get(t.id)?.tab ? { tab: { ...tab, notes: [] } } : {}),
-    ...(t.drums ? { drums: { ...t.drums, beats: {} } } : {}),
+    ...(t.drums ? { drums: { ...t.drums, beats: {}, rows: {} } } : {}),
   });
   // A base holding only what both have, emptied of what's inside it, so every item either side has
   // reads as added there and nothing reads as removed.
