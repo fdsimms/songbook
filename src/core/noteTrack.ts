@@ -18,7 +18,6 @@ import type { Note, NoteTrack, Song, Track } from './types';
 
 export const LOWEST_PITCH = 0;
 export const HIGHEST_PITCH = 127;
-export const MIDDLE_C = 60;
 export const DEFAULT_VELOCITY = 90;
 /** The shortest a note can be, in seconds: shorter would be a click. */
 export const MIN_NOTE_LENGTH = 0.02;
