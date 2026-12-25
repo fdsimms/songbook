@@ -25,7 +25,8 @@ synth.
 - **Keeps playing**: the song or a take goes on playing when you go back from the song (and so does
   a song's mix played from the song list (its latest take while it has no tracks), or a scrap played in Scraps), with a bar
   at the bottom of every screen to stop it or open the song again, and with the phone locked or
-  another app open. The lock screen, Control Center and headphones show the song and can pause it,
+  another app open. With another song open it's one line over that song's player instead, only while it plays (paused, it
+  waits on the song list), and once it plays to its end the bar goes. The lock screen, Control Center and headphones show the song and can pause it,
   jump 15 seconds back or forward, or move to a place in it. A recording still stops when you leave
   the song, and is saved. Record an idea from Control Center stops what is playing on like this.
 - **Undo and redo** every edit to a song (⌘Z and ⇧⌘Z on the Mac) while it's open. Undoing a recording
