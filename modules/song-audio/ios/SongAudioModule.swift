@@ -467,7 +467,7 @@ final class WholeMixBus {
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
         kept.on = r.on
-        TrackChain.applyState(r.state, to: kept)
+        kept.settings.apply(r.state, to: kept.unit?.auAudioUnit)
         next.append(kept)
         continue
       }
@@ -475,7 +475,7 @@ final class WholeMixBus {
       engine.attach(slot.after)
       next.append(slot)
       if now {
-        if let unit = PluginHost.openNow(r) {
+        if let unit = PluginHost.openNow(r, settings: slot.settings) {
           unit.auAudioUnit.isRenderingOffline = true
           place(unit, in: slot)
         }
@@ -483,7 +483,7 @@ final class WholeMixBus {
         continue
       }
       opening?.enter()
-      PluginHost.open(r) { [weak self, weak slot] unit, failure in
+      PluginHost.open(r, settings: slot.settings) { [weak self, weak slot] unit, failure in
         defer { opening?.leave() }
         guard let self = self, let slot = slot, self.plugins.contains(where: { $0 === slot }) else { return }
         slot.opening = false
@@ -784,7 +784,7 @@ final class TrackChain {
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
         kept.on = r.on
-        Self.applyState(r.state, to: kept)
+        kept.settings.apply(r.state, to: kept.unit?.auAudioUnit)
         next.append(kept)
         continue
       }
@@ -792,7 +792,7 @@ final class TrackChain {
       engine.attach(slot.after)
       next.append(slot)
       if now {
-        if let unit = PluginHost.openNow(r) {
+        if let unit = PluginHost.openNow(r, settings: slot.settings) {
           unit.auAudioUnit.isRenderingOffline = true
           place(unit, in: slot)
         }
@@ -800,7 +800,7 @@ final class TrackChain {
         continue
       }
       opening?.enter()
-      PluginHost.open(r) { [weak self, weak slot] unit, failure in
+      PluginHost.open(r, settings: slot.settings) { [weak self, weak slot] unit, failure in
         defer { opening?.leave() }
         guard let self = self, let slot = slot, self.plugins.contains(where: { $0 === slot }) else { return }
         slot.opening = false
@@ -852,23 +852,6 @@ final class TrackChain {
     engine.attach(unit)
     slot.unit = unit
     slot.formats = formats
-  }
-
-  /// Applies a plugin's settings file when it isn't the one applied already, unless it holds what the
-  /// plugin itself last wrote (its own settings, saved and sent back).
-  static func applyState(_ path: String, to slot: PluginSlot) {
-    guard path != slot.appliedState else { return }
-    guard let unit = slot.unit, !path.isEmpty else {
-      slot.appliedState = path
-      return
-    }
-    // A file that can't be read (iCloud hasn't brought it down yet) is tried again at the next call.
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
-    slot.appliedState = path
-    if data == slot.ownState { return }
-    if let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
-      unit.auAudioUnit.fullState = state
-    }
   }
 
   /// Wires input, the effects and the plugins that are on and open, in `order`, then the seat. Unconfirmed
@@ -1519,7 +1502,8 @@ public class SongAudioModule: Module {
     /// or a recording ran out of space; call `stop()` to collect any recording it ended. A "route" one also
     /// carries `from` and `to`, the kind of output before and after (`outputKind`), for src/core/output.ts.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
-    /// `tunerWindow` samples of the microphone at `rate`.
+    /// `tunerWindow` samples of the microphone at `rate`. `onTunerStopped` when a change of microphone or output
+    /// (headphones in or out) stopped it: JS starts it again.
     /// `onPlugin` { trackId, pluginId, reason } when a loaded track's plugin couldn't be opened (`reason`)
     /// or opened (`reason` null): the track plays without it, or with it.
     /// `onPluginSheet` { action: "play" | "stop" | "on" | "off" } when the Play/Stop or the power button in a plugin's controls sheet
@@ -1530,7 +1514,7 @@ public class SongAudioModule: Module {
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
     /// `onListening` { id, on, level } about 20 times a second while it listens (`listen`), and once with `on` false when it ends.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval", "onListening")
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onTunerStopped", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval", "onListening")
 
     OnCreate {
       PlayedTap.removeLeftovers([PlayedTap.prefix, Listening.prefix])
@@ -1571,6 +1555,11 @@ public class SongAudioModule: Module {
         var change: [String: Any] = ["to": to]
         if let from = from { change["from"] = from }
         self.endByItself("route", change)
+        // The tuner isn't the transport, so nothing above speaks for it. Its tap goes too: it's in the old microphone's format.
+        if self.tuning {
+          self.stopTuner()
+          self.sendEvent("onTunerStopped")
+        }
         // With nothing playing, an open keyboard goes on sounding on the new output.
         self.resumeLive()
       })
@@ -1677,7 +1666,7 @@ public class SongAudioModule: Module {
         if m.saturationOn { latency[m.trackId, default: 0] += Double(SaturationKernel.delay) / (rate > 0 ? rate : 48000) }
         for p in m.plugins where p.on {
           if let slot = self.chains[m.trackId]?.plugin(p.id, component: PluginHost.key(p)) {
-            TrackChain.applyState(p.state, to: slot)
+            slot.settings.apply(p.state, to: slot.unit?.auAudioUnit)
             latency[m.trackId, default: 0] += slot.latency
             continue
           }
@@ -1698,7 +1687,7 @@ public class SongAudioModule: Module {
       let asking = DispatchGroup()
       for p in wholeMix.plugins where p.on {
         if let slot = self.wholeMix?.plugin(p.id, component: PluginHost.key(p)) {
-          TrackChain.applyState(p.state, to: slot)
+          slot.settings.apply(p.state, to: slot.unit?.auAudioUnit)
           total += slot.latency
           continue
         }
@@ -2549,7 +2538,7 @@ public class SongAudioModule: Module {
   /// or with a copy opened for the purpose; rejects `promise` when it can't be opened.
   private func withPlugin(_ trackId: String, _ plugin: PluginRecord, _ promise: Promise, use: @escaping (AVAudioUnit) -> Void) {
     if let slot = loadedPlugin(trackId, plugin), let unit = slot.unit {
-      TrackChain.applyState(plugin.state, to: slot)
+      slot.settings.apply(plugin.state, to: slot.unit?.auAudioUnit)
       use(unit)
       return
     }
@@ -2592,14 +2581,14 @@ public class SongAudioModule: Module {
   }
 
   /// Writes the plugin's settings to a new temporary file for JS to save with the song, and resolves
-  /// `promise` with its path. The loaded track's plugin remembers what it wrote (`ownState`), so the
+  /// `promise` with its path. The loaded track's plugin remembers what it wrote (`PluginSettings`), so the
   /// saved file coming back in `setMix` isn't applied over it; a copy whose settings changed no longer
   /// matches the file it was opened with, so it's let go.
   private func saveState(of unit: AVAudioUnit, trackId: String, plugin: PluginRecord, promise: Promise) {
     do {
-      let written = try PluginHost.writeState(unit)
+      let written = try PluginSettings.write(unit.auAudioUnit)
       if let slot = loadedPlugin(trackId, plugin), slot.unit === unit {
-        slot.ownState = written.data
+        slot.settings.wrote(written.data)
       } else {
         spares = spares.filter { $0.value !== unit }
       }

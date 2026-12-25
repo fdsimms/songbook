@@ -29,7 +29,7 @@ import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type Saved
 import { cleanedFile } from './clean';
 import { versionTrackMixes, versionTunes, wholeMixesOf } from './mixVersions';
 import { drumFile } from './drums';
-import { pluginStateFiles } from './plugins';
+import { pluginStateFiles, pluginStateTime } from './plugins';
 import { KEEP_ROOM_DAYS, roomFile, roomFiles, roomIdOf } from './realRoom';
 import { stretchedFile, stretchedFiles } from './stretchedTakes';
 import { tunedFile } from './tune';
@@ -704,7 +704,6 @@ export class Library {
    * file. Like `importRecording`, a song deleted meanwhile is refused rather than given a folder again.
    */
   async importRoom(songId: string, tempPath: string, roomId: string, n: number): Promise<string> {
-    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     return this.importMade(songId, tempPath, (ext) => roomFile(roomId, n, ext));
   }
 
@@ -717,9 +716,8 @@ export class Library {
     await this.clearOld(song.id, 'rooms', roomFiles(song.tracks), (name) => idTime(roomIdOf(name)), now);
   }
 
-  /** Moves the sound of a stretched clip (src/core/stretch.ts) the engine wrote to `tempPath` into the song; returns its file. A song deleted meanwhile is refused, as `importRoom` does. */
+  /** Moves the sound of a stretched clip (src/core/stretch.ts) the engine wrote to `tempPath` into the song; returns its file. */
   async importStretched(songId: string, tempPath: string, takeId: string): Promise<string> {
-    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     return this.importMade(songId, tempPath, (ext) => stretchedFile(takeId, ext));
   }
 
@@ -742,15 +740,20 @@ export class Library {
 
   /** Moves a plugin's settings the engine wrote to `tempPath` into the song as `file` (`pluginStateFile`); returns that file. */
   async importPluginState(songId: string, tempPath: string, file: string): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     await this.files.makeDir(join(this.folder(songId), 'plugins'));
     await this.files.move(tempPath, this.path(songId, file));
     return file;
   }
 
-  /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanMadeTakes`. */
-  async cleanPluginStates(song: Song): Promise<void> {
+  /**
+   * Removes plugin settings no track uses, since changed or the plugin removed, `KEEP_ROOM_DAYS` after they were saved:
+   * nothing can make them again, and the other device's song file, which names them, may still be on its way. Only when
+   * a song is opened.
+   */
+  async cleanPluginStates(song: Song, now: Date): Promise<void> {
     // Settings a mix version still holds are kept too, for switching back to it.
-    await this.cleanMade(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song), ...wholeMixesOf(song)]));
+    await this.clearOld(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song), ...wholeMixesOf(song)]), pluginStateTime, now);
   }
 
   private async findMade(songId: string, fileOf: (ext: string) => string): Promise<string | null> {
@@ -761,7 +764,9 @@ export class Library {
     return null;
   }
 
+  /** A song deleted meanwhile, here or on the other device, is refused, so no folder is made for it again. */
   private async importMade(songId: string, tempPath: string, fileOf: (ext: string) => string): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     const file = fileOf(/\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
     await this.files.makeDir(join(this.folder(songId), file.split('/')[0]));
     const to = this.path(songId, file);
@@ -1152,6 +1157,7 @@ export class Library {
 
   /** Copies a saved sound's plugin settings into a song (`withSavedSound`'s copies), before the song names them. */
   async copySoundFiles(soundId: string, songId: string, copies: readonly FileCopy[]): Promise<void> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     for (const c of copies) {
       await this.files.makeDir(join(this.folder(songId), c.to.split('/')[0]));
       await this.files.copy(this.soundPath(soundId, c.from), this.path(songId, c.to));
@@ -1253,6 +1259,7 @@ export class Library {
 
   /** Copies a preset's settings into a song as `file` (`pluginStateFile`), before a track names it; returns that file. */
   async copyPluginPreset(id: string, songId: string, file: string): Promise<string> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     await this.files.makeDir(join(this.folder(songId), 'plugins'));
     await this.files.copy(this.pluginPresetPath(pluginPresetFile(id)), this.path(songId, file));
     return file;

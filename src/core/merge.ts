@@ -4,6 +4,7 @@ import { mergeText } from './mergeText';
 import { sortNotes } from './noteTrack';
 import { sortTab } from './tab';
 import type { Clip, Drums, NoteTrack, Song, Track, TrackTab } from './types';
+import { DEFAULT_WHOLE_MIX } from './wholeMix';
 
 /**
  * Two devices can change one song at once: lyrics typed on the Mac while the iPhone records a take.
@@ -166,7 +167,13 @@ function mergeDrums(b: Drums, o: Drums, t: Drums): Drums {
 
 /** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
 function mergeTrack(b: Track, o: Track, t: Track): Track {
-  const track = mergeFields(b, o, t, ['clips', 'lanes', 'rooms', 'effects', 'effectLines', 'drums', 'notes', 'tab']);
+  const track = mergeFields(b, o, t, ['clips', 'lanes', 'rooms', 'effects', 'effectLines', 'drums', 'notes', 'tab', 'tune', 'plugins']);
+  const tune = mergeTune(b.tune, o.tune, t.tune);
+  if (tune) track.tune = tune;
+  else delete track.tune;
+  const plugins = mergePlugins(b.plugins, o.plugins, t.plugins);
+  if (plugins) track.plugins = plugins;
+  else delete track.plugins;
   const effects = mergeKeys(b.effects, o.effects, t.effects, DEFAULT_EFFECTS);
   if (effects) track.effects = effects;
   else delete track.effects;
@@ -196,6 +203,19 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
   if (rooms.length > 0) track.rooms = rooms;
   else delete track.rooms;
   return track;
+}
+
+function mergeTune(base: Track['tune'], ours: Track['tune'], theirs: Track['tune']): Track['tune'] {
+  if (!base || !ours || !theirs) return pick(base, ours, theirs);
+  const { notes: _n, ...rest } = mergeFields(base, ours, theirs, ['notes']);
+  const notes = mergeKeys(base.notes, ours.notes, theirs.notes, {});
+  return { ...rest, ...(notes && Object.keys(notes).length > 0 ? { notes } : {}) };
+}
+
+function mergePlugins(base: Track['plugins'], ours: Track['plugins'], theirs: Track['plugins']): Track['plugins'] {
+  const [b, o, t] = [base ?? [], ours ?? [], theirs ?? []];
+  const out = mergeOrder(b, o, t, mergeList(b, o, t, (bp, op, tp) => mergeFields(bp, op, tp, [])));
+  return out.length > 0 ? out : undefined;
 }
 
 /**
@@ -245,7 +265,11 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   merged.notes = mergeText(base.notes, ours.notes, theirs.notes).text;
   merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
   const wholeMix = mergeKeys(base.wholeMix, ours.wholeMix, theirs.wholeMix);
-  if (wholeMix) merged.wholeMix = wholeMix;
+  if (wholeMix) {
+    const plugins = mergePlugins(base.wholeMix?.plugins, ours.wholeMix?.plugins, theirs.wholeMix?.plugins);
+    const { plugins: _p, ...mix } = wholeMix;
+    merged.wholeMix = plugins ? { ...mix, plugins } : mix;
+  }
   else delete merged.wholeMix;
   // In time order, as every edit to a section leaves them: one added on the other device lands in its place.
   merged.sections = mergeList(base.sections, ours.sections, theirs.sections, (b, o, t) => mergeFields(b, o, t, [])).sort((a, b) => a.start - b.start);
@@ -374,8 +398,8 @@ export function rebaseOnSave(sent: Song, written: Song, current: Song): Song {
  * Two versions of a song saved at once with no version known to both: what iCloud keeps aside as a
  * conflict when two devices saved while out of touch (`Library.loadSong`). With nothing to tell an
  * addition on one side from a removal on the other, nothing is removed: takes, tracks, clips,
- * sections, marks, notes, tab notes, a section's beat and tags from either version are all kept, and where
- * both have the same one, or the same field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
+ * sections, marks, notes, tab notes, a section's beat, tags, plugins, effects and whatever else is on a track
+ * from either version are all kept, and where both have the same one, or the same field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
  *
  * With no version known to both, lyrics can't be merged a line at a time, so the lyrics saved first would
  * be lost; when they differ they're kept at the end of the notes instead (`CONFLICT_LYRICS`), for the
@@ -387,22 +411,29 @@ export function mergeConflict(a: Song, b: Song): Song {
     const ids = new Set((other ?? []).map((x) => x.id));
     return (list ?? []).filter((x) => ids.has(x.id));
   };
-  const newerTracks = new Map(newer.tracks.map((t) => [t.id, t]));
-  // A track both have, emptied of everything on it that merges by id or by section. Kept recordings too:
-  // one only the older version has would otherwise read as removed by the newer, and so would a room. A tab only the older has
-  // isn't in the base at all, for the same reason.
-  const emptied = ({ lanes: _lanes, rooms: _rooms, tab, ...t }: Track): Track => ({
-    ...t,
-    clips: [],
-    ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}),
-    ...(tab && newerTracks.get(t.id)?.tab ? { tab: { ...tab, notes: [] } } : {}),
-    ...(t.drums ? { drums: { ...t.drums, beats: {} } } : {}),
-  });
+  // Without what only the older version has (a track's volume line, a tab, a take's level), which would otherwise
+  // read as removed by the newer.
+  const inBoth = <T extends WithId>(item: T, list: T[]): T => {
+    const other = list.find((x) => x.id === item.id) ?? item;
+    return Object.fromEntries(Object.entries(item).filter(([key]) => (other as Record<string, unknown>)[key] !== undefined)) as T;
+  };
+  // A track both have, emptied of everything on it that merges one at a time.
+  const emptied = (track: Track): Track => {
+    const { lanes: _lanes, rooms: _rooms, plugins: _plugins, effects: _effects, effectLines: _lines, ...t } = inBoth(track, newer.tracks);
+    return {
+      ...t,
+      clips: [],
+      ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}),
+      ...(t.tab ? { tab: { ...t.tab, notes: [] } } : {}),
+      ...(t.drums ? { drums: { ...t.drums, beats: {}, rows: {} } } : {}),
+      ...(t.tune ? { tune: { ...t.tune, notes: {} } } : {}),
+    };
+  };
   // A base holding only what both have, emptied of what's inside it, so every item either side has
   // reads as added there and nothing reads as removed.
   const base: Song = {
     ...older,
-    takes: inNewer(older.takes, newer.takes).map((t) => ({ ...t, marks: [] })),
+    takes: inNewer(older.takes, newer.takes).map((t) => ({ ...inBoth(t, newer.takes), marks: [] })),
     tracks: inNewer(older.tracks, newer.tracks).map(emptied),
     tags: [],
     sections: [],
@@ -414,8 +445,15 @@ export function mergeConflict(a: Song, b: Song): Song {
     deletedTakes: [],
     workOn: [],
     mixVersions: [],
+    // The song's own reverb and echo, and each part of its whole mix, as the tracks' effects.
+    songReverb: newer.songReverb && older.songReverb,
+    songEcho: newer.songEcho && older.songEcho,
+    wholeMix: newer.wholeMix && older.wholeMix && DEFAULT_WHOLE_MIX,
   };
-  const merged = mergeSong(base, newer, older);
+  // A clip on one track here and another there is on the track the newer version has it on, not both.
+  const trackOf = new Map(newer.tracks.flatMap((t) => t.clips.map((c) => [c.id, t.id] as const)));
+  const placed = { ...older, tracks: older.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => (trackOf.get(c.id) ?? t.id) === t.id) })) };
+  const merged = mergeSong(base, newer, placed);
   if (older.lyrics.trim() && older.lyrics !== newer.lyrics && !merged.notes.includes(older.lyrics)) {
     merged.notes = [merged.notes.trimEnd(), `${CONFLICT_LYRICS}\n${older.lyrics}`].filter(Boolean).join('\n\n');
   }

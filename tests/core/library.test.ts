@@ -6,6 +6,7 @@ import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist'
 import { NO_PROGRESS, recordAnswer } from '../../src/core/ear';
 import { addToAlbum, coverFile, editAlbum, newAlbum } from '../../src/core/album';
 import { newId } from '../../src/core/id';
+import { pluginStateFile } from '../../src/core/plugins';
 import { recordedRoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -155,17 +156,42 @@ describe('Library', () => {
     expect(await lib.findCleaned(song.id, 'def', null)).toBe('cleaned/def.caf');
   });
 
-  it('keeps plugin settings in their own folder and clears out ones no track uses', async () => {
+  it("doesn't make a folder again for a song that was deleted on the other device", async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    await lib.deleteSong(song.id);
+    await files.writeText('/tmp/made.m4a', 'made');
+    const gone = expect.objectContaining({ name: 'SongGoneError' });
+    await expect(lib.importMadeTake(song.id, '/tmp/made.m4a', 'abc')).rejects.toEqual(gone);
+    await expect(lib.importTuned(song.id, '/tmp/made.m4a', 'abc', null)).rejects.toEqual(gone);
+    await expect(lib.importPluginState(song.id, '/tmp/made.m4a', 'plugins/a-1.aupreset')).rejects.toEqual(gone);
+    await expect(lib.copySoundFiles('sound', song.id, [{ from: 'plugins/a.aupreset', to: 'plugins/b.aupreset' }])).rejects.toEqual(gone);
+    await expect(lib.copyPluginPreset('preset', song.id, 'plugins/a-1.aupreset')).rejects.toEqual(gone);
+    expect(await lib.listSongs()).toMatchObject({ songs: [], unreadable: expect.anything() });
+    expect(await files.exists(lib.path(song.id, 'plugins'))).toBe(false);
+    // So the one in Recently Deleted comes back where it was.
+    const [{ folder }] = (await lib.deletedSongs()).songs;
+    expect(await lib.restoreSong(folder)).toBe(song.id);
+  });
+
+  it('keeps plugin settings in their own folder and clears out ones no track uses once they are a month old', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);
     await files.writeText('/tmp/plugin-1.aupreset', 'old');
-    const old = await lib.importPluginState(song.id, '/tmp/plugin-1.aupreset', 'plugins/a-1.aupreset');
+    const old = await lib.importPluginState(song.id, '/tmp/plugin-1.aupreset', pluginStateFile('a', NOW));
     await files.writeText('/tmp/plugin-2.aupreset', 'new');
-    const kept = await lib.importPluginState(song.id, '/tmp/plugin-2.aupreset', 'plugins/a-2.aupreset');
+    const kept = await lib.importPluginState(song.id, '/tmp/plugin-2.aupreset', pluginStateFile('a', new Date(NOW.getTime() + 60_000)));
     expect(await files.exists(lib.path(song.id, old))).toBe(true);
     expect(await lib.strayRecordings(song)).toEqual([]);
     const plugin = { id: 'a', type: 'aufx', subtype: 'crbx', manufacturer: 'Hllw', name: 'Crunchbox', maker: '', on: true, state: kept };
-    await lib.cleanPluginStates(addTrack(song, { ...newTrack('Guitar', NOW), plugins: [plugin] }, NOW));
+    const using = addTrack(song, { ...newTrack('Guitar', NOW), plugins: [plugin] }, NOW);
+    const days = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
+    // The Mac's settings can arrive before the song file that names them: opening the song in between keeps them.
+    await lib.cleanPluginStates(song, days(1));
+    expect(await files.readText(lib.path(song.id, kept))).toBe('new');
+    await lib.cleanPluginStates(using, days(29));
+    expect(await files.exists(lib.path(song.id, old))).toBe(true);
+    await lib.cleanPluginStates(using, days(31));
     expect(await files.exists(lib.path(song.id, old))).toBe(false);
     expect(await files.readText(lib.path(song.id, kept))).toBe('new');
   });

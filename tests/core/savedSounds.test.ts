@@ -141,7 +141,7 @@ describe('Library saved sounds', () => {
     const files = new MemoryFiles();
     const lib = new Library(files, '/songs');
     const from = newSong('One', NOW);
-    const to = newSong('Two', NOW);
+    const to = await lib.saveSong(newSong('Two', NOW), null);
     await files.writeText(lib.path(from.id, 'plugins/p1-abc.aupreset'), 'settings');
     const { sound, copies } = soundFromTrack(vocals, 's1', 'My lead vocal', NOW);
     await lib.saveSound(sound, from.id, copies);

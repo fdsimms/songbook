@@ -10,6 +10,7 @@ import {
   snapMove,
   playheadAt,
   stepPlayhead,
+  meterTempo,
   barBeat,
   clicksFor,
   clipDbOf,
@@ -695,6 +696,10 @@ describe('the dotted-quarter click in 6/8, 9/8 and 12/8', () => {
 });
 
 describe('the tempo as it is counted', () => {
+  it('stays none in a new time signature', () => {
+    expect(meterTempo({ bpm: null, beatsPerBar: 4 }, { beatsPerBar: 6, beatUnit: 8 })).toBeNull();
+  });
+
   const six = { beatsPerBar: 6, beatUnit: 8 };
   const four = { beatsPerBar: 4 };
 
@@ -709,8 +714,9 @@ describe('the tempo as it is counted', () => {
 
   it('takes a fast 12/8 and refuses what the metronome cannot play', () => {
     expect(typedTempo('150', { beatsPerBar: 12, beatUnit: 8 })).toBe(450);
-    expect(typedTempo('170', six)).toBeNull();
-    expect(tempoRangeText(six)).toBe('The tempo has to be from 20 to 160 dotted quarters a minute.');
+    expect(typedTempo('300', six)).toBe(900);
+    expect(typedTempo('301', six)).toBeNull();
+    expect(tempoRangeText(six)).toBe('The tempo has to be from 20 to 300 dotted quarters a minute.');
     expect(tempoRangeText(four)).toBe(TEMPO_RANGE);
     expect(storedTempo(six, feltTempo({ ...six, bpm: 181 })!)).toBe(181);
   });

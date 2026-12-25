@@ -15,7 +15,8 @@ export type TunerState =
 /**
  * The tuner while `on`: the microphone's pitch, read about 12 times a second (src/core/tuner.ts). Stops
  * when turned off or unmounted. The engine refuses while the transport runs, and starting the transport
- * stops it, so `busy` (the transport running) turns it off here too. Anything else that takes the
+ * stops it, so `busy` (the transport running) turns it off here too. Headphones going in or out stop it as
+ * well, and it starts again on the microphone there is then. Anything else that takes the
  * microphone or the engine stops it without a word (a phone call, another screen playing something), so
  * it starts again when the app comes back to the front, and a screen passes `on` false while it's under
  * another. Notes are named from `a4`, the reference pitch (Settings' `tunerA4`).
@@ -51,6 +52,7 @@ export function useTuner(on: boolean, busy: boolean, a4: number): TunerState {
       const frequency = steadyPitch(recent.current, a4);
       setState({ kind: 'listening', note: frequency ? noteOf(frequency, a4) : null, frequency });
     });
+    const stoppedSub = engine.addListener('onTunerStopped', () => !stopped && setWoken((n) => n + 1));
     void (async () => {
       const allowed = await engine.requestMicrophone();
       if (stopped) return;
@@ -67,6 +69,7 @@ export function useTuner(on: boolean, busy: boolean, a4: number): TunerState {
     return () => {
       stopped = true;
       sub.remove();
+      stoppedSub.remove();
       void engine.stopTuner();
     };
   }, [on, busy, woken, a4]);

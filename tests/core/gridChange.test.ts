@@ -121,7 +121,7 @@ describe('a tempo change', () => {
   it('leaves a reference where it is', () => {
     const s = song([track('r', [clip('x', 4, 6)], { reference: true })]);
     expect(clips(at100(s, 'move'))[0].start).toBe(4);
-    expect(asksAboutRecordings(s, 100)).toBe(false);
+    expect(asksAboutRecordings(s, { bpm: 100 })).toBe(false);
   });
 
   it('is one step, so Undo puts back what was cut', () => {
@@ -143,13 +143,50 @@ describe('a tempo change', () => {
   });
 });
 
+describe('a new time signature with a new tempo', () => {
+  const six = { beatsPerBar: 6, beatUnit: 8 };
+  const starts = (s: Song) => ({ sections: s.sections.map((x) => [x.start, x.end]), notes: s.tracks[0].notes!.notes.map((x) => x.start) });
+  const written = (extra: Partial<Song> = {}) =>
+    song([track('k', [], { notes: { notes: [{ id: 'n', pitch: 60, start: 16, length: 1, velocity: 1 }] } })], { sections: [{ id: 'v', name: 'Verse', start: 0, end: 16 }, { id: 'c', name: 'Chorus', start: 16, end: 32 }], ...extra });
+
+  it('moves nothing when the song goes at the same speed', () => {
+    // 6/8's tempo counts eighths, so 4/4 at 120 is 6/8 at 360.
+    const out = editSong(written(), { ...six, bpm: 360 }, LATER);
+    expect(out.bpm).toBe(360);
+    expect(starts(out)).toEqual({ sections: [[0, 16], [16, 32]], notes: [16] });
+  });
+
+  it('comes to what the two changes do one after the other', () => {
+    const s = written({ barOne: 0.5 });
+    const both = editSong(s, { ...six, bpm: 300, barOne: 1 }, LATER);
+    const oneByOne = editSong(editSong(s, six, LATER), { bpm: 300, barOne: 1 }, LATER);
+    expect(both).toEqual(oneByOne);
+    expect(starts(both).notes[0]).toBeCloseTo(1 + 15.5 * 1.2);
+  });
+
+  it('is refused, and asks about recordings, for the tempo it comes to', () => {
+    const pickup = song([track('k', [], { notes: { notes: [{ id: 'n', pitch: 60, start: 0.1, length: 1, velocity: 1 }] } })], { barOne: 1 });
+    expect(gridRefusal(pickup, { ...six, bpm: 360 })).toBeNull();
+    expect(gridRefusal(pickup, { ...six, bpm: 300 })).toContain('1 Keys note');
+    const recorded = song([track('t', [clip('x', 4, 2)])]);
+    expect(asksAboutRecordings(recorded, { ...six, bpm: 360 })).toBe(false);
+    expect(asksAboutRecordings(recorded, { ...six, bpm: 300 })).toBe(true);
+  });
+
+  it('leaves the loop over the same music', () => {
+    const range = { start: 16, end: 32 };
+    expect(rangeOnGrid(range, song([]), { ...song([]), ...six, bpm: 360 })).toEqual(range);
+    expect(rangeOnGrid(range, song([]), { ...song([]), ...six, bpm: 300 }).start).toBeCloseTo(19.2);
+  });
+});
+
 describe('asking about recordings', () => {
   it('asks only when one would start somewhere else', () => {
-    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])]), 100)).toBe(true);
-    expect(asksAboutRecordings(song([track('t', [clip('x', 0, 2)])]), 100)).toBe(false);
-    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])]), 120)).toBe(false);
-    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])]), null)).toBe(false);
-    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])], { bpm: null }), 100)).toBe(false);
+    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])]), { bpm: 100 })).toBe(true);
+    expect(asksAboutRecordings(song([track('t', [clip('x', 0, 2)])]), { bpm: 100 })).toBe(false);
+    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])]), { bpm: 120 })).toBe(false);
+    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])]), { bpm: null })).toBe(false);
+    expect(asksAboutRecordings(song([track('t', [clip('x', 4, 2)])], { bpm: null }), { bpm: 100 })).toBe(false);
   });
 
   it('says what each answer does', () => {

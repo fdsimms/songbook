@@ -24,16 +24,14 @@ final class PluginSlot {
   let after = AVAudioMixerNode()
   var opening = true
   var failure: String?
-  /// The settings file last applied, and the settings this unit last wrote, so a file it wrote itself
-  /// (saved by JS, then sent back by `setMix`) isn't applied over it again.
-  var appliedState: String
-  var ownState: Data?
+  /// The saved settings it's on.
+  let settings: PluginSettings
 
   init(_ record: PluginRecord) {
     id = record.id
     component = PluginHost.key(record)
     on = record.on
-    appliedState = record.state
+    settings = PluginSettings(record.state)
   }
 
   /// Whether it's open with its formats settled, so a reload can wire it in again rather than open it afresh.
@@ -136,7 +134,8 @@ enum PluginHost {
   }
 
   /// Opens the plugin with its saved settings and calls `done` on the main queue with it, or with why it couldn't be.
-  static func open(_ p: PluginRecord, done: @escaping (AVAudioUnit?, String?) -> Void) {
+  /// `settings` are its slot's, when it's opened for one, so the slot knows what it's on.
+  static func open(_ p: PluginRecord, settings: PluginSettings? = nil, done: @escaping (AVAudioUnit?, String?) -> Void) {
     guard isInstalled(p) else {
       DispatchQueue.main.async { done(nil, "It isn't installed on this device.") }
       return
@@ -148,16 +147,14 @@ enum PluginHost {
           done(nil, error.map { "It said: \($0.localizedDescription)" } ?? "")
           return
         }
-        if !p.state.isEmpty, let state = try? readState(p.state) {
-          unit.auAudioUnit.fullState = state
-        }
+        (settings ?? PluginSettings(p.state)).begin(unit.auAudioUnit)
         done(unit, nil)
       }
     }
   }
 
   /// `open`, waited for: for a mixdown, which runs off the main queue. Gives up after 10 seconds.
-  static func openNow(_ p: PluginRecord) -> AVAudioUnit? {
+  static func openNow(_ p: PluginRecord, settings: PluginSettings? = nil) -> AVAudioUnit? {
     guard isInstalled(p) else { return nil }
     let waiting = DispatchSemaphore(value: 0)
     var opened: AVAudioUnit?
@@ -168,9 +165,7 @@ enum PluginHost {
       waiting.signal()
     }
     guard waiting.wait(timeout: .now() + 10) == .success, let unit = opened else { return nil }
-    if !p.state.isEmpty, let state = try? readState(p.state) {
-      unit.auAudioUnit.fullState = state
-    }
+    (settings ?? PluginSettings(p.state)).begin(unit.auAudioUnit)
     return unit
   }
 
@@ -189,20 +184,6 @@ enum PluginHost {
     }
     guard let input = settle(au.inputBusses[0]), let output = settle(au.outputBusses[0]) else { return nil }
     return (input, output)
-  }
-
-  static func readState(_ path: String) throws -> [String: Any]? {
-    let data = try Data(contentsOf: URL(fileURLWithPath: path))
-    return try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-  }
-
-  /// Writes the plugin's settings as it gives them to a new temporary file; returns its path and what was written.
-  static func writeState(_ unit: AVAudioUnit) throws -> (path: String, data: Data) {
-    let state = unit.auAudioUnit.fullState ?? [:]
-    let data = try PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
-    let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("plugin-\(UUID().uuidString).aupreset")
-    try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-    return (path, data)
   }
 
   /// The plugin's presets, its maker's first, then any saved in it.
@@ -245,7 +226,7 @@ final class HeldInstrument {
     let key = Self.key(p)
     wanted = key
     let ready: (PluginSlot?, String?) -> Void = { slot, failure in
-      if let slot = slot { TrackChain.applyState(p.state, to: slot) }
+      if let slot = slot { slot.settings.apply(p.state, to: slot.unit?.auAudioUnit) }
       done(slot, failure)
     }
     if let slot = held(p) {
@@ -257,11 +238,11 @@ final class HeldInstrument {
       return
     }
     waiting[key] = [ready]
-    PluginHost.open(p) { [weak self] unit, failure in
+    let slot = PluginSlot(p)
+    PluginHost.open(p, settings: slot.settings) { [weak self] unit, failure in
       guard let self = self else { return }
       var opened: PluginSlot?
       if let unit = unit {
-        let slot = PluginSlot(p)
         slot.unit = unit
         slot.opening = false
         opened = slot

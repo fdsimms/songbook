@@ -20,7 +20,6 @@ import {
   summarize,
   takeToNewTrack,
   tempoToSave,
-  meterTempo,
 } from '../../src/core/song';
 import { gridRefusal, withGrid } from '../../src/core/gridChange';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
@@ -599,9 +598,10 @@ describe('changing the tempo', () => {
     // 9/8 to 12/8 counts the same dotted quarters, and 4/4 to 3/4 the same quarter notes.
     expect(editSong(six, { beatsPerBar: 9 }, LATER).bpm).toBe(450);
     expect(editSong(four, { beatsPerBar: 3 }, LATER).bpm).toBe(150);
-    // 4/4 at 200 is 600 eighths in 6/8, past the fastest: kept to 160 dotted quarters.
-    expect(editSong(editSong(four, { bpm: 200 }, LATER), { beatsPerBar: 6, beatUnit: 8 }, LATER).bpm).toBe(480);
-    expect(meterTempo({ bpm: null, beatsPerBar: 4 }, { beatsPerBar: 6, beatUnit: 8 })).toBeNull();
+    // The fastest 4/4 keeps its pulse stepping through 6/8 and back.
+    const fast = editSong(editSong(four, { bpm: 300 }, LATER), { beatsPerBar: 6, beatUnit: 8 }, LATER);
+    expect(fast.bpm).toBe(900);
+    expect(editSong(fast, { beatsPerBar: 7 }, LATER).bpm).toBe(300);
   });
 
   it('saves a typed tempo only once it is a tempo, and a blank field as none', () => {

@@ -59,6 +59,16 @@ describe('openGap', () => {
     ]);
   });
 
+  it("leaves a reference's lines where they are, in the mixes saved with the song too", () => {
+    const volumeLine = { on: true, points: [{ at: 0, db: 0 }, { at: 12, db: -8 }] };
+    const mix: MixVersion = { id: 'm', name: 'Mix 1', savedAt: NOW.toISOString(), tracks: { r: { volume: 1, pan: 0, muted: false, volumeLine } } };
+    const s = song([track('r', [clip('x', 0, 20)], { reference: true, volumeLine })], { mixVersions: [mix] });
+    for (const out of [openGap(s, 4, 2, newId, NOW), closeGap(s, 4, 6, newId, NOW), duplicateSection(s, 'c', newId, NOW), moveSectionTo(s, 'c', 0, newId, NOW)]) {
+      expect(out.tracks[0].volumeLine).toEqual(volumeLine);
+      expect(out.mixVersions![0].tracks.r.volumeLine).toEqual(volumeLine);
+    }
+  });
+
   it('only moves a line that is all after the point, and leaves one that is all before it', () => {
     const after = song([track('t', [], { panLine: { on: true, points: [{ at: 5, value: 1 }] } })]);
     expect(openGap(after, 4, 2, newId, NOW).tracks[0].panLine!.points).toEqual([{ at: 7, value: 1 }]);

@@ -378,7 +378,7 @@ export const TOOLS: Tool[] = [
         const refused = 'bpm' in changes || 'barOne' in changes ? gridRefusal(s, changes) : null;
         if (refused) throw new Error(refused);
         // The phone asks what a new tempo does with the recordings, so this has to be told.
-        const asks = 'bpm' in changes && asksAboutRecordings(s, changes.bpm ?? null);
+        const asks = 'bpm' in changes && asksAboutRecordings(s, { ...changes, bpm: changes.bpm ?? null });
         if (asks && args.recordings === undefined) throw new Error(`"${s.title}" has recordings. Ask whether they should start on the same bars as before or stay at the times they start now, then pass recordings: "move" or "stay". They keep their own speed either way.`);
         return editSong(s, changes, now, args.recordings === 'move' ? 'move' : 'stay');
       });

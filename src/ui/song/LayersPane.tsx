@@ -396,6 +396,8 @@ export function LayersPane({
   // A tap picks a clip without opening its panel, which its strip's Settings opens, as a section's More does.
   // A roomy window's inspector is always there, so there it opens with the tap.
   const [clipPanel, setClipPanel] = useState(false);
+  // The clip (`selectedKey`) a double tap is selecting to open its panel, when its first tap put the clip away.
+  const panelFor = useRef<string | null>(null);
   const clipPanelShown = clipPanel || inspector;
   // Slide the sound or Stretch, in the open clip's panel: what dragging the clip does.
   const [pickedMode, setClipMode] = useState<ClipMode | null>(null);
@@ -778,7 +780,7 @@ export function LayersPane({
     onLift: () => running && setFollowing(false),
     onDrop: (ids, to, by) => dropClips(change, ids, to, by, settings.linesFollowClips),
   });
-  const rowInView = useRowInView(page, panelKey, clipPanel, () => {
+  const rowInView = useRowInView(page, panelKey, clipPanel, selection?.kind === 'clip', () => {
     // A clip opened by lifting it is under the finger, so the page stays where it is.
     if (!selection || mixing || clipLift.get() || selection.kind === 'section' || selection.kind === 'merge') return null;
     const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;
@@ -792,7 +794,8 @@ export function LayersPane({
   // A newly selected clip opens on its own controls, with its panel put away.
   useEffect(() => {
     setScope('clip');
-    setClipPanel(false);
+    setClipPanel(panelFor.current !== null && panelFor.current === selectedKey);
+    panelFor.current = null;
   }, [selectedKey]);
   // It goes with the panel its button is in.
   const clipMode = clipPanelShown && !!selectedClip && !showTrack && !recording ? pickedMode : null;
@@ -1267,7 +1270,11 @@ export function LayersPane({
                             setSelection({ kind: 'clip', id: clip.id });
                           }}
                           // A double tap opens the clip's panel, as the Settings button does.
-                          onSettings={recording ? undefined : () => setClipPanel(true)}
+                          onSettings={recording ? undefined : () => {
+                            if (selection?.kind === 'clip' && selection.id === clip.id) return setClipPanel(true);
+                            panelFor.current = `clip:${clip.id}`;
+                            setSelection({ kind: 'clip', id: clip.id });
+                          }}
                           locked={recording}
                           snap={snapGrid}
                           lift={clipLift}

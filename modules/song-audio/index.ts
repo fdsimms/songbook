@@ -453,6 +453,8 @@ export interface SongAudioNative {
   addListener(event: 'onMeters', listener: (e: MetersEvent) => void): { remove(): void };
   addListener(event: 'onStopped', listener: (e: StoppedEvent) => void): { remove(): void };
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
+  /** A change of microphone or output (headphones in or out) stopped the tuner. */
+  addListener(event: 'onTunerStopped', listener: () => void): { remove(): void };
   addListener(event: 'onSpectrum', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
   /**
    * A loaded track's plugin couldn't be opened (`reason`), or opened after failing before (`reason`
