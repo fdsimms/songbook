@@ -3,7 +3,7 @@ import { lyricBlocks, linkSections, sectionAt } from './follow';
 import { chordUnder, lineKeys, sectionKey } from './keyChanges';
 import { repeatsIn } from './repeats';
 import { inOrder, maySing, SUNG_LEAST_SHARE } from './sungLine';
-import { barOneOf } from './grid';
+import { barOneOf, barSeconds } from './grid';
 import { feltBeats } from './timeSignature';
 import type { Section, Song } from './types';
 import { normalizeWord, syllables } from './words';
@@ -15,7 +15,8 @@ import { normalizeWord, syllables } from './words';
  * Where a word is sung comes from the words heard in the takes (`Take.words`, kept by Write down the words): each
  * lyric line is matched to every place enough of it was heard, and its words take those times. A line that wasn't
  * heard, in a section the lyrics have words for, is spread over the time around it instead. That's only roughly where
- * it goes, so the ball lands on the beat there and not on the words.
+ * it goes, so its words are drawn in gray and the ball isn't shown over it: a ball that keeps the beat over words
+ * nobody has heard looks like it's following them.
  */
 
 export interface RowWord {
@@ -246,6 +247,8 @@ export interface RowRun {
   text: string;
   chord: string | null;
   width?: number;
+  /** Whether its line was heard (`RowLine.heard`); one that wasn't is drawn in gray. */
+  heard: boolean;
 }
 
 /** The least room worth starting a run in, in pixels. */
@@ -281,7 +284,7 @@ export function rowRuns(lines: readonly RowLine[], pps: number, chordText: (chor
       }
       const width = textWidth(w.text);
       if (run && shown === null && free > -Infinity && x <= free + space + 0.5) run.text += ` ${w.text}`;
-      else out.push((run = { x, text: w.text, chord: shown }));
+      else out.push((run = { x, text: w.text, chord: shown, heard: line.heard }));
       free = x + width;
       if (shown !== null) chordFree = x + chordWidth(shown);
       if (free > limit) {
@@ -302,30 +305,68 @@ export const LONGEST_BOUNCE = 0.9;
 
 type Meter = Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>;
 
-/** The beats the ball bounces on up to `end`: each felt beat, or in fast music every few of them that share the bar evenly. */
-function bounceBeats(song: Meter, end: number): number[] {
-  if (!song.bpm || song.bpm <= 0) return [];
+/** The time between two bounces on the beat: a felt beat, or in fast music every few of them that share the bar evenly. 0 without a tempo. */
+function bounceSeconds(song: Meter): number {
+  if (!song.bpm || song.bpm <= 0) return 0;
   const beat = 60 / song.bpm;
   const per = Math.max(1, song.beatsPerBar);
   const felt = feltBeats(song);
   let every = felt;
   while (every < per && (every * beat < LEAST_BOUNCE || per % every !== 0)) every += felt;
-  const step = every * beat;
+  return every * beat;
+}
+
+/** The beats the ball bounces on between `from` and `to`. */
+function bounceBeats(song: Meter, from: number, to: number): number[] {
+  const step = bounceSeconds(song);
+  if (step === 0) return [];
   const one = barOneOf(song);
   const out: number[] = [];
-  for (let n = Math.ceil(-one / step - 1e-6); one + n * step <= end + 1e-6; n++) out.push(one + n * step);
+  for (let n = Math.ceil((from - one) / step - 1e-6); one + n * step <= to + 1e-6; n++) out.push(one + n * step);
   return out;
 }
 
-/** When the ball lands from the song's start to `end`, in song time and in order: on each word that was heard, and on the beat wherever there are none. */
-export function ballStops(song: Meter, lines: readonly RowLine[], end: number): number[] {
-  const words = lines.filter((l) => l.heard).flatMap((l) => l.words.filter((w) => w.text).map((w) => w.at)).sort((a, b) => a - b);
-  const beats = bounceBeats(song, end);
-  const step = beats.length > 1 ? beats[1] - beats[0] : 0;
+/** The ball: when it's there, and when it lands while it is. */
+export interface Ball {
+  /** The parts of the song it's shown over, in order: heard lines, from the bounce that leads into the first word to the end of the last. */
+  parts: { from: number; to: number }[];
+  /** When it lands, in song time and in order. */
+  stops: number[];
+}
+
+/** Two heard lines further apart than this have the ball leave between them, where there's no tempo to measure a bar by. */
+const APART_SECONDS = 2;
+
+/**
+ * The ball over `lines`. It's only shown over lines that were heard: it comes in a beat before the first word, so the
+ * word can be seen coming, lands on each word and on the beat between them, and leaves after the last one. It stays
+ * between two heard lines less than a bar apart, unless a line that wasn't heard is between them.
+ */
+export function ballOf(song: Meter, lines: readonly RowLine[]): Ball {
+  const apart = barSeconds(song) || APART_SECONDS;
+  const sung: { from: number; to: number; words: number[] }[] = [];
+  lines.forEach((line, i) => {
+    if (!line.heard) return;
+    const words = line.words.filter((w) => w.text).map((w) => w.at);
+    const last = sung[sung.length - 1];
+    if (last && lines[i - 1].heard && words[0] - last.to < apart) {
+      last.to = endOf(line);
+      last.words.push(...words);
+    } else sung.push({ from: words[0], to: endOf(line), words });
+  });
+  const lead = bounceSeconds(song) || LONGEST_BOUNCE;
+  // Never back over the part before it, which a slow beat can reach.
+  const parts = sung.map((p, i) => ({ from: Math.max(p.from - lead, i > 0 ? sung[i - 1].to : -Infinity), to: p.to }));
+  return { parts, stops: sung.flatMap((p, i) => [parts[i].from, ...stopsIn(song, p.words, p.to)]) };
+}
+
+/** When the ball lands from the first of `words` to `to`: on each word, and on the beat wherever there are none. */
+function stopsIn(song: Meter, words: readonly number[], to: number): number[] {
+  const step = bounceSeconds(song);
   // A beat with a word near it is that word's.
   const clear = (t: number, i: number) => (i === 0 || t - words[i - 1] > 0.6 * step) && (i === words.length || words[i] - t > 0.4 * step);
   let i = 0;
-  const between = beats.filter((t) => {
+  const between = bounceBeats(song, words[0], to).filter((t) => {
     while (i < words.length && words[i] < t) i++;
     // And one inside a line as it's sung waits for the next word, unless that's a long way off.
     const singing = i > 0 && i < words.length && words[i] - words[i - 1] < 1.6 * step;
@@ -334,7 +375,16 @@ export function ballStops(song: Meter, lines: readonly RowLine[], end: number): 
   return [...words, ...between].sort((a, b) => a - b).filter((t, k, all) => k === 0 || t - all[k - 1] > 0.04);
 }
 
-/** How high the ball is at `t`: 0 where it lands, up to 1 at the top of a bounce, less in a short one. `stops` is `ballStops`. */
+/** How long the ball takes to fade in before one of its parts, and out after it. */
+const FADE_IN = 0.15;
+const FADE_OUT = 0.2;
+
+/** How much of the ball shows at `t`: 1 over its parts, 0 away from them. */
+export function ballShown(parts: Ball['parts'], t: number): number {
+  return parts.reduce((most, { from, to }) => Math.max(most, Math.min(1, (t - from + FADE_IN) / FADE_IN, (to + FADE_OUT - t) / FADE_OUT)), 0);
+}
+
+/** How high the ball is at `t`: 0 where it lands, up to 1 at the top of a bounce, less in a short one. `stops` are `Ball.stops`. */
 export function ballLift(stops: readonly number[], t: number): number {
   // The first stop after `t`, by halves: it's asked for on every frame.
   let lo = 0;
@@ -350,13 +400,4 @@ export function ballLift(stops: readonly number[], t: number): number {
   if (t <= from) return 0;
   const u = (t - from) / (next - from);
   return 4 * u * (1 - u) * Math.min(1, 0.35 + (next - from) / 0.7);
-}
-
-/** What the row over the tracks has: the words with the ball over them, only the ball (a tempo to bounce on and no words placed), or nothing, and then there's no row. */
-export type WordsLaneKind = 'words' | 'ball' | 'none';
-
-export function wordsLaneKind(lines: readonly RowLine[], bpm: number | null, shown: boolean): WordsLaneKind {
-  if (!shown) return 'none';
-  if (lines.length > 0) return 'words';
-  return bpm && bpm > 0 ? 'ball' : 'none';
 }
