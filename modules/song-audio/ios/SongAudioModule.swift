@@ -467,7 +467,7 @@ final class WholeMixBus {
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
         kept.on = r.on
-        TrackChain.applyState(r.state, to: kept)
+        kept.settings.apply(r.state, to: kept.unit?.auAudioUnit)
         next.append(kept)
         continue
       }
@@ -475,7 +475,7 @@ final class WholeMixBus {
       engine.attach(slot.after)
       next.append(slot)
       if now {
-        if let unit = PluginHost.openNow(r) {
+        if let unit = PluginHost.openNow(r, settings: slot.settings) {
           unit.auAudioUnit.isRenderingOffline = true
           place(unit, in: slot)
         }
@@ -483,7 +483,7 @@ final class WholeMixBus {
         continue
       }
       opening?.enter()
-      PluginHost.open(r) { [weak self, weak slot] unit, failure in
+      PluginHost.open(r, settings: slot.settings) { [weak self, weak slot] unit, failure in
         defer { opening?.leave() }
         guard let self = self, let slot = slot, self.plugins.contains(where: { $0 === slot }) else { return }
         slot.opening = false
@@ -784,7 +784,7 @@ final class TrackChain {
     for r in records where !r.id.isEmpty {
       if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
         kept.on = r.on
-        Self.applyState(r.state, to: kept)
+        kept.settings.apply(r.state, to: kept.unit?.auAudioUnit)
         next.append(kept)
         continue
       }
@@ -792,7 +792,7 @@ final class TrackChain {
       engine.attach(slot.after)
       next.append(slot)
       if now {
-        if let unit = PluginHost.openNow(r) {
+        if let unit = PluginHost.openNow(r, settings: slot.settings) {
           unit.auAudioUnit.isRenderingOffline = true
           place(unit, in: slot)
         }
@@ -800,7 +800,7 @@ final class TrackChain {
         continue
       }
       opening?.enter()
-      PluginHost.open(r) { [weak self, weak slot] unit, failure in
+      PluginHost.open(r, settings: slot.settings) { [weak self, weak slot] unit, failure in
         defer { opening?.leave() }
         guard let self = self, let slot = slot, self.plugins.contains(where: { $0 === slot }) else { return }
         slot.opening = false
@@ -852,23 +852,6 @@ final class TrackChain {
     engine.attach(unit)
     slot.unit = unit
     slot.formats = formats
-  }
-
-  /// Applies a plugin's settings file when it isn't the one applied already, unless it holds what the
-  /// plugin itself last wrote (its own settings, saved and sent back).
-  static func applyState(_ path: String, to slot: PluginSlot) {
-    guard path != slot.appliedState else { return }
-    guard let unit = slot.unit, !path.isEmpty else {
-      slot.appliedState = path
-      return
-    }
-    // A file that can't be read (iCloud hasn't brought it down yet) is tried again at the next call.
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
-    slot.appliedState = path
-    if data == slot.ownState { return }
-    if let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
-      unit.auAudioUnit.fullState = state
-    }
   }
 
   /// Wires input, the effects and the plugins that are on and open, in `order`, then the seat. Unconfirmed
@@ -1677,7 +1660,7 @@ public class SongAudioModule: Module {
         if m.saturationOn { latency[m.trackId, default: 0] += Double(SaturationKernel.delay) / (rate > 0 ? rate : 48000) }
         for p in m.plugins where p.on {
           if let slot = self.chains[m.trackId]?.plugin(p.id, component: PluginHost.key(p)) {
-            TrackChain.applyState(p.state, to: slot)
+            slot.settings.apply(p.state, to: slot.unit?.auAudioUnit)
             latency[m.trackId, default: 0] += slot.latency
             continue
           }
@@ -1698,7 +1681,7 @@ public class SongAudioModule: Module {
       let asking = DispatchGroup()
       for p in wholeMix.plugins where p.on {
         if let slot = self.wholeMix?.plugin(p.id, component: PluginHost.key(p)) {
-          TrackChain.applyState(p.state, to: slot)
+          slot.settings.apply(p.state, to: slot.unit?.auAudioUnit)
           total += slot.latency
           continue
         }
@@ -2549,7 +2532,7 @@ public class SongAudioModule: Module {
   /// or with a copy opened for the purpose; rejects `promise` when it can't be opened.
   private func withPlugin(_ trackId: String, _ plugin: PluginRecord, _ promise: Promise, use: @escaping (AVAudioUnit) -> Void) {
     if let slot = loadedPlugin(trackId, plugin), let unit = slot.unit {
-      TrackChain.applyState(plugin.state, to: slot)
+      slot.settings.apply(plugin.state, to: slot.unit?.auAudioUnit)
       use(unit)
       return
     }
@@ -2592,14 +2575,14 @@ public class SongAudioModule: Module {
   }
 
   /// Writes the plugin's settings to a new temporary file for JS to save with the song, and resolves
-  /// `promise` with its path. The loaded track's plugin remembers what it wrote (`ownState`), so the
+  /// `promise` with its path. The loaded track's plugin remembers what it wrote (`PluginSettings`), so the
   /// saved file coming back in `setMix` isn't applied over it; a copy whose settings changed no longer
   /// matches the file it was opened with, so it's let go.
   private func saveState(of unit: AVAudioUnit, trackId: String, plugin: PluginRecord, promise: Promise) {
     do {
-      let written = try PluginHost.writeState(unit)
+      let written = try PluginSettings.write(unit.auAudioUnit)
       if let slot = loadedPlugin(trackId, plugin), slot.unit === unit {
-        slot.ownState = written.data
+        slot.settings.wrote(written.data)
       } else {
         spares = spares.filter { $0.value !== unit }
       }
