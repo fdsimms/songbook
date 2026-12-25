@@ -24,7 +24,7 @@ import type { SnapValue } from './grid';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
-import type { DeskWidths, DrawerSizes, DrawerTab, PanelSize } from './layout';
+import type { DeskWidths, DrawerSizes, DrawerTab, PanelSize, TrackWidth } from './layout';
 import type { WahDirection } from './autoWah';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
@@ -1033,8 +1033,8 @@ export interface Settings {
   snapValue: SnapValue;
   /** A clip moved or copied takes what its track's lines (volume, pan, sends, effects) do over it along (src/core/clipLines.ts). */
   linesFollowClips: boolean;
-  /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
-  trackWidth: 'narrow' | 'wide' | null;
+  /** How much of Layers' track controls shows, dragged wider or narrower. null until chosen, then the window's default applies (`trackColumn`, src/core/layout.ts). */
+  trackWidth: TrackWidth | null;
   /** How tall the rows on Layers are: pinched up and down on the timeline (src/core/trackHeight.ts). */
   trackHeight: TrackHeight;
   /** The song's words and chords along the top of the timeline, with the bouncing ball over the lines that were heard (src/core/wordsRow.ts). */
