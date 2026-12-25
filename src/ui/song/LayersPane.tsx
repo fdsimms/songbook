@@ -40,6 +40,7 @@ import { shownLineKind, type LineKind } from '../../core/lines';
 import { useClipBoard } from '../../state/clipboard';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
+import { stretchClip } from '../../state/stretch';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Icon, pressDim, pressPosition, Segmented, Stepper, tap } from '../kit';
 import { dim, radius, size, space, tabular, useColors, useSongLayout, weight } from '../theme';
@@ -63,7 +64,7 @@ import { useGroupTracks } from './GroupTracksSheet';
 import { groupOf, layerRows, membersOf } from '../../core/groups';
 import { dropTrack } from '../../core/trackOrder';
 import { ClipStrip, deleteClip, splitClipAt } from './ClipStrip';
-import { ClipBlock, justDragged } from './ClipBlock';
+import { ClipBlock, justDragged, type ClipMode } from './ClipBlock';
 import { dropClips, duplicateOneClip, moveOneClip, trimClip } from './clipEdits';
 import { ClipLiftHeader, ClipLiftLayer, useClipLift } from './ClipLift';
 import { ClipPanel } from './ClipPanel';
@@ -396,8 +397,8 @@ export function LayersPane({
   // A roomy window's inspector is always there, so there it opens with the tap.
   const [clipPanel, setClipPanel] = useState(false);
   const clipPanelShown = clipPanel || inspector;
-  // Slide the sound, in the open clip's panel: dragging the clip moves the recording inside it.
-  const [slide, setSlide] = useState(false);
+  // Slide the sound or Stretch, in the open clip's panel: what dragging the clip does.
+  const [pickedMode, setClipMode] = useState<ClipMode | null>(null);
   // The clips picked with Select, and how far the others go while one of them is dragged (seconds, held by `groupShift`).
   const picking = selection?.kind === 'clips' ? selection.ids : null;
   const setPicked = (ids: string[]) => setSelection({ kind: 'clips', ids });
@@ -793,9 +794,9 @@ export function LayersPane({
     setScope('clip');
     setClipPanel(false);
   }, [selectedKey]);
-  // Sliding goes with the panel its button is in.
-  const sliding = slide && clipPanelShown && !!selectedClip && !showTrack && !recording;
-  useEffect(() => setSlide(false), [selectedKey, clipPanelShown, scope]);
+  // It goes with the panel its button is in.
+  const clipMode = clipPanelShown && !!selectedClip && !showTrack && !recording ? pickedMode : null;
+  useEffect(() => setClipMode(null), [selectedKey, clipPanelShown, scope]);
   // A picked clip that's gone (an undo, the other device) drops out of the picked ones.
   useEffect(() => {
     if (!picking) return;
@@ -816,7 +817,7 @@ export function LayersPane({
             </TrackAccent>
           ) : selectedClip && !showTrack ? (
             <TrackAccent song={song} track={clipTrack}>
-              <ClipPanel song={song} lines={settings.linesFollowClips} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} sliding={sliding} onSliding={setSlide} onDone={closePanel} disabled={recording} />
+              <ClipPanel song={song} lines={settings.linesFollowClips} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} mode={clipMode} onMode={setClipMode} onDone={closePanel} disabled={recording} />
             </TrackAccent>
           ) : showTrack && effectsShown ? (
             <TrackAccent song={song} track={showTrack}>
@@ -1271,7 +1272,8 @@ export function LayersPane({
                           snap={snapGrid}
                           lift={clipLift}
                           lifts={picking ? (canPickClip(song, clip.id) ? [...picking.filter((id) => id !== clip.id), clip.id] : []) : [clip.id]}
-                          sliding={sliding && selectedClip?.id === clip.id}
+                          mode={selectedClip?.id === clip.id ? clipMode : null}
+                          onStretch={(to) => void stretchClip({ song, clip, to, storage, change })}
                           onDrag={picking ? (by) => setGroupDrag(by === null ? null : groupShift(pickedClips(song, picking), by)) : undefined}
                           onMove={(by) => {
                             setGroupDrag(null);

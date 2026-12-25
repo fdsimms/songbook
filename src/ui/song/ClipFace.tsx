@@ -28,7 +28,7 @@ export function useClipPeaks(song: Song, clip: Clip, storage: Storage | null): n
  * What's drawn on a clip: its take's name, its waveform (or a Drums or Keys clip's beats and notes), its fades, the
  * words heard in it and its volume. On its track (ClipBlock.tsx) and carried over the timeline (ClipLift.tsx) alike.
  */
-export const ClipFace = React.memo(function ClipFace({ song, track, clip, pps, rowH, storage }: { song: Song; track: Track | undefined; clip: Clip; pps: number; rowH: number; storage: Storage | null }) {
+export const ClipFace = React.memo(function ClipFace({ song, track, clip, pps, rowH, storage, label }: { song: Song; track: Track | undefined; clip: Clip; pps: number; rowH: number; storage: Storage | null; /** What's happening to the clip, in place of its take's name. */ label?: string }) {
   const c = useColors();
   const take = song.takes.find((t) => t.id === clip.takeId);
   const peaks = useClipPeaks(song, clip, storage);
@@ -39,7 +39,7 @@ export const ClipFace = React.memo(function ClipFace({ song, track, clip, pps, r
     // The padding is the open clip's outline's width.
     <View pointerEvents="none" style={{ flex: 1, padding: space.xxs, borderRadius: CLIP_CORNER, overflow: 'hidden' }}>
       <Text numberOfLines={1} style={{ color: c.onTrack, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.sm, paddingTop: space.xxs, flexShrink: 0 }}>
-        {take?.name ?? ''}
+        {label ?? take?.name ?? ''}
       </Text>
       <View>
         {track && isMadeTrack(track) ? (

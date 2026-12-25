@@ -40,6 +40,7 @@ import { songEchoLevelOf, songEchoOf, songEchoUsed } from '../../src/core/songEc
 import { songReverbLevelOf, songReverbOf, songReverbUsed } from '../../src/core/songReverb';
 import { beatUnitOf, signatureLabel } from '../../src/core/timeSignature';
 import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName } from '../../src/core/tune';
+import { recordedPart, speedLabel } from '../../src/core/stretch';
 import { songLength, tempoLabel } from '../../src/core/timeline';
 import type { Clip, Eq, Song, Track, TrackEffects } from '../../src/core/types';
 import { dbChangeLabel, trackGain, volumeLabel } from '../../src/core/volume';
@@ -137,12 +138,16 @@ const seconds = (x: number) => Math.round(x * 100) / 100;
 
 /** A clip as the timeline shows it: where it plays, which take, and its own volume before the track's effects. */
 function clipOf(song: Song, c: Clip) {
+  // A stretched clip plays a sound made from part of its take: where that part begins, and how fast it plays.
+  const part = recordedPart(song, c);
+  const into = part?.offset ?? c.offset;
   return {
     start: seconds(c.start),
     end: seconds(c.start + c.length),
     take: song.takes.find((x) => x.id === c.takeId)?.name ?? '',
     // How far into the take it begins, when the front of the take is trimmed off.
-    ...(c.offset > 0.005 ? { startsIntoTake: seconds(c.offset) } : {}),
+    ...(into > 0.005 ? { startsIntoTake: seconds(into) } : {}),
+    ...(part && part.speed !== 1 ? { stretchedToSpeed: speedLabel(part.speed) } : {}),
     volume: dbChangeLabel(c.db ?? 0),
     ...(c.fadeIn ? { fadeIn: seconds(c.fadeIn), fadeInShape: fadeShapeName(fadeShapeOf(c, 'in')) } : {}),
     ...(c.fadeOut ? { fadeOut: seconds(c.fadeOut), fadeOutShape: fadeShapeName(fadeShapeOf(c, 'out')) } : {}),

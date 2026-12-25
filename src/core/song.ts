@@ -32,6 +32,7 @@ import { storedFadeShape } from './fadeShape';
 import { fadeFields, fastestBpm, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
 import { storedTakeDb } from './boost';
 import { isWithoutSong } from './speakerTakes';
+import { parseStretched, recordingIds, withStretchedFollowing } from './stretchedTakes';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWords } from './transcript';
@@ -216,7 +217,7 @@ export function addTake(song: Song, take: Take, now: Date): Song {
 }
 
 export function editTake(song: Song, takeId: string, changes: Partial<Pick<Take, 'name' | 'starred' | 'note'>>, now: Date): Song {
-  return touched({ ...song, takes: song.takes.map((t) => (t.id === takeId ? { ...t, ...changes } : t)) }, now);
+  return touched({ ...song, takes: withStretchedFollowing(song.takes.map((t) => (t.id === takeId ? { ...t, ...changes } : t)), takeId) }, now);
 }
 
 /** The name to save while one is typed: what's in the field, or `before` (the name it had) while the field is blank, so nothing is left without one. */
@@ -224,9 +225,10 @@ export function nameTyped(typed: string, before: string): string {
   return typed.trim() ? typed : before;
 }
 
-/** The clips that play part of this take, across every track. */
+/** The clips that play part of this take, across every track, stretched ones included. */
 export function clipsUsingTake(song: Song, takeId: string): number {
-  return song.tracks.reduce((n, tr) => n + tr.clips.filter((c) => c.takeId === takeId).length, 0);
+  const recording = recordingIds(song.takes);
+  return song.tracks.reduce((n, tr) => n + tr.clips.filter((c) => recording(c.takeId) === takeId).length, 0);
 }
 
 export function newTrack(name: string, now: Date): Track {
@@ -474,7 +476,7 @@ function parseTake(v: unknown, created: string): Take {
     ...wordsOf(t.words),
     ...(t.reference === true ? { reference: true as const } : {}),
     // `drums` is what files said before note tracks made takes too (a `drums: true` take is a made one).
-    ...(t.made === true || t.drums === true ? { made: true as const } : {}),
+    ...(t.made === true || t.drums === true ? { made: true as const, ...parseStretched(t.stretched) } : {}),
     ...(typeof t.played === 'number' && t.played > 0 ? { played: t.played } : {}),
     ...(typeof t.tail === 'number' && t.tail > 0 ? { tail: t.tail } : {}),
     ...takeDbField(t.db),
@@ -578,6 +580,14 @@ function parseLanes(v: unknown, takeIds: Set<string>): Pick<Track, 'lanes'> {
   return lanes.length > 0 ? { lanes } : {};
 }
 
+/** The takes stretched from a deleted one, when any of its clips played one; nothing otherwise. */
+function stretchedOf(v: unknown, created: string): Pick<DeletedTake, 'stretched'> {
+  const stretched = arr(v)
+    .map((t) => parseTake(t, created))
+    .filter((t) => t.id && t.stretched);
+  return stretched.length > 0 ? { stretched } : {};
+}
+
 /** Deleted takes waiting to be put back (src/core/trash.ts), when there are any; nothing otherwise. */
 function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<Song, 'deletedTakes'> {
   const deleted: DeletedTake[] = arr(v)
@@ -593,6 +603,7 @@ function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<So
             return { trackId: str(e.trackId), trackName: str(e.trackName, 'Track'), clip: parseClip(e.clip) };
           })
           .filter((e) => e.trackId && e.clip.id),
+        ...stretchedOf(d.stretched, created),
         deletedAt: str(d.deletedAt, created),
       };
     })

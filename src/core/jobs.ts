@@ -5,7 +5,7 @@
  * bar under the screens, the take's own row and the Activity screen.
  */
 
-export type JobKind = 'synth' | 'pad' | 'tune' | 'harmony' | 'suggestComp' | 'clean' | 'louder' | 'reverse' | 'fit' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums' | 'notes' | 'findNotes' | 'songOut' | 'clickOut' | 'room';
+export type JobKind = 'synth' | 'pad' | 'tune' | 'harmony' | 'suggestComp' | 'clean' | 'louder' | 'reverse' | 'fit' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums' | 'notes' | 'findNotes' | 'songOut' | 'clickOut' | 'room' | 'stretch';
 
 export interface Job {
   id: string;
@@ -58,6 +58,7 @@ const MAKING: Record<JobKind, string> = {
   songOut: 'Taking the song out',
   clickOut: 'Taking the click out',
   room: 'Recording the room',
+  stretch: 'Stretching the clip',
 };
 
 const READY: Record<JobKind, string> = {
@@ -84,6 +85,7 @@ const READY: Record<JobKind, string> = {
   songOut: 'Song is taken out',
   clickOut: 'Click is taken out',
   room: 'Room is recorded',
+  stretch: 'Clip is stretched',
 };
 
 const COULDNT: Record<JobKind, string> = {
@@ -110,6 +112,7 @@ const COULDNT: Record<JobKind, string> = {
   songOut: "Couldn't take the song out",
   clickOut: "Couldn't take the click out",
   room: "Couldn't record the room",
+  stretch: "Couldn't stretch the clip",
 };
 
 /** What a job says it's doing, as the bar and the take's row show it. */
@@ -163,12 +166,12 @@ export function unreadCount(jobs: readonly Job[]): number {
   return jobs.filter((j) => j.state !== 'running' && !j.read).length;
 }
 
-/** Whether a job is one the app starts itself when a track's settings change: it leaves no entry when it works. */
+/** Whether a job is one the app starts itself when a track's settings change, or a clip's edge is let go of: it leaves no entry when it works. */
 export function isAutomatic(kind: JobKind): boolean {
-  return kind === 'cleanTrack' || kind === 'tuneTrack' || kind === 'drums' || kind === 'notes';
+  return kind === 'cleanTrack' || kind === 'tuneTrack' || kind === 'drums' || kind === 'notes' || kind === 'stretch';
 }
 
-/** What the toast over the screens shows: running work the person started. A pass the app starts itself (`isAutomatic`) shows on its own track instead. */
+/** What the toast over the screens shows: running work the person started. A pass the app starts itself (`isAutomatic`) shows on its own track or clip instead. */
 export function toastJobs(jobs: readonly Job[]): Job[] {
   return jobs.filter((j) => j.state === 'running' && !isAutomatic(j.kind));
 }
@@ -189,7 +192,7 @@ export function agoText(at: number, now: number): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
-const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'harmony', 'suggestComp', 'clean', 'louder', 'reverse', 'fit', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums', 'notes', 'findNotes', 'songOut', 'clickOut', 'room'];
+const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'harmony', 'suggestComp', 'clean', 'louder', 'reverse', 'fit', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums', 'notes', 'findNotes', 'songOut', 'clickOut', 'room', 'stretch'];
 
 /** What is kept on the phone: only what finished or failed. Work that was running when the app closed is gone. */
 export function serializeJobs(jobs: readonly Job[]): string {

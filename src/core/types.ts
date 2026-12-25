@@ -64,6 +64,8 @@ export interface Take {
   /** Made by the app, not recorded: by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording.
    * Older song files wrote this as `drums: true`; `parseTake` still reads it and `serializeSong` still writes it beside `made`, so a device on an older version keeps hiding these takes. */
   made?: true;
+  /** For a made take: the part of a recording it's stretched from (src/core/stretchedTakes.ts). Its file is in the song's `stretched/` folder. Absent is a take that isn't stretched. */
+  stretched?: StretchedFrom;
   /** For a made take: how much of its sound the track's clips can play, the song's bars and their ring-out (a Drums track's file goes on past it into its run-on). Absent is a take made before this was written down (`playedOf`, src/core/madeClips.ts). */
   played?: number;
   /** For a Drums track's take: how much of the end of `played`, and of its run-on, is the last hits ringing out. Absent is `DRUM_TAIL` (src/core/drums.ts). */
@@ -74,6 +76,17 @@ export interface Take {
    * clip of it plays louder by this, along with its own volume (src/core/timeline.ts `clipGain`). Absent is 0.
    */
   db?: number;
+}
+
+/** The part of a recording a stretched take plays, and how fast (src/core/stretchedTakes.ts). */
+export interface StretchedFrom {
+  /** The recording, never a stretched take itself: stretching again starts from the recording. */
+  takeId: string;
+  /** Where the part begins in the recording, and how long it is there, in seconds. */
+  offset: number;
+  length: number;
+  /** 0.93 plays it at 93% of the speed it was recorded at. */
+  speed: number;
 }
 
 /** A word heard in a take, `at` seconds into its file, lasting `length` (src/core/transcript.ts). */
@@ -688,6 +701,8 @@ export interface DeletedTake {
   id: string;
   take: Take;
   clips: { trackId: string; trackName: string; clip: Clip }[];
+  /** The takes stretched from it that those clips played (src/core/stretchedTakes.ts). Absent is none. */
+  stretched?: Take[];
   deletedAt: string;
 }
 

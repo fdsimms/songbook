@@ -5,12 +5,14 @@
  *
  * Which takes belong to a track is `lanesOf` (src/core/comp.ts) plus the takes its clips play: the
  * recordings it plays, the ones recorded over (kept as its lanes) and every pass of a loop recording.
+ * A stretched clip (src/core/stretch.ts) plays the recording it was stretched from, as far as this list goes.
  * A take appears in one group only, so picking, painting and opening a row (all by take id) never meet
  * the same take twice: the first track in song order that plays it, otherwise the first that has it as a lane.
  */
 
 import { lanesOf, recordOver } from './comp';
 import { ownTakes } from './cover';
+import { recordingIds } from './stretchedTakes';
 import { MIN_CLIP, scheduleOf } from './timeline';
 import type { Clip, Song, Take, Track } from './types';
 
@@ -44,9 +46,11 @@ export interface TakeGroup {
 /** The takes of a song grouped by track: recordings on no track first, then each track in song order, then the references. Empty groups are left out. */
 export function groupTakes(song: Pick<Song, 'takes' | 'tracks'>, takes: readonly Take[]): TakeGroup[] {
   const tracks = song.tracks.map((track, index) => ({ track, index })).filter(({ track }) => !track.reference);
+  const recording = recordingIds(song.takes);
   const owner = new Map<string, number>();
-  for (const { track, index } of tracks) for (const c of track.clips) if (!owner.has(c.takeId)) owner.set(c.takeId, index);
-  for (const { track, index } of tracks) for (const l of lanesOf(song, track)) if (!owner.has(l.takeId)) owner.set(l.takeId, index);
+  const hold = (takeId: string, index: number) => void (owner.has(recording(takeId)) || owner.set(recording(takeId), index));
+  for (const { track, index } of tracks) for (const c of track.clips) hold(c.takeId, index);
+  for (const { track, index } of tracks) for (const l of lanesOf(song, track)) hold(l.takeId, index);
 
   const own = takes.filter((t) => !t.reference);
   const loose = own.filter((t) => !owner.has(t.id));
@@ -55,7 +59,7 @@ export function groupTakes(song: Pick<Song, 'takes' | 'tracks'>, takes: readonly
   for (const { track, index } of tracks) {
     const mine = own.filter((t) => owner.get(t.id) === index);
     if (mine.length === 0) continue;
-    const plays = new Set(track.clips.map((c) => c.takeId));
+    const plays = new Set(track.clips.map((c) => recording(c.takeId)));
     groups.push({ id: track.id, trackIndex: index, name: track.name, takes: mine, playing: mine.filter((t) => plays.has(t.id)).map((t) => t.id) });
   }
   const references = takes.filter((t) => t.reference);
@@ -71,7 +75,8 @@ export function groupTakes(song: Pick<Song, 'takes' | 'tracks'>, takes: readonly
  * just made. The rest are pale.
  */
 export function brightTakes(song: Pick<Song, 'takes' | 'tracks'>): Set<string> {
-  const bright = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.takeId)));
+  const recording = recordingIds(song.takes);
+  const bright = new Set(song.tracks.flatMap((t) => t.clips.map((c) => recording(c.takeId))));
   const own = ownTakes(song);
   if (own.length > 0) bright.add(newest(own).id);
   return bright;
@@ -191,8 +196,9 @@ export interface TrackTake {
 export function takesOnTrack(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips' | 'lanes'>): TrackTake[] {
   const byId = new Map(song.takes.map((t) => [t.id, t]));
   const lanes = lanesOf(song, track);
-  const plays = new Set(track.clips.map((c) => c.takeId));
-  const ids = new Set([...plays, ...lanes.map((l) => l.takeId)]);
+  const recording = recordingIds(song.takes);
+  const plays = new Set(track.clips.map((c) => recording(c.takeId)));
+  const ids = new Set([...plays, ...lanes.map((l) => recording(l.takeId))]);
   const out: TrackTake[] = [];
   for (const id of ids) {
     const take = byId.get(id);

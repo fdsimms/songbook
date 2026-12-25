@@ -1,4 +1,5 @@
 import { mergeSong } from './merge';
+import { recordingIds } from './stretchedTakes';
 import type { Song, Track } from './types';
 
 /**
@@ -175,11 +176,27 @@ function describeCarried(before: Song, after: Song): string | null {
 }
 
 /**
+ * "Stretched a clip on Vocal", when one now plays the same recording at another speed (src/core/stretch.ts). The sound made
+ * for it comes and goes with it, which isn't an edit of its own.
+ */
+function describeStretched(before: Song, after: Song): string | null {
+  const [was, is] = [recordingIds(before.takes), recordingIds(after.takes)];
+  const old = new Map(before.tracks.flatMap((t) => t.clips.map((c) => [c.id, c.takeId] as const)));
+  for (const t of after.tracks)
+    for (const c of t.clips) {
+      const from = old.get(c.id);
+      if (from === undefined || from === c.takeId || was(from) !== is(c.takeId)) continue;
+      return is(c.takeId) === c.takeId ? `Put a clip on ${t.name} back to its recorded speed` : `Stretched a clip on ${t.name}`;
+    }
+  return null;
+}
+
+/**
  * The edit a step made, as a short phrase for the toast that follows an undo or redo: "Moved a clip on
  * Track 1", "Changed the lyrics". One thing changed is named; several are counted ("3 changes").
  */
 export function describeStep(before: Song, after: Song): string {
-  const carried = describeCarried(before, after);
+  const carried = describeCarried(before, after) ?? describeStretched(before, after);
   if (carried) return carried;
   const out: string[] = [];
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Song>;

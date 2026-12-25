@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { canTune, TUNE_ANALYSIS_RATE, TUNE_HOP, notesToHear, snapOf, tuneOf, type TakeToHear } from '../../core/tune';
 import { editOf, findNotes, noteTarget, placeNotes, takeTimeAt } from '../../core/notes';
+import { isPlayed } from '../../core/stretchedTakes';
 import type { Clip, Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { useNotePitch } from '../../state/useNotePitch';
@@ -77,7 +78,7 @@ export function NotesLaneRow({
       {storage
         ? track.clips.map((clip) => {
             const take = song.takes.find((t) => t.id === clip.takeId);
-            return take && !take.made ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} hear={notesToHear(track, take)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
+            return take && isPlayed(take) ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} hear={notesToHear(track, take)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
           })
         : null}
       <TrackAccent song={song} track={track}>

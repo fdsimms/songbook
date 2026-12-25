@@ -1,5 +1,6 @@
 import { newId } from './id';
 import type { PassPiece } from './loop';
+import { withStretchedFollowing } from './stretchedTakes';
 import type { Clip, Song, Take, TakeMark } from './types';
 
 /**
@@ -17,7 +18,7 @@ function withMarks(take: Take, marks: TakeMark[]): Take {
 }
 
 function onTake(song: Song, takeId: string, fn: (marks: TakeMark[], take: Take) => TakeMark[], now: Date): Song {
-  return touched({ ...song, takes: song.takes.map((t) => (t.id === takeId ? withMarks(t, fn(t.marks ?? [], t)) : t)) }, now);
+  return touched({ ...song, takes: withStretchedFollowing(song.takes.map((t) => (t.id === takeId ? withMarks(t, fn(t.marks ?? [], t)) : t)), takeId) }, now);
 }
 
 /** How far before the tap a moment marked while recording is put, in seconds: you tap after hearing the moment. */

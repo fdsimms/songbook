@@ -2,6 +2,7 @@ import { keyMode, keySpelling, keyTonic, transposeChord } from './chords';
 import { cleanedSource } from './clean';
 import { hash } from './drums';
 import { applyNoteEdits, findNotes, notesKeyPart, parseTakeNotes, placeNotes, takeTimeReader } from './notes';
+import { isPlayed } from './stretchedTakes';
 import { LONGEST_HELD, clipTooLong, clipTooLongText, madeCopyFile, parseMadeCopies, partReads, partsKeyPart, playedParts, type PartRead } from './takeParts';
 import { detectPitch } from './tuner';
 import type { MadeCopy, Song, TakeNotes, Take, TakePart, Track, TrackTune, TuneScale, TuneSettings } from './types';
@@ -561,7 +562,7 @@ export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take;
   const ids = [...new Set(track.clips.map((c) => c.takeId))];
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
-    const hear = take && !take.made ? takeToHear(track, take) : null;
+    const hear = take && isPlayed(take) ? takeToHear(track, take) : null;
     return take && hear ? [{ take, ...hear, key: tuneKey(hear, track.tune!, track.tune!.notes?.[id], hear.reads) }] : [];
   });
 }

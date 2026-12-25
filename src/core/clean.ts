@@ -1,5 +1,6 @@
 import { hash } from './drums';
 import { mixChannels } from './pcm';
+import { isPlayed } from './stretchedTakes';
 import { fft, hann } from './synth';
 import { LONGEST_HELD, clipTooLong, clipTooLongText, madeCopyFile, parseMadeCopies, partsKeyPart, playedParts } from './takeParts';
 import type { CleanSettings, HumAt, MadeCopy, Song, Take, TakePart, Track, TrackClean } from './types';
@@ -658,7 +659,7 @@ export function cleanWork(song: Pick<Song, 'takes'>, track: Track): { take: Take
   const ids = [...new Set(track.clips.map((c) => c.takeId))];
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
-    if (!take || take.made) return [];
+    if (!take || !isPlayed(take)) return [];
     const parts = playedParts(take, track.clips);
     return [{ take, key: cleanKey(take, track.clean!, parts), parts }];
   });
