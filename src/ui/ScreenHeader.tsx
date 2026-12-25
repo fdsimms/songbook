@@ -142,7 +142,7 @@ export function BigTitle({ children, fit }: { children: string; /** One line, sh
  * The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. A
  * section's own screen (a tab, or one beside the sidebar) has its large title; `small` is for a page opened from
  * another (Settings' pages), whose title sits in the button row, as iOS draws a page pushed onto another. With no
- * back button and no buttons of its own, search sits beside the large title rather than on a row of its own.
+ * back button, the buttons sit beside the large title: on a row of their own they'd leave its left side empty.
  */
 export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; small?: boolean; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
@@ -168,14 +168,15 @@ export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { 
       </View>
     );
   }
-  if (title && !back && !actions) {
+  if (title && !back) {
     return (
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, maxWidth, width: '100%', alignSelf: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
           <View style={{ flex: 1 }}>
             <BigTitle>{title}</BigTitle>
           </View>
           {search}
+          {actions}
         </View>
       </View>
     );
