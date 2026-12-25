@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newSong } from '../../src/core/song';
 import type { Clip, HeardWord, Section, Song, Take, Track } from '../../src/core/types';
-import { ballLift, ballStops, LONGEST_BOUNCE, rowRuns, wordsRow, wordsLaneKind, type RowLine } from '../../src/core/wordsRow';
+import { ballLift, ballOf, ballShown, LONGEST_BOUNCE, rowRuns, wordsRow, type RowLine } from '../../src/core/wordsRow';
 import { demoSong } from '../../src/state/demo';
 
 const NOW = new Date(2026, 11, 23, 12);
@@ -115,20 +115,20 @@ describe('rowRuns', () => {
 
   it('puts every word where it is sung when there is room', () => {
     expect(runs(lines, 200).slice(0, 5)).toEqual([
-      { x: 0, text: 'Morning', chord: 'G' },
-      { x: 100, text: 'light', chord: null },
-      { x: 200, text: 'on', chord: 'Em' },
-      { x: 300, text: 'the', chord: null },
-      { x: 400, text: 'water', chord: null },
+      { x: 0, text: 'Morning', chord: 'G', heard: true },
+      { x: 100, text: 'light', chord: null, heard: true },
+      { x: 200, text: 'on', chord: 'Em', heard: true },
+      { x: 300, text: 'the', chord: null, heard: true },
+      { x: 400, text: 'water', chord: null, heard: true },
     ]);
   });
 
   it('runs the words of a line together when there is not, starting where it is sung', () => {
     expect(runs(lines, 40)).toEqual([
-      { x: 0, text: 'Morning light', chord: 'G' },
-      { x: 84, text: 'on the water', chord: 'Em' },
-      { x: 240, text: 'Paper boats are', chord: 'C' },
-      { x: 336, text: 'floating by', chord: 'D' },
+      { x: 0, text: 'Morning light', chord: 'G', heard: true },
+      { x: 84, text: 'on the water', chord: 'Em', heard: true },
+      { x: 240, text: 'Paper boats are', chord: 'C', heard: true },
+      { x: 336, text: 'floating by', chord: 'D', heard: true },
     ]);
   });
 
@@ -138,6 +138,13 @@ describe('rowRuns', () => {
     expect(first.text).toBe('Morning light on');
     expect(first.x + (first.width ?? 0)).toBeLessThanOrEqual(96 - 18);
     expect(rest[0]).toMatchObject({ x: 96, text: 'Paper boats are' });
+  });
+
+  it('says which words are only a guess', () => {
+    const s = song({ sections: [section('s', 'Verse', 0, 16)], takes: [take('v', heard('morning light on the water', 1))], tracks: [track('a', [clip('c', 'v', 0)])] });
+    const all = runs(wordsRow(s), 200);
+    expect(all.filter((r) => r.heard).map((r) => r.text)).toEqual(['Morning', 'light', 'on', 'the', 'water']);
+    expect(all.filter((r) => !r.heard).map((r) => r.text).join(' ')).toBe('Paper boats are floating by');
   });
 
   it('never lets one line run over another at any zoom', () => {
@@ -151,25 +158,57 @@ describe('rowRuns', () => {
 
 describe('the ball', () => {
   const meter = { bpm: 120, beatsPerBar: 4, beatUnit: 4 };
-  it('lands on the beat where no words were heard', () => {
-    expect(ballStops(meter, [], 2)).toEqual([0, 0.5, 1, 1.5, 2]);
+  /** A line with a word at each of `at`, the last one ending at `end`. */
+  const line = (at: number[], end: number, isHeard = true): RowLine => ({ index: 0, key: 'G', heard: isHeard, words: at.map((t, i) => ({ text: 'la', at: t, end: at[i + 1] ?? end, chord: null })) });
+
+  it('is not there over lines nobody was heard singing, or with no words', () => {
     const spreadOut = wordsRow(song({ sections: [section('s', 'Verse', 0, 16)] }));
-    expect(ballStops(meter, spreadOut, 2)).toEqual([0, 0.5, 1, 1.5, 2]);
+    expect(spreadOut.length).toBeGreaterThan(0);
+    expect(ballOf(meter, spreadOut)).toEqual({ parts: [], stops: [] });
+    expect(ballOf(meter, [])).toEqual({ parts: [], stops: [] });
   });
 
-  it('lands on the words where they were, and on the beat around them', () => {
+  it('comes in a beat before the first word, lands on the words, and leaves after the last', () => {
     const s = song({ takes: [take('v', heard('morning light on the water', 4.1))], tracks: [track('a', [clip('c', 'v', 0)])] });
-    const stops = ballStops(meter, wordsRow(s), 8);
-    expect(stops.filter((t) => t > 3 && t < 7.1)).toEqual([3.5, 4.1, 4.6, 5.1, 5.6, 6.1, 6.5, 7]);
+    const { parts, stops } = ballOf(meter, wordsRow(s));
+    expect(parts).toEqual([{ from: expect.closeTo(3.6), to: expect.closeTo(6.5) }]);
+    expect(stops).toEqual([3.6, 4.1, 4.6, 5.1, 5.6, 6.1, 6.5].map((t) => expect.closeTo(t)));
+  });
+
+  it('stays between two heard lines less than a bar apart, on the beat', () => {
+    const { parts, stops } = ballOf(meter, [line([4, 4.5], 5), line([6.5, 7], 7.4)]);
+    expect(parts).toEqual([{ from: 3.5, to: 7.4 }]);
+    expect(stops).toEqual([3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7]);
+  });
+
+  it('leaves between two a bar or more apart, and where a guessed line is between them', () => {
+    expect(ballOf(meter, [line([4, 4.5], 5), line([7, 7.5], 8)]).parts).toEqual([{ from: 3.5, to: 5 }, { from: 6.5, to: 8 }]);
+    expect(ballOf(meter, [line([4, 4.5], 5), line([5, 5.5], 6, false), line([6.5, 7], 7.4)]).parts).toEqual([{ from: 3.5, to: 5 }, { from: 6, to: 7.4 }]);
+  });
+
+  it('never comes in over the line before it, however slow the beat', () => {
+    const { parts, stops } = ballOf({ ...meter, bpm: 30 }, [line([4, 4.5], 5), line([5, 5.5], 6, false), line([6, 6.5], 7)]);
+    expect(parts).toEqual([{ from: 2, to: 5 }, { from: 5, to: 7 }]);
+    expect(stops).toEqual([...stops].sort((a, b) => a - b));
   });
 
   it('counts a compound meter in its felt beats and slows down for fast music', () => {
-    expect(ballStops({ bpm: 240, beatsPerBar: 6, beatUnit: 8 }, [], 1.5)).toEqual([0, 0.75, 1.5]);
-    expect(ballStops({ bpm: 300, beatsPerBar: 4, beatUnit: 4 }, [], 0.8)).toEqual([0, 0.4, 0.8]);
+    // One word at the start and the next a long way off, so the beats between show.
+    expect(ballOf({ bpm: 240, beatsPerBar: 6, beatUnit: 8 }, [line([0, 3], 3.1)]).stops).toEqual([-0.75, 0, 0.75, 1.5, 2.25, 3]);
+    expect(ballOf({ bpm: 300, beatsPerBar: 4, beatUnit: 4 }, [line([0, 1.2], 1.3)]).stops).toEqual([-0.4, 0, 0.4, 0.8, 1.2].map((t) => expect.closeTo(t)));
   });
 
-  it('only has the words with no tempo', () => {
-    expect(ballStops({ ...meter, bpm: null }, [], 4)).toEqual([]);
+  it('only has the words with no tempo, and comes in one long bounce before them', () => {
+    expect(ballOf({ ...meter, bpm: null }, [line([4, 7], 8)])).toEqual({ parts: [{ from: 4 - LONGEST_BOUNCE, to: 8 }], stops: [4 - LONGEST_BOUNCE, 4, 7] });
+  });
+
+  it('fades in before it bounces and out after the last word', () => {
+    const parts = [{ from: 3, to: 5 }];
+    for (const t of [3, 4, 5]) expect(ballShown(parts, t)).toBe(1);
+    for (const t of [0, 2.8, 5.3, 9]) expect(ballShown(parts, t)).toBe(0);
+    expect(ballShown(parts, 2.9)).toBeGreaterThan(0);
+    expect(ballShown(parts, 5.1)).toBeCloseTo(0.5);
+    expect(ballShown([], 4)).toBe(0);
   });
 
   it('is down on each stop and highest between two', () => {
@@ -185,20 +224,5 @@ describe('the ball', () => {
     const stops = [0, 4];
     expect(ballLift(stops, 2)).toBe(0);
     expect(ballLift(stops, 4 - LONGEST_BOUNCE / 2)).toBe(1);
-  });
-});
-
-describe('wordsLaneKind', () => {
-  const lines = wordsRow(demoSong(NOW));
-  it('has the words when some are placed, with or without a tempo', () => {
-    expect(wordsLaneKind(lines, 92, true)).toBe('words');
-    expect(wordsLaneKind(lines, null, true)).toBe('words');
-  });
-  it('has only the ball without words, and nothing without a tempo to bounce on', () => {
-    expect(wordsLaneKind([], 92, true)).toBe('ball');
-    expect(wordsLaneKind([], null, true)).toBe('none');
-  });
-  it('has nothing once hidden', () => {
-    expect(wordsLaneKind(lines, 92, false)).toBe('none');
   });
 });

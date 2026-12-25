@@ -1077,7 +1077,7 @@ export function LayersPane({
                   ...(mixing
                     ? []
                     : [
-                        { title: wordsTitle, icon: 'text.quote' as const, group: true, onPress: toggleWords },
+                        { title: wordsTitle, icon: 'text.quote' as const, group: true, disabled: !wordsLane.any, onPress: toggleWords },
                         { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, onPress: () => zoomBy(1.5) },
                         { title: 'Zoom out', icon: 'minus.magnifyingglass' as const, onPress: () => zoomBy(1 / 1.5) },
                         { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', icon: narrow ? ('arrow.left.and.right' as const) : ('arrow.right.to.line' as const), onPress: toggleNarrow },
@@ -1137,8 +1137,16 @@ export function LayersPane({
                 <Icon name="plus" size={14} color={c.accent} fallback="+" />
                 <Text numberOfLines={1} style={{ flexShrink: 1, color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>{column === 'tiles' ? '' : 'Section'}</Text>
               </Pressable>
-              {/* Over the row it shows and hides. */}
-              <Pressable accessibilityRole="switch" accessibilityLabel="Words and chords" accessibilityState={{ checked: settings.wordsLane }} hitSlop={8} onPress={toggleWords} style={pressDim()}>
+              {/* Over the row it shows and hides, once the song has words to put in it. */}
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityLabel="Words and chords"
+                accessibilityState={{ checked: settings.wordsLane, disabled: !wordsLane.any }}
+                disabled={!wordsLane.any}
+                hitSlop={8}
+                onPress={toggleWords}
+                style={pressDim({ opacity: wordsLane.any ? 1 : dim.disabled })}
+              >
                 <Icon name="text.quote" size={14} color={settings.wordsLane ? c.accent : c.inkFaint} fallback="❝" />
               </Pressable>
             </View>
