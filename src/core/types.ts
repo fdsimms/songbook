@@ -720,11 +720,11 @@ export interface Section {
 /**
  * The slowest and fastest tempo a song can have, in beats per minute: what the Tempo field, Tap tempo
  * and the MCP all accept, and what the metronome takes. A 6/8, 9/8 or 12/8 song's tempo is stored counting
- * its eighths, so it goes up to `FASTEST_COMPOUND_BPM`, 160 dotted quarters a minute (`fastestBpm`, src/core/timeline.ts).
+ * its eighths, so it goes up to `FASTEST_COMPOUND_BPM`, 300 dotted quarters a minute, as fast as any other song (`fastestBpm`, src/core/timeline.ts).
  */
 export const SLOWEST_BPM = 20;
 export const FASTEST_BPM = 300;
-export const FASTEST_COMPOUND_BPM = 480;
+export const FASTEST_COMPOUND_BPM = 3 * FASTEST_BPM;
 
 /** A song on Apple Music to compare the mix with, and one moment that is the same in both, in seconds into each (src/core/streamReference.ts). */
 export interface StreamReference extends OriginalRecording {

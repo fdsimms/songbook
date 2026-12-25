@@ -714,8 +714,9 @@ describe('the tempo as it is counted', () => {
 
   it('takes a fast 12/8 and refuses what the metronome cannot play', () => {
     expect(typedTempo('150', { beatsPerBar: 12, beatUnit: 8 })).toBe(450);
-    expect(typedTempo('170', six)).toBeNull();
-    expect(tempoRangeText(six)).toBe('The tempo has to be from 20 to 160 dotted quarters a minute.');
+    expect(typedTempo('300', six)).toBe(900);
+    expect(typedTempo('301', six)).toBeNull();
+    expect(tempoRangeText(six)).toBe('The tempo has to be from 20 to 300 dotted quarters a minute.');
     expect(tempoRangeText(four)).toBe(TEMPO_RANGE);
     expect(storedTempo(six, feltTempo({ ...six, bpm: 181 })!)).toBe(181);
   });

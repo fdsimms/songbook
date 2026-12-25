@@ -283,7 +283,7 @@ synth.
   timeline it asks first: move them to the new bars, or leave them where they are. The metronome can be turned on and off
   while the song plays or records.
   In 6/8, 9/8 and 12/8 the tempo is typed, tapped and shown in dotted quarters ("46 BPM (dotted quarter)"),
-  up to 160 a minute, and the click can play every eighth or only the dotted quarters (Click on, under the
+  up to 300 a minute, and the click can play every eighth or only the dotted quarters (Click on, under the
   time signature); the bars and groups are accented the same either way. Going between 6/8 and 4/4 keeps the
   beat you feel: 6/8 at 46 dotted quarters becomes 4/4 at 46.
 - **Bar 1**: when a song's first downbeat isn't at its very start (a pickup, a take sung before the click,
