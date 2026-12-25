@@ -355,8 +355,15 @@ func clipsChangedWhilePlaying() throws {
   stays.0.play()
   goes.0.play()
   let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 480)!
+  /// Each block about when the phone would render it: as fast as the Mac goes, a clip started 0.2 s ahead is asked for its
+  /// first samples before it's ready, and is heard late (NewClipCheck.swift measures both).
   func heard(after frames: Int) throws -> Double {
-    for _ in 0..<(frames / 480) { _ = try engine.renderOffline(480, to: buffer) }
+    let began = ProcessInfo.processInfo.systemUptime
+    for block in 0..<(frames / 480) {
+      let wait = began + Double(block * 480) / 48000 - ProcessInfo.processInfo.systemUptime
+      if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+      _ = try engine.renderOffline(480, to: buffer)
+    }
     return Double(buffer.floatChannelData![0][240])
   }
   func say(_ what: String, _ level: Double, _ wanted: Double) {
