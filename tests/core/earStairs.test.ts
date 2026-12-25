@@ -72,14 +72,15 @@ describe('stairAt', () => {
   const at = (label: string, dx = 0) => [step(s, label).x + step(s, label).width / 2 + dx, s.height - 20] as const;
 
   it('gives the step under the finger', () => {
-    expect(stairAt(s, ...at('3'))).toBe('3');
-    expect(stairAt(s, WIDTH - 4, s.height - 100)).toBe('1');
+    expect(stairAt(s, ...at('3'))?.label).toBe('3');
+    // The 1 at the top, not the one at the bottom: they answer alike but sound an octave apart.
+    expect(stairAt(s, WIDTH - 4, s.height - 100)).toMatchObject({ label: '1', semitones: 12 });
   });
 
   it('gives the nearer step in a gap and just over a bar', () => {
     const three = step(s, '3');
-    expect(stairAt(stairsFor('notes', 'major', ['2', '3'], WIDTH, false), three.x - 2, s.height - 20)).toBe('3');
-    expect(stairAt(s, three.x + 10, three.y - 15)).toBe('3');
+    expect(stairAt(stairsFor('notes', 'major', ['2', '3'], WIDTH, false), three.x - 2, s.height - 20)?.label).toBe('3');
+    expect(stairAt(s, three.x + 10, three.y - 15)?.label).toBe('3');
   });
 
   it("is nothing on a step that isn't an answer, or away from them all", () => {
