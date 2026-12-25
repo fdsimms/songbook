@@ -3,7 +3,7 @@ import { DEFAULT_EFFECTS } from './effects';
 import { mergeText } from './mergeText';
 import { sortNotes } from './noteTrack';
 import { sortTab } from './tab';
-import type { Drums, NoteTrack, Song, Track, TrackTab } from './types';
+import type { Clip, Drums, NoteTrack, Song, Track, TrackTab } from './types';
 
 /**
  * Two devices can change one song at once: lyrics typed on the Mac while the iPhone records a take.
@@ -18,6 +18,7 @@ import type { Drums, NoteTrack, Song, Track, TrackTab } from './types';
  *   is removed, and one changed on both takes this side's version. A take deleted on either side
  *   stays deleted, even one changed on the other. A track removed on one side stays when the other
  *   put a recording on it meanwhile (`keptTrack`).
+ * - A clip moved to another track is on that one track only, however each side changed it (`clipsOnOneTrack`).
  * - A note track's notes merge by id like clips (`mergeNotes`).
  * - A track's effects, the lines over its effects and a Drums track's beats merge one effect, line or
  *   stretch at a time, and tags one tag at a time, so reverb turned on here and EQ there are both on.
@@ -193,6 +194,37 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
   return track;
 }
 
+/**
+ * A clip dragged to another track is gone from one track's list and new in another's, so merging each track on its
+ * own could leave it on both, or drop what the other device changed on it. Each clip that changed tracks since
+ * `base` goes on the one track this side moved it to, else the other device's, with both sides' changes to it. One
+ * removed on this side stays removed, and one removed on the other stays when it was moved here, like any clip
+ * changed here.
+ */
+function clipsOnOneTrack(base: Song, ours: Song, theirs: Song, tracks: Track[]): Track[] {
+  const placed = (song: Song) => new Map(song.tracks.flatMap((t) => t.clips.map((clip) => [clip.id, { track: t.id, clip }] as const)));
+  const [b, o, t] = [placed(base), placed(ours), placed(theirs)];
+  const settled = new Map<string, { track: string; clip: Clip } | null>();
+  for (const [id, was] of b) {
+    const mine = o.get(id);
+    const other = t.get(id);
+    if ((mine?.track ?? was.track) === was.track && (other?.track ?? was.track) === was.track) continue;
+    if (!mine) settled.set(id, null);
+    else if (!other) settled.set(id, mine);
+    else settled.set(id, { track: mine.track !== was.track ? mine.track : other.track, clip: mergeFields(was.clip, mine.clip, other.clip, []) });
+  }
+  if (settled.size === 0) return tracks;
+  return tracks.map((track) => {
+    const has = new Set(track.clips.map((c) => c.id));
+    const arrived = [...settled.values()].filter((s) => s?.track === track.id && !has.has(s.clip.id)).map((s) => s!.clip);
+    const clips = track.clips.flatMap((c) => {
+      const s = settled.get(c.id);
+      return s === undefined ? [c] : s?.track === track.id ? [s.clip] : [];
+    });
+    return { ...track, clips: [...clips, ...arrived] };
+  });
+}
+
 function mergeNotes(base: NoteTrack | undefined, ours: NoteTrack | undefined, theirs: NoteTrack | undefined): NoteTrack | undefined {
   if (!base || !ours || !theirs) return pick(base, ours, theirs);
   return { ...mergeFields(base, ours, theirs, ['notes']), notes: sortNotes(mergeList(base.notes, ours.notes, theirs.notes, (b, o, t) => mergeFields(b, o, t, []))) };
@@ -275,6 +307,7 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
     return take;
   }, keepsNone).filter((t) => !newlyDeleted.has(t.id));
   merged.tracks = mergeOrder(base.tracks, ours.tracks, theirs.tracks, mergeList(base.tracks, ours.tracks, theirs.tracks, mergeTrack, keptTrack));
+  merged.tracks = clipsOnOneTrack(base, ours, theirs, merged.tracks);
   // A clip whose take was removed on the other side goes with it.
   const takeIds = new Set(merged.takes.map((t) => t.id));
   // Takes deleted on either device are both kept for putting back; one put back is no longer deleted.

@@ -1,5 +1,5 @@
 import { PUNCH_FADE } from './punch';
-import { MIN_CLIP, setFade, trimEnd } from './timeline';
+import { fadeFields, MIN_CLIP, setFade, trimEnd, withoutFades } from './timeline';
 import type { Clip, Song, Take, Track } from './types';
 
 /**
@@ -130,10 +130,9 @@ export function madeCopied(clips: readonly Clip[], from: number, to: number, at:
     if (end - start < MIN_CLIP) return;
     const cutIn = start > c.start + EPS;
     const cutOut = end < c.start + c.length - EPS;
-    const { fadeIn, fadeOut, ...rest } = c;
-    const own: Clip = { ...rest, id, ...(fadeIn && !cutIn ? { fadeIn } : {}), ...(fadeOut && !cutOut ? { fadeOut } : {}) };
+    const own: Clip = { ...withoutFades(c), id, ...(cutIn ? {} : fadeFields(c, 'in')), ...(cutOut ? {} : fadeFields(c, 'out')) };
     // One from the song's start only starts there because the song does: its copy goes on from what's before it.
-    pieces.push({ clip: windowAt(own, start + by, end + by), cutIn: cutIn || (c.start < EPS && !fadeIn), cutOut });
+    pieces.push({ clip: windowAt(own, start + by, end + by), cutIn: cutIn || (c.start < EPS && !c.fadeIn), cutOut });
   };
   for (const c of clips) {
     const end = c.start + c.length;
@@ -148,7 +147,7 @@ export function madeCopied(clips: readonly Clip[], from: number, to: number, at:
     const end = last ? last.clip.start + last.clip.length : 0;
     if (last && last.cutOut && p.cutIn && Math.abs(end - p.clip.start) < 1e-3 && last.clip.db === p.clip.db) {
       const joined = windowAt(last.clip, last.clip.start, p.clip.start + p.clip.length);
-      out[out.length - 1] = { clip: p.clip.fadeOut ? { ...joined, fadeOut: p.clip.fadeOut } : joined, cutIn: last.cutIn, cutOut: p.cutOut };
+      out[out.length - 1] = { clip: { ...joined, ...fadeFields(p.clip, 'out') }, cutIn: last.cutIn, cutOut: p.cutOut };
     } else out.push(p);
   }
   // Cut and not joined up again: a short fade, so the cut doesn't click.

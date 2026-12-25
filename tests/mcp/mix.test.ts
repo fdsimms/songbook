@@ -123,9 +123,9 @@ const clip = (extra: Partial<Clip> = {}): Clip => ({ id: 'c1', takeId: 't1', sta
 
 describe('clips', () => {
   it("gives each clip's start, end, take and volume", () => {
-    const s = song([track('Vocal', { clips: [clip({ db: 3, offset: 2, fadeIn: 0.5 }), clip({ id: 'c2', start: 20, length: 4 })] })], { takes: [TAKE] });
+    const s = song([track('Vocal', { clips: [clip({ db: 3, offset: 2, fadeIn: 0.5, fadeOut: 1, fadeOutShape: 's' }), clip({ id: 'c2', start: 20, length: 4 })] })], { takes: [TAKE] });
     expect(describeMix(s, []).tracks[0]).toMatchObject({ clips: [
-      { start: 4, end: 16.5, take: 'Vocal take 2 (louder)', startsIntoTake: 2, volume: '+3.0 dB', fadeIn: 0.5 },
+      { start: 4, end: 16.5, take: 'Vocal take 2 (louder)', startsIntoTake: 2, volume: '+3.0 dB', fadeIn: 0.5, fadeInShape: 'Round', fadeOut: 1, fadeOutShape: 'S-curve' },
       { start: 20, end: 24, take: 'Vocal take 2 (louder)', volume: '0.0 dB' },
     ] });
   });

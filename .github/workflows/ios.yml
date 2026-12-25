@@ -26,23 +26,22 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # Plays a tone through the app's own Audio Units (de-esser, width, saturation, bitcrusher, transient shaper, auto-wah, the moving effects, volume and pan, echo, reverb and distortion) in
-  # a real AVAudioEngine and fails when one turned on passes no sound, and checks a fitted version's
-  # length, timing and pitch through Apple's time-pitch (Stretch.swift), and joins an album's files (Join.swift),
-  # and takes the song out of a recording made over the speaker (SongRemoval.swift). A minute or two, so it runs
-  # beside the build rather than after it. The limit counts time spent waiting for a Mac, which can be
-  # longer than a build, so it's the build's.
-  own-units:
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - run: modules/song-audio/check/run.sh
+  # One job, so one Mac does both: as two they waited for a Mac each, and mostly only one of them got one.
   build:
     runs-on: macos-26
+    # Counts time spent waiting for a Mac, which can be longer than a build.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # Plays a tone through the app's own Audio Units (de-esser, width, saturation, bitcrusher, transient shaper, auto-wah, the moving effects, volume and pan, echo, reverb and distortion) in
+      # a real AVAudioEngine and fails when one turned on passes no sound, and checks a fitted version's
+      # length, timing and pitch through Apple's time-pitch (Stretch.swift), and joins an album's files (Join.swift),
+      # and takes the song out of a recording made over the speaker (SongRemoval.swift). A minute or two, so it goes
+      # first. The build runs whatever it finds; the last step is what fails the job for it.
+      - name: Check the sound
+        id: sound
+        continue-on-error: true
+        run: modules/song-audio/check/run.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -62,3 +61,6 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO
           | tail -n 200
+      - name: Fail if the sound check failed
+        if: ${{ !cancelled() && steps.sound.outcome == 'failure' }}
+        run: echo "The sound check failed. Its reason is in the log of Check the sound." && exit 1

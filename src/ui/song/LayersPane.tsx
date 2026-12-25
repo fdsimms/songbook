@@ -14,16 +14,15 @@ import { BeatPanel } from './BeatPanel';
 import { NoteEntryPanel } from './NoteEntryPanel';
 import { useTracksFromFiles } from './AddTracksFromFiles';
 import { NoteVoice } from './NoteVoice';
-import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
+import { addTrack, editTrack, newTrack, nextTrackName } from '../../core/song';
 import { steppedOn } from '../../core/detents';
 import { snapToBar } from '../../core/loopFingers';
 import { isSilenced } from '../../core/volume';
 import { placeTop, rowPlace, rowTop, type RowPlace } from '../../core/trackRows';
 import { pinchedHeight, pinchIsUpDown, trackRowHeight, TRACK_HEIGHTS, type TrackHeight } from '../../core/trackHeight';
 import { useLoopFingers } from '../../state/useLoopFingers';
-import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, snapMove, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
-import type { Clip, Settings, Song, Track } from '../../core/types';
-import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
+import { formatTime, gridLines, pinchedPps, playheadAt, rulerStep, scrollToKeep, songLength, stepPlayhead } from '../../core/timeline';
+import type { Settings, Song, Track } from '../../core/types';
 import { MergePanel } from './MergePanel';
 import { AirPlayButton } from './AirPlayButton';
 import { SharePanel } from './SharePanel';
@@ -42,19 +41,17 @@ import { useClipBoard } from '../../state/clipboard';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Icon, NudgeRow, PanelBody, PanelHeader, pressDim, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
-import { dim, radius, size, space, stroke, tabular, useColors, useSongLayout, weight } from '../theme';
-import { useNoteHelp } from '../TermHelp';
-import { Waveform } from '../Waveform';
+import { Body, Button, Icon, pressDim, pressPosition, Segmented, Stepper, tap } from '../kit';
+import { dim, radius, size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
-import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
+import { EmptyInspector, PanelDock } from './PanelDock';
 import { useReportInspectorShown } from './DeskReports';
 import { MoreMenu } from '../MoreMenu';
 import { linesMenuItem, snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
-import { snapGridFor, type SnapGrid } from '../../core/grid';
+import { snapGridFor } from '../../core/grid';
 import { useLaneInView } from './useLaneInView';
 import { useRowInView } from './useRowInView';
 import { NotesLaneHeader, NotesLaneRow, NOTES_H, showsNotes } from './NotesLane';
@@ -65,26 +62,22 @@ import { NEW_ROW, TrackDragLayer, useTrackDrag } from './TrackDrag';
 import { useGroupTracks } from './GroupTracksSheet';
 import { groupOf, layerRows, membersOf } from '../../core/groups';
 import { dropTrack } from '../../core/trackOrder';
-import { TightenClip } from './Tighten';
-import { ClipMakes } from './ClipMakes';
 import { ClipStrip, deleteClip, splitClipAt } from './ClipStrip';
-import { duplicateOneClip, moveOneClip, trimClip } from './clipEdits';
-import { CutSurface } from './DrawCut';
+import { ClipBlock, justDragged } from './ClipBlock';
+import { dropClips, duplicateOneClip, moveOneClip, trimClip } from './clipEdits';
+import { ClipLiftHeader, ClipLiftLayer, useClipLift } from './ClipLift';
+import { ClipPanel } from './ClipPanel';
 import { ClipsStrip, CopiedNote, copyToBoard, deletePicked, duplicatePicked, PasteButton, pasteFromBoard, PICKING_HINT } from './ClipPicking';
 import { canPickClip, groupShift, moveClips, pickedClips, togglePicked } from '../../core/clipGroup';
-import { SelectionDot } from '../RowSelection';
-import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { moveSectionTo } from '../../core/arrange';
 import { newId } from '../../core/id';
-import { isMadeTrack, playedOf } from '../../core/madeClips';
+import { isMadeTrack } from '../../core/madeClips';
 import { BarsPanel } from './BarsPanel';
-import { ClipWords } from './ClipWords';
-import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
+import { SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { Playhead } from './Playhead';
 import { SectionBar } from './SectionHandles';
 import { useWordsLane, WordsLane, WordsLaneHeader } from './WordsLane';
-import { MadeClip } from './MadeClip';
 import { useTrackColor } from './trackColor';
 import { TrackAccent } from './TrackAccent';
 import { TrackDock } from './TrackDock';
@@ -106,15 +99,6 @@ import { EffectsPanel } from './EffectsPanel';
 import type { EffectStep } from '../../core/effectOrder';
 import { reopenSpotlight } from '../Spotlight';
 
-/**
- * When a clip or one of its edges was last let go of. In a browser, letting go after a drag also
- * clicks whatever is under the pointer, the timeline, which would move the playhead and close the clip
- * panel; a timeline tap this soon after is that click, not a tap.
- */
-let dragEndedAt = 0;
-/** Two taps on a clip closer together than this open its panel. */
-const DOUBLE_TAP_MS = 300;
-const justDragged = () => Date.now() - dragEndedAt < 300;
 /** What the song screen's toolbar does on Tracks in a roomy window: the same Record and Back to the start as `LayerTransport`. */
 export type LayerControls = { record: () => void; toStart: () => void };
 
@@ -411,6 +395,8 @@ export function LayersPane({
   // A roomy window's inspector is always there, so there it opens with the tap.
   const [clipPanel, setClipPanel] = useState(false);
   const clipPanelShown = clipPanel || inspector;
+  // Slide the sound, in the open clip's panel: dragging the clip moves the recording inside it.
+  const [slide, setSlide] = useState(false);
   // The clips picked with Select, and how far the others go while one of them is dragged (seconds, held by `groupShift`).
   const picking = selection?.kind === 'clips' ? selection.ids : null;
   const setPicked = (ids: string[]) => setSelection({ kind: 'clips', ids });
@@ -774,8 +760,25 @@ export function LayersPane({
   const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : selection.kind === 'effect' ? `${selection.track}:${selection.effect}` : ''}` : '';
   // A track's editor taking the place of its settings is another panel, as tall as it opens, so the lane is shown again.
   const panelKey = effectsShown ? `${selectedKey} effects` : notesShown ? `${selectedKey} notes` : selectedKey;
-  const rowInView = useRowInView(page, panelKey, () => {
-    if (!selection || mixing || selection.kind === 'section' || selection.kind === 'merge') return null;
+  const clipLift = useClipLift({
+    song,
+    shown: lanes.map((l) => l.track),
+    rows,
+    rowH,
+    lanesTop,
+    pps,
+    snap: snapGrid,
+    timeline: timelineBox,
+    across: timelineScroll,
+    page,
+    pageY,
+    rowsTop,
+    onLift: () => running && setFollowing(false),
+    onDrop: (ids, to, by) => dropClips(change, ids, to, by, settings.linesFollowClips),
+  });
+  const rowInView = useRowInView(page, panelKey, clipPanel, () => {
+    // A clip opened by lifting it is under the finger, so the page stays where it is.
+    if (!selection || mixing || clipLift.get() || selection.kind === 'section' || selection.kind === 'merge') return null;
     const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;
     const lane = lanes.findIndex((l) => l.track?.id === trackId);
     if (lane < 0) return null;
@@ -789,6 +792,9 @@ export function LayersPane({
     setScope('clip');
     setClipPanel(false);
   }, [selectedKey]);
+  // Sliding goes with the panel its button is in.
+  const sliding = slide && clipPanelShown && !!selectedClip && !showTrack && !recording;
+  useEffect(() => setSlide(false), [selectedKey, clipPanelShown, scope]);
   // A picked clip that's gone (an undo, the other device) drops out of the picked ones.
   useEffect(() => {
     if (!picking) return;
@@ -805,7 +811,7 @@ export function LayersPane({
             </TrackAccent>
           ) : selectedClip && !showTrack ? (
             <TrackAccent song={song} track={clipTrack}>
-              <ClipPanel song={song} lines={settings.linesFollowClips} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={recording} />
+              <ClipPanel song={song} lines={settings.linesFollowClips} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} sliding={sliding} onSliding={setSlide} onDone={closePanel} disabled={recording} />
             </TrackAccent>
           ) : showTrack && effectsShown ? (
             <TrackAccent song={song} track={showTrack}>
@@ -1162,6 +1168,7 @@ export function LayersPane({
                 </View>
               ),
             )}
+            <ClipLiftHeader lift={clipLift} />
             <TrackDragLayer drag={trackDrag} tracks={song.tracks} colorOf={(t) => trackColor(song, t).block} />
           </View>
 
@@ -1257,6 +1264,9 @@ export function LayersPane({
                           onSettings={recording ? undefined : () => setClipPanel(true)}
                           locked={recording}
                           snap={snapGrid}
+                          lift={clipLift}
+                          lifts={picking ? (canPickClip(song, clip.id) ? [...picking.filter((id) => id !== clip.id), clip.id] : []) : [clip.id]}
+                          sliding={sliding && selectedClip?.id === clip.id}
                           onDrag={picking ? (by) => setGroupDrag(by === null ? null : groupShift(pickedClips(song, picking), by)) : undefined}
                           onMove={(by) => {
                             setGroupDrag(null);
@@ -1327,11 +1337,13 @@ export function LayersPane({
                   onMore={() => setSectionPanel(true)}
                 />
               ) : null}
+              <ClipLiftLayer lift={clipLift} colorOf={(t) => trackColor(song, t).block} storage={storage} />
             </View>
           </HeldScrollView>
           {/* Keep and × take the place of the row's Sound button while what was just played is on it. */}
           {!armedTrack && offerShown(transport)?.clip ? null : (
             <NewTrackSlot
+              lift={clipLift}
               armed={armed === 'new'}
               growing={(recording && transport.recordingTrack === 'new') || (!armedTrack && heardShown(transport))}
               disabled={recording}
@@ -1364,8 +1376,8 @@ export function LayersPane({
                   : lanesOpen
                   ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.'
                   : column === 'tiles'
-                  ? "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's picture for its volume, mute, solo and record, then Sound for its effects."
-                  : "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's name for its settings and effects."}
+                  ? "Hold a clip to carry it anywhere, or tap it to trim, fade, split or copy it. Tap a track's picture for its volume, mute, solo and record, then Sound for its effects."
+                  : "Hold a clip to carry it anywhere, or tap it to trim, fade, split or copy it. Tap a track's name for its settings and effects."}
               </Text>
             </View>
           </View>
@@ -1586,430 +1598,5 @@ function Ruler({
         ) : null}
       </View>
     </View>
-  );
-}
-
-/** A clip's rounded corners, and the ring around the one that's open: ink, which shows on every track's color. */
-const CLIP_CORNER = radius.md;
-const CLIP_RING = 3;
-
-function ClipBlock({
-  rowH,
-  song,
-  clip,
-  pps,
-  color,
-  dim,
-  selected,
-  picking,
-  shift,
-  storage,
-  onPress,
-  onSettings,
-  onDrag,
-  onMove,
-  onTrim,
-  onCut,
-  locked,
-  snap,
-}: {
-  rowH: number;
-  song: Song;
-  clip: Clip;
-  pps: number;
-  color: string;
-  dim: boolean;
-  /** Open, or one of the clips picked while `picking`. */
-  selected: boolean;
-  /** Several clips are being picked and this one can be: it shows its dot, and has no trim or fade handles. */
-  picking: boolean;
-  /** Seconds it's drawn along by while another picked clip is dragged (`groupShift`). */
-  shift: number;
-  storage: Storage | null;
-  onPress: () => void;
-  /** A second tap on the clip within `DOUBLE_TAP_MS` of the first (not while picking). */
-  onSettings?: () => void;
-  /** While picking: how far a drag has gone, in seconds, and null once it's let go of, so the other picked clips follow it. */
-  onDrag?: (by: number | null) => void;
-  /** A selected clip dragged sideways, by this many seconds. */
-  onMove: (by: number) => void;
-  /** The clip trimmed by dragging one of its edges. */
-  onTrim: (next: Clip) => void;
-  /** The clip cut in two at this time, by a line drawn down through it. */
-  onCut: (at: number) => void;
-  locked: boolean;
-  /** What a drag lands on while Snap is on (`snapGridFor`); null otherwise. */
-  snap: SnapGrid | null;
-}) {
-  const c = useColors();
-  const take = song.takes.find((t) => t.id === clip.takeId);
-  const path = storage && take ? storage.library.path(song.id, take.file) : null;
-  const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
-  const [drag, setDrag] = useState(0);
-  // iOS gives a sideways drag to the timeline before the clip's responder can ask for it, so a touch on a
-  // draggable clip (its body, edges and fade dots) holds the timeline still for as long as the finger is down.
-  // A swipe anywhere else, selected clip or not, still scrolls.
-  const holdTimeline = useScrollHold('across');
-  // The same for the page, for a cut drawn down through a clip a long press has just opened (DrawCut.tsx).
-  const holdPage = useScrollHold('down');
-  // An edge being dragged, and by how far: the clip is drawn trimmed until it's let go.
-  const [edge, setEdge] = useState<{ side: 'start' | 'end'; dx: number } | null>(null);
-  // A fade dot being dragged, and the fade it's at: the clip is drawn with it until it's let go.
-  const [fade, setFade_] = useState<{ side: 'in' | 'out'; seconds: number } | null>(null);
-  // An edge at `edgeAt` dragged by `dx` pixels, in seconds, moved on to the nearest beat when snapping.
-  const seconds = (edgeAt: number, dx: number) => snapBy(edgeAt, dx / pps, snap);
-  // The whole clip dragged by `dx` pixels, which keeps how far off the beat it was (`snapMove`).
-  const movedBy = (dx: number) => snapMove(clip.start, dx / pps, snap);
-  // A Drums or note track's clip reaches no further than its sound's played part (`playedOf`).
-  const owner = song.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
-  const reach = owner && isMadeTrack(owner) ? playedOf(song, owner) : null;
-  const trimmed = (side: 'start' | 'end', dx: number): Clip =>
-    side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, reach === null ? take : { duration: reach }, seconds(clip.start + clip.length, dx)) : clip;
-  const shown = edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : clip;
-  const w = Math.max(4, shown.length * pps);
-  const lastTap = useRef(0);
-  // How far the snapped clip was moved at the last drag event, so a tick is given when it lands on another beat.
-  const lastStep = useRef(0);
-  const latest = useRef({ selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, movedBy, clip, snapping: !!snap });
-  latest.current = { selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, movedBy, clip, snapping: !!snap };
-  // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
-  const onEdge = useRef(false);
-  // Only a selected clip drags, so a swipe over the timeline still scrolls it.
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_e, g) => !onEdge.current && latest.current.selected && Math.abs(g.dx) > 3 && Math.abs(g.dx) > Math.abs(g.dy),
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          lastStep.current = 0;
-        },
-        onPanResponderMove: (_e, g) => {
-          setDrag(g.dx);
-          const by = latest.current.movedBy(g.dx);
-          if (latest.current.snapping && steppedOn(lastStep.current, by)) tap();
-          lastStep.current = by;
-          latest.current.onDrag?.(by);
-        },
-        onPanResponderRelease: (_e, g) => {
-          dragEndedAt = Date.now();
-          setDrag(0);
-          latest.current.onDrag?.(null);
-          const by = latest.current.movedBy(g.dx);
-          if (Math.abs(g.dx) > 0 && by !== 0) latest.current.onMove(by);
-        },
-        onPanResponderTerminate: () => {
-          setDrag(0);
-          latest.current.onDrag?.(null);
-        },
-      }),
-    [],
-  );
-  const edgeResponder = (side: 'start' | 'end') =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => latest.current.selected,
-      onMoveShouldSetPanResponder: () => latest.current.selected,
-      onPanResponderGrant: () => {
-        onEdge.current = true;
-        lastStep.current = 0;
-        setEdge({ side, dx: 0 });
-      },
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_e, g) => {
-        const l = latest.current;
-        const by = l.seconds(side === 'start' ? l.clip.start : l.clip.start + l.clip.length, g.dx);
-        if (l.snapping && steppedOn(lastStep.current, by)) tap();
-        lastStep.current = by;
-        setEdge({ side, dx: g.dx });
-      },
-      onPanResponderRelease: (_e, g) => {
-        dragEndedAt = Date.now();
-        onEdge.current = false;
-        setEdge(null);
-        if (Math.abs(g.dx) > 0) latest.current.onTrim(latest.current.trimmed(side, g.dx));
-      },
-      onPanResponderTerminate: () => {
-        onEdge.current = false;
-        setEdge(null);
-      },
-    });
-  // A dot in a top corner: drag it along to set how long the clip fades in or out.
-  const fadeResponder = (side: 'in' | 'out') => {
-    let from = 0;
-    const at = (dx: number) => from + (side === 'in' ? dx : -dx) / latest.current.pps;
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => latest.current.selected,
-      onMoveShouldSetPanResponder: () => latest.current.selected,
-      onPanResponderGrant: () => {
-        onEdge.current = true;
-        const fades = fadesOf(latest.current.clip);
-        from = side === 'in' ? fades.fadeIn : fades.fadeOut;
-        setFade_({ side, seconds: from });
-      },
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_e, g) => setFade_({ side, seconds: at(g.dx) }),
-      onPanResponderRelease: (_e, g) => {
-        dragEndedAt = Date.now();
-        onEdge.current = false;
-        setFade_(null);
-        latest.current.onTrim(setFade(latest.current.clip, side, at(g.dx)));
-      },
-      onPanResponderTerminate: () => {
-        onEdge.current = false;
-        setFade_(null);
-      },
-    });
-  };
-  const fadeInHandle = useMemo(() => fadeResponder('in'), []);
-  const fadeOutHandle = useMemo(() => fadeResponder('out'), []);
-  const startHandle = useMemo(() => edgeResponder('start'), []);
-  const endHandle = useMemo(() => edgeResponder('end'), []);
-  const { fadeIn, fadeOut } = fadesOf(shown);
-  return (
-    <View
-      {...responder.panHandlers}
-      onTouchStart={() => selected && !locked && holdTimeline(true)}
-      onTouchEnd={(e) => e.nativeEvent.touches.length === 0 && (holdTimeline(false), holdPage(false))}
-      onTouchCancel={() => (holdTimeline(false), holdPage(false))}
-      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? movedBy(drag) * pps : shift * pps)), width: w }}
-    >
-      <CutSurface
-        clip={clip}
-        pps={pps}
-        snap={snap}
-        grid={song}
-        enabled={selected && !locked && !picking}
-        onCut={onCut}
-        onLetGo={() => (dragEndedAt = Date.now())}
-      >
-        <Pressable
-          onPress={() => {
-            tap();
-            const now = Date.now();
-            const double = now - lastTap.current < DOUBLE_TAP_MS;
-            lastTap.current = double ? 0 : now;
-            if (double && onSettings && !picking && !justDragged()) return onSettings();
-            onPress();
-          }}
-          // Holding a clip opens it (or, while picking, adds it), so the same touch can go on to drag it without a tap first.
-          // The touch began before the clip was selected, so `onTouchStart` didn't hold the timeline: hold it now, while
-          // the finger is still, or the drag that follows scrolls the timeline under the clip. Lifting the finger lets go.
-          onLongPress={() => {
-            if (locked) return;
-            holdTimeline(true);
-            holdPage(true);
-            // Holding the open clip keeps it open (a tap is what puts it away), so the same touch can go on to draw a cut or drag.
-            if (selected) return;
-            tap();
-            onPress();
-          }}
-          delayLongPress={350}
-          accessibilityRole="button"
-          accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
-          accessibilityState={picking ? { selected } : undefined}
-          accessibilityHint={
-            picking
-              ? selected ? 'Tap to leave it out, or drag to move the picked clips' : 'Tap to pick it'
-              : selected ? 'Drag to move it, or drag an edge to trim it. Double tap for its settings.' : 'Selects it. Hold to pick it up and move it.'
-          }
-          style={{
-            flex: 1,
-            borderRadius: CLIP_CORNER,
-            // The outline is drawn over the clip (below), not as a border, so selecting a clip
-            // can't change the room its contents have. The padding is the selected outline's width.
-            padding: space.xxs,
-            backgroundColor: color,
-            overflow: 'hidden',
-            opacity: dim ? 0.4 : drag ? 0.8 : 1,
-          }}
-        >
-          <Text numberOfLines={1} style={{ color: c.onTrack, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.sm, paddingTop: space.xxs }}>
-            {take?.name ?? ''}
-          </Text>
-          {owner && isMadeTrack(owner) ? <MadeClip song={song} track={owner} clip={shown} pps={pps} height={rowH - 32} color={c.onTrack} /> : <Waveform
-            peaks={peaks}
-            bucket={PEAK_BUCKET}
-            offset={shown.offset}
-            length={shown.length}
-            width={w - 4}
-            height={rowH - 32}
-            color={c.onTrack}
-            fadeIn={fadeIn}
-            fadeOut={fadeOut}
-            gain={clipGain(shown, take)}
-            marks={take?.marks?.map((m) => m.at)}
-            markColor={c.onTrack}
-            clipColor={c.onTrackHot}
-          />}
-          <ClipWords take={take} clip={shown} pps={pps} />
-          <ClipVolumeBadge clip={shown} />
-          {drag ? (
-            <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: c.accent }}>
-              <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{barBeatLabel(Math.max(0, clip.start + movedBy(drag)), song)}</Text>
-            </View>
-          ) : null}
-          <View
-            pointerEvents="none"
-            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: CLIP_CORNER, borderWidth: selected ? CLIP_RING : 0, borderColor: c.ink }}
-          />
-        </Pressable>
-      </CutSurface>
-      {picking ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 4, right: 4 }}>
-          <View style={{ borderRadius: radius.pill, backgroundColor: c.bg }}>
-            <SelectionDot picked={selected} />
-          </View>
-        </View>
-      ) : null}
-      {selected && !picking ? (
-        <>
-          <EdgeHandle side="start" handlers={startHandle.panHandlers} />
-          <EdgeHandle side="end" handlers={endHandle.panHandlers} />
-          <FadeDot side="in" at={fadeIn * pps} width={w} handlers={fadeInHandle.panHandlers} />
-          <FadeDot side="out" at={fadeOut * pps} width={w} handlers={fadeOutHandle.panHandlers} />
-        </>
-      ) : null}
-    </View>
-  );
-}
-
-const noDownload = async () => undefined;
-
-
-/** The dot in a selected clip's top corner: drag it along the clip to set the fade in (left) or out (right). `at` is how long the fade is, in pixels. */
-function FadeDot({ side, at, width, handlers }: { side: 'in' | 'out'; at: number; width: number; handlers: object }) {
-  const c = useColors();
-  // Clear of the edge grip, so a touch near the corner trims instead of fading.
-  const x = Math.min(width - 34, Math.max(34, at));
-  return (
-    <View
-      {...handlers}
-      accessible={false}
-      style={{ position: 'absolute', top: -4, width: 44, height: 44, [side === 'in' ? 'left' : 'right']: x - 22, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <View style={{ width: 14, height: 14, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: stroke.ring, borderColor: c.ink }} />
-    </View>
-  );
-}
-
-/** The grip on a selected clip's edge: drag it to trim the clip from that side. */
-function EdgeHandle({ side, handlers }: { side: 'start' | 'end'; handlers: object }) {
-  const c = useColors();
-  return (
-    <View
-      {...handlers}
-      accessible={false}
-      style={{ position: 'absolute', top: 0, bottom: 0, width: 36, [side === 'start' ? 'left' : 'right']: -12, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <View style={{ width: 5, height: 22, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: 1, borderColor: c.ink }} />
-    </View>
-  );
-}
-
-function fadeLabel(seconds: number): string {
-  return seconds > 0 ? `${seconds.toFixed(1)} s` : 'None';
-}
-
-/** A clip's volume, and moving, trimming, fading and splitting it, in small steps so a layer can be lined up by ear. */
-function ClipPanel({ song, lines, storage, clip, track, scopeSwitch, change, position, onDone, disabled }: { song: Song; lines: boolean; storage: Storage | null; clip: Clip; track: Track | null; scopeSwitch: React.ReactNode; change: Change; position: number; onDone: () => void; disabled: boolean }) {
-  const take = song.takes.find((t) => t.id === clip.takeId);
-  const help = useNoteHelp('Clips', track && isMadeTrack(track) ? 'A Drums or Keys clip plays what the track makes for the stretch of the song it covers. Drag the clip to move that stretch, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split and Delete are above the timeline, with Edit beats or Edit notes. Close this to scroll the timeline again.' : 'Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.');
-  // Its recording has gone from the song (deleted on the other device). The clip is still selected, and
-  // holds the timeline still, so it gets a panel with the one thing left to do with it.
-  if (!take) {
-    return (
-      <PanelBody>
-        <PanelHeader kind="Clip" onClose={onDone} />
-        <Body soft>This clip's recording isn't in the song anymore, so it plays nothing.</Body>
-        <Button
-          title="Remove clip"
-          icon="trash"
-          kind="danger"
-          small
-          disabled={disabled}
-          onPress={() => {
-            change((s) => removeClip(s, clip.id, new Date()), { now: true });
-            onDone();
-          }}
-        />
-      </PanelBody>
-    );
-  }
-  // A Drums or note track's clip is a window onto its sound: it reaches no further than what's played of it, and plays it from where it is.
-  const played = track && isMadeTrack(track) ? playedOf(song, track) : null;
-  const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
-  const move = (by: number) => moveOneClip(change, clip, by, lines, false);
-  const trim = (next: Clip) => trimClip(change, next, false);
-  const reach = played === null ? take : { duration: played };
-  return (
-    <PanelBody>
-      <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} mark={help.button} onClose={onDone} />
-      {help.panel}
-      {scopeSwitch}
-      {track ? <Body soft>{`${take.name}, selected on this track. Changes here affect only this clip.`}</Body> : null}
-      {played === null ? <PassPicker song={song} clip={clip} change={change} disabled={disabled} /> : null}
-      <ClipVolume clip={clip} take={take} set={set} />
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => move(Math.max(0, position) - clip.start)} style={{ flex: 1 }} />
-      </View>
-      {played === null ? <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} /> : null}
-      {played === null ? <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} /> : null}
-      <Disclosure title="Exact times">
-        <NudgeRow
-          disabled={disabled}
-          label="Starts at"
-          value={formatTenths(clip.start) + ` (${clip.start.toFixed(2)} s)`}
-          buttons={[
-            { title: '−0.1 s', label: 'Move earlier by a tenth of a second', onPress: () => move(-0.1) },
-            { title: '−0.01', label: 'Move earlier by a hundredth of a second', onPress: () => move(-0.01) },
-            { title: '+0.01', label: 'Move later by a hundredth of a second', onPress: () => move(0.01) },
-            { title: '+0.1 s', label: 'Move later by a tenth of a second', onPress: () => move(0.1) },
-          ]}
-        />
-        <NudgeRow
-          disabled={disabled}
-          label="Front edge"
-          value={`${clip.offset.toFixed(1)} s trimmed`}
-          buttons={[
-            { title: '−1 s', label: 'Bring back a second at the front', onPress: () => trim(trimStart(clip, -1)) },
-            { title: '−0.1 s', label: 'Bring back a tenth of a second at the front', onPress: () => trim(trimStart(clip, -0.1)) },
-            { title: '+0.1 s', label: 'Trim a tenth of a second off the front', onPress: () => trim(trimStart(clip, 0.1)) },
-            { title: '+1 s', label: 'Trim a second off the front', onPress: () => trim(trimStart(clip, 1)) },
-          ]}
-        />
-        <NudgeRow
-          disabled={disabled}
-          label="Back edge"
-          value={`${Math.max(0, reach.duration - clip.offset - clip.length).toFixed(1)} s trimmed`}
-          buttons={[
-            { title: '−1 s', label: 'Trim a second off the end', onPress: () => trim(trimEnd(clip, reach, -1)) },
-            { title: '−0.1 s', label: 'Trim a tenth of a second off the end', onPress: () => trim(trimEnd(clip, reach, -0.1)) },
-            { title: '+0.1 s', label: 'Bring back a tenth of a second at the end', onPress: () => trim(trimEnd(clip, reach, 0.1)) },
-            { title: '+1 s', label: 'Bring back a second at the end', onPress: () => trim(trimEnd(clip, reach, 1)) },
-          ]}
-        />
-        <NudgeRow
-          disabled={disabled}
-          label="Fade in"
-          value={fadeLabel(fadesOf(clip).fadeIn)}
-          buttons={[
-            { title: '−1 s', label: 'Fade in a second shorter', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn - 1)) },
-            { title: '−0.1 s', label: 'Fade in a tenth of a second shorter', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn - 0.1)) },
-            { title: '+0.1 s', label: 'Fade in a tenth of a second longer', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn + 0.1)) },
-            { title: '+1 s', label: 'Fade in a second longer', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn + 1)) },
-          ]}
-        />
-        <NudgeRow
-          disabled={disabled}
-          label="Fade out"
-          value={fadeLabel(fadesOf(clip).fadeOut)}
-          buttons={[
-            { title: '−1 s', label: 'Fade out a second shorter', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut - 1)) },
-            { title: '−0.1 s', label: 'Fade out a tenth of a second shorter', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut - 0.1)) },
-            { title: '+0.1 s', label: 'Fade out a tenth of a second longer', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut + 0.1)) },
-            { title: '+1 s', label: 'Fade out a second longer', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut + 1)) },
-          ]}
-        />
-      </Disclosure>
-    </PanelBody>
   );
 }

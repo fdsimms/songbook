@@ -163,10 +163,23 @@ function describeTrack(b: Track, a: Track): string {
 }
 
 /**
+ * "Moved a clip to Track 2", when the step carried clips from one track to another (src/core/clipToTrack.ts): it changes
+ * both tracks, and the lines on them, and may add the one they went to, but it's one edit. Null for any other step.
+ */
+function describeCarried(before: Song, after: Song): string | null {
+  const was = new Map(before.tracks.flatMap((t) => t.clips.map((c) => [c.id, t.id] as const)));
+  const to = after.tracks.flatMap((t) => t.clips.filter((c) => was.has(c.id) && was.get(c.id) !== t.id).map(() => t.name));
+  if (to.length === 0 || new Set(to).size > 1) return null;
+  return `Moved ${to.length === 1 ? 'a clip' : `${to.length} clips`} to ${to[0]}`;
+}
+
+/**
  * The edit a step made, as a short phrase for the toast that follows an undo or redo: "Moved a clip on
  * Track 1", "Changed the lyrics". One thing changed is named; several are counted ("3 changes").
  */
 export function describeStep(before: Song, after: Song): string {
+  const carried = describeCarried(before, after);
+  if (carried) return carried;
   const out: string[] = [];
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Song>;
   for (const key of keys) {

@@ -243,7 +243,7 @@ export function demoSong(now: Date): Song {
         },
         // Its filter opens up into the chorus (src/core/lines.ts, an effect's line).
         effectLines: { filter: { on: true, points: [{ at: CHORUS.start - 4, value: 0.35 }, { at: CHORUS.start, value: 0.85 }] } },
-        clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
+        clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeInShape: 'steep', fadeOut: 4, fadeOutShape: 's' }],
       },
       // Doubled, a second take spread left and right (src/core/modulation.ts).
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, autoWah: { on: true, sensitivity: 0.6, resonance: 0.5, direction: 'up', amount: 0.7 }, distortion: { on: true, kind: 'radio', amount: 0.4 }, doubler: { on: true, amount: 0.5, spread: true } }, clips: [

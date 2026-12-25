@@ -27,7 +27,8 @@ export function useLoopFingers(o: { enabled: boolean; timeAt: (pageX: number) =>
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   return useMemo(() => {
-    const pts = (t: readonly Finger[]) => t.map((f) => ({ x: f.pageX, y: f.pageY }));
+    // The web preview's touches are a list without `map`.
+    const pts = (t: readonly Finger[]) => Array.from(t).map((f) => ({ x: f.pageX, y: f.pageY }));
     const clear = () => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;

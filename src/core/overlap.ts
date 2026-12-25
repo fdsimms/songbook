@@ -64,6 +64,6 @@ function sameClips(a: readonly Clip[], b: readonly Clip[]): boolean {
   const byId = new Map(b.map((c) => [c.id, c]));
   return a.every((c) => {
     const o = byId.get(c.id);
-    return !!o && o.start === c.start && o.offset === c.offset && o.length === c.length && (o.fadeIn ?? 0) === (c.fadeIn ?? 0) && (o.fadeOut ?? 0) === (c.fadeOut ?? 0);
+    return !!o && o.start === c.start && o.offset === c.offset && o.length === c.length && (o.fadeIn ?? 0) === (c.fadeIn ?? 0) && (o.fadeOut ?? 0) === (c.fadeOut ?? 0) && o.fadeInShape === c.fadeInShape && o.fadeOutShape === c.fadeOutShape;
   });
 }

@@ -2,7 +2,7 @@ import { cleanActive } from './clean';
 import { clickFor, feltBeats, feltName, isCompound } from './timeSignature';
 import { barOneOf, snapPoint, type ClickGrid, type SnapGrid } from './grid';
 import { effectsTail, nativeEffectLines, nativeEffects, type NativeEffectLines, type NativeEffects } from './effects';
-import { FASTEST_BPM, FASTEST_COMPOUND_BPM, SLOWEST_BPM, type Clip, type OutputKind, type Settings, type Song, type Take, type Track } from './types';
+import { FASTEST_BPM, FASTEST_COMPOUND_BPM, SLOWEST_BPM, type Clip, type FadeShape, type OutputKind, type Settings, type Song, type Take, type Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { sendOf, songReverbOf } from './songReverb';
@@ -129,6 +129,9 @@ export interface ScheduledClip {
   /** Its fades, in seconds (`fadesOf`); src/core/loop.ts `withFades` turns them into gain ramps. */
   fadeIn: number;
   fadeOut: number;
+  /** How each fade goes, on the clip or after the effects alike (src/core/fadeShape.ts). Absent is Round. */
+  fadeInShape?: FadeShape;
+  fadeOutShape?: FadeShape;
   /**
    * Fades played after the track's effects, as part of its volume line (src/core/fades.ts), in seconds.
    * `fadeIn` or `fadeOut` is 0 where one of these is set. Absent is none.
@@ -229,19 +232,35 @@ export function fadesOf(clip: Clip): { fadeIn: number; fadeOut: number } {
 /** The clip with its fades kept to what fits (`fadesOf`), and a fade of none left off rather than 0. */
 function withFadesFitted(clip: Clip): Clip {
   const { fadeIn, fadeOut } = fadesOf(clip);
-  const { fadeIn: _in, fadeOut: _out, ...rest } = clip;
-  const out: Clip = rest;
-  if (fadeIn > 0) out.fadeIn = fadeIn;
-  if (fadeOut > 0) out.fadeOut = fadeOut;
-  return out;
+  return { ...withoutFades(clip), ...fadeFields({ ...clip, fadeIn }, 'in'), ...fadeFields({ ...clip, fadeOut }, 'out') };
 }
 
-/** Sets how long the clip fades in (`edge` 'in') or out, in seconds, within what the clip has room for. */
+/** The clip with neither fade, nor the shapes that went with them. */
+export function withoutFades(clip: Clip): Clip {
+  const { fadeIn: _in, fadeOut: _out, fadeInShape: _inShape, fadeOutShape: _outShape, ...rest } = clip;
+  return rest;
+}
+
+/**
+ * A clip's fade at one edge, with its shape, as the fields it's kept in: to go on another clip, at the same edge or
+ * at the other one (`as`, for a clip played backward). Empty when there's no fade there.
+ */
+export function fadeFields(clip: Pick<Clip, 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'>, edge: 'in' | 'out', as: 'in' | 'out' = edge): Pick<Clip, 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'> {
+  const [seconds, shape] = edge === 'in' ? [clip.fadeIn, clip.fadeInShape] : [clip.fadeOut, clip.fadeOutShape];
+  if (!seconds || seconds <= 0) return {};
+  return as === 'in' ? { fadeIn: seconds, ...(shape ? { fadeInShape: shape } : {}) } : { fadeOut: seconds, ...(shape ? { fadeOutShape: shape } : {}) };
+}
+
+/**
+ * Sets how long the clip fades in (`edge` 'in') or out, in seconds to a millisecond, within what the clip has room for.
+ * A fade keeps its shape as it gets longer or shorter; one that starts from none is Round.
+ */
 export function setFade(clip: Clip, edge: 'in' | 'out', seconds: number): Clip {
   const { fadeIn, fadeOut } = fadesOf(clip);
   const room = Math.max(0, clip.length - (edge === 'in' ? fadeOut : fadeIn));
-  const value = Math.round(Math.min(room, Math.max(0, seconds)) * 100) / 100;
-  return withFadesFitted(edge === 'in' ? { ...clip, fadeIn: value, fadeOut } : { ...clip, fadeIn, fadeOut: value });
+  const value = Math.round(Math.min(room, Math.max(0, seconds)) * 1000) / 1000;
+  if (edge === 'in') return withFadesFitted({ ...clip, fadeIn: value, fadeOut, ...(fadeIn > 0 ? {} : { fadeInShape: undefined }) });
+  return withFadesFitted({ ...clip, fadeIn, fadeOut: value, ...(fadeOut > 0 ? {} : { fadeOutShape: undefined }) });
 }
 
 /** A clip's own volume in dB, held to a track volume's range: 0 is as recorded. */
@@ -304,6 +323,14 @@ export function trimEnd(clip: Clip, take: Pick<Take, 'duration'>, by: number): C
   const most = take.duration - clip.offset;
   const length = Math.min(most, Math.max(MIN_CLIP, clip.length + by));
   return withFadesFitted({ ...clip, length });
+}
+
+/**
+ * Slides the recording inside a clip by `by` seconds, later when positive, while the clip's edges stay where they
+ * are: what's trimmed off one end comes back at the other, as far as the recording goes.
+ */
+export function slipClip(clip: Clip, take: Pick<Take, 'duration'>, by: number): Clip {
+  return { ...clip, offset: Math.max(0, Math.min(take.duration - clip.length, clip.offset - by)) };
 }
 
 /**
@@ -482,9 +509,15 @@ export function barBeat(t: number, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'bar
   return `${bar + 1}.${beats - bar * per + 1}`;
 }
 
-/** Where `t` is, as the badge on a moved clip or a drawn cut says it: "Bar 5, beat 3" with a tempo, else its time. */
+/** How much of a beat early still counts as on it: a clip's start is played by a person, so rarely lands exactly. */
+const ON_THE_BEAT = 0.1;
+
+/**
+ * Where `t` is, as the badge on a moved clip or a drawn cut says it: "Bar 5, beat 3" with a tempo, else its time.
+ * A hair before a beat is that beat, not the one before it.
+ */
 export function barBeatLabel(t: number, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>): string {
-  const bb = barBeat(t, song);
+  const bb = barBeat(song.bpm && song.bpm > 0 ? t + (ON_THE_BEAT * 60) / song.bpm : t, song);
   return bb ? `Bar ${bb.replace('.', ', beat ')}` : formatTenths(t);
 }
 
@@ -501,6 +534,12 @@ export function formatTime(seconds: number): string {
 export function formatTenths(seconds: number): string {
   const tenths = Math.max(0, Math.floor(seconds * 10 + 1e-6));
   return `${formatTime(tenths / 10)}.${tenths % 10}`;
+}
+
+/** "0:07.412": to a millisecond, for a clip's exact times. */
+export function formatMillis(seconds: number): string {
+  const ms = Math.max(0, Math.round(seconds * 1000));
+  return `${formatTime(Math.floor(ms / 1000))}.${String(ms % 1000).padStart(3, '0')}`;
 }
 
 /** Pixels a second after a pinch that started at `startPps` with the fingers `startDistance` apart and now has them `distance` apart, held to `min` and `max`. */

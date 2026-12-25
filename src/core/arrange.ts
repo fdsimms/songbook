@@ -3,7 +3,7 @@ import { simplified, valueAt, valueBefore, versionsMoved, withLinesMoved, type P
 import { holdsRecordings, isMadeTrack, madeClosed, madeCopied, madeOpened, playedClosed, playedOf, playedOpened } from './madeClips';
 import { cutHole, PUNCH_FADE } from './punch';
 import { sortTab } from './tab';
-import { MIN_CLIP, setFade, splitClip } from './timeline';
+import { MIN_CLIP, setFade, splitClip, withoutFades } from './timeline';
 import type { Clip, Note, Section, Song, TabNote, Track } from './types';
 
 /**
@@ -320,7 +320,7 @@ function copyStretch(given: Song, from: number, to: number, at: number, newId: (
       if (holdsRecordings(t)) {
         out.clips = [...t.clips, ...clipsCopied(t.clips, from, to, at, newId)].sort((a, b) => a.start - b.start);
         // The stretch of each lane that's in it, so the copy can be comped from the same recordings.
-        if (t.lanes) out.lanes = [...t.lanes, ...clipsCopied(t.lanes, from, to, at, newId).map(({ fadeIn: _in, fadeOut: _out, ...lane }) => lane)];
+        if (t.lanes) out.lanes = [...t.lanes, ...clipsCopied(t.lanes, from, to, at, newId).map(withoutFades)];
       }
       if (t.notes) out.notes = { ...t.notes, notes: notesCopied(t.notes.notes, from, to, at, newId) };
       if (t.tab) out.tab = { ...t.tab, notes: tabCopied(t.tab.notes, from, to, at, newId) };

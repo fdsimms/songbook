@@ -3,7 +3,7 @@ import type { Levels } from './duck';
 import { barOneOf, gridSeconds } from './grid';
 import { replaceClipWith } from './song';
 import { beatUnitOf } from './timeSignature';
-import { MIN_CLIP, fadesOf, playedAudio } from './timeline';
+import { MIN_CLIP, fadeFields, fadesOf, playedAudio } from './timeline';
 import type { Clip, Song } from './types';
 
 /**
@@ -269,20 +269,16 @@ export function tightenClip(args: {
       start = 0;
     }
     const piece: Clip = { id: firstPiece ? clip.id : newId(), takeId: clip.takeId, start, offset, length: length - cut, ...(clip.db !== undefined ? { db: clip.db } : {}) };
-    const ins = firstPiece ? fadeIn : CUT_FADE;
-    const outs = lastPiece ? fadeOut : CUT_FADE;
-    return withFades(piece, ins, outs);
+    return withFades(piece, firstPiece ? { ...fadeFields(clip, 'in'), fadeIn } : { fadeIn: CUT_FADE }, lastPiece ? { ...fadeFields(clip, 'out'), fadeOut } : { fadeOut: CUT_FADE });
   });
   return { clips, notes: onsets.length, moved: moved.length, furthest };
 }
 
-/** The piece with fades of `fadeIn` and `fadeOut` as far as they fit, a fade of none left off. */
-function withFades(clip: Clip, fadeIn: number, fadeOut: number): Clip {
-  const fitted = fadesOf({ ...clip, fadeIn, fadeOut });
-  const out: Clip = { ...clip };
-  if (fitted.fadeIn > 0) out.fadeIn = fitted.fadeIn;
-  if (fitted.fadeOut > 0) out.fadeOut = fitted.fadeOut;
-  return out;
+/** The piece with those two fades as far as they fit, a fade of none left off. */
+function withFades(piece: Clip, ins: Pick<Clip, 'fadeIn' | 'fadeInShape'>, outs: Pick<Clip, 'fadeOut' | 'fadeOutShape'>): Clip {
+  const faded = { ...piece, ...ins, ...outs };
+  const fitted = { ...faded, ...fadesOf(faded) };
+  return { ...piece, ...fadeFields(fitted, 'in'), ...fadeFields(fitted, 'out') };
 }
 
 /** What the panel says after tightening: how many notes moved and by how much, or why none did. */
