@@ -42,8 +42,8 @@ import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import { stretchClip } from '../../state/stretch';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Icon, pressDim, pressPosition, Segmented, SMALL_BUTTON, Stepper, tap } from '../kit';
-import { dim, radius, size, space, tabular, useColors, useSongLayout, weight } from '../theme';
+import { Body, Button, Icon, pressPosition, Segmented, SMALL_BUTTON, Stepper, tap } from '../kit';
+import { radius, size, space, tabular, useColors, useSongLayout } from '../theme';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
@@ -76,7 +76,7 @@ import { moveSectionTo } from '../../core/arrange';
 import { newId } from '../../core/id';
 import { isMadeTrack } from '../../core/madeClips';
 import { BarsPanel } from './BarsPanel';
-import { SECTION_H, SectionLane, SectionPanel } from './Sections';
+import { SECTION_H, SectionLane, SectionLaneHeader, SectionPanel } from './Sections';
 import { Playhead } from './Playhead';
 import { SectionBar } from './SectionHandles';
 import { useWordsLane, WordsLane, WordsLaneHeader } from './WordsLane';
@@ -1125,30 +1125,13 @@ export function LayersPane({
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
               {chrome.oneRowToolbar ? <PlayheadSteps song={song} transport={transport} ruler beatsOnly={column !== 'wide'} /> : null}
             </View>
-            <View style={{ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.sm }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add a section at the playhead"
-                disabled={recording}
-                onPress={addSectionAtPlayhead}
-                style={pressDim({ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: recording ? dim.disabled : 1 })}
-              >
-                <Icon name="plus" size={14} color={c.accent} fallback="+" />
-                <Text numberOfLines={1} style={{ flexShrink: 1, color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>{column === 'tiles' ? '' : 'Section'}</Text>
-              </Pressable>
-              {/* Over the row it shows and hides, once the song has words to put in it. */}
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="Words and chords"
-                accessibilityState={{ checked: settings.wordsLane, disabled: !wordsLane.any }}
-                disabled={!wordsLane.any}
-                hitSlop={8}
-                onPress={toggleWords}
-                style={pressDim({ opacity: wordsLane.any ? 1 : dim.disabled })}
-              >
-                <Icon name="text.quote" size={14} color={settings.wordsLane ? c.accent : c.inkFaint} fallback="❝" />
-              </Pressable>
-            </View>
+            {/* A phone hides the words row from its More menu; a wider window has no such menu, so its button is here, over the row. */}
+            <SectionLaneHeader
+              column={column}
+              disabled={recording}
+              onAdd={addSectionAtPlayhead}
+              words={chrome.oneRowToolbar ? null : { on: settings.wordsLane, disabled: !wordsLane.any, onPress: toggleWords }}
+            />
             <WordsLaneHeader shape={wordsLane} narrow={column !== 'wide'} />
             {lanes.map(({ track, member }) =>
               track ? (
