@@ -59,8 +59,9 @@ for (const tool of TOOLS) {
       try {
         const run = async () => tool.run({ library, now: new Date(), decode: decodeWithAfconvert }, args);
         const result = await (tool.write ? writing(run) : run());
-        // A guide is a document, sent as it is rather than as an escaped JSON string.
-        return { content: [{ type: 'text' as const, text: typeof result === 'string' ? result : JSON.stringify(result, null, 2) }] };
+        // A guide is a document, sent as it is rather than as an escaped JSON string. The rest isn't indented:
+        // only a model reads it, and the spaces were nearly half of a get_mix.
+        return { content: [{ type: 'text' as const, text: typeof result === 'string' ? result : JSON.stringify(result) }] };
       } catch (e) {
         return { isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : "That didn't work." }] };
       }
