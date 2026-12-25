@@ -1,5 +1,6 @@
 import type { SFSymbol } from 'expo-symbols';
-import { useNavigation, usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
 import React from 'react';
 import { Modal, Pressable, Text, View, type TextStyle } from 'react-native';
 import type { Song } from '../core/types';
@@ -103,15 +104,16 @@ function useBackShown(): boolean {
   const pathname = usePathname();
   const canGoBack = router.canGoBack();
   const sidebar = useSidebarShown();
-  const state = useNavigation().getState();
+  // Not `navigation.getState()`: read while drawing it can be out of date, so a tab opened straight to its address kept a back button.
+  const state = useNavigationState((s) => s);
   // A tab (src/app/(tabs)): the tab bar, or the sidebar, is the way to the others.
-  if (state?.type === 'tab') return false;
+  if (state.type === 'tab') return false;
   // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
   // no screen but the list itself is ever one there's no way out of.
   if (!canGoBack && pathname === '/') return false;
   // A section beside the sidebar, with only the tabs under it: the sidebar is the way back. Opened over a
   // song (Activity from a job's bar), Back still returns to the song.
-  const below = state && state.index > 0 ? state.routes[state.index - 1] : null;
+  const below = state.index > 0 ? state.routes[state.index - 1] : null;
   return !(sidebar && (!below || below.name === '(tabs)'));
 }
 
