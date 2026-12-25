@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Pressable, View } from 'react-native';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { EarMode, Scale } from '../../core/ear';
+import { jumpAt, movesTime, RISE, rippleOf, type Move } from '../../core/earCheer';
 import { ballAt, stairAt, stairsFor, wayHome, wayHomeTime, type Stair } from '../../core/earStairs';
 import { NoTextScale } from '../AppFont';
 import { Icon, pressPosition, tap } from '../kit';
-import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
+import { pop } from '../motion';
+import { dim, radius, space, useColors } from '../theme';
+import { Block, BlockLabel, useCheerClock } from './Block';
 import { useNumberLook } from './numberLook';
 import { spoken } from './parts';
 
@@ -16,10 +19,13 @@ export type StairMark = 'right' | 'wrong';
  * The answers as a staircase (src/core/earStairs.ts), each step in its number's color. They're faint until there's
  * something to name (`ready`), bright while it's asked, and once it's checked (`marks`) only the right one stays bright,
  * with a check, and one picked wrong is outlined and crossed out. A tap picks the nearest step, since the bars are narrow.
+ * A right answer (`cheer`) jumps, and the jump runs out along the stairs, lighting each step as it passes (src/core/earCheer.ts).
  */
-export function Stairs({ mode, scale, choices, onPick, ready, marks, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; onPick: (label: string) => void; ready: boolean; marks?: Record<string, StairMark>; /** The ball that walks home (`HomeBall`), which needs the staircase's width. */ children?: (width: number) => React.ReactNode }) {
+export function Stairs({ mode, scale, choices, onPick, ready, marks, cheer, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; onPick: (label: string) => void; ready: boolean; marks?: Record<string, StairMark>; /** The answer just given, when it was right. */ cheer?: string; /** The ball that walks home (`HomeBall`), which needs the staircase's width, and its clock to ride the jump. */ children?: (width: number, clock: SharedValue<number>) => React.ReactNode }) {
   const [width, setWidth] = useState(0);
   const stairs = useMemo(() => stairsFor(mode, scale, choices, width), [mode, scale, choices, width]);
+  const moves = useMemo(() => (cheer ? rippleOf(stairs, cheer) : null), [stairs, cheer]);
+  const clock = useCheerClock(cheer, moves ? movesTime(moves) : 0);
   const live = ready && !marks;
   const pick = (label: string) => {
     tap();
@@ -45,9 +51,9 @@ export function Stairs({ mode, scale, choices, onPick, ready, marks, children }:
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             />
             {stairs.steps.map((s, i) => (
-              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!marks} mark={marks?.[s.label]} onPick={pick} />
+              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!marks} mark={marks?.[s.label]} clock={clock} move={moves?.[i]} onPick={pick} />
             ))}
-            {children?.(width)}
+            {children?.(width, clock)}
           </>
         ) : null}
       </View>
@@ -55,14 +61,17 @@ export function Stairs({ mode, scale, choices, onPick, ready, marks, children }:
   );
 }
 
-function Step({ step: s, live, checked, mark, onPick }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; onPick: (label: string) => void }) {
+function Step({ step: s, live, checked, mark, clock, move, onPick }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; clock: SharedValue<number>; /** Its part in the ripple of a right answer. */ move?: Move; onPick: (label: string) => void }) {
   const c = useColors();
   const look = useNumberLook()(s.label);
-  const corner = s.floating ? radius.md : Math.min(radius.md, s.width / 2);
+  const shape = { height: s.height, corner: s.floating ? radius.md : Math.min(radius.md, s.width / 2), floating: s.floating, clock, move };
+  const label = (color: string) => <BlockLabel text={s.label} width={s.width} color={color} struck={mark === 'wrong'} />;
+  // The right one is as bright as it gets already.
+  const lit = move && mark !== 'right' ? { back: look.bright, children: label(c.onTrack) } : null;
   if (!s.asked) {
     return (
-      <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, borderRadius: corner, backgroundColor: c.fill, opacity: dim.disabled, alignItems: 'center', paddingTop: space.sm }}>
-        <Label text={s.label} width={s.width} color={c.inkFaint} />
+      <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height }}>
+        <Block {...shape} faint face={{ back: c.fill, children: label(c.inkFaint) }} lit={lit} />
       </View>
     );
   }
@@ -77,38 +86,38 @@ function Step({ step: s, live, checked, mark, onPick }: { step: Stair; live: boo
       accessibilityState={{ disabled: !live }}
       disabled={!live}
       onPress={() => onPick(s.label)}
-      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, borderRadius: corner, backgroundColor: filled ? look.bright : look.pale, alignItems: 'center', justifyContent: s.floating ? 'center' : 'flex-start', paddingTop: s.floating ? 0 : space.sm, cursor: live ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
+      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, cursor: live ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
     >
-      <Label text={s.label} width={s.width} color={ink} struck={mark === 'wrong'} />
-      {mark === 'right' ? <Icon name="checkmark" color={ink} size={s.floating ? 10 : 14} fallback="✓" /> : null}
-      {/* Over the contents rather than a border around them, so nothing in the step moves as it comes and goes. */}
-      {outline && !(checked && mark === undefined) ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: corner, borderWidth: stroke.ring, borderColor: outline }} /> : null}
+      <Block
+        {...shape}
+        face={{
+          back: filled ? look.bright : look.pale,
+          outline: checked && mark === undefined ? null : outline,
+          children: (
+            <>
+              {label(ink)}
+              {mark === 'right' ? (
+                <Animated.View entering={move ? pop : undefined}>
+                  <Icon name="checkmark" color={ink} size={s.floating ? 10 : 14} fallback="✓" />
+                </Animated.View>
+              ) : null}
+            </>
+          ),
+        }}
+        lit={lit}
+      />
     </Pressable>
   );
 }
 
-/** About how wide each character is, in ems, in the app's own font: enough to choose a size that fits. */
-const EMS: Record<string, number> = { m: 0.95, i: 0.3 };
-const SIZES = [size.clock, size.heading, size.body, size.caption, size.micro];
-
-/** A step's number, as large as fits across it. */
-function Label({ text, width, color, struck }: { text: string; width: number; color: string; struck?: boolean }) {
-  const ems = [...text].reduce((w, ch) => w + (EMS[ch] ?? 0.62), 0);
-  const fontSize = SIZES.find((s) => s * ems <= width - space.xsm) ?? size.micro;
-  return (
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color, fontSize, fontWeight: weight.bold, textDecorationLine: struck ? 'line-through' : 'none' }}>
-      {text}
-    </Text>
-  );
-}
-
-const BALL = 14;
+export const BALL = 14;
 
 /**
  * The ball on the note just asked. It sits on its step, and each time `walk` changes (the walk home has started to
  * sound) it hops from step to step down or up to 1, landing as each note does. It stays there until the next question.
+ * It rides its step's jump when the answer was right.
  */
-export function HomeBall({ scale, choices, label, width, walk }: { scale: Scale; choices: readonly string[]; label: string; width: number; /** Which time the walk home is sounding; null while it isn't. */ walk: number | null }) {
+export function HomeBall({ scale, choices, label, width, walk, clock }: { scale: Scale; choices: readonly string[]; label: string; width: number; /** Which time the walk home is sounding; null while it isn't. */ walk: number | null; /** The staircase's (`Stairs`). */ clock: SharedValue<number> }) {
   const c = useColors();
   const still = useReducedMotion();
   const way = useMemo(() => wayHome(stairsFor('notes', scale, choices, width), label, scale), [scale, choices, label, width]);
@@ -123,7 +132,7 @@ export function HomeBall({ scale, choices, label, width, walk }: { scale: Scale;
   }, [walk]);
   const style = useAnimatedStyle(() => {
     const p = ballAt(way, at.value, still);
-    return { transform: [{ translateX: p.x - BALL / 2 }, { translateY: p.y - BALL - space.xxs }] };
+    return { transform: [{ translateX: p.x - BALL / 2 }, { translateY: p.y - BALL - space.xxs - jumpAt(clock.value) * RISE }] };
   }, [way, still]);
   return <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[{ position: 'absolute', top: 0, left: 0, width: BALL, height: BALL, borderRadius: BALL / 2, backgroundColor: c.ink }, style]} />;
 }

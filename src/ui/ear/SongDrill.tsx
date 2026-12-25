@@ -18,7 +18,7 @@ import {
   type SongPhrase,
 } from '../../core/ear';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Empty, Loading, Notice } from '../kit';
+import { Body, Button, Empty, Loading, Notice, success } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
@@ -99,7 +99,9 @@ export function SongDrill() {
     if (checked) return;
     const now = [...picked, label];
     setPicked(now);
-    if (now.length >= q.answer.length) setChecked(true);
+    if (now.length < q.answer.length) return;
+    setChecked(true);
+    if (firstWrong(q.answer, now) < 0) success();
   }
 
   function next() {
@@ -122,7 +124,7 @@ export function SongDrill() {
           title={checked ? `${rights} of ${q.answer.length} right` : 'A line from one of your songs'}
           under={checked ? undefined : `${q.answer.length} chords`}
         />
-        <Slots slots={slotsOf(q.answer, picked, checked)} />
+        <Slots slots={slotsOf(q.answer, picked, checked)} cheer={checked && wrongAt < 0} />
         {checked ? (
           <>
             <View style={{ gap: space.xxs }}>

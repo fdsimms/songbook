@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { RECENT, TO_MOVE_ON, stepsOf, type EarMode, type EarProgress } from '../../core/ear';
+import { numberOfStep } from '../../core/earStairs';
 import { Body, Button, Icon, pressedRow } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
@@ -35,7 +36,7 @@ export function StepsList({ mode, progress, onPick, onDone }: { mode: EarMode; p
             })}
           >
             {/* Filled in as far as the step being worked on, in the numbers' own colors; an eighth is 1 again, as it is in the scale. */}
-            <View style={{ width: 34, height: 34, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: i <= now ? lookOf(String((i % 7) + 1)).bright : c.fill }}>
+            <View style={{ width: 34, height: 34, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: i <= now ? lookOf(numberOfStep(i)).bright : c.fill }}>
               <Text style={{ color: i <= now ? c.onTrack : c.inkSoft, fontSize: size.body, fontWeight: weight.bold }}>{i + 1}</Text>
             </View>
             <View style={{ flex: 1, gap: space.xxs }}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHORD_STEPS, HOME_EACH, NOTE_STEPS, songChoices } from '../../src/core/ear';
-import { ballAt, isFlat, numberOf, stairAt, stairsFor, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
+import { ballAt, isFlat, numberOf, numberOfStep, stairAt, stairsFor, STEP_BARS_HEIGHT, stepBars, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
 
 const WIDTH = 326;
 /** The width the card leaves on the narrowest phone. */
@@ -54,6 +54,24 @@ describe('stairsFor', () => {
 
   it('is as tall before its width is known', () => {
     for (const [, mode, scale, choices] of all) expect(stairsFor(mode, scale, choices, 0).height).toBe(stairsFor(mode, scale, choices, WIDTH).height);
+  });
+});
+
+describe('stepBars', () => {
+  it('takes no more room than the key, a little taller each step, with room over the last for the ball', () => {
+    for (const [mode, steps] of [['notes', NOTE_STEPS], ['chords', CHORD_STEPS]] as const) {
+      for (const x of steps) expect(STEP_BARS_HEIGHT).toBeLessThan(stairsFor(mode, x.scale, x.choices, NARROW).height);
+      const s = stepBars(steps.length, NARROW);
+      expect(s).toHaveLength(steps.length);
+      expect(s[s.length - 1].x + s[s.length - 1].width).toBeCloseTo(NARROW);
+      expect(s.every((x) => Math.abs(x.y + x.height - STEP_BARS_HEIGHT) < 0.01)).toBe(true);
+      for (let i = 1; i < s.length; i++) expect(s[i].height).toBeGreaterThan(s[i - 1].height);
+      expect(s[s.length - 1].y).toBeGreaterThanOrEqual(16);
+    }
+  });
+
+  it('colors an eighth step as 1 again', () => {
+    expect([0, 6, 7].map(numberOfStep)).toEqual(['1', '7', '1']);
   });
 });
 
