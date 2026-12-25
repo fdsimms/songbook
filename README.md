@@ -381,7 +381,7 @@ synth.
 - **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read as a block for each section with the chords over
   the words. The Lyrics tab's View holds the rest: Learn, History, the song's lyrics font, syllables, the rhyme scheme,
-  stresses, the chord tray, Rhymes and Scraps. In a roomy window Edit types in the lyrics beside the tracks. They're transposed a half step at a time (the drafts with them), spelled for the key, or for
+  stresses, the chord tray, Rhymes and Scraps. In a roomy window Edit types in the lyrics beside the tracks. The chords are transposed a half step at a time (the drafts with them), spelled for the key, or for
   the key the chords are in when the song has none. A chord can be written the usual other ways too
   (`[Cmi7]`, `[CΔ7]`, `[C7alt]`, `[am]`), and `[N.C.]` marks a bar with no chord. A key can be a
   mode (`D dorian`, `G mixolydian`). With a capo, or tuned down, chords can show as the shapes played;
