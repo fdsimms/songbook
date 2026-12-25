@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Platform, View, type AccessibilityActionEvent, type ViewStyle } from 'react-native';
+import { Animated, PanResponder, Platform, View, type AccessibilityActionEvent, type PanResponderCallbacks, type ViewStyle } from 'react-native';
 import { draggedColumn, isColumnDrag, type TrackColumn } from '../../core/layout';
 import { tap } from '../kit';
 import { radius, useColors } from '../theme';
@@ -57,7 +57,7 @@ export function ColumnDrag({
   const [held, setHeld] = useState<{ column: TrackColumn; children: React.ReactNode } | null>(null);
   const dragging = held !== null;
 
-  const drag = useMemo(() => {
+  const [drag, webEdge] = useMemo(() => {
     let before = 0;
     let from = 0;
     // The one last asked for: a move can come before the column it asked for is drawn.
@@ -75,7 +75,7 @@ export function ColumnDrag({
       hold(false);
       setHeld(null);
     };
-    return PanResponder.create({
+    const config: PanResponderCallbacks = {
       onMoveShouldSetPanResponder: (_e, g) => {
         // How far the finger went before the drag was its own: `dx` starts again from 0 there.
         before = g.dx;
@@ -97,7 +97,17 @@ export function ColumnDrag({
       },
       onPanResponderRelease: end,
       onPanResponderTerminate: end,
-    });
+    };
+    // A browser gives a mouse's moves to what's under it, so one dragged out from the edge has left the column before it
+    // counts as a drag: there the edge takes it as the button goes down. A finger, and the Mac's pointer, stay with it.
+    const atOnce: PanResponderCallbacks = {
+      ...config,
+      onStartShouldSetPanResponder: () => {
+        before = 0;
+        return true;
+      },
+    };
+    return [PanResponder.create(config), PanResponder.create(atOnce)];
   }, [hold, line]);
 
   const at = columns.indexOf(column);
@@ -117,6 +127,7 @@ export function ColumnDrag({
       </View>
       {changed ? children : null}
       <View
+        {...(Platform.OS === 'web' ? webEdge.panHandlers : null)}
         ref={hover.props.ref}
         collapsable={false}
         onMouseEnter={() => setWebHovered(true)}
