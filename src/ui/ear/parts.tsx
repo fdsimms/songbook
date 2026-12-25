@@ -52,12 +52,13 @@ function AnswerTile({ label }: { label: string }) {
 
 /**
  * The top of a drill's card: Play beside the question, then once it's answered the right answer beside how it went.
- * The row is as tall for both, so what's under it stays where it is.
+ * The row is as tall for both, so what's under it stays where it is. The gap is measured from Play's ring, for both, so the words
+ * don't shift when the answer takes its place.
  */
 export function DrillHead({ play, answer, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; answer?: string; over?: string; title: string; under?: string }) {
   const c = useColors();
   return (
-    <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+    <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
       {play ?? (answer ? <AnswerTile label={answer} /> : null)}
       <View style={{ flex: 1, gap: space.xxs }}>
         {over ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : null}
