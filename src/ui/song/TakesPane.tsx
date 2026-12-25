@@ -26,6 +26,7 @@ import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { PanelDock } from './PanelDock';
 import { useReportInspectorShown } from './DeskReports';
+import { OtherPlayingLine } from '../OtherPlayingLine';
 import { RecordBar } from './RecordBar';
 import { TAKE_CORNER, TakeBlock } from './TakeBlock';
 import { TakeDetails } from './TakeDetails';
@@ -438,6 +439,8 @@ export function TakesPane({
         {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} onPutBack={(d) => void putBack(d)} /> : null}
       </SettledScrollView>
       <AddedToTrack added={added} onShow={onShowClip} />
+      {/* A roomy window has it over the status bar (Song.tsx). */}
+      {split ? null : <OtherPlayingLine background={c.surface} />}
       {selecting ? (
         <SelectBar
           noun="takes"

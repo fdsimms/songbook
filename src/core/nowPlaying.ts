@@ -123,6 +123,22 @@ export function nowPlayingInfo(args: {
   };
 }
 
+/**
+ * Where something playing on from a closed screen shows on the screen that's open now. A song's screen has a player of
+ * its own, so there it's one line over that player (`line`, src/ui/OtherPlayingLine.tsx) and only while it plays:
+ * what was already paused waits for the song list. `heardHere` keeps the line up when it was paused with this song
+ * open, to play it again. Everywhere else it's the whole bar.
+ */
+export function playingOnPlace(playing: boolean, overSong: boolean, heardHere: boolean): 'bar' | 'line' | null {
+  if (!overSong) return 'bar';
+  return playing || heardHere ? 'line' : null;
+}
+
+/** The screen (its path) something was last heard playing on, forgotten once another opens: `heardHere` above is whether that's the one open. */
+export function heardOn(was: string | null, playing: boolean, path: string): string | null {
+  return playing || was === path ? path : null;
+}
+
 /** The bar's second line: "Playing 1:23", or "Paused at 1:23". */
 export function nowPlayingStatus(playing: boolean, at: number): string {
   return playing ? `Playing ${formatTime(at)}` : `Paused at ${formatTime(at)}`;

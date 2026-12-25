@@ -14,7 +14,8 @@ import { PluginControls, PluginNotice } from './PluginControls';
 import { size } from '../theme';
 
 /**
- * Under a Keys or Drums track's Sound while it plays on an instrument from another app (src/core/instruments.ts): why it
+ * Under a Keys or Drums track's Sound, and under it in the list the sound is picked from (VoicePicker.tsx), while it plays
+ * on an instrument from another app (src/core/instruments.ts): why it
  * can't be used here, or its presets and its own controls. While the controls are open the live keys are open
  * on the same instrument, so its Play (the track's notes, over and over) and a MIDI keyboard sound as it's
  * changed.

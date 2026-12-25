@@ -32,7 +32,8 @@ export interface FileToPlay {
   db?: number;
 }
 
-type Held = { file: FileToPlay; at: number };
+/** `ended` once it played to its end, rather than being paused partway. */
+type Held = { file: FileToPlay; at: number; ended: boolean };
 
 /**
  * Playing one recording on its own, or a song's mix, from a screen where no song is open: the song list
@@ -108,7 +109,7 @@ export function useFilePlayer(
       showNowPlaying(
         owner,
         controls.current,
-        nowPlayingOf({ source: file.source, what: whatOf(file), label: file.label, at, length: file.duration, speed: 1, playing: isPlaying, carried: false }),
+        nowPlayingOf({ source: file.source, what: whatOf(file), label: file.label, at, length: file.duration, speed: 1, playing: isPlaying, bar: false }),
       ),
     [owner],
   );
@@ -134,7 +135,7 @@ export function useFilePlayer(
       playing.current = null;
       setPlayingKey(null);
       setPosition(0);
-      paused.current = { file, at };
+      paused.current = { file, at, ended: true };
       show(file, at, false);
       // Not when something else has started since (src/state/engineOwner.ts).
       if (engine && ownsEngine(owner)) await engine.stop().catch(() => undefined);
@@ -207,7 +208,7 @@ export function useFilePlayer(
       if (!file || !engine) return;
       const at = placeOf(whatOf(file), heardNow(engine.position()));
       playing.current = null;
-      paused.current = { file, at };
+      paused.current = { file, at, ended: false };
       setPlayingKey(null);
       setPausedKey(file.source.key);
       setPosition(at);
@@ -234,7 +235,7 @@ export function useFilePlayer(
       }
       const held = paused.current;
       if (!held) return;
-      paused.current = { ...held, at: to };
+      paused.current = { ...held, at: to, ended: false };
       setPausedKey(held.file.source.key);
       setPosition(to);
       show(held.file, to, false);
@@ -292,7 +293,7 @@ export function useFilePlayer(
     setPosition(0);
     clearNowPlaying(owner);
     const song = what.mixOf ? mixSong.current : null;
-    carryOn({ source: what.source, song, storage: st, settings: listSettings(), practice: AS_RECORDED, mono: false, comparing: null, what: whatOf(what), one: what.mixOf ? null : oneOf(what), playing: !!file, at });
+    carryOn({ source: what.source, song, storage: st, settings: listSettings(), practice: AS_RECORDED, mono: false, comparing: null, what: whatOf(what), one: what.mixOf ? null : oneOf(what), playing: !!file, at, ended: !file && held!.ended });
     letGoOfEngine(owner);
   }, [engine, gate, owner]);
 
@@ -316,7 +317,7 @@ export function useFilePlayer(
     } else return;
     takeEngine(owner);
     if (!h.playing) {
-      paused.current = { file, at: h.at };
+      paused.current = { file, at: h.at, ended: h.ended };
       if (h.at > 0) setPausedKey(file.source.key);
       setPosition(h.at);
       show(file, h.at, false);
