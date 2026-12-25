@@ -21,9 +21,11 @@ func checkSongRemovalFile() -> Bool {
       song.floatChannelData![0][n] = sounds.left[n]
       song.floatChannelData![1][n] = sounds.right[n]
     }
+    let before = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
+    try engine.start()
+    // Once it runs, as the app does: until then the mixer can say another rate than it plays at.
     let tap = PlayedTap()
     tap.start(on: engine.mainMixerNode)
-    try engine.start()
     player.scheduleBuffer(song, at: nil)
     player.play()
     let block = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096)!
@@ -37,7 +39,7 @@ func checkSongRemovalFile() -> Bool {
     let played = tap.stop()
     engine.stop()
     guard let played = played else {
-      print("FAIL song removal, by its files: nothing of what played was kept")
+      print("FAIL song removal, by its files: nothing of what played was kept; the mixer said \(before) Hz before the start; \(try plainTap(from: from, to: to))")
       return false
     }
     files.append(played.path)
@@ -61,6 +63,38 @@ func checkSongRemovalFile() -> Bool {
     print("FAIL song removal, by its files: \(error)")
     return false
   }
+}
+
+/// What a tap that only counts hears on an engine like the check's, to tell a tap that's never called from one whose sound is turned away.
+private func plainTap(from: AVAudioFormat, to: AVAudioFormat) throws -> String {
+  let engine = AVAudioEngine()
+  try engine.enableManualRenderingMode(.offline, format: to, maximumFrameCount: 4096)
+  let player = AVAudioPlayerNode()
+  engine.attach(player)
+  engine.connect(player, to: engine.mainMixerNode, format: from)
+  try engine.start()
+  let lock = NSLock()
+  var calls = 0
+  var heard: AVAudioFormat?
+  engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
+    lock.lock()
+    calls += 1
+    heard = buffer.format
+    lock.unlock()
+  }
+  player.play()
+  let block = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096)!
+  for _ in 0..<40 {
+    _ = try engine.renderOffline(4096, to: block)
+    Thread.sleep(forTimeInterval: 0.01)
+  }
+  Thread.sleep(forTimeInterval: 0.3)
+  let said = engine.mainMixerNode.outputFormat(forBus: 0)
+  engine.mainMixerNode.removeTap(onBus: 0)
+  engine.stop()
+  lock.lock()
+  defer { lock.unlock() }
+  return "a plain tap was called \(calls) times with \(heard.map { "\($0)" } ?? "nothing"), where the mixer says \(said)"
 }
 
 /// `samples` as a take's file, closed by the time it returns.
