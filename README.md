@@ -158,7 +158,7 @@ synth.
   take and tap Notes, under Make a new version: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
-  Nothing is recorded onto it. Add synth track (under + on a phone, with Add audio track and Add drums) makes an empty Keys track and opens where notes
+  Nothing is recorded onto it. Add synth track (under + on a phone, or a tap on New track, with Add audio track and Add drums) makes an empty Keys track and opens where notes
   are entered by hand, and Edit notes on the track opens it again. The notes open under the tracks, in the track's color,
   with the song's chords over the bars. A phone opens a step grid: a row for each
   note of the song's key and a square for each sixteenth note, tapped on and off, with arrows for the
