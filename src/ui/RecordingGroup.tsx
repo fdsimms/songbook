@@ -71,7 +71,7 @@ export function RecordingGroup() {
         </View>
       ) : null}
       {/* On is the phone's own processing for speech; off is `rawInput`, iOS's measurement mode. */}
-      <Row title="Phone's voice processing" subtitle="Off records a fuller, more natural sound.">
+      <Row title="Phone's voice processing" subtitle="Off records a fuller, more natural sound. Real room always records without it.">
         <Switch value={!settings.rawInput} onValueChange={(on) => void updateSettings({ rawInput: !on })} accessibilityLabel="Phone's voice processing" />
       </Row>
       <Row title="Hear yourself while recording" subtitle="Wired headphones or a USB audio interface.">
