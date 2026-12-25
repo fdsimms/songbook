@@ -122,7 +122,8 @@ export function SongDrill() {
           title={checked ? `${rights} of ${q.answer.length} right` : 'A line from one of your songs'}
           under={checked ? undefined : `${q.answer.length} chords`}
         />
-        <Slots slots={slotsOf(q.answer, picked, checked)} />
+        {/* No room kept for the right answers: the staircase under them gives way to the song as they come in. */}
+        <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom={false} />
         {checked ? (
           <>
             <View style={{ gap: space.xxs }}>
@@ -137,7 +138,7 @@ export function SongDrill() {
             {mixUp ? <Body soft style={{ fontSize: size.small }}>{mixUp}</Body> : null}
           </>
         ) : (
-          <Stairs mode="chords" scale={phrase.scale} choices={choices} onPick={pick} ready={heard} />
+          <Stairs mode="chords" scale={phrase.scale} choices={choices} snug={false} onPick={pick} ready={heard} />
         )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
           {checked ? (

@@ -110,8 +110,8 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
             under={mode === 'notes' ? resolutionText(lastNote, q.scale) : undefined}
           />
         )}
-        {many ? <Slots slots={slotsOf(q.answer, picked, checked)} /> : null}
-        <Stairs mode={mode} scale={q.scale} choices={step.choices} onPick={pick} ready={heard} marks={marks}>
+        {many ? <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom /> : null}
+        <Stairs mode={mode} scale={q.scale} choices={step.choices} snug={many && mode === 'chords'} onPick={pick} ready={heard} marks={marks}>
           {(width) => (checked && mode === 'notes' ? <HomeBall scale={q.scale} choices={step.choices} label={lastNote} width={width} walk={sounding?.name === 'home' ? sounding.n : null} /> : null)}
         </Stairs>
         {mixUp ? <Body soft style={{ fontSize: size.small }}>{mixUp}</Body> : null}
