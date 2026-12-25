@@ -50,7 +50,7 @@ import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { EmptyInspector, PanelDock } from './PanelDock';
 import { useReportInspectorShown } from './DeskReports';
-import { MoreMenu } from '../MoreMenu';
+import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { linesMenuItem, snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor } from '../../core/grid';
 import { useLaneInView } from './useLaneInView';
@@ -266,6 +266,13 @@ export function LayersPane({
   const wordsTitle = settings.wordsLane ? 'Hide the words and chords' : 'Show the words and chords';
 
   const recording = transport.mode === 'recording';
+  /** Every kind of track there is to add: under a phone's + and on a tap on the New track row. */
+  const addItems: MenuItem[] = [
+    { title: 'Add audio track', icon: 'waveform', disabled: recording, onPress: addPlainTrack },
+    ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: recording || fromFiles.busy, onPress: fromFiles.pick }] : []),
+    { title: 'Add synth track', icon: 'pianokeys', disabled: recording, onPress: addKeys },
+    ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', icon: 'square.grid.3x3.fill' as const, disabled: recording, onPress: addDrums }]),
+  ];
   const running = transport.mode !== 'stopped';
   // The song itself playing (not a take on its own or the click), for an EQ's spectrum.
   const songPlaying = running && transport.playingTakeId === null && !transport.clicking;
@@ -993,10 +1000,7 @@ export function LayersPane({
                 label="Add an audio track, synth track, drums or files"
                 title="Add"
                 items={[
-                  { title: 'Add audio track', icon: 'waveform' as const, disabled: recording, onPress: addPlainTrack },
-                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: recording || fromFiles.busy, onPress: fromFiles.pick }] : []),
-                  { title: 'Add synth track', icon: 'pianokeys' as const, disabled: recording, onPress: addKeys },
-                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', icon: 'square.grid.3x3.fill' as const, disabled: recording, onPress: addDrums }]),
+                  ...addItems,
                   ...(grouping.offered ? [{ title: 'Group tracks', icon: 'rectangle.stack' as const, group: true, disabled: recording, onPress: grouping.open }] : []),
                 ]}
                 trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={recording} onPress={open} />}
@@ -1170,7 +1174,7 @@ export function LayersPane({
                 </View>
               ) : (
                 <View key="new" onLayout={trackDrag.onBox(NEW_ROW)}>
-                  <NewTrackHeader armed={armed === 'new'} disabled={recording} narrow={column !== 'wide'} onArm={() => setArmed('new')} />
+                  <NewTrackHeader armed={armed === 'new'} disabled={recording} narrow={column !== 'wide'} items={addItems} onArm={() => setArmed('new')} />
                 </View>
               ),
             )}
