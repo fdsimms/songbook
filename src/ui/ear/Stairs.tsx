@@ -17,9 +17,9 @@ export type StairMark = 'right' | 'wrong';
  * something to name (`ready`), bright while it's asked, and once it's checked (`marks`) only the right one stays bright,
  * with a check, and one picked wrong is outlined and crossed out. A tap picks the nearest step, since the bars are narrow.
  */
-export function Stairs({ mode, scale, choices, onPick, ready, marks, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; onPick: (label: string) => void; ready: boolean; marks?: Record<string, StairMark>; /** The ball that walks home (`HomeBall`), which needs the staircase's width. */ children?: (width: number) => React.ReactNode }) {
+export function Stairs({ mode, scale, choices, snug, onPick, ready, marks, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; /** No empty space over the highest step (`stairsFor`). */ snug: boolean; onPick: (label: string) => void; ready: boolean; marks?: Record<string, StairMark>; /** The ball that walks home (`HomeBall`), which needs the staircase's width. */ children?: (width: number) => React.ReactNode }) {
   const [width, setWidth] = useState(0);
-  const stairs = useMemo(() => stairsFor(mode, scale, choices, width), [mode, scale, choices, width]);
+  const stairs = useMemo(() => stairsFor(mode, scale, choices, width, snug), [mode, scale, choices, width, snug]);
   const live = ready && !marks;
   const pick = (label: string) => {
     tap();
@@ -111,7 +111,7 @@ const BALL = 14;
 export function HomeBall({ scale, choices, label, width, walk }: { scale: Scale; choices: readonly string[]; label: string; width: number; /** Which time the walk home is sounding; null while it isn't. */ walk: number | null }) {
   const c = useColors();
   const still = useReducedMotion();
-  const way = useMemo(() => wayHome(stairsFor('notes', scale, choices, width), label, scale), [scale, choices, label, width]);
+  const way = useMemo(() => wayHome(stairsFor('notes', scale, choices, width, false), label, scale), [scale, choices, label, width]);
   const at = useSharedValue(0);
   useEffect(() => {
     if (walk === null) return;

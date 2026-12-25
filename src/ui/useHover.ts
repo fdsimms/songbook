@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { findNodeHandle, type HostInstance } from 'react-native';
 import { Hover } from '../../modules/hover';
 
@@ -47,4 +47,16 @@ export function useHover() {
       onHoverOut: () => setHovered(false),
     },
   };
+}
+
+/** Makes the Mac's and an iPad's pointer the resize pointer over a view (React Native's `cursor` only reaches the web), for an edge that's dragged sideways. */
+export function useResizePointer(ref: RefObject<HostInstance | null>) {
+  useEffect(() => {
+    // Checked before findNodeHandle, which throws on the web, where there's no Hover module.
+    if (!Hover?.resizeCursor) return;
+    const tag = ref.current ? findNodeHandle(ref.current) : null;
+    if (tag == null) return;
+    Hover.resizeCursor(tag);
+    return () => Hover?.removeResizeCursor?.(tag);
+  }, [ref]);
 }

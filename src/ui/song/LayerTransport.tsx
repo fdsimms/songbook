@@ -61,7 +61,7 @@ export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | 
  * The buttons that move the playhead a bar or a beat (`stepPlayheadBy`), for the toolbar above the timeline on
  * Layers (a phone's is in the ruler's corner) and a roomy window's status bar. Nothing without a tempo or while `canMovePlayhead` is false.
  */
-export function PlayheadSteps({ song, transport, ruler, beatsOnly }: { song: Song; transport: Transport; /** Short buttons that fit the ruler's corner on a phone, where the toolbar has no room for them. */ ruler?: boolean; /** Leaves out the bar steps, for the corner of Narrow track controls. */ beatsOnly?: boolean }) {
+export function PlayheadSteps({ song, transport, ruler, beatsOnly }: { song: Song; transport: Transport; /** Short buttons that fit the ruler's corner on a phone, where the toolbar has no room for them. */ ruler?: boolean; /** Leaves out the bar steps, for the corner over a column that doesn't show every control. */ beatsOnly?: boolean }) {
   if (!song.bpm || !canMovePlayhead(transport)) return null;
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (

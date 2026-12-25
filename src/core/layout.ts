@@ -128,22 +128,55 @@ export function tracksChrome(width: number, height: number): TracksChrome {
 /** The track controls start narrow when Tracks is less wide than this, between the lyrics and the inspector of a small roomy window: the full ones would take nearly half of it. */
 export const WIDE_TRACKS_FROM = 500;
 
-/** The person's choice of track controls (`Settings.trackWidth`), or the default for this window and the width Tracks has in it (`tracksWidth`) until they've chosen. */
-export function narrowTracks(choice: 'narrow' | 'wide' | null, width: number, height: number, tracksWidth: number): boolean {
-  return choice ? choice === 'narrow' : tracksChrome(width, height).narrowByDefault || tracksWidth < WIDE_TRACKS_FROM;
-}
-
 /**
  * How the tracks are named beside the timeline: `wide` with every control, `narrow` with a short name, mute, solo and
  * record, or on a phone held upright `tiles`, only each track's picture, with the picked track's controls above the
- * transport (src/ui/song/TrackDock.tsx). A phone on its side has no height to give those, so it keeps `narrow`.
+ * transport (src/ui/song/TrackDock.tsx). A phone on its side has no height to give those, so its smallest is `narrow`.
  */
 export type TrackColumn = 'wide' | 'narrow' | 'tiles';
 
-export function trackColumn(narrow: boolean, width: number, height: number): TrackColumn {
-  if (!narrow) return 'wide';
-  return Math.min(width, height) < PHONE_BELOW && height > width ? 'tiles' : 'narrow';
+/** The person's choice of column (`Settings.trackWidth`): the smallest the window has, `names` (`narrow`, on a phone held upright too) or `wide`. */
+export type TrackWidth = 'narrow' | 'names' | 'wide';
+
+export function isTrackWidth(value: unknown): value is TrackWidth {
+  return value === 'narrow' || value === 'names' || value === 'wide';
 }
+
+/** The columns this window has, smallest first: what dragging the track controls moves between (src/ui/song/ColumnDrag.tsx). */
+export function trackColumns(width: number, height: number): TrackColumn[] {
+  return Math.min(width, height) < PHONE_BELOW && height > width ? ['tiles', 'narrow', 'wide'] : ['narrow', 'wide'];
+}
+
+/**
+ * The column to show: the person's choice (`Settings.trackWidth`), or until they've chosen the default for this window
+ * and the width Tracks has in it (`tracksWidth`). Rows pinched to their shortest (`compactRows`, src/core/trackHeight.ts)
+ * have no room for every control, so there `wide` shows as `narrow`.
+ */
+export function trackColumn(choice: TrackWidth | null, compactRows: boolean, width: number, height: number, tracksWidth: number): TrackColumn {
+  const smallest = trackColumns(width, height)[0];
+  if (choice === 'narrow') return smallest;
+  if (choice === 'names') return 'narrow';
+  if (choice === 'wide') return compactRows ? 'narrow' : 'wide';
+  return compactRows || tracksChrome(width, height).narrowByDefault || tracksWidth < WIDE_TRACKS_FROM ? smallest : 'wide';
+}
+
+/** The choice that a column dragged to in this window is remembered as: the smallest one here is the smallest in any window. */
+export function trackWidthOf(column: TrackColumn, width: number, height: number): TrackWidth {
+  if (column === 'wide') return 'wide';
+  return column === trackColumns(width, height)[0] ? 'narrow' : 'names';
+}
+
+/** The column whose width is nearest to where a drag has brought the edge of one that was `from` wide. */
+export function draggedColumn(columns: readonly TrackColumn[], widths: Record<TrackColumn, number>, from: number, dx: number): TrackColumn {
+  const to = from + dx;
+  return columns.reduce((best, c) => (Math.abs(widths[c] - to) < Math.abs(widths[best] - to) ? c : best));
+}
+
+/** Whether a finger on the track controls is dragging them wider or narrower: clearly more sideways than up or down, so the page still scrolls and a tap or a touch and hold still works. */
+export function isColumnDrag(dx: number, dy: number): boolean {
+  return Math.abs(dx) > COLUMN_DRAG_FROM && Math.abs(dx) > Math.abs(dy) * 2;
+}
+const COLUMN_DRAG_FROM = 8;
 
 export type SheetEdge = 'bottom' | 'right';
 

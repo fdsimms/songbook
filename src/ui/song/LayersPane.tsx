@@ -6,7 +6,7 @@ import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInst
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, editSection, mixLoop, newSection } from '../../core/loop';
 import { dragRange, grabRange, rangeIsOn, rangeLoop, rangeOver, type LoopRange, type RangeGrab } from '../../core/loopRange';
-import { deskMiddle, deskPanes, editorLeaves, narrowTracks, panelShare, panelSizeKey, sheetPlacement, trackColumn, tracksChrome } from '../../core/layout';
+import { deskMiddle, deskPanes, editorLeaves, panelShare, panelSizeKey, sheetPlacement, trackColumn, trackColumns, tracksChrome, trackWidthOf, type TrackColumn } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
@@ -67,6 +67,7 @@ import { ClipStrip, deleteClip, splitClipAt } from './ClipStrip';
 import { ClipBlock, justDragged, type ClipMode } from './ClipBlock';
 import { dropClips, duplicateOneClip, moveOneClip, trimClip } from './clipEdits';
 import { ClipLiftHeader, ClipLiftLayer, useClipLift } from './ClipLift';
+import { ColumnDrag } from './ColumnDrag';
 import { ClipPanel } from './ClipPanel';
 import { ClipsStrip, CopiedNote, copyToBoard, deletePicked, duplicatePicked, PasteButton, pasteFromBoard, PICKING_HINT } from './ClipPicking';
 import { canPickClip, groupShift, moveClips, pickedClips, togglePicked } from '../../core/clipGroup';
@@ -206,14 +207,18 @@ export function LayersPane({
   const { split } = useSongLayout();
   const drawer = useDrawer(split, settings, updateSettings);
   const inspector = split && settings.deskInspector;
-  const narrow = narrowTracks(settings.trackWidth, win.width, win.height, split ? deskMiddle(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths) : win.width);
-  // Rows set by a pinch up and down (src/core/trackHeight.ts). A compact row has room for the narrow controls only.
+  const tracksW = split ? deskMiddle(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths) : win.width;
+  // Rows set by a pinch up and down (src/core/trackHeight.ts).
   const rowH = trackRowHeight(settings.trackHeight);
   // The words and chords along the top, with the ball (WordsLane.tsx).
   const wordsLane = useWordsLane(song);
   /** Where the tracks' rows start, under the ruler, the sections and the words. */
   const lanesTop = RULER_H + SECTION_H + wordsLane.height;
-  const column = trackColumn(narrow || rowH < TRACK_HEIGHTS.normal, win.width, win.height);
+  const column = trackColumn(settings.trackWidth, rowH < TRACK_HEIGHTS.normal, win.width, win.height, tracksW);
+  // The column of tiles stays as wide at any text size.
+  const columnWidths: Record<TrackColumn, number> = { tiles: HEADER_W.tiles, narrow: Math.round(HEADER_W.narrow * textScale), wide: Math.round(HEADER_W.wide * textScale) };
+  // The shortest rows have no room for every control, so showing them all makes the rows taller too.
+  const showColumn = (to: TrackColumn) => void updateSettings({ trackWidth: trackWidthOf(to, win.width, win.height), ...(to === 'wide' && rowH < TRACK_HEIGHTS.normal ? { trackHeight: 'normal' as const } : null) });
   // The track whose controls are above the transport, where the column has only tiles (TrackDock.tsx).
   const [docked, setDocked] = useState<string | null>(null);
   const chrome = tracksChrome(win.width, win.height);
@@ -261,7 +266,6 @@ export function LayersPane({
     change((s) => addTrack(s, track, new Date()), { now: true });
     openPart(track.id);
   }
-  const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
   const toggleWords = () => void updateSettings({ wordsLane: !settings.wordsLane });
   const wordsTitle = settings.wordsLane ? 'Hide the words and chords' : 'Show the words and chords';
 
@@ -1087,19 +1091,10 @@ export function LayersPane({
                         { title: wordsTitle, icon: 'text.quote' as const, group: true, disabled: !wordsLane.any, onPress: toggleWords },
                         { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, onPress: () => zoomBy(1.5) },
                         { title: 'Zoom out', icon: 'minus.magnifyingglass' as const, onPress: () => zoomBy(1 / 1.5) },
-                        { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', icon: narrow ? ('arrow.left.and.right' as const) : ('arrow.right.to.line' as const), onPress: toggleNarrow },
                       ]),
                 ]}
               />
-            ) : mixing ? null : (
-              <Button
-                title={narrow ? 'Wide' : 'Narrow'}
-                icon={narrow ? 'arrow.left.and.right' : 'arrow.right.to.line'}
-                small
-                accessibilityLabel={narrow ? 'Show the full track controls' : 'Narrow the track controls to give the timeline more room'}
-                onPress={toggleNarrow}
-              />
-            )}
+            ) : null}
             {/* Nothing goes here on a phone, not even an empty box: the row's gap before it would start a second row where the icons just fit. */}
             {words ? trailing : null}
           </View>
@@ -1129,9 +1124,9 @@ export function LayersPane({
         ) : (
         <View onLayout={(e) => (rowsTop.current = e.nativeEvent.layout.y)} style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
-          <View style={{ width: Math.round(HEADER_W[column] * (column === 'tiles' ? 1 : textScale)), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
+          <ColumnDrag column={column} columns={trackColumns(win.width, win.height)} widths={columnWidths} enabled={() => trackDrag.get() === null} onColumn={showColumn}>
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
-              {chrome.oneRowToolbar ? <PlayheadSteps song={song} transport={transport} ruler beatsOnly={narrow} /> : null}
+              {chrome.oneRowToolbar ? <PlayheadSteps song={song} transport={transport} ruler beatsOnly={column !== 'wide'} /> : null}
             </View>
             {/* A phone hides the words row from its More menu; a wider window has no such menu, so its button is here, over the row. */}
             <SectionLaneHeader
@@ -1183,7 +1178,7 @@ export function LayersPane({
             )}
             <ClipLiftHeader lift={clipLift} />
             <TrackDragLayer drag={trackDrag} tracks={song.tracks} colorOf={(t) => trackColor(song, t).block} />
-          </View>
+          </ColumnDrag>
 
           <View
             ref={timelineBox}
