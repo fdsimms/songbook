@@ -154,7 +154,7 @@ synth.
   a noise sweep up or down for building into a chorus, as long as the note it's on),
   picked from a list that plays each one as it's tapped. The list also has the instruments from other apps on this
   device (Audio Units, the synths and pianos that work in GarageBand), and Find instruments, a short list of ones to
-  get from the App Store. A track on one has the instrument's presets and its own controls, where Play plays the
+  get from the App Store. The one picked has its presets and its own controls under it, there and on the track, where Play plays the
   track's notes over and over as you change them. Tinpan plays the notes through it into the track's sound, so the song
   still plays on a device that doesn't have the instrument; only a change to the notes waits for one that does. Open a
   take and tap Notes, under Make a new version: it listens for the notes (one at a time, or chords) and makes a
@@ -444,7 +444,8 @@ synth.
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. Each step adds one new note or chord, which comes up more often than the others. You answer on a staircase of the key, where each step has its own
   color, and a ball hops back to 1 as the note walks home. You move on after 18 of the last 20 right, and can
-  hear the right answer against yours, or after the key again when you got it wrong. Your songs plays a line from one of your own
+  hear the right answer against yours, or after the key again when you got it wrong. Once you've answered, tap any chord
+  or note to hear it. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for

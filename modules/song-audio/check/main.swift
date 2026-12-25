@@ -1334,6 +1334,14 @@ do {
     let named = MidiInput.sourceNames().contains { $0.contains("Tinpan check keyboard") }
     print("\(heard && named ? "ok  " : "FAIL") midi: a note from a source plugged in after starting is heard and played, a program change isn't (\(got.count) heard)")
     if !(heard && named) { failed = true }
+    // The network session iOS always lists isn't named while nothing is connected to it. The keyboard stands in
+    // for it too, since a Mac may have no session of its own to leave out.
+    let idle = MidiInput.idleNetworkSource()
+    let quiet = !MidiInput.sourceNames(leavingOut: source).contains { $0.contains("Tinpan check keyboard") }
+      && MidiInput.sourceNames(leavingOut: nil).contains { $0.contains("Tinpan check keyboard") }
+      && MidiInput.sourceNames() == MidiInput.sourceNames(leavingOut: idle)
+    print("\(quiet ? "ok  " : "FAIL") midi: the network session isn't named while nothing is connected to it (\(idle.map { "source \($0)" } ?? "something is connected"), all named: \(MidiInput.sourceNames(leavingOut: nil)))")
+    if !quiet { failed = true }
     input.stop()
     MIDIEndpointDispose(source)
     MIDIClientDispose(client)
