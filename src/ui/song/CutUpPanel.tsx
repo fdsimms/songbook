@@ -74,7 +74,7 @@ function Pieces({ song, base, other, change, onClose }: { song: Song; base: stri
     if (addAlternate(song, base, text, new Date()) === song) return setSaid(`That's already a version of ${called}.`);
     change((s) => addAlternate(s, base, text, new Date()), { now: true });
     setUsed([]);
-    setSaid(`Kept as another version of ${called}. Tap that line in Read to switch to it.`);
+    setSaid(`Kept as another version of ${called}. Tap that line on the Lyrics tab to switch to it.`);
   };
   const count = lineSyllables(text);
   return (

@@ -41,7 +41,7 @@ export const SongDetailsContext = createContext<((at?: DetailsAt) => void) | nul
  * The song's details in one sheet, opened from the song screen's More menu, Search, the Lyrics tab's
  * row, or a message that needs one of them: what the song is (title, original or cover, status,
  * color) and what it's played in (key, tempo, capo, time signature). Nothing else edits them. The
- * lyrics font is the Lyrics tab's own (`LyricsFontPicker`).
+ * lyrics font is in the Lyrics tab's View (`LyricsFontList`).
  */
 export function SongDetailsSheet({ open, at, onClose, song, change, transport }: { open: boolean; at: DetailsAt | null; onClose: () => void; song: Song; change: Change; transport: Transport }) {
   const c = useColors();
@@ -194,12 +194,14 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
 }
 
 /**
- * What the song is played in, at the top of the Lyrics tab: the key, the capo and the tuning when they're set, the
+ * What the song is played in, under its title (at the top of the Lyrics tab where the header is slim or there is none): the key, the capo and the tuning when they're set, the
  * tempo and the time signature, as one quiet line of text that wraps between facts, never inside one. Each opens the
  * Song details sheet at itself.
  */
-export function SongSummary({ song, bare }: { song: Song; /** A song being started: nothing to say until something is set. */ bare?: boolean }) {
+export function SongSummary({ song }: { song: Song }) {
   const c = useColors();
+  // A song being started has nothing to say until something is set, and goes on so while its first words are typed.
+  const [bare] = useState(() => isUntouched(song));
   const open = useContext(SongDetailsContext);
   const key = song.key.trim();
   const badges: { label: string; at: DetailsAt }[] = [];

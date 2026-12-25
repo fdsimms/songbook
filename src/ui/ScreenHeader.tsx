@@ -1,5 +1,6 @@
 import type { SFSymbol } from 'expo-symbols';
-import { useNavigation, usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
 import React from 'react';
 import { Modal, Pressable, Text, View, type TextStyle } from 'react-native';
 import type { Song } from '../core/types';
@@ -103,15 +104,16 @@ function useBackShown(): boolean {
   const pathname = usePathname();
   const canGoBack = router.canGoBack();
   const sidebar = useSidebarShown();
-  const state = useNavigation().getState();
+  // Not `navigation.getState()`: read while drawing it can be out of date, so a tab opened straight to its address kept a back button.
+  const state = useNavigationState((s) => s);
   // A tab (src/app/(tabs)): the tab bar, or the sidebar, is the way to the others.
-  if (state?.type === 'tab') return false;
+  if (state.type === 'tab') return false;
   // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
   // no screen but the list itself is ever one there's no way out of.
   if (!canGoBack && pathname === '/') return false;
   // A section beside the sidebar, with only the tabs under it: the sidebar is the way back. Opened over a
   // song (Activity from a job's bar), Back still returns to the song.
-  const below = state && state.index > 0 ? state.routes[state.index - 1] : null;
+  const below = state.index > 0 ? state.routes[state.index - 1] : null;
   return !(sidebar && (!below || below.name === '(tabs)'));
 }
 
@@ -142,7 +144,7 @@ export function BigTitle({ children, fit }: { children: string; /** One line, sh
  * The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. A
  * section's own screen (a tab, or one beside the sidebar) has its large title; `small` is for a page opened from
  * another (Settings' pages), whose title sits in the button row, as iOS draws a page pushed onto another. With no
- * back button and no buttons of its own, search sits beside the large title rather than on a row of its own.
+ * back button, the buttons sit beside the large title: on a row of their own they'd leave its left side empty.
  */
 export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; small?: boolean; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
@@ -168,14 +170,15 @@ export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { 
       </View>
     );
   }
-  if (title && !back && !actions) {
+  if (title && !back) {
     return (
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, maxWidth, width: '100%', alignSelf: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
           <View style={{ flex: 1 }}>
             <BigTitle>{title}</BigTitle>
           </View>
           {search}
+          {actions}
         </View>
       </View>
     );
@@ -206,6 +209,7 @@ export function SongHeader({
   title,
   onTitle,
   subtitle,
+  facts,
   art,
   actions,
   children,
@@ -221,6 +225,8 @@ export function SongHeader({
   onTitle?: () => void;
   /** A line under the title (a cover's artist); not shown in the compact, slim or folded header. */
   subtitle?: string;
+  /** The key, tempo and time under it (`SongSummary`); not shown in the compact, slim or folded header. */
+  facts?: React.ReactNode;
   /** The album art of a cover's original (src/core/original.ts), beside the title; not shown in the compact, slim or folded header. */
   art?: string;
   actions?: React.ReactNode;
@@ -245,9 +251,10 @@ export function SongHeader({
   React.useEffect(() => {
     fold.value = withTiming(folded ? 1 : 0, { duration: 200 });
   }, [folded, fold]);
+  // Unfolded, the title is as tall as it is, whatever was measured: a height of 0 kept from a moment it wasn't laid out would hide it for good.
   const bigStyle = useAnimatedStyle(() => {
     const p = fold.value;
-    if (fullHeight.value < 0) return { opacity: 1 - p };
+    if (p === 0 || fullHeight.value <= 0) return { height: 'auto' as const, marginBottom: -space.md * p, opacity: 1 - p };
     return { height: fullHeight.value * (1 - p), marginBottom: -space.md * p, opacity: 1 - p };
   });
   const rowTitleStyle = useAnimatedStyle(() => ({ opacity: fold.value }));
@@ -294,10 +301,10 @@ export function SongHeader({
       {small ? null : (
         <Animated.View style={[{ overflow: 'hidden' }, bigStyle]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={!!folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
           {/* Measured folded or not: a title that arrives while the header is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. The tile keeps an empty title from measuring 0. */}
-          <View onLayout={(e) => { fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs }}>
-            <OpenSongTile song={song} side={44} />
+          <View onLayout={(e) => { const { height } = e.nativeEvent.layout; if (height > 0) fullHeight.value = height; }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs }}>
+            <OpenSongTile song={song} side={48} />
             <View style={{ flex: 1, gap: space.xxs }}>
-              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(BIG_TITLE), prompt]}>
+              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(size.title), prompt]}>
                 {title}
               </Text>
               {subtitle ? (
@@ -305,6 +312,7 @@ export function SongHeader({
                   {subtitle}
                 </Text>
               ) : null}
+              {facts}
             </View>
             {art ? <OriginalArt artwork={art} side={64} /> : null}
           </View>
@@ -335,9 +343,6 @@ export function SongHeader({
     </View>
   );
 }
-
-/** A song's title at the top of its screen: a step down from `size.display`, since the tile takes some of its row. */
-const BIG_TITLE = 34;
 
 /** The song's tabs: kit's segmented control, larger, with the picked tab in the song's color, as bright as its tile. */
 export function SongTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {

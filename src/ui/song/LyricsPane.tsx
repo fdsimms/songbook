@@ -1,7 +1,7 @@
 import { SongAudio } from '../../../modules/song-audio';
 import { LyricsFont } from '../AppFont';
-import React, { useContext, useEffect, useRef, useState } from 'react';
-import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
+import React, { useContext, useEffect, useState } from 'react';
+import { InputAccessoryView, Keyboard, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { tuningOf } from '../../core/tuning';
 import { capoOf, chordViews, transposeKey, transposeLyrics, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView } from '../../core/chords';
@@ -12,10 +12,10 @@ import { moveUnit, unitAt } from '../../core/lineMove';
 import { editSong, isUntouched } from '../../core/song';
 import { isSung, setSureness, surenessFor } from '../../core/sureness';
 import { type Settings, type Song } from '../../core/types';
-import { lastWord, lineStresses, lineSyllables } from '../../core/words';
+import { lastWord } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
-import { Button, Field, NudgeRow, Segmented } from '../kit';
+import { Button, Stepper } from '../kit';
 import { SongHint } from '../HintNote';
 import { useLyricsDrag } from './ChordDrag';
 import { ChordSheet } from './ChordSheet';
@@ -24,9 +24,11 @@ import { useLineReorder } from './LineReorder';
 import { EditBar } from './EditBar';
 import { Learn } from './Learn';
 import { ChordDiagramCard } from './ChordDiagramCard';
-import { LyricsHistory } from './LyricsHistory';
+import { hasHistory, LyricsHistory } from './LyricsHistory';
 import { LyricsDrafts } from './LyricsDrafts';
-import { LyricsViewButton, LyricsViewPanel, lyricsViewCount } from './LyricsView';
+import { LineCount } from './LineCount';
+import { LyricsPill } from './LyricsPill';
+import { LyricsView, lyricsViewCount, type LyricsViewPage } from './LyricsView';
 import { useLyricsVersions } from './useLyricsVersions';
 import { useCaretKept, useTypedOver } from './useMergedWords';
 import { draftView, fromDraftView } from '../../core/drafts';
@@ -41,21 +43,20 @@ import { SongDetailsContext, SongSummary } from './SongDetails';
 import { FocusWriting } from './FocusWriting';
 import { TokenLyricsInput } from './SectionTokens';
 import { songFontTitle } from '../../core/songSearch';
-import { LyricsFontPicker } from './LyricsFontPicker';
-import { StressDots } from './StressDots';
-import { WorkOnList } from './WorkOn';
-import { WRITE_BUTTON_ROOM, type Writing } from './WriteButton';
-import { lyricSize, radius, size, space, useColors } from '../theme';
+import { QuietBlock, QuietField } from './QuietBlock';
+import { WorkOnBlock } from './WorkOn';
+import { lyricSize, radius, size, space, useColors, useSongLayout } from '../theme';
 
 const EDIT_BAR_ID = 'lyrics-edit-bar';
 import type { Arrived, Change } from '../../state/useSong';
-import { Tips } from '../TermHelp';
 
 /**
- * What the song is played in (`SongSummary`), its lyrics (typed, or read with chords over the words) and notes. While writing,
- * the line being typed shows its syllable count, and Rhymes looks up its last word (src/core/words.ts).
- * While reading, the part of the lyrics that's playing is marked and kept in view (src/core/follow.ts
- * links a [Chorus] heading to the Chorus section on Layers), and a linked heading plays from its section, also while the song is playing.
+ * The song's lyrics, a block for each section with its chords over the words, then what goes with them (Transpose, Notes, To work
+ * on). The row at the top picks a draft and opens View (LyricsView.tsx) and Write, the full-screen page they're written on
+ * (FocusWriting.tsx). They're typed in place too: in a song with none yet, and with Edit in a roomy window, where they sit beside the
+ * tracks. While writing, the line being typed shows its syllable count, and Rhymes looks up its last word (src/core/words.ts).
+ * While reading, the block that's playing is the bright one and kept in view (src/core/follow.ts links a [Chorus] heading to the
+ * Chorus section on Layers), and a linked block plays from its section, also while the song is playing.
  */
 export function LyricsPane({
   song: own,
@@ -69,8 +70,10 @@ export function LyricsPane({
   transport,
   reveal,
   fontAt,
+  onFontShown,
   showClip,
   writing,
+  setWriting,
 }: {
   song: Song;
   change: Change;
@@ -86,14 +89,17 @@ export function LyricsPane({
   transport: Transport;
   /** Scrolls the lyrics so this view is in sight. */
   reveal?: (node: HostInstance) => void;
-  /** Changes each time Lyrics font is picked in Spotlight, which scrolls to it. */
+  /** Set when Lyrics font is picked in Spotlight, which opens View at it; `onFontShown` clears it once it has, so the tab opened again doesn't. */
   fontAt?: number;
+  onFontShown?: () => void;
   /** Opens the Tracks tab on a clip, with the playhead at `at` (a tapped line's Show on Tracks). */
   showClip?: (clipId: string, at: number) => void;
-  /** Focus writing, which the screen's Write button opens. */
-  writing: Writing;
+  /** Whether Focus writing is open. The screen holds it, so turning the phone, which moves this pane, doesn't close it. */
+  writing: boolean;
+  setWriting: (open: boolean) => void;
 }) {
   const c = useColors();
+  const { split, slimBand } = useSongLayout();
   const { songs } = useApp();
   // Everything below shows and edits the open draft's view of the song (src/core/drafts.ts), if one is open.
   const drafted = draftId ? draftView(own, draftId) : null;
@@ -110,8 +116,8 @@ export function LyricsPane({
   // The one word selected in the lyrics while writing, if any (src/core/wordLookup.ts).
   const [picked, setPicked] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
-  // View's panel (LyricsView.tsx): what the lyrics show and the tools beside them.
   const [viewOpen, setViewOpen] = useState(false);
+  const [viewPage, setViewPage] = useState<LyricsViewPage>('main');
   // Set after a section heading goes in, so the caret moves below it; cleared by the next selection change.
   const [forcedSelection, setForcedSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
@@ -119,7 +125,7 @@ export function LyricsPane({
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
   const currentIndex = song.lyrics.slice(0, lineStart).split('\n').length - 1;
   const currentKind = parseLine(currentLine, letteredSections(song.lyrics)).kind;
-  const currentCount = currentKind === 'lyric' ? lineSyllables(currentLine) : 0;
+  const countedLine = currentKind === 'lyric' ? currentLine : '';
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
   // Worked out on the lyrics as they are when the change lands, not as they were rendered.
   const place = (insert: (lyrics: string, at: number) => { lyrics: string; cursor: number }) => {
@@ -134,15 +140,12 @@ export function LyricsPane({
   };
   const moveCaret = (at: number) => {
     setCursor(at);
-    if (mode === 'edit' || writing.open) setForcedSelection({ start: at, end: at });
+    if (mode === 'edit' || writing) setForcedSelection({ start: at, end: at });
   };
-  // Learn hides the words, so there's nothing to write on there.
-  const { open: writingOpen, setOffered } = writing;
-  useEffect(() => setOffered(mode !== 'learn'), [mode, setOffered]);
   // Focus writing starts where the caret was left here, or at the end.
   useEffect(() => {
-    if (writingOpen) moveCaret(Math.min(cursor, song.lyrics.length));
-  }, [writingOpen]);
+    if (writing) moveCaret(Math.min(cursor, song.lyrics.length));
+  }, [writing]);
   useCaretKept(arrived, (s) => (drafted && draftId ? draftView(s, draftId) : s)?.lyrics ?? null, cursor, moveCaret);
   const lyricsTyped = useTypedOver(song.lyrics);
   const notesTyped = useTypedOver(song.notes);
@@ -184,7 +187,6 @@ export function LyricsPane({
   const views = chordViews(song);
   const view = usableView(settings.chordView, song);
   const hasChords = lyricsHaveChords(song.lyrics);
-  const fontRow = useRef<HostInstance>(null);
   // A line or a section lifted by touch and hold moves where it is dropped: one undo step, worked out on the lyrics as they are by then.
   const reorder = useLineReorder({
     lyrics: song.lyrics,
@@ -199,22 +201,33 @@ export function LyricsPane({
         { now: true },
       ),
   });
+  const openView = (page: LyricsViewPage) => {
+    // A sheet comes up under the keyboard; a roomy window's panel leaves the cursor where it is.
+    if (!split) Keyboard.dismiss();
+    setViewPage(page);
+    setViewOpen(true);
+  };
   useEffect(() => {
     if (!fontAt) return;
-    // After the tab has drawn, as Song does for the to-work-on list.
-    const t = setTimeout(() => fontRow.current && reveal?.(fontRow.current), 100);
-    return () => clearTimeout(t);
+    openView('font');
+    onFontShown?.();
   }, [fontAt]);
+  // What they open is on the page, which a phone's sheet covers.
+  const uncover = (opened: boolean) => {
+    if (opened && !split) setViewOpen(false);
+  };
+  const written = !!song.lyrics.trim();
+  const reading = mode === 'read' && written;
+  const playing = transport.mode === 'playing' && !transport.playingTakeId && !transport.clicking;
 
   return (
-    <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-      <View style={{ gap: space.sm }}>
-        <SongHint tab="lyrics" song={song} />
-        <SongAlbums songId={song.id} disabled={transport.busy} />
-        <SongSummary song={song} bare={starting} />
-      </View>
+    <View style={{ gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+      <SongHint tab="lyrics" song={song} />
+      <SongAlbums songId={song.id} disabled={transport.busy} />
+      {/* Under the song's title otherwise, which these two layouts have no room for. */}
+      {split || slimBand ? <SongSummary song={song} /> : null}
 
-      <View style={{ gap: space.md }}>
+      <View style={{ gap: space.smd }}>
         <LyricsDrafts
           song={own}
           change={ownChange}
@@ -226,46 +239,27 @@ export function LyricsPane({
             if (id && mode === 'learn') setMode('read');
           }}
           beside={
-            <>
-              <Segmented
-                compact
-                options={[
-                  { value: 'edit', label: 'Edit' },
-                  { value: 'read', label: 'Read' },
-                  ...(drafted ? [] : [{ value: 'learn' as const, label: 'Learn' }]),
-                ]}
-                value={mode}
-                onChange={setMode}
-              />
-              {mode !== 'learn' ? (
-                <LyricsViewButton
-                  count={lyricsViewCount({ mode, settings, rhymes: rhymeWord !== null, scraps: scrapsOpen, marks: !!song.lyrics.trim() })}
+            mode === 'learn' ? (
+              <LyricsPill main title="Done" icon="checkmark" fallback="✓" hint="Shows the lyrics again" onPress={() => setMode('read')} />
+            ) : (
+              <>
+                <LyricsPill
+                  title="View"
+                  menu
                   open={viewOpen}
-                  onPress={() => setViewOpen(!viewOpen)}
+                  count={lyricsViewCount({ marks: reading, settings, rhymes: rhymeWord !== null, scraps: scrapsOpen })}
+                  onPress={() => (viewOpen ? setViewOpen(false) : openView('main'))}
                 />
-              ) : null}
-            </>
+                {split && mode === 'read' ? <LyricsPill title="Edit" hint="Types in the lyrics here, beside the tracks" onPress={() => setMode('edit')} /> : null}
+                {mode === 'edit' && written ? (
+                  <LyricsPill main title="Done" icon="checkmark" fallback="✓" hint="Shows the lyrics with their chords over the words" onPress={() => setMode('read')} />
+                ) : (
+                  <LyricsPill main title="Write" icon="pencil" fallback="✎" hint="Opens the lyrics full screen" onPress={() => setWriting(true)} />
+                )}
+              </>
+            )
           }
         />
-        {mode !== 'learn' && viewOpen ? (
-          <LyricsViewPanel
-            mode={mode}
-            settings={settings}
-            updateSettings={updateSettings}
-            marks={!!song.lyrics.trim()}
-            views={song.lyrics.trim() && hasChords ? views : []}
-            view={view}
-            keyControl={
-              mode === 'read' && hasChords && !drafted ? (
-                <KeySwipe song={song} onPreview={setSwiped} onCommit={(by) => change((s) => transposeSong(s, by, new Date()), { now: true })} />
-              ) : undefined
-            }
-            rhymes={rhymeWord !== null}
-            onRhymes={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? (picked ?? lastWord(currentLine)) : '') : null)}
-            scraps={scrapsOpen}
-            onScraps={() => setScrapsOpen(!scrapsOpen)}
-          />
-        ) : null}
         {mode === 'edit' ? (
           <>
             <LyricsFont>
@@ -308,20 +302,7 @@ export function LyricsPane({
             </LyricsFont>
             {starting ? <Button title="Add key, tempo and more" kind="ghost" onPress={() => openDetails?.()} style={{ alignSelf: 'flex-start' }} /> : null}
             {barOnKeyboard ? <InputAccessoryView nativeID={EDIT_BAR_ID}>{editBar}</InputAccessoryView> : editBar}
-            {currentKind === 'lyric' ? (
-              <View>
-                <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-                  This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
-                </Text>
-                {currentCount > 0 ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs }}>
-                    <Text style={{ color: c.inkSoft, fontSize: size.small }}>Stress:</Text>
-                    <StressDots stresses={lineStresses(currentLine)} />
-                  </View>
-                ) : null}
-                {currentCount > 0 ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Filled is stressed, empty is unstressed.</Text> : null}
-              </View>
-            ) : null}
+            <LineCount line={countedLine} explain />
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
             {scrapsOpen ? (
               <ScrapsPanel
@@ -388,61 +369,93 @@ export function LyricsPane({
                 at: transport.mode !== 'stopped' && !transport.playingTakeId && !transport.clicking ? transport.position : null,
                 sections: song.sections,
                 // Also while the song plays: playSong stops first, so a tap jumps. Not over a recording, a take or the click.
-                canPlay: transport.mode === 'stopped' || (transport.mode === 'playing' && !transport.playingTakeId && !transport.clicking),
-                onPlay: (section) => void transport.playSong(section.start),
+                canPlay: transport.mode === 'stopped' || playing,
+                // Lifting a block by its Play button isn't a tap on it.
+                onPlay: (section) => void (reorder.justDropped() || transport.playSong(section.start)),
+                onStop: playing ? () => void transport.stop() : null,
                 reveal,
               }}
             />
             {orphans.length > 0 ? <OrphanVersions orphans={orphans} song={song} change={change} attachTo={versionsOf} /> : null}
-            {song.lyrics.trim() ? (
-              <Tips
-                title="What you can tap"
-                text={[
-                  'Tap a line to keep other versions of it.',
-                  settings.rhymeScheme ? 'Tap a rhyme letter to change what it rhymes with.' : '',
-                  hasChords ? 'Tap a chord to see how to play it.' : '',
-                  blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? 'Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              />
-            ) : null}
-            {hasChords && !drafted ? (
-              <View style={{ marginTop: space.sm }}>
-              <NudgeRow
-                label="Transpose"
-                value={song.key.trim() ? `Key of ${song.key.trim()}` : 'Chords'}
-                buttons={[-1, 1].map((by) => ({
-                  title: by < 0 ? 'Half step down' : 'Half step up',
-                  label: by < 0 ? 'Move the chords down a half step' : 'Move the chords up a half step',
-                  // The other versions of lines and what's been learned go with the chords (`transposeSong`).
-                  onPress: () => change((s) => transposeSong(s, by, new Date()), { now: true }),
-                }))}
-              />
-              </View>
-            ) : null}
           </>
         )}
-        {drafted ? null : <LyricsHistory song={own} versions={versions} />}
-        {versions.sheet}
-        <View ref={fontRow} collapsable={false}>
-          <LyricsFontPicker title={songFontTitle(song)} value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
-        </View>
       </View>
 
-      <Field
-        label="Notes"
-        optional
-        value={song.notes}
-        onChangeText={(typed) => change((s) => editSong(s, { notes: notesTyped(typed, s.notes).text }, new Date()))}
-        multiline
-        placeholder="e.g. Try the chorus a step higher"
+      <View style={{ gap: space.xsm }}>
+        {reading && hasChords && !drafted ? (
+          <QuietBlock title="Transpose" beside={<KeySwipe song={song} onPreview={setSwiped} onCommit={(by) => change((s) => transposeSong(s, by, new Date()), { now: true })} />}>
+            <Stepper
+              buttons={[-1, 1].map((by) => ({
+                title: by < 0 ? 'Half step down' : 'Half step up',
+                label: by < 0 ? 'Move the chords down a half step' : 'Move the chords up a half step',
+                // The other versions of lines and what's been learned go with the chords (`transposeSong`).
+                onPress: () => change((s) => transposeSong(s, by, new Date()), { now: true }),
+              }))}
+            />
+          </QuietBlock>
+        ) : null}
+        <QuietField
+          title="Notes"
+          label="Write a note"
+          value={song.notes}
+          onChangeText={(typed) => change((s) => editSong(s, { notes: notesTyped(typed, s.notes).text }, new Date()))}
+          multiline
+          placeholder="e.g. Try the chorus a step higher"
+        />
+        <WorkOnBlock song={song} change={change} />
+      </View>
+
+      <LyricsView
+        open={viewOpen}
+        onClose={() => setViewOpen(false)}
+        page={viewPage}
+        onPage={setViewPage}
+        settings={settings}
+        updateSettings={updateSettings}
+        marks={reading}
+        views={hasChords ? views : []}
+        view={view}
+        rhymes={rhymeWord !== null}
+        onRhymes={() => {
+          setRhymeWord(rhymeWord === null ? (mode === 'edit' ? (picked ?? lastWord(currentLine)) : '') : null);
+          uncover(rhymeWord === null);
+        }}
+        scraps={scrapsOpen}
+        onScraps={() => {
+          setScrapsOpen(!scrapsOpen);
+          uncover(!scrapsOpen);
+        }}
+        onLearn={
+          drafted || !written
+            ? null
+            : () => {
+                setMode('learn');
+                setViewOpen(false);
+              }
+        }
+        history={!drafted && hasHistory(own, versions) ? <LyricsHistory song={own} versions={versions} /> : null}
+        font={{ title: songFontTitle(song), value: song.lyricsFont, onChange: (lyricsFont) => edit({ lyricsFont }) }}
+        taps={
+          reading
+            ? [
+                'Tap a line to keep other versions of it.',
+                settings.rhymeScheme ? 'Tap a rhyme letter to change what it rhymes with.' : '',
+                hasChords ? 'Tap a chord to see how to play it.' : '',
+                blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? 'Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.' : '',
+              ].filter(Boolean)
+            : []
+        }
+        over={viewOpen ? versions.sheet : null}
       />
-      <WorkOnList song={song} change={change} />
+      {viewOpen ? null : versions.sheet}
       {mode === 'learn' ? null : (
         <FocusWriting
-          open={writing.open}
-          onClose={() => writing.setOpen(false)}
+          open={writing}
+          onClose={() => {
+            setWriting(false);
+            // Back to reading what was written. A roomy window goes back to what it was opened from, Edit included.
+            if (!split && written) setMode('read');
+          }}
           song={song}
           change={change}
           transport={transport}
@@ -457,14 +470,12 @@ export function LyricsPane({
           }}
           selection={forcedSelection}
           cursor={cursor}
-          syllables={currentCount}
+          line={countedLine}
           editBar={editBar}
           barOnKeyboard={barOnKeyboard}
           placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
         />
       )}
-      {/* The Write button floats over the end of the page. */}
-      <View style={{ height: mode === 'learn' ? 0 : WRITE_BUTTON_ROOM }} />
     </View>
   );
 }

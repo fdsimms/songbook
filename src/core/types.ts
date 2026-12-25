@@ -866,7 +866,7 @@ export interface Song {
   rhymeOverrides?: RhymeOverride[];
   /** How sure the writer is of each marked line (src/core/sureness.ts). Absent is none. */
   sureness?: LineSureness[];
-  /** The font this song's lyrics are in, picked in Song details (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
+  /** The font this song's lyrics are in, picked in the Lyrics tab's View (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
   lyricsFont?: FontId;
   /** How fast the performance view scrolls this song (src/core/perform.ts `setScrollSpeed`); 0 is off. Not here until it's set. */
   scrollSpeed?: number;
@@ -1077,7 +1077,7 @@ export interface Settings {
   stresses: boolean;
   /** Show each line's letter in the rhyme scheme (src/core/rhymeScheme.ts). */
   rhymeScheme: boolean;
-  /** Show the strip of chords to drag onto a word under the lyrics in Read (src/ui/song/ChordDrag.tsx). */
+  /** Show the strip of chords to drag onto a word under the lyrics (src/ui/song/ChordDrag.tsx). */
   chordTray: boolean;
   /** In Focus writing, fade every line but the one being written (src/core/focus.ts). */
   focusSpotlight: boolean;

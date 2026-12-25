@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { givesWay, moveUnit, slotFor, unitAt } from '../../src/core/lineMove';
+import { lineUnder, moveUnit, roomFor, slotFor, unitAt } from '../../src/core/lineMove';
 
 const SONG = ['[Verse 1]', 'one', 'two', '', '[Chorus]', 'three', 'four', '', '[Verse 2]', 'five'].join('\n');
 
@@ -38,6 +38,11 @@ describe('moving a line', () => {
     expect(moveUnit(SONG, { from: 1, count: 1 }, slotFor(SONG, { from: 1, count: 1 }, null, true)).split('\n').pop()).toBe('one');
   });
 
+  it('goes in before the blank line that ends a section, put in front of the next heading', () => {
+    const slot = slotFor(SONG, { from: 1, count: 1 }, 8, false);
+    expect(moveUnit(SONG, { from: 1, count: 1 }, slot).split('\n').slice(2)).toEqual(['', '[Chorus]', 'three', 'four', 'one', '', '[Verse 2]', 'five']);
+  });
+
   it('stays where it is when dropped on itself', () => {
     const slot = slotFor(SONG, { from: 2, count: 1 }, 2, true);
     expect(moveUnit(SONG, { from: 2, count: 1 }, slot)).toBe(SONG);
@@ -65,16 +70,52 @@ describe('moving a section', () => {
   });
 });
 
-describe('givesWay', () => {
-  it('moves the lines the unit passes over, and no others', () => {
+describe('lineUnder', () => {
+  // Two lines, then a gap (a section's end and the next one's heading), then a third.
+  const boxes = new Map([[1, { y: 100, h: 20 }], [2, { y: 120, h: 20 }], [5, { y: 180, h: 20 }]]);
+  it('is the line the finger is on, and which half', () => {
+    expect(lineUnder(boxes, 104)).toEqual({ line: 1, after: false });
+    expect(lineUnder(boxes, 136)).toEqual({ line: 2, after: true });
+  });
+  it('is the nearer line in a gap', () => {
+    expect(lineUnder(boxes, 145)).toEqual({ line: 2, after: true });
+    expect(lineUnder(boxes, 175)).toEqual({ line: 5, after: false });
+  });
+  it('is none above the first or below the last', () => {
+    expect(lineUnder(boxes, 90)).toBeNull();
+    expect(lineUnder(boxes, 210)).toBeNull();
+    expect(lineUnder(new Map(), 100)).toBeNull();
+  });
+});
+
+describe('roomFor', () => {
+  // The blank lines between sections (3 and 7) aren't drawn.
+  const shown = [0, 1, 2, 4, 5, 6, 8, 9];
+  const total = SONG.split('\n').length;
+
+  it('is after the line above the slot', () => {
     const unit = { from: 1, count: 1 };
-    // Held over the slot in front of "four" (rest index 4 of: [Verse 1], two, '', [Chorus], three, four, ...).
-    expect(givesWay(10, unit, 5, 2)).toBe('up');
-    expect(givesWay(10, unit, 5, 5)).toBe('up');
-    expect(givesWay(10, unit, 5, 6)).toBe(null);
-    expect(givesWay(10, unit, 5, 0)).toBe(null);
-    expect(givesWay(10, { from: 6, count: 1 }, 1, 1)).toBe('down');
-    expect(givesWay(10, { from: 6, count: 1 }, 1, 0)).toBe(null);
-    expect(givesWay(10, unit, 5, 1)).toBeNull();
+    expect(roomFor(total, unit, slotFor(SONG, unit, 5, true), shown)).toEqual({ line: 5, side: 'after' });
+    // In front of a heading is the end of the section above it.
+    expect(roomFor(total, unit, slotFor(SONG, unit, 4, false), shown)).toEqual({ line: 2, side: 'after' });
+  });
+
+  it('is where the unit came from while it is held there', () => {
+    expect(roomFor(total, { from: 2, count: 1 }, 2, shown)).toEqual({ line: 1, side: 'after' });
+    expect(roomFor(total, { from: 0, count: 4 }, 0, [0, 4, 8])).toEqual({ line: 4, side: 'before' });
+  });
+
+  it('is before the first line at the very top', () => {
+    expect(roomFor(total, { from: 5, count: 1 }, 0, shown)).toEqual({ line: 0, side: 'before' });
+  });
+
+  it('goes by the sections when one of them is carried', () => {
+    const unit = unitAt(SONG, 0)!;
+    expect(roomFor(total, unit, slotFor(SONG, unit, null, true), [0, 4, 8])).toEqual({ line: 8, side: 'after' });
+    expect(roomFor(total, unit, slotFor(SONG, unit, 6, true), [0, 4, 8])).toEqual({ line: 4, side: 'after' });
+  });
+
+  it('is nowhere with nothing else shown', () => {
+    expect(roomFor(1, { from: 0, count: 1 }, 0, [0])).toBeNull();
   });
 });

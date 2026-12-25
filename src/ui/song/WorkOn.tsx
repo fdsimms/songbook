@@ -6,15 +6,16 @@ import { relativeDay } from '../../core/dates';
 import type { Song, WorkItem } from '../../core/types';
 import { addWorkItem, fixedWorkItems, openWorkItems, removeWorkItem, setWorkItemFixed } from '../../core/workOn';
 import type { Change } from '../../state/useSong';
-import { Button, Field, IconButton, Label } from '../kit';
+import { Button, Field, IconButton } from '../kit';
+import { QuietField } from './QuietBlock';
 import { dim, size, space, useColors, useContentMax } from '../theme';
 import { SheetModal } from '../SheetModal';
 import { SheetHeader } from '../SheetHeader';
 
 /**
- * The song's "To work on" list (src/core/workOn.ts). `WorkOnList` is the whole of it, for adding,
- * checking off and taking out: in Lyrics, and in the performance view's sheet (`WorkOnSheet`),
- * whose button says how many are left (PerformBar.tsx).
+ * The song's "To work on" list (src/core/workOn.ts), for adding, checking off and taking out: a block under the
+ * lyrics (`WorkOnBlock`), and the performance view's sheet (`WorkOnSheet`), whose button says how many are
+ * left (PerformBar.tsx).
  */
 
 function Item({ item, change }: { item: WorkItem; change: Change }) {
@@ -39,34 +40,24 @@ function Item({ item, change }: { item: WorkItem; change: Change }) {
   );
 }
 
-/** `heading` false where something above already says "To work on" (the performance view's sheet). */
-export function WorkOnList({ song, change, heading = true, autoFocus }: { song: Song; change: Change; heading?: boolean; autoFocus?: boolean }) {
+/** What's being typed to add to the list, and adding it. */
+function useAdding(change: Change) {
   const [draft, setDraft] = useState('');
-  const [showFixed, setShowFixed] = useState(false);
-  const open = openWorkItems(song);
-  const fixed = fixedWorkItems(song);
   const add = () => {
     if (!draft.trim()) return;
     change((s) => addWorkItem(s, draft, new Date()), { now: true });
     setDraft('');
   };
+  return { draft, add, box: { value: draft, onChangeText: setDraft, onSubmitEditing: add, returnKeyType: 'done', placeholder: 'e.g. Rushed the second chorus' } as const };
+}
+
+/** What's on the list, then what's been fixed, behind a button. */
+function Items({ song, change }: { song: Song; change: Change }) {
+  const [showFixed, setShowFixed] = useState(false);
+  const fixed = fixedWorkItems(song);
   return (
-    <View style={{ gap: space.sm }}>
-      {heading ? <Label>To work on</Label> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
-        <Field
-          label="Add something to work on"
-          style={{ flex: 1 }}
-          value={draft}
-          onChangeText={setDraft}
-          onSubmitEditing={add}
-          returnKeyType="done"
-          autoFocus={autoFocus}
-          placeholder="e.g. Rushed the second chorus"
-        />
-        <Button title="Add" disabled={!draft.trim()} onPress={add} />
-      </View>
-      {open.map((item) => (
+    <>
+      {openWorkItems(song).map((item) => (
         <Item key={item.id} item={item} change={change} />
       ))}
       {fixed.length > 0 ? (
@@ -80,7 +71,17 @@ export function WorkOnList({ song, change, heading = true, autoFocus }: { song: 
         </View>
       ) : null}
       {showFixed ? fixed.map((item) => <Item key={item.id} item={item} change={change} />) : null}
-    </View>
+    </>
+  );
+}
+
+/** The list at the end of the Lyrics tab: typed under its name, and added with Return or the +. */
+export function WorkOnBlock({ song, change }: { song: Song; change: Change }) {
+  const { draft, add, box } = useAdding(change);
+  return (
+    <QuietField title="To work on" label="Add something to work on" onAdd={draft.trim() ? add : undefined} {...box}>
+      {(song.workOn ?? []).length > 0 ? <Items song={song} change={change} /> : null}
+    </QuietField>
   );
 }
 
@@ -89,15 +90,20 @@ export function WorkOnSheet({ open, onClose, song, change }: { open: boolean; on
   const c = useColors();
   const contentWidth = useContentMax(COLUMN.list);
   const insets = useSafeAreaInsets();
+  const { draft, add, box } = useAdding(change);
   return (
     <SheetModal visible={open} onClose={onClose}>
       <SheetHeader title="To work on" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.sm, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
-        <WorkOnList song={song} change={change} heading={false} autoFocus />
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+          <Field label="Add something to work on" style={{ flex: 1 }} autoFocus {...box} />
+          <Button title="Add" disabled={!draft.trim()} onPress={add} />
+        </View>
+        <Items song={song} change={change} />
       </ScrollView>
     </SheetModal>
   );

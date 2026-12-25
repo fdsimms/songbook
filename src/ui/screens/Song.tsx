@@ -30,7 +30,6 @@ import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
 import { ChordDragProvider, ChordDrawer, DragScrollView } from '../song/ChordDrag';
 import { LyricsPane } from '../song/LyricsPane';
-import { WriteButton, useWriting } from '../song/WriteButton';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
 import { TakesPane } from '../song/TakesPane';
@@ -49,7 +48,7 @@ import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
 import type { SheetTarget, SongTarget } from '../../core/songSearch';
 import { useSaidRecording } from '../song/useSaidRecording';
-import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from '../song/SongDetails';
+import { SongDetailsContext, SongDetailsSheet, SongSummary, type DetailsAt } from '../song/SongDetails';
 import { useShareSong } from '../song/ShareSong';
 import { songToastLift } from '../Toast';
 
@@ -125,7 +124,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   };
   // The to-work-on list is at the end of the Lyrics tab, once it has drawn.
   useEffect(() => {
-    // The lyrics font row brings itself into view (`fontAt`).
+    // The lyrics font is in View, which the pane opens itself (`fontAt`).
     if (focus?.target.tab !== 'lyrics' || focus.target.at === 'font') return;
     const end = focus.target.at === 'workOn';
     const t = setTimeout(() => (end ? lyricsScroll.current?.scrollToEnd({ animated: true }) : lyricsScroll.current?.scrollTo({ y: 0, animated: true })), 100);
@@ -145,7 +144,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
-  const writing = useWriting();
+  const [writing, setWriting] = useState(false);
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
   const reveal = useCallback((node: HostInstance) => {
@@ -255,7 +254,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   ) : null;
   // Folded on the Tracks tab on a phone, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <SongHeader song={song} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) && settings.appleMusic ? song.original?.artwork : undefined} actions={actions} lockBack={locked}>
+    <SongHeader song={song} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} facts={song ? <SongSummary song={song} /> : undefined} art={song && isCover(song) && settings.appleMusic ? song.original?.artwork : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </SongHeader>
   );
@@ -310,7 +309,6 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
 
   const lyrics = (
     <ChordDragProvider change={change}>
-    <View style={{ flex: 1 }}>
     <DragScrollView
       ref={lyricsScroll}
       contentInsetAdjustmentBehavior="automatic"
@@ -326,12 +324,12 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             transport.setPosition(at);
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });
           }}
+          onFontShown={() => setFocus(null)}
           writing={writing}
+          setWriting={setWriting}
         />
       </View>
     </DragScrollView>
-    <WriteButton writing={writing} />
-    </View>
     <ChordDrawer song={song} shown={settings.chordTray} />
     </ChordDragProvider>
   );
