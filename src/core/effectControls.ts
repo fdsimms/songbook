@@ -84,6 +84,8 @@ export interface CardKnob<T> {
   typed?: 'percent' | 'db' | 'seconds' | 'ms' | 'loudness';
   /** The line over the song that can set it instead (src/core/lines.ts). */
   line?: EffectLineKind;
+  /** It has nothing to change for now (Swing on a grid that can't swing), so it's greyed and doesn't turn. */
+  off?: boolean;
   set(v: number): T;
   /** Two quick taps: what the effect starts at. */
   reset(): T;

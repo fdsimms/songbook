@@ -82,6 +82,17 @@ export function HeldScrollView({ flag, enabled = true, ref, ...props }: Omit<Scr
   return <ScrollView ref={ref} {...props} scrollEnabled={enabled && !held} />;
 }
 
+/** A scroll view on its own round knobs or sliders, which hold it still while they're turned. */
+export function KnobScrollView(props: Omit<ScrollViewProps, 'scrollEnabled'>) {
+  const flag = useHoldFlag();
+  const holds = useMemo<ScrollHolds>(() => ({ down: (h) => flag.set(h), across: () => undefined }), [flag]);
+  return (
+    <ScrollHoldContext.Provider value={holds}>
+      <HeldScrollView flag={flag} {...props} />
+    </ScrollHoldContext.Provider>
+  );
+}
+
 /** `HeldScrollView` whose `onScroll` is an `Animated.event`, so what moves with it is moved in the same frame (the bar numbers over the piano roll). */
 export function HeldAnimatedScrollView({ flag, ref, ...props }: Omit<React.ComponentProps<typeof Animated.ScrollView>, 'scrollEnabled' | 'ref'> & { flag: HoldFlag; ref?: React.Ref<ScrollViewInstance> }) {
   const held = useSyncExternalStore(flag.subscribe, flag.get);

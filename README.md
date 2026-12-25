@@ -162,10 +162,16 @@ synth.
   with the song's chords over the bars. A phone opens a step grid: a row for each
   note of the song's key and a square for each sixteenth note, tapped on and off, with arrows for the
   octave and Longer notes to tap where a note starts, then where it ends. A wide window opens a piano roll: tap to add a note, drag
-  to move it, drag its right end to change its length, with a snap to the beat, a loudness for the note picked
-  (in a wide window, a bar for every note's loudness too), and copy, octave and remove. Select picks several notes, tapped
-  one by one or with a box drawn around them (hold an empty spot, then drag; a mouse just drags), to move, turn up or down, shift an
-  octave, put on the beat, duplicate or delete together, or to copy and paste at another bar, on another Keys track or in another song. A switch at the top changes between the two. A tapped note is heard at once.
+  to move it, drag its right end to change its length, with a snap to the beat, and octave and remove for the note picked.
+  A bar under each note is its loudness: drag one up or down, or drag across them to draw a line (a small phone has a knob for the
+  picked note instead). Select picks several notes, tapped
+  one by one, with a box drawn around them (hold an empty spot, then drag; a mouse just drags) or a whole bar at a time by dragging
+  along the bar numbers, to move, turn up or down, shift an
+  octave, duplicate or delete together, or to copy and paste at another bar, on another Keys track or in another song.
+  Pinch the piano roll sideways for more or fewer bars, and up and down for taller or shorter rows; a wide window has buttons for both,
+  and a keyboard Command with + or - (and Shift for the rows). Show notes from, in its menu, draws another Keys track's notes pale behind
+  yours, in that track's color. Move notes onto the grid moves the picked notes, or every note, toward the beat by the Strength you turn,
+  with Swing and their ends too if you like, while the song plays, and Done is one Undo. A switch at the top changes between the step grid and the piano roll. A tapped note is heard at once.
   Play, the switch's third choice, is a keyboard to play the track live, in its sound and through its
   effects, while the song plays or not; Play the keys on the track opens it too. It fits as many keys as the window is wide (three octaves or more on a phone turned
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,

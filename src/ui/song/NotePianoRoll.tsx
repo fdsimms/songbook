@@ -2,20 +2,24 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Animated, PanResponder, Platform, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { barSeconds } from '../../core/drums';
 import { edgeScrollStep } from '../../core/edgeScroll';
+import { nearestNotes } from '../../core/ghostNotes';
 import { barIndexAt, barOneOf } from '../../core/grid';
-import { applyDrag, draggedNotes, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollBars, rollGeometry, rollPps, rollScrollY, snapTime, type Drag, type RollGeometry } from '../../core/noteEntry';
+import { applyDrag, draggedNotes, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollScrollY, type Drag, type RollGeometry } from '../../core/noteEntry';
 import { boxRect, withBoxed, type Box } from '../../core/notePicking';
-import { clampVelocity } from '../../core/noteTrack';
-import { barStrip, LOUDNESS_W, loudnessAt, loudnessBarAt, loudnessBars, noteOpacity } from '../../core/noteView';
-import { gridLines } from '../../core/timeline';
+import { middlePitch, noteOpacity } from '../../core/noteView';
+import { barsShown, rollLines, zoomedPps, zoomedRow } from '../../core/noteZoom';
 import type { Note, Song } from '../../core/types';
+import { useRollLook } from '../../state/rollView';
 import { useTextScale } from '../AppFont';
 import { pressDim, pressPosition, tap } from '../kit';
 import { pointerOnly } from '../pointer';
-import { radius, selectionWash, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, selectionWash, size, space, stroke, useColors, weight } from '../theme';
+import { GhostFinders, Ghosts, OldPlaces, useGhosts, useLostGhosts } from './GhostNotes';
+import { LoudnessRow } from './LoudnessRow';
+import { RollStrip } from './RollStrip';
 import { HeldAnimatedScrollView, HeldScrollView, useHoldFlag } from './ScrollHold';
-import { useSongAccent } from './TrackAccent';
-import { turnedWith, type NoteEntry } from './useNoteEntry';
+import type { NoteEntry } from './useNoteEntry';
+import { useRollZoom } from './useRollZoom';
 
 /**
  * The piano roll (src/core/noteEntry.ts): a keyboard down the left and the notes as bars across it in the track's
@@ -33,6 +37,10 @@ import { turnedWith, type NoteEntry } from './useNoteEntry';
  * still first; a mouse needs no hold, since its wheel scrolls. Otherwise a touch on empty space is the Pressable's tap, or
  * scrolls. What doesn't change as the song plays
  * (the rows, the bar lines, the notes) is drawn apart from what does, so the playhead is all that's drawn again.
+ *
+ * The bar numbers are RollStrip.tsx, the loudness LoudnessRow.tsx, the pinch and the zoom buttons useRollZoom.ts, and another
+ * track's notes behind these GhostNotes.tsx. While notes are being moved onto the grid (useGridMove.ts) the roll only shows
+ * them and scrolls.
  */
 
 /** Where the playhead sits from the left edge of the roll when it is brought back into view. */
@@ -54,24 +62,26 @@ const REST_MS = 400;
 const LOUDNESS_WIDTH = 4.8;
 /** A bar at the left edge with less of it than this in view isn't one the roll is on. */
 const BAR_END = 0.25;
-/** The strip of bar numbers over the roll, and the loudness row under it. */
-const STRIP_H = 22;
-const LOUDNESS_H = 52;
-/** A note narrower than this has no room for its name. */
+/** A note narrower than this has no room for its name, and one narrower than this none for the grip at its end. */
 const NAMED_FROM = 28;
-/** About how wide a letter of the strip is, as a share of its text's size. */
-const LETTER = 0.64;
+const GRIP_FROM = 12;
+/** A row shorter than this has no room for a name or a grip either, and the keyboard says only where each C is. */
+const NAMED_ROW = 13;
 /** The web preview has no native driver. */
 const NATIVE = Platform.OS !== 'web';
 
-export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: NoteEntry; rowH: number; /** The keyboard's width. */ keysW: number; /** Whether each note's loudness has a row under the roll. */ loudness: boolean }) {
+export function NotePianoRoll({ entry: e, rowH: opensAt, keysW, loudness }: { entry: NoteEntry; /** How tall a row is before any zoom. */ rowH: number; /** The keyboard's width. */ keysW: number; /** How tall the row with each note's loudness is, 0 for none. */ loudness: number }) {
   const c = useColors();
   const scale = useTextScale();
   const { gridSong: song, notes, snap, mode, running, color, transport } = e;
   const position = transport.position;
   const [view, setView] = useState({ w: 0, h: 0 });
-  const pps = rollPps(song, view.w);
-  const g = useMemo(() => rollGeometry(notes, pps, rowH), [notes, pps, rowH]);
+  const { zoom } = useRollLook();
+  const pps = zoomedPps(song, view.w, e.bars, zoom.across);
+  const rowH = zoomedRow(opensAt, zoom.tall);
+  const ghosts = useGhosts(e.song, e.track.id);
+  // Rows for another track's notes as well, so all of them can be scrolled to.
+  const g = useMemo(() => rollGeometry(ghosts.length > 0 ? [...notes, ...ghosts.flatMap((t) => t.notes)] : notes, pps, rowH), [notes, ghosts, pps, rowH]);
   const bar = barSeconds(song);
   const width = Math.max(view.w, (barOneOf(song) + e.bars * bar) * pps);
   const height = g.rows * rowH;
@@ -89,6 +99,8 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
   const across = useRef<ScrollViewInstance>(null);
   const down = useRef<ScrollViewInstance>(null);
   const scrolled = useRef({ x: 0, y: 0 });
+  // Whether it has been scrolled to where it opens, which waits for its size.
+  const opened = useRef(false);
   const scrollX = useRef(new Animated.Value(0)).current;
   const shift = useMemo(() => ({ transform: [{ translateX: scrollX.interpolate({ inputRange: [0, 1], outputRange: [0, -1] }) }] }), [scrollX]);
   // Which screenful it's scrolled to: only the notes on it and either side of it are drawn.
@@ -104,6 +116,7 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
   const [boxed, setBoxed] = useState<readonly string[] | null>(null);
   // When a touch the roll took last ended. The web sends a click after the mouse is let go, and that tap on empty space must not add a note under a note that was just picked or dragged.
   const tookAt = useRef(0);
+  const dropHeld = useRef(() => {});
   const responder = useMemo(() => {
     const letGo = () => {
       const h = held.current;
@@ -153,12 +166,24 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
       h.scroll = setInterval(() => scrollAtEdge(h), EDGE_MS);
       grow(h);
     };
+    /** Puts back what a first finger had started, since two are a pinch (useRollZoom.ts). */
+    const drop = () => {
+      const h = held.current;
+      if (h?.kind !== 'box' && h) latest.current.entry.setPicked(h.before);
+      letGo();
+    };
+    dropHeld.current = drop;
     return PanResponder.create({
       // A touch that starts on a note is the roll's, and in Select one on empty space; anything else is the Pressable's tap or scrolls.
       onStartShouldSetPanResponderCapture: (ev) => {
         const { entry: now, g: geo } = latest.current;
+        // Taken, a second finger is never the end of a tap for the Pressable.
+        if (ev.nativeEvent.touches.length > 1) {
+          drop();
+          return true;
+        }
         // Erase takes no drags: a tap on a note is the Pressable's.
-        if (now.mode === 'erase') return false;
+        if (now.mode === 'erase' || now.gridMove.open) return false;
         const { locationX: x, locationY: y } = ev.nativeEvent;
         const hit = hitTest(now.notes, geo, x, y);
         if (hit.kind === 'empty') {
@@ -169,7 +194,7 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
         const was = now.mode === 'select' && now.picked.includes(hit.id);
         const ids = now.mode !== 'select' ? [hit.id] : was ? now.picks.map((n) => n.id) : [...now.picks.map((n) => n.id), hit.id];
         // Several are only ever moved: a length is one note's.
-        held.current = { kind: ids.length > 1 ? 'move' : hit.kind, id: hit.id, ids, was, moved: false };
+        held.current = { kind: ids.length > 1 ? 'move' : hit.kind, id: hit.id, ids, was, before: now.picked, moved: false };
         hold(true);
         return true;
       },
@@ -260,23 +285,57 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
     if (resting.current) clearTimeout(resting.current);
     resting.current = setTimeout(() => {
       const { entry: now, g: geo, viewW } = latest.current;
-      now.setRest({ first: barIndexAt(now.gridSong, scrolled.current.x / geo.pps + barSeconds(now.gridSong) * BAR_END), count: rollBars(viewW) });
+      now.setRest({ first: barIndexAt(now.gridSong, scrolled.current.x / geo.pps + barSeconds(now.gridSong) * BAR_END), count: barsShown(now.gridSong, viewW, geo.pps) });
     }, REST_MS);
   }, []);
+  const { lost, check } = useLostGhosts(ghosts);
+  /** What follows from where the roll is scrolled to: the notes drawn, its loop, and which shown track is out of view. */
+  const settled = useCallback(() => {
+    const { g: geo, viewW, viewH } = latest.current;
+    setScreen(Math.floor(scrolled.current.x / Math.max(1, viewW)));
+    check(geo, { ...scrolled.current, w: viewW, h: viewH });
+    rest();
+  }, [check, rest]);
+  useEffect(() => {
+    if (opened.current) settled();
+  }, [settled, g, view]);
   const onScrollX = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], {
         useNativeDriver: NATIVE,
         listener: (ev: NativeSyntheticEvent<NativeScrollEvent>) => {
           scrolled.current.x = ev.nativeEvent.contentOffset.x;
-          setScreen(Math.floor(scrolled.current.x / Math.max(1, latest.current.viewW)));
-          rest();
+          settled();
         },
       }),
-    [scrollX, rest],
+    [scrollX, settled],
   );
+  /** Scrolls there at once, held to its ends by whoever asks. */
+  const scrollTo = useCallback(
+    ({ x, y }: { x: number; y: number }) => {
+      if (!opened.current) return;
+      if (x !== scrolled.current.x) across.current?.scrollTo({ x, animated: false });
+      if (y !== scrolled.current.y) down.current?.scrollTo({ y, animated: false });
+      scrolled.current = { x, y };
+      settled();
+    },
+    [settled],
+  );
+  const pinching = useRef(false);
+  const zoomed = useRollZoom({
+    song, bars: e.bars, opensAt, g, view, size: { width, height }, left: keysW, playhead: position, scrolled, scrollTo,
+    onPinch: (on) => {
+      pinching.current = on;
+      dropHeld.current();
+      hold(on);
+    },
+  });
+  const { zoomer } = e;
+  useEffect(() => {
+    zoomer.current = zoomed.zoomBy;
+    return () => void (zoomer.current = null);
+  }, [zoomer, zoomed.zoomBy]);
   // It opens on the bar the playhead is in, with that bar's notes in the middle.
-  const opened = useRef(false);
   useEffect(() => {
     if (opened.current || view.w === 0 || view.h === 0) return;
     opened.current = true;
@@ -285,7 +344,7 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
     scrolled.current = to;
     across.current?.scrollTo({ x: to.x, animated: false });
     down.current?.scrollTo({ y: to.y, animated: false });
-    rest();
+    settled();
     // Once, when its size is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
@@ -295,25 +354,31 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
     if (running) following.current = true;
   }, [running]);
   useEffect(() => {
-    if (!opened.current || !following.current) return;
+    if (!opened.current || !following.current || pinching.current) return;
     const x = position * pps;
     if (x < scrolled.current.x - 1 || x > scrolled.current.x + view.w - (running ? FOLLOW_LEAD : 0)) across.current?.scrollTo({ x: Math.max(0, x - FOLLOW_LEAD), animated: false });
-  }, [running, position, pps, view.w]);
+    // Not when the zoom changes: that keeps in view what the person is looking at.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, position, view.w]);
+  /** Brings these notes into view, or the middle of them where they don't all fit. */
+  const bring = (to: readonly Note[]) => {
+    if (to.length === 0 || !opened.current) return;
+    const { x, y } = scrolled.current;
+    const top = pitchToY(g, Math.max(...to.map((n) => n.pitch)));
+    const bottom = pitchToY(g, Math.min(...to.map((n) => n.pitch))) + rowH;
+    const middle = pitchToY(g, middlePitch(to, view.w / pps));
+    const all = bottom - top <= view.h;
+    if (all ? top < y || bottom > y + view.h : middle < y || middle + rowH > y + view.h) {
+      down.current?.scrollTo({ y: Math.max(0, all ? (top + bottom - view.h) / 2 : middle - (view.h - rowH) / 2), animated: true });
+    }
+    const left = Math.min(...to.map((n) => n.start)) * pps;
+    const right = Math.min(...to.map((n) => n.start + n.length)) * pps;
+    if (right < x || left > x + view.w - FOLLOW_LEAD) across.current?.scrollTo({ x: Math.max(0, left - NOTE_LEAD), animated: true });
+  };
   // Notes moved out of view by an octave, or copied somewhere else, are followed there.
   const moved = e.moved;
   useEffect(() => {
-    if (!moved || !opened.current) return;
-    const { x, y } = scrolled.current;
-    const first = moved.notes[0]!;
-    const top = pitchToY(latest.current.g, Math.max(...moved.notes.map((n) => n.pitch)));
-    const bottom = pitchToY(latest.current.g, Math.min(...moved.notes.map((n) => n.pitch))) + rowH;
-    // The ones that are out of view, or the first of them where they don't all fit.
-    if (top < y || bottom > y + view.h) {
-      const at = bottom - top > view.h ? pitchToY(latest.current.g, first.pitch) - (view.h - rowH) / 2 : (top + bottom - view.h) / 2;
-      down.current?.scrollTo({ y: Math.max(0, at), animated: true });
-    }
-    const left = Math.min(...moved.notes.map((n) => n.start)) * pps;
-    if (left < x || left > x + view.w - FOLLOW_LEAD) across.current?.scrollTo({ x: Math.max(0, left - NOTE_LEAD), animated: true });
+    if (moved) bring(moved.notes);
     // Only when an edit asks for it, not whenever the notes change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moved?.n]);
@@ -323,83 +388,92 @@ export function NotePianoRoll({ entry: e, rowH, keysW, loudness }: { entry: Note
   heard.current = hear;
   const hearKey = useCallback((pitch: number) => heard.current(pitch), []);
   const loop = e.loopShown;
+  // What's drawn, in points across: the screenful it's scrolled to and one either side.
+  const from = (screen - 1) * view.w;
+  const to = (screen + 2) * view.w;
   return (
     <View style={{ flex: 1 }}>
       <View style={{ marginLeft: keysW, overflow: 'hidden' }}>
         <Animated.View style={[{ width }, shift]}>
-          <Strip entry={e} pps={pps} width={width} />
+          <RollStrip entry={e} pps={pps} width={width} viewW={view.w} scrolled={scrolled} scrollX={(x) => scrollTo({ x, y: scrolled.current.y })} />
         </Animated.View>
       </View>
-      <HeldScrollView
-        ref={down}
-        flag={upDown}
-        nestedScrollEnabled
-        scrollEventThrottle={32}
-        onScroll={(ev) => {
-          scrolled.current.y = ev.nativeEvent.contentOffset.y;
-        }}
-        onLayout={(ev) => {
-          const h = ev.nativeEvent.layout.height;
-          setView((v) => (v.h === h ? v : { ...v, h }));
-        }}
-        style={{ flex: 1, borderRadius: radius.md, backgroundColor: c.surface }}
-      >
-        <View style={{ flexDirection: 'row', height }}>
-          <Keyboard g={g} width={keysW} nameOf={e.nameOf} lit={e.sounding.join()} color={color} onKey={hearKey} />
-          <HeldAnimatedScrollView
-            ref={across}
-            flag={sideways}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={onScrollX}
-            onScrollBeginDrag={() => {
-              if (running) following.current = false;
-            }}
-            onLayout={(ev) => {
-              const w = ev.nativeEvent.layout.width;
-              setView((v) => (v.w === w ? v : { ...v, w }));
-            }}
-            style={{ flex: 1 }}
-          >
-            <View {...responder.panHandlers} style={{ width, height }}>
-              <Pressable
-                accessibilityLabel={mode === 'draw' ? 'Piano roll. Tap an empty square to add a note.' : mode === 'erase' ? 'Piano roll. Tap a note to delete it.' : 'Piano roll. Tap notes to pick them.'}
-                onPress={(ev) => {
-                  if (held.current || Date.now() - tookAt.current < TAP_AFTER_DRAG) return;
-                  const p = pressPosition(ev);
-                  if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
-                  if (mode === 'erase') {
-                    const hit = hitTest(notes, g, p.x, p.y);
-                    if (hit.kind !== 'empty') e.erase(hit.id);
-                    return;
-                  }
-                  e.addAt(p.x, p.y, g);
-                }}
-                style={{ width, height }}
-              >
-                {view.w > 0 ? (
-                  <>
-                    <Rows g={g} song={song} width={width} />
-                    {loop ? <View pointerEvents="none" style={{ position: 'absolute', left: loop.start * pps, width: (loop.end - loop.start) * pps, top: 0, height, backgroundColor: selectionWash(c), borderLeftWidth: stroke.ring, borderRightWidth: stroke.ring, borderColor: c.accent }} /> : null}
-                    {box ? <BoxShown box={box} /> : null}
-                    <Notes notes={notes} g={g} from={(screen - 1) * view.w} to={(screen + 2) * view.w} dragged={dragged} picked={picked} color={color} nameOf={e.nameOf} />
-                    {position * pps <= width ? <View pointerEvents="none" style={{ position: 'absolute', left: position * pps - 1.5, top: 0, width: 3, height, backgroundColor: c.playhead }} /> : null}
-                  </>
-                ) : null}
-              </Pressable>
-            </View>
-          </HeldAnimatedScrollView>
-        </View>
-      </HeldScrollView>
-      {loudness ? (
-        <View style={{ flexDirection: 'row', height: LOUDNESS_H, marginTop: space.sm }}>
+      <View ref={zoomed.box} onLayout={zoomed.onLayout} {...zoomed.touches} style={{ flex: 1 }}>
+        <HeldScrollView
+          ref={down}
+          flag={upDown}
+          nestedScrollEnabled
+          scrollEventThrottle={32}
+          onScroll={(ev) => {
+            scrolled.current.y = ev.nativeEvent.contentOffset.y;
+            settled();
+          }}
+          onLayout={(ev) => {
+            const h = ev.nativeEvent.layout.height;
+            setView((v) => (v.h === h ? v : { ...v, h }));
+          }}
+          style={{ flex: 1, borderRadius: radius.md, backgroundColor: c.surface }}
+        >
+          <View style={{ flexDirection: 'row', height }}>
+            <Keyboard g={g} width={keysW} nameOf={e.nameOf} lit={e.sounding.join()} color={color} onKey={hearKey} />
+            <HeldAnimatedScrollView
+              ref={across}
+              flag={sideways}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={onScrollX}
+              onScrollBeginDrag={() => {
+                if (running) following.current = false;
+              }}
+              onLayout={(ev) => {
+                const w = ev.nativeEvent.layout.width;
+                setView((v) => (v.w === w ? v : { ...v, w }));
+              }}
+              style={{ flex: 1 }}
+            >
+              <View {...responder.panHandlers} style={{ width, height }}>
+                <Pressable
+                  accessibilityLabel={mode === 'draw' ? 'Piano roll. Tap an empty square to add a note.' : mode === 'erase' ? 'Piano roll. Tap a note to delete it.' : 'Piano roll. Tap notes to pick them.'}
+                  onPress={(ev) => {
+                    if (held.current || e.gridMove.open || Date.now() - tookAt.current < TAP_AFTER_DRAG) return;
+                    const p = pressPosition(ev);
+                    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+                    if (mode === 'erase') {
+                      const hit = hitTest(notes, g, p.x, p.y);
+                      if (hit.kind !== 'empty') e.erase(hit.id);
+                      return;
+                    }
+                    e.addAt(p.x, p.y, g);
+                  }}
+                  style={{ width, height }}
+                >
+                  {view.w > 0 ? (
+                    <>
+                      <Rows g={g} song={song} width={width} from={from} to={to} />
+                      {loop ? <View pointerEvents="none" style={{ position: 'absolute', left: loop.start * pps, width: (loop.end - loop.start) * pps, top: 0, height, backgroundColor: selectionWash(c), borderLeftWidth: stroke.ring, borderRightWidth: stroke.ring, borderColor: c.accent }} /> : null}
+                      {box ? <BoxShown box={box} /> : null}
+                      <Ghosts ghosts={ghosts} g={g} from={from} to={to} />
+                      <OldPlaces notes={e.gridMove.left} g={g} from={from} to={to} />
+                      <Notes notes={notes} g={g} from={from} to={to} dragged={dragged} picked={picked} color={color} nameOf={e.nameOf} />
+                      {position * pps <= width ? <View pointerEvents="none" style={{ position: 'absolute', left: position * pps - 1.5, top: 0, width: 3, height, backgroundColor: c.playhead }} /> : null}
+                    </>
+                  ) : null}
+                </Pressable>
+              </View>
+            </HeldAnimatedScrollView>
+          </View>
+        </HeldScrollView>
+        <GhostFinders lost={lost} left={keysW} onFind={(ghost) => bring(nearestNotes(ghost.notes, scrolled.current.x / pps, (scrolled.current.x + view.w) / pps))} />
+      </View>
+      {loudness > 0 ? (
+        <View style={{ flexDirection: 'row', height: loudness, marginTop: space.sm, opacity: e.gridMove.open ? dim.disabled : 1 }}>
           <View style={{ width: keysW, justifyContent: 'center' }}>
             <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: Math.min(size.tiny, keysW / LOUDNESS_WIDTH / scale), fontWeight: weight.medium }}>Loudness</Text>
           </View>
           <View style={{ flex: 1, borderRadius: radius.sm, backgroundColor: c.surface, overflow: 'hidden' }}>
-            <Animated.View style={[{ width, height: LOUDNESS_H }, shift]}>
-              <LoudnessRow entry={e} pps={pps} picked={picked} />
+            <Animated.View style={[{ width, height: loudness }, shift]}>
+              <LoudnessRow entry={e} pps={pps} height={loudness} from={from} to={to} picked={picked} />
             </Animated.View>
           </View>
         </View>
@@ -414,6 +488,8 @@ interface NoteHeld {
   id: string;
   ids: readonly string[];
   was: boolean;
+  /** What was picked before it was touched. */
+  before: readonly string[];
   moved: boolean;
   last?: string;
 }
@@ -443,26 +519,6 @@ function BoxShown({ box }: { box: Box }) {
   return <View pointerEvents="none" style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, borderRadius: radius.xxs, borderWidth: stroke.ring, borderColor: c.accent, backgroundColor: selectionWash(c) }} />;
 }
 
-/** The bars' numbers and the song's chords over the roll. A tap moves the playhead to the beat tapped. */
-function Strip({ entry: e, pps, width }: { entry: NoteEntry; pps: number; width: number }) {
-  const c = useColors();
-  const songAccent = useSongAccent();
-  const scale = useTextScale();
-  const { gridSong: song, chords, first, bars } = e;
-  const strip = useMemo(() => barStrip(song, first, bars - first, chords, pps, (t) => t.length * size.caption * LETTER * scale), [song, first, bars, chords, pps, scale]);
-  const text = { position: 'absolute', top: 2, fontSize: size.caption } as const;
-  return (
-    <Pressable accessibilityLabel="Bars and chords. Tap to move the playhead." onPress={(ev) => e.onSeek(snapTime(song, pressPosition(ev).x / pps, 1))} style={{ width, height: Math.round(STRIP_H * scale), cursor: 'pointer' }}>
-      {strip.bars.map((b) => (
-        <Text key={b.text} style={[text, { left: b.x + 2, color: c.inkSoft, fontWeight: weight.semibold }]}>{b.text}</Text>
-      ))}
-      {strip.chords.map((ch, i) => (
-        <Text key={i} numberOfLines={1} style={[text, { left: ch.x + 2, color: songAccent, fontWeight: weight.bold }]}>{ch.text}</Text>
-      ))}
-    </Pressable>
-  );
-}
-
 /** A name written on a row `h` tall, which larger text can't make taller: as large as `micro`, or as fits. The app's text is drawn at `scale`. */
 const rowText = (h: number, scale: number) => ({ fontSize: Math.min(size.micro, ((h - 2) * 0.85) / scale), lineHeight: h / scale });
 
@@ -489,9 +545,9 @@ const Keyboard = memo(function Keyboard({ g, width, nameOf, lit, color, onKey }:
             {edge === null ? null : <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: edge, height: 1, backgroundColor: c.controlEdge, opacity: 0.4 }} />}
             {black ? (
               <View pointerEvents="none" style={{ width: Math.round(width * 0.62), height: g.rowH - 1, borderTopRightRadius: radius.xs, borderBottomRightRadius: radius.xs, backgroundColor: on ? color : c.keyBlack }} />
-            ) : (
-              <Text selectable={false} style={{ textAlign: 'right', paddingRight: space.xsm, color: on ? c.onTrack : c.keyLabel, ...rowText(g.rowH, scale), fontWeight: weight.semibold }}>{nameOf(pitch)}</Text>
-            )}
+            ) : g.rowH >= NAMED_ROW || pitch % 12 === 0 ? (
+              <Text selectable={false} style={{ textAlign: 'right', paddingRight: space.xsm, color: on ? c.onTrack : c.keyLabel, ...rowText(Math.max(g.rowH, NAMED_ROW), scale), ...(g.rowH < NAMED_ROW ? { marginVertical: (g.rowH - NAMED_ROW) / 2 } : null), fontWeight: weight.semibold }}>{nameOf(pitch)}</Text>
+            ) : null}
           </Pressable>
         );
       })}
@@ -499,10 +555,11 @@ const Keyboard = memo(function Keyboard({ g, width, nameOf, lit, color, onKey }:
   );
 });
 
-/** The rows, darker for a black key, and a line at every beat, stronger at a bar (src/core/grid.ts). */
-const Rows = memo(function Rows({ g, song, width }: { g: RollGeometry; song: Song; width: number }) {
+/** The rows, darker for a black key, and from `from` to `to` points across a line at every beat, stronger at a bar and fainter at its parts (`rollLines`). */
+const Rows = memo(function Rows({ g, song, width, from, to }: { g: RollGeometry; song: Song; width: number; from: number; to: number }) {
   const c = useColors();
   const height = g.rows * g.rowH;
+  const lines = useMemo(() => rollLines(song, g.pps, Math.max(0, from) / g.pps, Math.min(width, to) / g.pps), [song, g.pps, from, to, width]);
   return (
     <>
       {Array.from({ length: g.rows }, (_, i) => g.top - i).map((pitch) =>
@@ -512,8 +569,8 @@ const Rows = memo(function Rows({ g, song, width }: { g: RollGeometry; song: Son
           <View key={pitch} pointerEvents="none" style={{ position: 'absolute', left: 0, width, top: pitchToY(g, pitch) + g.rowH - 1, height: 1, backgroundColor: c.border }} />
         ),
       )}
-      {gridLines(g.pps, song, width, 0).map((l) => (
-        <View key={l.at} pointerEvents="none" style={{ position: 'absolute', left: l.at * g.pps, top: 0, width: 1, height, backgroundColor: l.bar ? c.inkFaint : c.border }} />
+      {lines.map((l) => (
+        <View key={l.at} pointerEvents="none" style={{ position: 'absolute', left: l.at * g.pps, top: 0, width: 1, height, backgroundColor: l.kind === 'bar' ? c.inkFaint : c.border, opacity: l.kind === 'part' ? 0.5 : 1 }} />
       ))}
     </>
   );
@@ -537,8 +594,8 @@ const Notes = memo(function Notes({ notes, g, from, to, dragged, picked, color, 
             accessibilityLabel={`${nameOf(n.pitch)} note${on ? ', picked' : ''}`}
             style={{ position: 'absolute', left: r.x, top: r.y + 1, width: Math.max(4, r.w - 2), height: r.h - 2, borderRadius: radius.xs, backgroundColor: color, opacity: on ? 1 : noteOpacity(n.velocity), overflow: 'visible' }}
           >
-            {r.w >= NAMED_FROM ? <Text selectable={false} numberOfLines={1} style={{ position: 'absolute', left: space.xsm, right: space.sm, top: 0, color: c.onTrack, ...rowText(r.h - 2, scale), fontWeight: weight.bold }}>{nameOf(n.pitch)}</Text> : null}
-            <View style={{ position: 'absolute', right: 3, top: (r.h - 2) * 0.25, height: (r.h - 2) * 0.5, width: 3, borderRadius: radius.xxs, backgroundColor: c.onTrack }} />
+            {r.w >= NAMED_FROM && r.h >= NAMED_ROW ? <Text selectable={false} numberOfLines={1} style={{ position: 'absolute', left: space.xsm, right: space.sm, top: 0, color: c.onTrack, ...rowText(r.h - 2, scale), fontWeight: weight.bold }}>{nameOf(n.pitch)}</Text> : null}
+            {r.w >= GRIP_FROM && r.h >= NAMED_ROW ? <View style={{ position: 'absolute', right: 3, top: (r.h - 2) * 0.25, height: (r.h - 2) * 0.5, width: 3, borderRadius: radius.xxs, backgroundColor: c.onTrack }} /> : null}
             {on ? <View style={{ position: 'absolute', left: -stroke.ring, right: -stroke.ring, top: -stroke.ring, bottom: -stroke.ring, borderRadius: radius.xs + stroke.ring, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
           </View>
         );
@@ -546,42 +603,3 @@ const Notes = memo(function Notes({ notes, g, from, to, dragged, picked, color, 
     </>
   );
 });
-
-/** Each note's loudness as a bar under it: drag one up or down, and the other picked notes go with it when it's one of them. The same as the knob, so VoiceOver passes it by. */
-function LoudnessRow({ entry: e, pps, picked }: { entry: NoteEntry; pps: number; picked: ReadonlySet<string> }) {
-  const c = useColors();
-  const { notes, color } = e;
-  const bars = useMemo(() => loudnessBars(notes, pps), [notes, pps]);
-  const [turning, setTurning] = useState<{ id: string; velocity: number } | null>(null);
-  const latest = useRef({ entry: e, bars });
-  latest.current = { entry: e, bars };
-  const held = useRef<{ id: string; y: number } | null>(null);
-  const responder = useMemo(() => {
-    const at = (dy: number) => loudnessAt((held.current?.y ?? 0) + dy, LOUDNESS_H);
-    return PanResponder.create({
-      onStartShouldSetPanResponder: (ev) => {
-        const id = loudnessBarAt(latest.current.bars, ev.nativeEvent.locationX);
-        held.current = id ? { id, y: ev.nativeEvent.locationY } : null;
-        return !!id;
-      },
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => held.current && setTurning({ id: held.current.id, velocity: at(0) }),
-      onPanResponderMove: (_ev, s) => held.current && setTurning({ id: held.current.id, velocity: at(s.dy) }),
-      onPanResponderRelease: (_ev, s) => {
-        if (held.current) latest.current.entry.setLoudness(held.current.id, at(s.dy));
-        setTurning(null);
-      },
-      onPanResponderTerminate: () => setTurning(null),
-    });
-  }, []);
-  const turned = new Set(turning ? turnedWith(e.picked, turning.id) : []);
-  const by = turning ? turning.velocity - (bars.find((b) => b.id === turning.id)?.velocity ?? turning.velocity) : 0;
-  return (
-    <View {...responder.panHandlers} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1, cursor: 'ns-resize' as never }}>
-      {bars.map((b) => {
-        const velocity = turned.has(b.id) ? clampVelocity(b.velocity + by) : b.velocity;
-        return <View key={b.id} pointerEvents="none" style={{ position: 'absolute', left: b.x + 2, bottom: 0, width: LOUDNESS_W, height: Math.max(3, (velocity / 127) * LOUDNESS_H), borderTopLeftRadius: radius.xxs, borderTopRightRadius: radius.xxs, backgroundColor: picked.has(b.id) ? c.ink : color }} />;
-      })}
-    </View>
-  );
-}

@@ -1,4 +1,4 @@
-import { barOneOf, barStart } from './grid';
+import { barIndexAt, barOneOf, barSeconds, barStart } from './grid';
 import { newId } from './id';
 import { noteRect, snapSeconds, snapTime, type Rect, type RollGeometry } from './noteEntry';
 import { clampVelocity, duplicateNotes, sortNotes, tidyNote } from './noteTrack';
@@ -6,8 +6,8 @@ import type { Note, Song } from './types';
 
 /**
  * Several notes picked in the piano roll (src/ui/song/NotePianoRoll.tsx), to move, turn up or down, copy or delete
- * together. Which ones a box round them takes, how loud they are as one, where a duplicate of them goes, and copying
- * them to paste at another bar, on this track or another one. Moving them is `applyDrag` (noteEntry.ts).
+ * together. Which ones a box round them or a drag along the bar numbers takes, how loud they are as one, where a duplicate
+ * of them goes, and copying them to paste at another bar, on this track or another one. Moving them is `applyDrag` (noteEntry.ts).
  */
 
 type Meter = Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>;
@@ -42,6 +42,32 @@ export function withBoxed(had: readonly string[], notes: readonly Note[], g: Rol
     return !has.has(n.id) && r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y;
   });
   return added.length > 0 ? [...had, ...added.map((n) => n.id)] : had;
+}
+
+// ==== Whole bars ====
+
+/** Bars in a row, counted from 0 for bar 1 as `barStart` counts them. */
+export interface Bars {
+  first: number;
+  count: number;
+}
+
+/** How far ahead of a beat a note can start and still be on it, as a share of a beat: a hand is often a little early. */
+const EARLY = 0.12;
+
+/** The bars a drag along the bar numbers goes over, from `a` to `b` seconds whichever way it went, held to the `count` bars from `first`. */
+export function barsBetween(song: Meter, a: number, b: number, first: number, count: number): Bars {
+  const held = (t: number) => Math.min(first + count - 1, Math.max(first, barIndexAt(song, t)));
+  const from = held(Math.min(a, b));
+  return { first: from, count: held(Math.max(a, b)) - from + 1 };
+}
+
+/** The notes that start in these bars, a note played just ahead of the first of them among them. */
+export function notesInBars(notes: readonly Note[], song: Meter, bars: Bars): string[] {
+  const early = beatOf(song) * EARLY;
+  const from = barStart(song, bars.first) - early;
+  const to = barStart(song, bars.first + bars.count) - early;
+  return notes.filter((n) => n.start >= from - 1e-6 && n.start < to - 1e-6).map((n) => n.id);
 }
 
 // ==== Loudness ====
@@ -84,18 +110,18 @@ export function duplicateShift(song: Meter, notes: readonly Note[]): number {
 }
 
 /** Notes this close together start as one, in seconds. */
-const TOGETHER = 0.05;
+export const TOGETHER = 0.05;
 /** How far over whole bars a phrase can run and still count as that many, as a share of a bar. */
 const OVER_THE_LINE = 0.05;
 
-/** The picked notes again, `duplicateShift` later. */
-export function duplicatePicks(notes: readonly Note[], ids: readonly string[], song: Meter, now: Date): { notes: Note[]; added: Note[] } {
-  return duplicateNotes(notes, ids, duplicateShift(song, pickedNotes(notes, ids)), now);
+/** The picked notes again, `duplicateShift` later, or right after the whole bars they were picked by. */
+export function duplicatePicks(notes: readonly Note[], ids: readonly string[], song: Meter, bars: Bars | null, now: Date): { notes: Note[]; added: Note[] } {
+  return duplicateNotes(notes, ids, bars ? bars.count * barSeconds(song) : duplicateShift(song, pickedNotes(notes, ids)), now);
 }
 
 // ==== Copy and paste ====
 
-/** Notes copied to paste: each start is from the beat the first of them is in, and `beat` is how long a beat was. */
+/** Notes copied to paste: each start is from the beat the first of them is on, or the first of the bars they were picked by, and `beat` is how long a beat was. */
 export interface NoteBoard {
   notes: Omit<Note, 'id'>[];
   beat: number;
@@ -103,13 +129,14 @@ export interface NoteBoard {
 
 const beatOf = (song: Meter): number => snapSeconds(song, 1) ?? 0;
 
-/** The picked notes to paste elsewhere, or null when none is there. The song is one with a tempo (`entrySong`). */
-export function copyNotes(notes: readonly Note[], ids: readonly string[], song: Meter): NoteBoard | null {
+/** The picked notes to paste elsewhere, or null when none is there. Ones picked by whole `bars` keep their place in them, a rest before the first included. The song is one with a tempo (`entrySong`). */
+export function copyNotes(notes: readonly Note[], ids: readonly string[], song: Meter, bars: Bars | null): NoteBoard | null {
   const picked = pickedNotes(notes, ids);
   const beat = beatOf(song);
   if (picked.length === 0 || !(beat > 0)) return null;
   const first = Math.min(...picked.map((n) => n.start));
-  const from = barOneOf(song) + Math.floor((first - barOneOf(song)) / beat + 1e-6) * beat;
+  // One played just ahead of a beat is on that beat, not at the end of the one before.
+  const from = bars ? barStart(song, bars.first) : barOneOf(song) + Math.floor((first - barOneOf(song)) / beat + EARLY) * beat;
   return { beat, notes: picked.map(({ id: _id, ...n }) => ({ ...n, start: n.start - from })) };
 }
 

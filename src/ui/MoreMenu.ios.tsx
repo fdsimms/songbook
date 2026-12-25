@@ -11,7 +11,7 @@ export type { MenuItem } from './menu';
 /**
  * A button that opens a short list of actions: the system's own menu, which opens on one tap, beside the
  * button on the iPhone and the Mac. Each item can carry a symbol, a check (`checked`) and a line above it
- * (`group`). MoreMenu.tsx is the same for the web preview.
+ * (`group`) or a heading. MoreMenu.tsx is the same for the web preview.
  */
 export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â‹¯', color, background, diameter, title, message, trigger, onPress, disabled: off, stretch }: MoreMenuProps) {
   const c = useColors();
@@ -50,9 +50,15 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â
   );
 }
 
-/** The menu's rows: an action is a button, a choice a toggle (its check), `items` a menu inside, and `group` a line above. */
+/** The menu's rows: an action is a button, a choice a toggle (its check), `items` a menu inside, `group` a line above, and `heading` a section with its title. */
 function menuRows(items: MenuItem[]): React.ReactNode[] {
-  return items.flatMap((item, n) => {
+  const out: React.ReactNode[] = [];
+  let under: { title: string; rows: React.ReactNode[] } | null = null;
+  const close = () => {
+    if (under) out.push(<Section key={`section-${under.title}`} title={under.title}>{under.rows}</Section>);
+    under = null;
+  };
+  for (const [n, item] of items.entries()) {
     const key = `${n}-${item.title}`;
     const off = item.disabled ? [disabled(true)] : undefined;
     const row = item.items ? (
@@ -64,6 +70,13 @@ function menuRows(items: MenuItem[]): React.ReactNode[] {
     ) : (
       <Toggle key={key} label={item.title} systemImage={item.icon} isOn={item.checked} modifiers={off} onIsOnChange={() => item.onPress()} />
     );
-    return item.group && n > 0 ? [<Divider key={`${n}-line`} />, row] : [row];
-  });
+    // A section draws its own line above and below, so what follows one needs no other.
+    const lined: boolean = under !== null;
+    if (item.group || item.heading) close();
+    if (item.heading) under = { title: item.heading, rows: [row] };
+    else if (under) (under as { rows: React.ReactNode[] }).rows.push(row);
+    else out.push(...(item.group && n > 0 && !lined ? [<Divider key={`${n}-line`} />] : []), row);
+  }
+  close();
+  return out;
 }

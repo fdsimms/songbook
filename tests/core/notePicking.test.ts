@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxRect, copyNotes, duplicatePicks, duplicateShift, loudnessOf, loudnessShift, noteCount, pasteNotes, pickedNotes, withBoxed } from '../../src/core/notePicking';
+import { barsBetween, boxRect, copyNotes, duplicatePicks, duplicateShift, loudnessOf, loudnessShift, noteCount, notesInBars, pasteNotes, pickedNotes, withBoxed } from '../../src/core/notePicking';
 import { pitchToY, type RollGeometry } from '../../src/core/noteEntry';
 import { shiftVelocity } from '../../src/core/noteTrack';
 import { newSong } from '../../src/core/song';
@@ -42,6 +42,38 @@ describe('the box', () => {
   });
 });
 
+describe('whole bars', () => {
+  // A melody played by hand: the last note comes a moment ahead of bar 3.
+  const notes = [note('a', 60, 0.02), note('b', 62, 1.5), note('c', 64, 2.5), note('d', 65, 3.96)];
+
+  it('takes the bars a drag goes over, whichever way, held to the ones there are', () => {
+    expect(barsBetween(song, 0.5, 3.1, 0, 4)).toEqual({ first: 0, count: 2 });
+    expect(barsBetween(song, 3.1, 0.5, 0, 4)).toEqual({ first: 0, count: 2 });
+    expect(barsBetween(song, 2.1, 2.2, 0, 4)).toEqual({ first: 1, count: 1 });
+    expect(barsBetween(song, 5, 40, 0, 4)).toEqual({ first: 2, count: 2 });
+    // A pickup has a bar of its own.
+    expect(barsBetween({ ...song, barOne: 1 }, 0.2, 1.5, -1, 4)).toEqual({ first: -1, count: 2 });
+  });
+
+  it('picks the notes that start in them, one played just ahead of a bar with that bar', () => {
+    expect(notesInBars(notes, song, { first: 0, count: 1 })).toEqual(['a', 'b']);
+    expect(notesInBars(notes, song, { first: 1, count: 1 })).toEqual(['c']);
+    expect(notesInBars(notes, song, { first: 2, count: 1 })).toEqual(['d']);
+    expect(notesInBars(notes, song, { first: 0, count: 3 })).toHaveLength(4);
+  });
+
+  it('are copied with their place in the bar, a rest before the first note included', () => {
+    const board = copyNotes(notes, ['c'], song, { first: 1, count: 1 })!;
+    expect(pasteNotes([], board, song, 8, NOW).added[0]!.start).toBeCloseTo(8.5);
+    // Picked by itself it goes where the playhead is.
+    expect(pasteNotes([], copyNotes(notes, ['c'], song, null)!, song, 8, NOW).added[0]!.start).toBeCloseTo(8);
+  });
+
+  it('are duplicated right after themselves, however few notes are in them', () => {
+    expect(duplicatePicks(notes, ['a', 'b'], song, { first: 0, count: 2 }, NOW).added.map((n) => n.start)).toEqual([4.02, 5.5]);
+  });
+});
+
 describe('the loudness of several', () => {
   const notes = [note('a', 60, 0, 1, 60), note('b', 62, 0, 1, 90), note('c', 64, 0, 1, 120)];
   const turned = (to: number) => shiftVelocity(notes, ['a', 'b', 'c'], loudnessShift(notes, to));
@@ -81,7 +113,7 @@ describe('duplicating', () => {
   });
 
   it('says which notes are the copies', () => {
-    const { notes, added } = duplicatePicks([note('a', 60, 0), note('b', 62, 1), note('c', 64, 1)], ['a', 'b'], song, NOW);
+    const { notes, added } = duplicatePicks([note('a', 60, 0), note('b', 62, 1), note('c', 64, 1)], ['a', 'b'], song, null, NOW);
     expect(notes).toHaveLength(5);
     expect(added.map((n) => [n.pitch, n.start])).toEqual([[60, 2], [62, 3]]);
   });
@@ -91,7 +123,7 @@ describe('copy and paste', () => {
   const notes = [note('a', 60, 2.125, 0.25), note('b', 64, 3, 1, 70)];
 
   it('pastes at the beat nearest the playhead, as far into it as they were', () => {
-    const board = copyNotes(notes, ['a', 'b'], song)!;
+    const board = copyNotes(notes, ['a', 'b'], song, null)!;
     const { notes: all, added } = pasteNotes(notes, board, song, 8.1, NOW);
     expect(added.map((n) => [n.pitch, n.start, n.length, n.velocity])).toEqual([[60, 8.125, 0.25, 90], [64, 9, 1, 70]]);
     expect(all).toHaveLength(4);
@@ -99,19 +131,24 @@ describe('copy and paste', () => {
   });
 
   it('keeps the beats, not the seconds, in a song at another tempo', () => {
-    const board = copyNotes(notes, ['a', 'b'], song)!;
+    const board = copyNotes(notes, ['a', 'b'], song, null)!;
     const { added } = pasteNotes([], board, { ...song, bpm: 60 }, 0, NOW);
     expect(added.map((n) => [n.start, n.length])).toEqual([[0.25, 0.5], [2, 2]]);
   });
 
   it('counts beats from bar 1', () => {
     const late = { ...song, barOne: 0.3 };
-    const board = copyNotes([note('a', 60, 0.8)], ['a'], late)!;
+    const board = copyNotes([note('a', 60, 0.8)], ['a'], late, null)!;
     expect(board.notes[0]!.start).toBeCloseTo(0);
     expect(pasteNotes([], board, late, 2.4, NOW).added[0]!.start).toBeCloseTo(2.3);
   });
 
+  it('counts a note played just ahead of a beat as on it', () => {
+    const board = copyNotes([note('a', 60, 1.96), note('b', 60, 2.5)], ['a', 'b'], song, null)!;
+    expect(pasteNotes([], board, song, 6, NOW).added.map((n) => n.start)).toEqual([expect.closeTo(5.96), expect.closeTo(6.5)]);
+  });
+
   it('copies nothing when nothing picked is there', () => {
-    expect(copyNotes(notes, ['gone'], song)).toBeNull();
+    expect(copyNotes(notes, ['gone'], song, null)).toBeNull();
   });
 });

@@ -87,7 +87,7 @@ export function demoSong(now: Date): Song {
     starred,
     note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
-  return withDemoMixVersions(withDemoGroup(withDemoSweep(withDemoNotes(withDemoDrums({
+  return withDemoMixVersions(withDemoGroup(withDemoBass(withDemoSweep(withDemoNotes(withDemoDrums({
     ...song,
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
@@ -309,7 +309,7 @@ export function demoSong(now: Date): Song {
         updatedAt: daysAgo(now, 1),
       },
     ],
-  }, now), now), now)), now);
+  }, now), now), now), now)), now);
 }
 
 /** A group (src/core/groups.ts): the Vocal and the Harmony play through "Vocals", which compresses them together. */
@@ -367,9 +367,9 @@ function withDemoDrums(song: Song, now: Date): Song {
 }
 
 /**
- * A note track (src/core/noteSound.ts): the verse's G, Em, C and D as three-note chords, a bar each, on
- * the Electric piano sound, with a low note under each and the top note a little softer. Placed as if made, with no
- * audio behind it.
+ * A note track (src/core/noteSound.ts): the verse's G, Em, C and D as three-note chords on the Electric piano sound,
+ * twice a bar with a low note under them. Played by hand, so the piano roll has notes a little off the beat to move onto
+ * the grid (src/core/noteGrid.ts) and a different loudness in each chord. Placed as if made, with no audio behind it.
  */
 function withDemoNotes(song: Song, now: Date): Song {
   const chords: [number, number, number][] = [
@@ -378,8 +378,16 @@ function withDemoNotes(song: Song, now: Date): Song {
     [48, 52, 55],
     [50, 54, 57],
   ];
+  // How late each note is, in seconds, and how much softer than the first: a hand is never even.
+  const late = [0, 0.03, 0.012, 0.045, 0.02, 0.055, 0.008];
+  const softer = [0, 14, 26, 8, 30, 18, 38];
   const notes: Note[] = chords.flatMap((chord, bar) =>
-    chord.map((pitch, i) => ({ id: `demo-n${bar}${i}`, pitch, start: bar * BAR, length: BAR * 0.9, velocity: i === 2 ? 70 : 96 })),
+    [0, 0.5].flatMap((half, h) =>
+      chord.map((pitch, i) => {
+        const n = bar * 6 + h * 3 + i;
+        return { id: `demo-n${bar}${h}${i}`, pitch, start: (bar + half) * BAR + late[n % late.length], length: BAR * (h ? 0.34 : 0.42), velocity: 100 - softer[n % softer.length] - h * 10 };
+      }),
+    ),
   );
   notes.push({ id: 'demo-low', pitch: 43, start: 0, length: BAR * 4 - 0.2, velocity: 80 });
   // Pumps under the Drums' kick (src/core/duck.ts `hitDips`).
@@ -387,6 +395,17 @@ function withDemoNotes(song: Song, now: Date): Song {
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = notePlan(track, nativeBeat(song))!;
   return placeNotes(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
+}
+
+/** A bass part under the Keys, for the piano roll to show behind them (Show notes from, src/core/ghostNotes.ts). */
+function withDemoBass(song: Song, now: Date): Song {
+  const roots = [43, 40, 36, 38];
+  const notes: Note[] = roots.flatMap((root, bar) =>
+    [0, 0.375, 0.5, 0.875].map((at, i) => ({ id: `demo-b${bar}${i}`, pitch: i === 3 ? root + 2 : root, start: (bar + at) * BAR, length: BAR * (i % 2 ? 0.1 : 0.32), velocity: i % 2 ? 74 : 96 })),
+  );
+  const track: Track = { ...newNoteTrack('Bass', now), id: 't8', volume: 0.7, notes: { notes, voice: 'warm' } };
+  const plan = notePlan(track, nativeBeat(song))!;
+  return placeNotes({ ...song, tracks: [...song.tracks, track] }, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 
 /** A noise sweep (src/core/sweep.ts) as one note over the verse's last two bars, building into the chorus and its crash. */
