@@ -5,22 +5,28 @@ import { IconButton, Body } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 import { size, space, useColors, weight } from '../theme';
 import { CopiedNote } from './ClipPicking';
-import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, SnapPill, ViewSwitch, type StageSize } from './NoteEntryParts';
+import { GridMoveKnobs, GridMoveStrip, GridPill, MoveEnds } from './GridMovePanel';
+import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, pickedRowH, SnapPill, ViewSwitch, type PickedRow, type StageSize } from './NoteEntryParts';
 import { NotesStrip } from './NotesPicking';
 import { PlayKeys } from './PlayKeys';
+import { KnobScrollView } from './ScrollHold';
 import { TrackSoundButton } from './TrackSound';
 import { useNoteEntry, type NoteEntry, type NoteEntryProps } from './useNoteEntry';
 
-const PHONE: StageSize = { keysW: 48, rowH: 22, loudness: false, squares: { least: 30, most: 40 }, tabH: 38 };
-/** Shorter than this (a small phone) and what's round the notes is closer together, so they keep room. */
+const PHONE: StageSize = { keysW: 48, rowH: 22, loudness: 44, squares: { least: 30, most: 40 }, tabH: 38 };
+/** Shorter than this (a small phone) and what's round the notes is closer together, so they keep room, and loudness is a knob and not bars. */
 const ROOMY_FROM = 480;
-const SHORT: StageSize = { ...PHONE, rowH: 19, squares: { least: 26, most: 40 }, tabH: 30 };
+const SHORT: StageSize = { ...PHONE, rowH: 19, loudness: 0, squares: { least: 26, most: 40 }, tabH: 30 };
 /** As wide as this and the header has the views too. Where it's short as well (a phone turned sideways), what's under the notes goes beside them, so they keep the height. */
 const WIDE_FROM = 600;
+const SIDEWAYS: StageSize = { ...PHONE, loudness: 0 };
 const SIDE_W = 200;
 /** Text larger than this and the picked note's settings take two rows. */
 const ONE_ROW_TO = 1.2;
 const TITLED_FROM = 350;
+/** With larger text on a small phone there isn't room for all of it: the notes keep this much, and what's under them scrolls. */
+const NOTES_LEAST = 110;
+const ALL_IN_MORE = { zoom: true, grid: true };
 
 /**
  * A Keys track's notes on a phone, under the timeline (useNoteEntry.ts): the step grid, the piano roll or the keyboard,
@@ -37,6 +43,7 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
   const short = height < ROOMY_FROM;
   const beside = wide && short;
   const gap = short ? space.xsm : space.smd;
+  const row: PickedRow = beside ? 'knob' : short ? 'short' : 'number';
   const header = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg }}>
       <IconButton icon="chevron.left" label={`${e.track.name} settings`} color={c.ink} background={c.fill} diameter={36} fallback="‹" onPress={onBack} />
@@ -48,7 +55,7 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
         </View>
       ) : null}
       <TrackSoundButton song={e.song} storage={e.storage} track={e.track} change={e.change} quiet={e.recording} disabled={playing} />
-      <MoreMenu items={e.actions(true)} label="More for these notes" icon="ellipsis" fallback="⋯" diameter={36} color={c.ink} background={c.fill} />
+      <MoreMenu items={e.actions(ALL_IN_MORE)} label="More for these notes" icon="ellipsis" fallback="⋯" diameter={36} color={c.ink} background={c.fill} />
       <IconButton icon="xmark" label="Close" color={c.ink} background={c.fill} diameter={36} fallback="×" onPress={onClose} />
     </View>
   );
@@ -87,12 +94,22 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
       ) : (
         <View style={[inset, { flex: 1, flexDirection: beside ? 'row' : 'column', gap: beside ? space.lg : gap, paddingBottom: gap }]}>
           {beside ? null : <NoTempo entry={e} />}
-          <NoteStage entry={e} sizes={beside || !short ? PHONE : SHORT} />
-          <View style={{ width: beside ? SIDE_W : undefined, gap: space.sm }}>
+          <View style={{ flex: 1, minHeight: NOTES_LEAST }}>
+            <NoteStage entry={e} sizes={beside ? SIDEWAYS : short ? SHORT : PHONE} />
+          </View>
+          <Under scrolls={!beside && short && scale > ONE_ROW_TO} width={beside ? SIDE_W : undefined}>
             {beside ? <NoTempo entry={e} /> : null}
-            {e.view === 'roll' ? (
+            {e.view === 'roll' && e.gridMove.open ? (
               <>
-                <PickedNote entry={e} stacked={beside || scale > ONE_ROW_TO} short={short && !beside} />
+                <GridMoveKnobs entry={e} diameter={pickedRowH(row)} stacked={beside} />
+                <Tools>
+                  <MoveEnds entry={e} />
+                  <GridPill entry={e} />
+                </Tools>
+              </>
+            ) : e.view === 'roll' ? (
+              <>
+                <PickedNote entry={e} stacked={beside || scale > ONE_ROW_TO} row={row} />
                 <Tools>
                   <ModeSwitch entry={e} />
                   <SnapPill entry={e} />
@@ -107,7 +124,7 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
                 </Tools>
               </>
             )}
-          </View>
+          </Under>
         </View>
       )}
       <CopiedNote copied={e.copied} />
@@ -115,9 +132,9 @@ export function NoteEntryPanel({ onBack, onClose, ...props }: NoteEntryProps & {
   );
 }
 
-/** The switch between the views, and in its place, while notes are picked, what can be done with them. It keeps its room, so nothing under it moves. */
+/** The switch between the views, and in its place, while notes are picked, what can be done with them, or while they're moved onto the grid its Cancel and Done. It keeps its room, so nothing under it moves. */
 function Views({ entry: e, compact, disabled }: { entry: NoteEntry; compact?: boolean; disabled: boolean }) {
-  const away = e.picking;
+  const away = e.picking || e.gridMove.open;
   return (
     <View style={{ justifyContent: 'center' }}>
       <View pointerEvents={away ? 'none' : 'auto'} accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'} style={{ alignItems: compact ? 'flex-start' : undefined, opacity: away ? 0 : 1 }}>
@@ -125,10 +142,20 @@ function Views({ entry: e, compact, disabled }: { entry: NoteEntry; compact?: bo
       </View>
       {away ? (
         <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-          <NotesStrip entry={e} />
+          {e.gridMove.open ? <GridMoveStrip entry={e} /> : <NotesStrip entry={e} />}
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** What's under the notes, or beside them. It only scrolls where there isn't room for it: a scroll view cuts off the number a knob shows over itself as it turns. */
+function Under({ scrolls, width, children }: { scrolls: boolean; width: number | undefined; children: React.ReactNode }) {
+  if (!scrolls) return <View style={{ width, gap: space.sm }}>{children}</View>;
+  return (
+    <KnobScrollView alwaysBounceVertical={false} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: space.sm }}>
+      {children}
+    </KnobScrollView>
   );
 }
 

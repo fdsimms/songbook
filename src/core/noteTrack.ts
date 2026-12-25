@@ -120,6 +120,14 @@ export function shiftVelocity(notes: readonly Note[], ids: readonly string[], by
   return notes.map((n) => (wanted.has(n.id) ? { ...n, velocity: clampVelocity(n.velocity + by) } : n));
 }
 
+/** Gives each note in `to` the loudness it has there, for one drawn across several. */
+export function setVelocities(notes: readonly Note[], to: ReadonlyMap<string, number>): Note[] {
+  return notes.map((n) => {
+    const velocity = clampVelocity(to.get(n.id) ?? n.velocity);
+    return velocity === n.velocity ? n : { ...n, velocity };
+  });
+}
+
 /** Takes notes out. */
 export function deleteNotes(notes: readonly Note[], ids: readonly string[]): Note[] {
   const gone = new Set(ids);
@@ -144,20 +152,27 @@ export function duplicateNotes(notes: readonly Note[], ids: readonly string[], b
  * Pulls note starts toward the grid Tighten and the drum beats use (src/core/tighten.ts `TIGHTEN_GRIDS`):
  * the grid `grid` at `bpm`, a beat being the `unit` note (`gridSeconds`), every second point `swing` of a step late when the grid can swing
  * (`swingApplies`), lined up with bar 1 at `origin` (src/core/grid.ts). `strength` is how far of the way each start moves, 1 for exactly on it. A note keeps its
- * length, so it ends where its start moved to plus that. Without `ids`, every note. Returns the notes
+ * length, so it ends where its start moved to plus that, unless `ends` pulls its end toward the grid as well: to the nearest point after where its
+ * start goes, so a short note is never left with no length. Without `ids`, every note. Returns the notes
  * unchanged for a song with no tempo, since there is no grid to land on.
  */
-export function quantizeNotes(notes: readonly Note[], args: { bpm: number; unit: number; grid: number; swing: number; strength: number; origin: number; ids?: readonly string[] }): Note[] {
+export function quantizeNotes(notes: readonly Note[], args: { bpm: number; unit: number; grid: number; swing: number; strength: number; ends: boolean; origin: number; ids?: readonly string[] }): Note[] {
   if (!(args.bpm > 0) || !(args.grid > 0)) return [...notes];
   const wanted = args.ids && new Set(args.ids);
   const step = gridSeconds(args.bpm, args.unit, args.grid);
   const swing = swingApplies(args.grid) ? args.swing : 0;
   const strength = clamp(args.strength, 0, 1);
+  const near = (t: number) => nearestOnGrid(t, step, swing, args.origin);
   return sortNotes(
     notes.map((n) => {
       if (wanted && !wanted.has(n.id)) return n;
-      const start = Math.max(0, n.start + (nearestOnGrid(n.start, step, swing, args.origin) - n.start) * strength);
-      return start === n.start ? n : { ...n, start };
+      const to = near(n.start);
+      const start = Math.max(0, n.start + (to - n.start) * strength);
+      if (!args.ends) return start === n.start ? n : { ...n, start };
+      const end = n.start + n.length;
+      const endTo = near(end) > to + 1e-6 ? near(end) : near(to + step);
+      const length = Math.max(MIN_NOTE_LENGTH, end + (endTo - end) * strength - start);
+      return start === n.start && length === n.length ? n : { ...n, start, length };
     }),
   );
 }

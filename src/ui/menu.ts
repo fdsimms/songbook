@@ -13,6 +13,8 @@ export interface MenuItem {
   checked?: boolean;
   /** Starts a new group: a line above it, as between a menu's choices and its actions. */
   group?: boolean;
+  /** Starts a new group with these words over it (Show notes from), which goes on until the next `group` or `heading`. */
+  heading?: string;
   /** A menu inside this one (Snap to's values in the toolbar's More), opened by this item; `onPress` is then unused. */
   items?: MenuItem[];
 }

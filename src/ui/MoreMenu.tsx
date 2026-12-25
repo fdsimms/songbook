@@ -47,7 +47,8 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â
             {message && !inner ? <Text style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, color: c.inkSoft, fontSize: size.small }}>{message}</Text> : null}
             {list.map((item, n) => (
               <View key={`${n}-${item.title}`}>
-                {item.group && n > 0 ? <View style={{ height: 1, marginVertical: space.xs, backgroundColor: c.border }} /> : null}
+                {(item.group || item.heading) && n > 0 ? <View style={{ height: 1, marginVertical: space.xs, backgroundColor: c.border }} /> : null}
+                {item.heading ? <Text style={{ paddingHorizontal: space.md, paddingTop: space.xsm, color: c.inkSoft, fontSize: size.caption, fontWeight: weight.semibold }}>{item.heading}</Text> : null}
                 <Pressable
                   accessibilityRole="menuitem"
                   accessibilityState={{ disabled: !!item.disabled, checked: item.checked }}

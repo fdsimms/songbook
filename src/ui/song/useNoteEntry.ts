@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { barsLoop } from '../../core/barLoop';
 import { showChord } from '../../core/chords';
-import { barIndexAt, barOneOf, barStart } from '../../core/grid';
+import { ghostTracks } from '../../core/ghostNotes';
+import { barIndexAt, barStart } from '../../core/grid';
 import { newId } from '../../core/id';
 import type { LoopRange } from '../../core/loopRange';
 import { addAtTap, DEFAULT_ENTRY_BPM, DEFAULT_SNAP, entryBars, entryKey, entrySong, firstEntryBar, HIGHEST_BOTTOM, LOWEST_BOTTOM, noteAtTap, shiftOctave, startBottom, tapLonger, toggleCell, type RollGeometry } from '../../core/noteEntry';
-import { copyNotes, duplicatePicks, loudnessShift, noteCount, pasteNotes, pickedNotes } from '../../core/notePicking';
-import { deleteNotes, editNotes, notesOf, quantizeNotes, shiftVelocity, sortNotes, transposeNotes } from '../../core/noteTrack';
+import { copyNotes, duplicatePicks, loudnessShift, noteCount, notesInBars, pasteNotes, pickedNotes, type Bars } from '../../core/notePicking';
+import { deleteNotes, editNotes, notesOf, setVelocities, shiftVelocity, sortNotes, transposeNotes } from '../../core/noteTrack';
 import { soundingAt, timedChords } from '../../core/noteView';
+import { ZOOM_STEP, type RollZoom } from '../../core/noteZoom';
 import { TAPPED_NOTE_MS } from '../../core/playKeys';
 import { editTrack } from '../../core/song';
 import { songLength } from '../../core/timeline';
-import { beatUnitOf } from '../../core/timeSignature';
 import { noteName } from '../../core/tune';
 import type { Note, Song, Track } from '../../core/types';
 import { wordsRow } from '../../core/wordsRow';
 import { useApp } from '../../state/AppState';
 import { setNoteBoard, useNoteBoard } from '../../state/clipboard';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
+import { toggleGhost, useRollLook } from '../../state/rollView';
 import type { Storage } from '../../state/storage';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
@@ -25,6 +27,7 @@ import type { Transport } from '../../state/useTransport';
 import type { MenuItem } from '../menu';
 import { songIsPlaying } from './LayerTransport';
 import { useBarLoop } from './useBarLoop';
+import { useGridMove } from './useGridMove';
 import { useNoteKeys } from './useNoteKeys';
 
 /** The three ways into a Keys track's notes: squares to tap, bars to drag, and a keyboard to play. */
@@ -58,7 +61,7 @@ export interface NoteEntryProps {
  */
 export function useNoteEntry({ song, storage, track, color, change, transport, loopRange, onLoop, view, onView, onSeek, keys }: NoteEntryProps) {
   const { settings } = useApp();
-  const notes = notesOf(track);
+  const saved = notesOf(track);
   // A song with no tempo still gets a grid, at a default one (notes are stored in seconds, so the song is untouched).
   const gridSong = useMemo(() => entrySong(song), [song]);
   const key = useMemo(() => entryKey(song.key), [song.key]);
@@ -66,13 +69,22 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
   const chordView = settings.chordView;
   const chords = useMemo(() => timedChords(wordsRow(song)).map(({ at, chord, key: k }) => ({ at, text: showChord(chord, chordView, { ...song, key: k }) })), [song, chordView]);
 
-  const [bottom, setBottom] = useState(() => startBottom(notes));
+  const [bottom, setBottom] = useState(() => startBottom(saved));
   const [snap, setSnap] = useState<number>(DEFAULT_SNAP);
   const [mode, setMode] = useState<RollMode>('draw');
+  const edit = (fn: (notes: Note[]) => Note[], opts?: { history: false }) => change((s) => editNotes(s, track.id, fn, new Date()), opts);
+  const gridMove = useGridMove({ notes: saved, song: gridSong, snap, edit });
+  // The loudness being drawn under the roll, shown on the notes and beside the picked one until the finger lifts.
+  const [drawn, drawLoudness] = useState<ReadonlyMap<string, number> | null>(null);
+  const onGrid = gridMove.shown;
+  const notes = useMemo(() => (drawn ? setVelocities(onGrid, drawn) : onGrid), [onGrid, drawn]);
   // The notes picked: one at a time in Draw, any number in Select. A note picked and then taken out (by undo, or on the other device) isn't any more.
   const [picked, setPicked] = useState<readonly string[]>([]);
   const picks = useMemo(() => pickedNotes(notes, picked), [notes, picked]);
   const pick = picks.length === 1 ? picks[0]! : null;
+  // The bars picked by a drag along their numbers, for as long as their notes are what's picked.
+  const [barsPicked, setBarsPicked] = useState<{ bars: Bars; ids: string } | null>(null);
+  const pickedBars = barsPicked && barsPicked.ids === picked.join() ? barsPicked.bars : null;
   // Copied in Select, with nothing picked since: what's shown still has Paste in it.
   const [collecting, setCollecting] = useState(false);
   const board = useNoteBoard();
@@ -140,20 +152,23 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
   };
 
   // ==== Edits ====
-  const edit = (fn: (notes: Note[]) => Note[]) => change((s) => editNotes(s, track.id, fn, new Date()));
-  const bpm = gridSong.bpm ?? DEFAULT_ENTRY_BPM;
   // In Select it's the picked notes that are moved onto the grid, and with none picked every note.
   const some = mode === 'select' && picks.length > 0;
-  const moveOntoGrid = () => edit((ns) => quantizeNotes(ns, { bpm, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1, origin: barOneOf(gridSong), ids: some ? picked : undefined }));
+  const moveOntoGrid = () => gridMove.start(some ? picks.map((n) => n.id) : null);
   /** Adds the notes `make` returns, and picks them. */
   const addAndPick = (make: (ns: readonly Note[]) => { notes: Note[]; added: Note[] }) => {
     const out = make(notes);
-    if (out.added.length === 0) return;
+    if (out.added.length === 0) return [];
     edit((ns) => sortNotes([...ns, ...out.added]));
     setPicked(out.added.map((n) => n.id));
     goTo(out.added);
+    return out.added;
   };
-  const duplicate = () => addAndPick((ns) => duplicatePicks(ns, picked, gridSong, new Date()));
+  const duplicate = () => {
+    const added = addAndPick((ns) => duplicatePicks(ns, picked, gridSong, pickedBars, new Date()));
+    // The bars after are the ones picked now, so Duplicate again goes on from there.
+    if (pickedBars) setBarsPicked({ bars: { ...pickedBars, first: pickedBars.first + pickedBars.count }, ids: added.map((n) => n.id).join() });
+  };
   const paste = () => {
     if (!board) return;
     setMode('select');
@@ -164,7 +179,7 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
     setPicked([]);
   };
   const copy = () => {
-    const next = copyNotes(notes, picked, gridSong);
+    const next = copyNotes(notes, picked, gridSong, pickedBars);
     if (!next) return;
     setNoteBoard(next);
     setCopied((was) => ({ text: `${noteCount(next.notes.length)} copied`, n: (was?.n ?? 0) + 1 }));
@@ -181,13 +196,20 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
     hear(to[0]!.pitch, to[0]!.velocity);
   };
   const pickMode = (m: RollMode) => {
+    gridMove.done();
     setMode(m);
     setCollecting(false);
     // Draw has one picked at a time, and in Erase a tap takes a note out.
     if (m === 'erase' || (m === 'draw' && picks.length > 1)) setPicked([]);
   };
+  // The roll itself zooms, since it keeps what's in the middle there (useRollZoom.ts).
+  const zoomer = useRef<((by: RollZoom) => void) | null>(null);
+  const zoomBy = useCallback((way: keyof RollZoom, more: boolean) => zoomer.current?.({ across: 1, tall: 1, [way]: more ? ZOOM_STEP[way] : 1 / ZOOM_STEP[way] }), []);
   useNoteKeys({
     active: view === 'roll',
+    moving: gridMove.open,
+    cancelMove: gridMove.cancel,
+    zoomBy,
     picked: picks.length > 0,
     copied: !!board,
     pickAll: () => {
@@ -203,19 +225,31 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
   });
 
   const loop = useBarLoop(view === 'grid' ? barsLoop(gridSong, bar, 1) : view === 'roll' ? barsLoop(gridSong, Math.max(first, rest.first), rest.count) : null, loopRange, onLoop, !stopped && !songIsPlaying(transport));
-  const canMoveOntoGrid = view === 'roll' && snap > 0 && notes.length > 0;
-  /** What's in the editor's More; `fold` puts Move notes onto the grid there, where its button has no room. */
-  const actions = (fold: boolean): MenuItem[] => [
+  const canMoveOntoGrid = view === 'roll' && notes.length > 0 && !gridMove.open;
+  const { ghosts } = useRollLook();
+  const others = useMemo(() => ghostTracks(song, track.id), [song.tracks, track.id]);
+  /** What's in the editor's More; `fold` puts Move notes onto the grid and the zoom there, where their buttons have no room. */
+  const actions = (fold: { zoom: boolean; grid: boolean }): MenuItem[] => [
     ...(view === 'play' ? [] : [{ title: loop.title, icon: 'repeat' as const, checked: loop.on, disabled: loop.disabled, onPress: loop.toggle }]),
     { title: `Play only ${track.name}`, icon: 'headphones', checked: track.solo, onPress: () => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date())) },
-    ...(view === 'roll' && fold ? [{ title: some ? 'Move the picked notes onto the grid' : 'Move notes onto the grid', icon: 'square.grid.3x3' as const, group: true, disabled: !canMoveOntoGrid, onPress: moveOntoGrid }] : []),
-    ...(view === 'roll' ? [{ title: picks.length > 1 ? 'Duplicate the picked notes' : 'Duplicate the picked note', icon: 'plus.square.on.square' as const, group: !fold, disabled: picks.length === 0, onPress: duplicate }] : []),
-    ...(view === 'roll' && board ? [{ title: `Paste ${noteCount(board.notes.length)} at the playhead`, icon: 'doc.on.clipboard' as const, onPress: paste }] : []),
+    ...(view === 'roll' && fold.grid ? [{ title: some ? 'Move the picked notes onto the grid' : 'Move notes onto the grid', icon: 'square.grid.3x3' as const, group: true, disabled: !canMoveOntoGrid, onPress: moveOntoGrid }] : []),
+    ...(view === 'roll' ? [{ title: picks.length > 1 ? 'Duplicate the picked notes' : 'Duplicate the picked note', icon: 'plus.square.on.square' as const, group: !fold.grid, disabled: picks.length === 0 || gridMove.open, onPress: duplicate }] : []),
+    ...(view === 'roll' && board ? [{ title: `Paste ${noteCount(board.notes.length)} at the playhead`, icon: 'doc.on.clipboard' as const, disabled: gridMove.open, onPress: paste }] : []),
+    ...(view === 'roll' ? others.map((t, i) => ({ title: t.name, ...(i === 0 ? { heading: 'Show notes from' } : {}), checked: ghosts.includes(t.id), onPress: () => toggleGhost(t.id) })) : []),
+    ...(view === 'roll' && fold.zoom
+      ? [
+          { title: 'Zoom in', icon: 'plus.magnifyingglass' as const, group: true, onPress: () => zoomBy('across', true) },
+          { title: 'Zoom out', icon: 'minus.magnifyingglass' as const, onPress: () => zoomBy('across', false) },
+          { title: 'Taller rows', icon: 'arrow.up.and.down' as const, onPress: () => zoomBy('tall', true) },
+          { title: 'Shorter rows', icon: 'arrow.down.and.line.horizontal.and.arrow.up' as const, onPress: () => zoomBy('tall', false) },
+        ]
+      : []),
   ];
 
   return {
     song, gridSong, storage, track, color, change, transport, keys, notes, entryKey: key, nameOf, chords, hear, edit, view, onSeek, running, recording,
     setView: (to: NoteView) => {
+      gridMove.done();
       setWaiting(null);
       onView(to);
     },
@@ -265,6 +299,14 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
     /** Whether the bar for the picked notes is over the roll on a phone. */
     picking: view === 'roll' && mode === 'select' && (picks.length > 0 || collecting),
     setPicked,
+    /** Whole bars picked, in Select: the notes that start in them. */
+    pickedBars,
+    pickBars: (bars: Bars) => {
+      const ids = notesInBars(notes, gridSong, bars);
+      if (mode !== 'select') pickMode('select');
+      setPicked(ids);
+      setBarsPicked({ bars, ids: ids.join() });
+    },
     /** Picks this note alone. */
     pickOnly: (id: string) => {
       setPicked([id]);
@@ -286,12 +328,16 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
       hear(noteAtTap(gridSong, g, snap, x, y).pitch);
     },
     erase: (id: string) => edit((ns) => deleteNotes(ns, [id])),
-    /** Sets a note's loudness from its bar under the roll; the other picked notes turn by as much when it's one of them. */
-    setLoudness: (id: string, velocity: number) => {
+    /** The notes shown with this loudness while a finger draws it, or as they are again with null. */
+    drawLoudness,
+    /** A finger on a note's bar in Draw picks the note, so its number is there to see; one drawing across several leaves none picked. */
+    pickToTurn: (id: string) => mode === 'draw' && setPicked([id]),
+    pickToDraw: () => mode === 'draw' && setPicked([]),
+    /** Sets the loudness of these notes, drawn under the roll, and plays the one whose bar was dragged. */
+    setLoudness: (to: ReadonlyMap<string, number>, id: string | null) => {
+      edit((ns) => setVelocities(ns, to));
       const n = notes.find((x) => x.id === id);
-      if (!n) return;
-      edit((ns) => shiftVelocity(ns, turnedWith(picked, id), velocity - n.velocity));
-      hear(n.pitch, velocity);
+      if (n) hear(n.pitch, to.get(n.id));
     },
     /** Turns the picked notes together until they average `loudness`: one note has just that. */
     turnPicks: (loudness: number) => {
@@ -301,7 +347,7 @@ export function useNoteEntry({ song, storage, track, color, change, transport, l
       if (first) hear(first.pitch, first.velocity);
     },
     octave: (by: 1 | -1) => transpose(by * 12),
-    canMoveOntoGrid, moveOntoGrid, actions,
+    canMoveOntoGrid, moveOntoGrid, gridMove, actions, zoomer, zoomBy,
   };
 }
 

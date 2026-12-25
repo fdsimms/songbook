@@ -1,19 +1,26 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { useTextScale } from '../AppFont';
 import { Body, Button } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 import { radius, size, space, useColors, useWideScale, weight } from '../theme';
 import { CopiedNote } from './ClipPicking';
 import { DrawerBar } from './DeskDrawer';
-import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, SnapPill, ViewSwitch } from './NoteEntryParts';
+import { GridMoveCard, GridMoveEnd, GridPill } from './GridMovePanel';
+import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, SnapPill, ViewSwitch, ZoomButtons } from './NoteEntryParts';
 import { PlayKeys, type KeysParts } from './PlayKeys';
+import { KnobScrollView } from './ScrollHold';
 import { TrackSoundButton } from './TrackSound';
 import { useNoteEntry, type NoteEntryProps } from './useNoteEntry';
 
-/** The picked note's column. */
+/** The picked note's column, and how tall the row of loudness bars is. */
 const SIDE_W = 190;
-/** Narrower than this and the bar keeps to one row: Move notes onto the grid is in More, and what the notes and keys already show isn't said again. */
+const LOUDNESS_H = 52;
+/** Narrower than this and the bar keeps to one row: what the keys already show isn't said again. */
 const WORDS_FROM = 1200;
+/** As wide as this, in the size text is on a phone, and the roll's bar has room for the zoom, and as wide as the second for Move notes onto the grid as well. Otherwise they're in More. */
+const ZOOM_FROM = 1080;
+const GRID_FROM = 1260;
 
 /**
  * A Keys track's notes in the drawer of a wide window (DeskDrawer.tsx): the piano roll with each note's loudness under it
@@ -27,6 +34,8 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
   const [width, setWidth] = useState(0);
   const [playing, setPlaying] = useState(false);
   const words = width >= WORDS_FROM;
+  const room = width / useTextScale();
+  const fold = { zoom: room < ZOOM_FROM, grid: room < GRID_FROM };
   const bar = (tools: React.ReactNode) => (
     <DrawerBar
       head={head}
@@ -38,7 +47,7 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
       }
     >
       {tools}
-      <MoreMenu items={e.actions(!words)} label="More for these notes" icon="ellipsis" fallback="⋯" diameter={32} color={c.ink} background={c.fill} />
+      <MoreMenu items={e.actions(fold)} label="More for these notes" icon="ellipsis" fallback="⋯" diameter={32} color={c.ink} background={c.fill} />
     </DrawerBar>
   );
   const keyboard = (k: KeysParts) => (
@@ -68,8 +77,9 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
             e.view === 'roll' ? (
               <>
                 <ModeSwitch entry={e} />
-                <SnapPill entry={e} />
-                {words ? <Button title="Move notes onto the grid" small disabled={!e.canMoveOntoGrid} onPress={e.moveOntoGrid} /> : null}
+                {e.gridMove.open ? <GridPill entry={e} /> : <SnapPill entry={e} />}
+                {fold.grid ? null : <Button title="Move notes onto the grid" small on={e.gridMove.open} disabled={!e.canMoveOntoGrid && !e.gridMove.open} onPress={e.gridMove.open ? e.gridMove.done : e.moveOntoGrid} />}
+                {fold.zoom ? null : <ZoomButtons entry={e} />}
               </>
             ) : (
               <>
@@ -81,11 +91,16 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
           <View style={{ flex: 1, gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.md }}>
             <NoTempo entry={e} />
             <View style={{ flex: 1, flexDirection: 'row', gap: space.lg }}>
-              <NoteStage entry={e} sizes={{ keysW: Math.round(56 * scale), rowH: 16, loudness: true, squares: { least: 24, most: 34 }, tabH: 30 }} />
+              <NoteStage entry={e} sizes={{ keysW: Math.round(56 * scale), rowH: 16, loudness: LOUDNESS_H, squares: { least: 24, most: 34 }, tabH: 30 }} />
               {e.view === 'roll' ? (
-                <ScrollView style={{ flexGrow: 0, width: Math.round(SIDE_W * scale), borderRadius: radius.lg, backgroundColor: c.surface }} contentContainerStyle={{ padding: space.md }}>
-                  <PickedNote entry={e} card />
-                </ScrollView>
+                <View style={{ width: Math.round(SIDE_W * scale), borderRadius: radius.lg, backgroundColor: c.surface, overflow: 'hidden' }}>
+                  <KnobScrollView contentContainerStyle={{ padding: space.md }}>{e.gridMove.open ? <GridMoveCard entry={e} /> : <PickedNote entry={e} card />}</KnobScrollView>
+                  {e.gridMove.open ? (
+                    <View style={{ padding: space.md, paddingTop: 0 }}>
+                      <GridMoveEnd entry={e} />
+                    </View>
+                  ) : null}
+                </View>
               ) : null}
             </View>
             {e.view === 'grid' ? <Body soft style={{ fontSize: size.caption }}>{hintOf(e)}</Body> : null}

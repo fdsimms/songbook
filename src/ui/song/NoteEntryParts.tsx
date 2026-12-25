@@ -3,11 +3,14 @@ import { Text, View } from 'react-native';
 import { keysSoundOf } from '../../core/instruments';
 import { DEFAULT_ENTRY_BPM, ROLL_SNAPS } from '../../core/noteEntry';
 import { loudnessControls } from '../../core/noteView';
+import { clampTyped } from '../../core/typedValue';
 import { usePlayKeys } from '../../state/usePlayKeys';
-import { Body, Button, IconButton, Segmented } from '../kit';
+import { Body, Button, Icon, IconButton, Segmented } from '../kit';
 import { MenuPill } from '../MenuPill';
-import { size, space, useColors, useWideScale, weight } from '../theme';
+import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
+import { TypedReadout } from '../TypedValue';
 import { Dial, PlainInk, useCardControls } from './EffectCardParts';
+import { typedLoudness } from './EffectParts';
 import { NotePianoRoll } from './NotePianoRoll';
 import { PickedNotes } from './NotesPicking';
 import { BarTabs, NoteStepGrid } from './NoteStepGrid';
@@ -19,11 +22,11 @@ import type { NoteEntry, RollMode } from './useNoteEntry';
  * tab (NoteEntryTab.tsx): the switch between the three views, the roll's tools, the grid's, and the picked note.
  */
 
-/** Room for the roll or the grid: the keyboard's width, how tall their rows are, and whether loudness has a row. */
+/** Room for the roll or the grid: the keyboard's width, how tall their rows are, and how tall the row of loudness bars is (0 for none). */
 export interface StageSize {
   keysW: number;
   rowH: number;
-  loudness: boolean;
+  loudness: number;
   squares: { least: number; most: number };
   /** How tall the grid's bars are. */
   tabH: number;
@@ -97,6 +100,27 @@ export function SnapPill({ entry: e }: { entry: NoteEntry }) {
   );
 }
 
+/** The roll's zoom in a wide window's bar: fewer or more bars, and shorter or taller rows. A phone has a pinch, and More. */
+export function ZoomButtons({ entry: e }: { entry: NoteEntry }) {
+  return (
+    <>
+      <ZoomPair icon="arrow.left.and.right" fallback="↔" less="Zoom the notes out" more="Zoom the notes in" onPress={(more) => e.zoomBy('across', more)} />
+      <ZoomPair icon="arrow.up.and.down" fallback="↕" less="Shorter rows" more="Taller rows" onPress={(more) => e.zoomBy('tall', more)} />
+    </>
+  );
+}
+
+function ZoomPair({ icon, fallback, less, more, onPress }: { icon: 'arrow.left.and.right' | 'arrow.up.and.down'; fallback: string; less: string; more: string; onPress: (more: boolean) => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, backgroundColor: c.fill }}>
+      <IconButton icon="minus" label={less} color={c.ink} diameter={30} fallback="−" onPress={() => onPress(false)} />
+      <Icon name={icon} color={c.inkSoft} size={14} fallback={fallback} />
+      <IconButton icon="plus" label={more} color={c.ink} diameter={30} fallback="+" onPress={() => onPress(true)} />
+    </View>
+  );
+}
+
 /** Longer notes on the grid: on, a note is two taps, where it starts and where it ends. */
 export function LongerNotes({ entry: e }: { entry: NoteEntry }) {
   return <Button title="Longer notes" small on={e.longer} onPress={e.toggleLonger} />;
@@ -128,20 +152,21 @@ export function hintOf(e: NoteEntry): string {
   return e.waiting ? 'Tap where the note should end.' : 'Tap where the note should start.';
 }
 
-/** The knob in the picked note's row on a phone, and in a short panel. The row is as tall whether it has a note or its hint. */
-const PICKED_KNOB = 52;
-const PICKED_KNOB_SHORT = 40;
+/** How tall the picked note's row is on a phone, whether it has a note or its hint: under a roll with loudness bars, where its loudness is a number, and with a knob as tall as itself, and that in a short panel. */
+const PICKED_ROW = { number: 44, knob: 52, short: 40 } as const;
+export type PickedRow = keyof typeof PICKED_ROW;
+export const pickedRowH = (row: PickedRow): number => PICKED_ROW[row];
 
 /** The picked note's name, loudness and octave, and Remove (in Select, what's picked and can be done with it, NotesPicking.tsx): in a row on a phone, two rows in a column beside the roll (`stacked`), or down a card in a wide window. */
-export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntry; card?: boolean; stacked?: boolean; /** The panel is short, so the row is too. */ short?: boolean }) {
+export function PickedNote({ entry: e, card, stacked, row: kind = 'knob' }: { entry: NoteEntry; card?: boolean; stacked?: boolean; /** What the row has its loudness as, and how tall it is. */ row?: PickedRow }) {
   const c = useColors();
   const scale = useWideScale();
   const { pick } = e;
-  const knob = short ? PICKED_KNOB_SHORT : PICKED_KNOB;
-  if (e.mode === 'select') return <PickedNotes entry={e} knob={knob} card={card} stacked={stacked} />;
+  const tall = PICKED_ROW[kind];
+  if (e.mode === 'select') return <PickedNotes entry={e} row={kind} card={card} stacked={stacked} />;
   if (!pick)
     return (
-      <View style={{ minHeight: card ? undefined : knob, justifyContent: 'center' }}>
+      <View style={{ minHeight: card ? undefined : tall, justifyContent: 'center' }}>
         <Body soft style={{ fontSize: size.caption }}>{MODE_HINT[e.mode]}</Body>
       </View>
     );
@@ -166,7 +191,7 @@ export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntr
     );
   const loudness = (
     <View style={{ flex: 1 }}>
-      <LoudnessDial key={pick.id} value={pick.velocity} of={`${e.nameOf(pick.pitch)} note`} color={e.color} diameter={knob} beside onChange={e.turnPicks} />
+      <RowLoudness key={pick.id} row={kind} value={pick.velocity} of={`${e.nameOf(pick.pitch)} note`} color={e.color} onChange={e.turnPicks} />
     </View>
   );
   const octaves = (
@@ -180,7 +205,7 @@ export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntr
   if (stacked)
     return (
       <View style={{ gap: space.sm }}>
-        <View style={[row, { minHeight: knob }]}>
+        <View style={[row, { minHeight: tall }]}>
           {name}
           {loudness}
         </View>
@@ -191,7 +216,7 @@ export function PickedNote({ entry: e, card, stacked, short }: { entry: NoteEntr
       </View>
     );
   return (
-    <View style={[row, { minHeight: knob }]}>
+    <View style={[row, { minHeight: tall }]}>
       {name}
       {loudness}
       {octaves}
@@ -207,6 +232,20 @@ export function LoudnessDial({ value, of, color, diameter, beside, onChange }: {
     <PlainInk tone={color}>
       <Dial knob={turns.controls.knobs[0]!} of={of} turns={turns} diameter={diameter} beside={beside} />
     </PlainInk>
+  );
+}
+
+/** Its loudness in the picked notes' row: a knob, or under a roll that has it as bars a number, which a tap types over. */
+export function RowLoudness({ row, value, of, color, onChange }: { row: PickedRow; value: number; of: string; color: string; onChange: (loudness: number) => void }) {
+  const c = useColors();
+  if (row !== 'number') return <LoudnessDial value={value} of={of} color={color} diameter={PICKED_ROW[row]} beside onChange={onChange} />;
+  const knob = loudnessControls(value).knobs[0]!;
+  const { unit, hint, example } = typedLoudness;
+  return (
+    <View style={{ alignItems: 'flex-start', gap: space.xxs }}>
+      <TypedReadout shown={knob.shown(value)} initial={typedLoudness.initial(value)} unit={unit} hint={hint} example={example} label={`${of}, ${knob.label}`} onCommit={(n) => onChange(clampTyped(typedLoudness.toValue(n), knob.min, knob.max))} textStyle={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }} />
+      <Text accessible={false} numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.medium }}>{knob.label}</Text>
+    </View>
   );
 }
 

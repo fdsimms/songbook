@@ -4,7 +4,7 @@ import { loudnessOf, noteCount } from '../../core/notePicking';
 import { Body, Button } from '../kit';
 import { pointerOnly } from '../pointer';
 import { size, space, useColors, useWideScale, weight } from '../theme';
-import { LoudnessDial, OctaveButton } from './NoteEntryParts';
+import { LoudnessDial, OctaveButton, pickedRowH, RowLoudness, type PickedRow } from './NoteEntryParts';
 import type { NoteEntry } from './useNoteEntry';
 
 /**
@@ -49,19 +49,20 @@ function PasteNotes({ entry: e, words }: { entry: NoteEntry; words: boolean }) {
 /** What to do in Select with nothing picked. */
 function hint(e: NoteEntry): string {
   if (e.copiedCount > 0) return 'Tap the bar numbers to choose where the notes go, then tap Paste.';
-  return pointerOnly() ? 'Click notes to pick them, or drag a box around them.' : 'Tap notes to pick them, or hold, then drag a box.';
+  return pointerOnly() ? 'Click notes, drag a box around them, or drag along the bar numbers to pick whole bars.' : 'Tap notes, hold and drag a box, or drag along the bar numbers to pick whole bars.';
 }
 
 /** The picked notes' settings in Select: in a row under a phone's roll, two rows in a column beside it (`stacked`), or down a card in a wide window. */
-export function PickedNotes({ entry: e, knob, card, stacked }: { entry: NoteEntry; /** How wide the knob is in a row. */ knob: number; card?: boolean; stacked?: boolean }) {
+export function PickedNotes({ entry: e, row: kind, card, stacked }: { entry: NoteEntry; row: PickedRow; card?: boolean; stacked?: boolean }) {
   const c = useColors();
   const scale = useWideScale();
   const { picks } = e;
+  const tall = pickedRowH(kind);
   const row = { flexDirection: 'row', alignItems: 'center', gap: space.md } as const;
   if (picks.length === 0) {
     const down = card || stacked;
     return (
-      <View style={[down ? { gap: space.sm, alignItems: 'flex-start' } : row, { minHeight: card ? undefined : knob }]}>
+      <View style={[down ? { gap: space.sm, alignItems: 'flex-start' } : row, { minHeight: card ? undefined : tall }]}>
         <Body soft style={{ flex: down ? undefined : 1, fontSize: size.caption }}>{hint(e)}</Body>
         <PasteNotes entry={e} words />
       </View>
@@ -69,7 +70,8 @@ export function PickedNotes({ entry: e, knob, card, stacked }: { entry: NoteEntr
   }
   const one = picks.length === 1 ? e.nameOf(picks[0]!.pitch) : null;
   const name = (text: string) => <Text numberOfLines={1} style={{ minWidth: card ? undefined : 36, color: c.ink, fontSize: card ? size.heading : size.lead, fontWeight: weight.bold }}>{text}</Text>;
-  const loudness = <LoudnessDial key={e.pickedKey} value={loudnessOf(picks)} of={one ? `${one} note` : noteCount(picks.length)} color={e.color} diameter={card ? Math.round(72 * scale) : knob} beside={!card} onChange={e.turnPicks} />;
+  const loud = { value: loudnessOf(picks), of: one ? `${one} note` : noteCount(picks.length), color: e.color, onChange: e.turnPicks };
+  const loudness = card ? <LoudnessDial key={e.pickedKey} {...loud} diameter={Math.round(72 * scale)} /> : <RowLoudness key={e.pickedKey} {...loud} row={kind} />;
   const down = picks.some((n) => n.pitch < 12) ? null : () => e.octave(-1);
   const up = picks.some((n) => n.pitch > 115) ? null : () => e.octave(1);
   const what = one ? 'the note' : 'the notes';
@@ -97,7 +99,7 @@ export function PickedNotes({ entry: e, knob, card, stacked }: { entry: NoteEntr
   if (stacked)
     return (
       <View style={{ gap: space.sm }}>
-        <View style={[row, { minHeight: knob }]}>
+        <View style={[row, { minHeight: tall }]}>
           {one ? name(one) : null}
           <View style={{ flex: 1 }}>{loudness}</View>
         </View>
@@ -108,7 +110,7 @@ export function PickedNotes({ entry: e, knob, card, stacked }: { entry: NoteEntr
       </View>
     );
   return (
-    <View style={[row, { minHeight: knob }]}>
+    <View style={[row, { minHeight: tall }]}>
       {one ? name(one) : null}
       <View style={{ flex: 1 }}>{loudness}</View>
       {octaves}

@@ -255,11 +255,12 @@ export function Dial<T>({ knob: k, of, turns, diameter, beside, follows, onPress
   const span = k.max - k.min || 1;
   const at = (v: number) => (v - k.min) / span;
   const valueAt = (p: number) => k.min + p * span;
+  const still = !!follows || !!k.off;
   const touch = useFaderTouch({
     label: `${of}, ${k.label}`,
     value: at(k.value),
     rest: at(k.from),
-    follows: !!follows,
+    follows: still,
     shown: (p) => k.shown(valueAt(p)),
     moved: knobAfterDrag,
     onMove: (p) => turns.move(k.id, valueAt(p)),
@@ -284,7 +285,7 @@ export function Dial<T>({ knob: k, of, turns, diameter, beside, follows, onPress
       label={`${of}, ${k.label}`}
       hint={typing.hint}
       example={typing.example}
-      disabled={follows}
+      disabled={still}
       onCommit={(n) => turns.turn(k.id, clampTyped(typing.toValue(n), k.min, k.max))}
       textStyle={{ ...text, textDecorationColor: card.ink }}
     />
@@ -299,7 +300,7 @@ export function Dial<T>({ knob: k, of, turns, diameter, beside, follows, onPress
     </Text>
   );
   const dial = (
-    <View {...touch.props} hitSlop={4} style={{ width: diameter, height: Math.round(diameter * 0.95), opacity: follows ? 0.5 : 1, cursor: 'grab' as never }}>
+    <View {...touch.props} hitSlop={4} style={{ width: diameter, height: Math.round(diameter * 0.95), opacity: still ? 0.5 : 1, cursor: 'grab' as never }}>
       <Svg width={diameter} height={diameter} pointerEvents="none">
         <Path d={knobArc(0, 1, r, center)} stroke={card.mark} strokeOpacity={0.2} strokeWidth={9 * s} strokeLinecap="round" fill="none" />
         <Path d={knobArc(at(k.from), touch.value, r, center) || `M${along(33)} h0.01`} stroke={card.mark} strokeWidth={9 * s} strokeLinecap="round" fill="none" />
