@@ -143,6 +143,7 @@ export function SongDrill() {
           {checked ? (
             <>
               <Button title="Hear it again" small onPress={() => play('other', askedSound(q))} />
+              {wrongAt >= 0 ? <Button title="Hear the key, then the chords" small onPress={() => play('other', questionSound(q))} /> : null}
               {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
             </>
           ) : (
