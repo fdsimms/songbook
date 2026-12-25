@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
-import { ALL_SCRAPS, allTags, filterShowing, findScraps, insertScrap, newScrap, type Scrap } from '../../core/scraps';
-import { addTake, editSong } from '../../core/song';
+import { ALL_SCRAPS, allTags, filterShowing, findScraps, newScrap, type Scrap } from '../../core/scraps';
+import { addTake } from '../../core/song';
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { noteScrapUsed, scrapToTake, useScraps } from '../../state/useScraps';
@@ -20,7 +20,7 @@ const PLAY = { play: 'Play the recording', playing: 'Stop the recording', icon: 
 
 /**
  * The rummage bin beside the lyrics (src/core/scraps.ts): search it, put a scrap's words into the
- * lyrics (at the cursor while editing, at the end while reading), or a recorded one into Takes.
+ * lyrics (at the cursor while typing, at the end while reading), or a recorded one into Takes.
  * Either way the scrap stays in the bin and notes this song. The line being written can be saved
  * to the bin from here too.
  */
@@ -29,20 +29,18 @@ export function ScrapsPanel({
   change,
   transport,
   editing,
-  cursor,
   currentLine,
-  onInserted,
+  onPut,
   onClose,
 }: {
   song: Song;
   change: Change;
   transport: Transport;
-  /** Whether the lyrics are being edited (so there's a cursor to put words at). */
+  /** Whether the lyrics are being typed on (so there's a cursor to put words at). */
   editing: boolean;
-  cursor: number;
   currentLine: string;
-  /** Where the cursor goes after words were put in. */
-  onInserted: (cursor: number) => void;
+  /** Puts words in the lyrics, at the cursor or at the end. */
+  onPut: (text: string) => void;
   onClose: () => void;
 }) {
   const c = useColors();
@@ -63,18 +61,7 @@ export function ScrapsPanel({
   const used = (scrap: Scrap) => noteScrapUsed(storage, save, scrap, song);
 
   async function putInLyrics(scrap: Scrap) {
-    // Worked out on the lyrics as they are when the change lands, not as they were rendered.
-    const at = editing ? cursor : Number.MAX_SAFE_INTEGER;
-    let placed = at;
-    change(
-      (s) => {
-        const r = insertScrap(s.lyrics, at, scrap.text);
-        placed = r.cursor;
-        return editSong(s, { lyrics: r.lyrics }, new Date());
-      },
-      { now: true },
-    );
-    onInserted(placed);
+    onPut(scrap.text);
     setNote(editing ? 'Put in the lyrics at the cursor.' : 'Added to the end of the lyrics.');
     await used(scrap).catch(() => undefined);
   }

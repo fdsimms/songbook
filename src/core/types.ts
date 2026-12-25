@@ -1079,9 +1079,9 @@ export interface Settings {
   rhymeScheme: boolean;
   /** Show the strip of chords to drag onto a word under the lyrics (src/ui/song/ChordDrag.tsx). */
   chordTray: boolean;
-  /** In Focus writing, fade every line but the one being written (src/core/focus.ts). */
-  focusSpotlight: boolean;
-  /** In Focus writing, color the words that sound alike (src/core/soundMarks.ts). */
+  /** While typing on the lyrics, fade every line but the one being typed (WritingBar.tsx). */
+  spotlight: boolean;
+  /** While typing on the lyrics, color the words that sound alike (src/core/soundMarks.ts). */
   focusSounds: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
   chordView: ChordView;

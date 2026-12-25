@@ -3,10 +3,12 @@ import { PanResponder, ScrollView, Text, View, type HostInstance, type ScrollVie
 import { offeredChords } from '../../core/chords';
 import { liftsChord, placeChordAt } from '../../core/chordDrop';
 import { edgeScrollStep } from '../../core/edgeScroll';
+import type { WordBox } from '../../core/lineRows';
 import { editSong } from '../../core/song';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { tap } from '../kit';
+import { rectOf } from '../rectOf';
 import { SettledScrollView } from '../SettledScrollView';
 import { radius, size, space, useColors, weight } from '../theme';
 
@@ -15,7 +17,7 @@ import { radius, size, space, useColors, weight } from '../theme';
  * the scrolling part, so the lyrics can't take a drag from a chord as a scroll. Swiping the strip sideways scrolls it
  * (it is only there while View's Chord tray is on); a chord dragged up comes off it. Each word on the sheet (`ChordTarget`) tells the store where it is; while a chord
  * is dragged the store works out which word is under the finger, and on letting go the chord goes in front of it
- * (src/core/chordDrop.ts). Typing the chord in Write stays the way to place one without dragging.
+ * (src/core/chordDrop.ts). Tapping the line and then a chord in the bar (WritingBar.tsx) is the way to place one without dragging.
  */
 
 interface Rect {
@@ -71,6 +73,15 @@ export class DragStore {
     if (node) this.nodes.set(key, { line, offset, node });
     else this.nodes.delete(key);
     this.emit();
+  }
+  /** Where each word of a line is on the page, for where a tap on the line puts the cursor (src/core/lineRows.ts). */
+  wordsOf(line: number): WordBox[] {
+    return [...this.nodes.values()]
+      .filter((n) => n.line === line)
+      .map(({ offset, node }) => {
+        const { x, y, width, height } = rectOf(node);
+        return { offset, x, y, width, height };
+      });
   }
   /** The scroll view reports where it is. While a chord is held the words move with it, so their places move too. */
   scrolled(y: number, max: number) {
@@ -280,7 +291,7 @@ function Chip({ chord, store }: { chord: string; store: DragStore }) {
       accessible
       accessibilityRole="button"
       accessibilityLabel={`${chord} chord`}
-      accessibilityHint="Drag up onto a word to put it there. In Write, tap a chord in the bar instead."
+      accessibilityHint="Drag up onto a word to put it there. Or tap a line, then a chord in the bar."
       style={{ minWidth: 52, height: 44, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}
     >
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{chord}</Text>

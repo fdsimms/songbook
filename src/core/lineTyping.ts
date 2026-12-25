@@ -1,8 +1,10 @@
 import { alternatesFor, lineKey } from './alternates';
 import { brackets, isChordMark, letteredSections, parseLine } from './chords';
 import { lyricBlocks, normal, withoutNumber } from './follow';
+import { keyChangeLine } from './keyChanges';
 import { caretAfter } from './mergeText';
 import { distance, fieldChange } from './textEdit';
+import type { SoundMark } from './soundMarks';
 import type { Song } from './types';
 
 /**
@@ -82,13 +84,24 @@ export function caretIn(lyrics: string, cursor: number): LineCaret {
   const col = at - start;
   if (parts.kind === 'section') return { line, at: Math.max(0, Math.min(col - raw.indexOf(parts.words), parts.words.length)) };
   if (parts.kind === 'key') return { line, at: 0 };
+  return { line, at: inWords(parts, col) };
+}
+
+/** Where a character of a line as it's written is in its words. */
+function inWords(parts: LineParts, col: number): number {
   let gone = 0;
   for (const c of parts.chords) {
     const from = c.at + gone;
     if (col <= from) break;
     gone += Math.min(col - from, c.mark.length);
   }
-  return { line, at: col - gone };
+  return col - gone;
+}
+
+/** A line's marks (src/core/soundMarks.ts, which finds them in the line as it's written) as places in its words. */
+export function marksInWords(raw: string, marks: readonly SoundMark[], lettered: boolean): SoundMark[] {
+  const parts = lineParts(raw, lettered);
+  return marks.map((m) => ({ ...m, pieces: m.pieces.map((p) => ({ from: inWords(parts, p.from), to: inWords(parts, p.to) })) }));
 }
 
 /**
@@ -312,19 +325,18 @@ export function newSectionName(lyrics: string, name: string): string {
 /**
  * A section added from the bar, with an empty line under it for the caret. It goes after the section the caret is in, or on the caret's own line
  * when that's empty. With the caret at the start of a line of words, or on the empty line above some, it's put over them, which is how
- * lyrics with no headings yet get them.
+ * lyrics with no headings yet get them. One that `repeats` another (src/core/repeats.ts) has nothing under it, so the caret is left on its name.
  */
-export function addSection(lyrics: string, caret: LineCaret, name: string): LineEdit {
+export function addSection(lyrics: string, caret: LineCaret, name: string, repeats = false): LineEdit {
   const lines = lyrics.split('\n');
   const lettered = letteredSections(lyrics);
   const kindOf = (i: number) => (lines[i] === undefined ? 'none' : lineParts(lines[i], lettered).kind);
   const heading = `[${name}]`;
-  const made = (all: string[], line: number): LineEdit => ({ lyrics: all.join('\n'), line, at: 0, kept: caret.line });
-  if (kindOf(caret.line) === 'blank') {
-    const over = kindOf(caret.line + 1) === 'lyric';
-    return made([...lines.slice(0, caret.line), heading, ...(over ? [] : ['']), ...lines.slice(caret.line + 1)], caret.line + 1);
-  }
-  if (kindOf(caret.line) === 'lyric' && caret.at === 0) return made([...lines.slice(0, caret.line), heading, ...lines.slice(caret.line)], caret.line + 1);
+  const under = repeats ? [] : [''];
+  const made = (all: string[], line: number): LineEdit => ({ lyrics: all.join('\n'), ...(repeats ? { line, at: name.length } : { line: line + 1, at: 0 }), kept: caret.line });
+  const over = kindOf(caret.line + 1) === 'lyric';
+  if (kindOf(caret.line) === 'blank' && !(repeats && over)) return made([...lines.slice(0, caret.line), heading, ...(over ? [] : under), ...lines.slice(caret.line + 1)], caret.line);
+  if (kindOf(caret.line) === 'lyric' && caret.at === 0 && !repeats) return made([...lines.slice(0, caret.line), heading, ...lines.slice(caret.line)], caret.line);
   const blocks = lyricBlocks(lyrics);
   const end = blocks.find((b) => b.heading > caret.line)?.heading ?? lines.length;
   let last = end;
@@ -332,7 +344,15 @@ export function addSection(lyrics: string, caret: LineCaret, name: string): Line
   // Sections are kept as far apart as they are: with a blank line between them, or none.
   const spaced = blocks.some((b) => b.heading > 0 && kindOf(b.heading - 1) === 'blank');
   const gap = end < lines.length ? lines.slice(last, end) : spaced ? [''] : [];
-  return made([...lines.slice(0, last), ...gap, heading, '', ...(end < lines.length ? [...gap, ...lines.slice(end)] : [])], last + gap.length + 1);
+  return made([...lines.slice(0, last), ...gap, heading, ...under, ...(end < lines.length ? [...gap, ...lines.slice(end)] : [])], last + gap.length);
+}
+
+/** A key change from the caret's line on: over the line, or under it when it's a section's name, whose key its lines start in. */
+export function addKeyChange(lyrics: string, caret: LineCaret, key: string): LineEdit {
+  const lines = lyrics.split('\n');
+  const named = lineParts(lines[caret.line], letteredSections(lyrics)).kind === 'section';
+  lines.splice(caret.line + (named ? 1 : 0), 0, keyChangeLine(key));
+  return { lyrics: lines.join('\n'), line: caret.line + (named ? 0 : 1), at: caret.at, kept: caret.line + (named ? 0 : 1) };
 }
 
 // ==== chords ====

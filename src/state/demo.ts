@@ -111,7 +111,7 @@ export function demoSong(now: Date): Song {
       '',
       ...SAMPLE_CHORUS,
       '',
-      // A second verse with one line so far, for the writing tools in Focus writing: Deal has scraps that rhyme with it.
+      // A second verse with one line so far, for the writing tools: Deal has scraps that rhyme with it.
       '[Verse 2]',
       'Radio on, turned down low',
       '',

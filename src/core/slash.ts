@@ -1,15 +1,14 @@
 import { letteredSections, parseLine } from './chords';
-import { rhymeScheme } from './rhymeScheme';
-import type { RhymeOverride, SongSummary } from './types';
-import { lastWord, lineSyllables, lyricWords } from './words';
+import type { SongSummary } from './types';
+import { lastWord, lyricWords } from './words';
 
 /**
- * Slash commands in Focus writing (src/ui/song/FocusWriting.tsx): a "/" at the start of an empty line opens
+ * Slash commands while the lyrics are typed on (src/ui/song/SlashBar.tsx): a "/" at the start of an empty line opens
  * a short list, and the command runs on the last word of the line above, or on a word typed after it
  * ("/rhymes down"). Every command looks something up or measures something, except /note, which adds what you
  * typed after it to the song's Notes. None writes a lyric, and the "/command" text is taken back out of the
- * lyrics when it runs. The writing tools (`TOOLS`) are commands too, so typing one opens it. The Tools button
- * shows them all without typing (src/ui/song/ToolsBar.tsx).
+ * lyrics when it runs. The writing tools (`TOOLS`) are commands too, so typing one opens it. Tools in the bar
+ * over the keyboard has them all without typing (src/ui/song/WritingBar.tsx).
  */
 
 /** The commands that show something in place of the bar. */
@@ -75,16 +74,6 @@ export function withoutSlash(lyrics: string, slash: Slash): { lyrics: string; cu
   return { lyrics: lyrics.slice(0, slash.start) + lyrics.slice(slash.end), cursor: slash.start };
 }
 
-/**
- * The slash command Return was just pressed on: `next` is `previous` with a line break typed at the end of
- * the command, which is how a multiline input reports Return. Null for any other edit.
- */
-export function slashSubmitted(previous: string, next: string, cursor: number): Slash | null {
-  const slash = slashAt(previous, cursor);
-  if (!slash || cursor !== slash.end) return null;
-  return next === `${previous.slice(0, slash.end)}\n${previous.slice(slash.end)}` ? slash : null;
-}
-
 /** The nearest line of words above `lineStart`, chords still in it; empty when there's none. */
 export function lineAbove(lyrics: string, lineStart: number): string {
   const lettered = letteredSections(lyrics);
@@ -110,24 +99,6 @@ export function insertWord(lyrics: string, cursor: number, word: string): { lyri
   const before = at > 0 && !/\s/.test(lyrics[at - 1]) ? ' ' : '';
   const put = before + word;
   return { lyrics: lyrics.slice(0, at) + put + lyrics.slice(at), cursor: at + put.length };
-}
-
-export interface Gutter {
-  /** Syllables, for a line of words; null for a heading, a blank line, or a line with none. */
-  count: number | null;
-  /** The line's rhyme letter (`rhymeScheme`); null when it rhymes with nothing. */
-  letter: string | null;
-}
-
-/** What each line of the lyrics shows in the margin of Focus writing for /count and /scheme, one entry per line. */
-export function gutters(lyrics: string, overrides: readonly RhymeOverride[], show: { count: boolean; scheme: boolean }): Gutter[] {
-  const lettered = letteredSections(lyrics);
-  const letters = show.scheme ? rhymeScheme(lyrics, overrides) : [];
-  return lyrics.split('\n').map((raw, i) => {
-    const isLyric = parseLine(raw, lettered).kind === 'lyric';
-    const n = show.count && isLyric ? lineSyllables(raw) : 0;
-    return { count: n > 0 ? n : null, letter: letters[i] ?? null };
-  });
 }
 
 export interface UsedHit {

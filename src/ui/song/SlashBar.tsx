@@ -9,9 +9,9 @@ import { CloseTool, ToolBar, ToolHeader } from './ToolParts';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
- * Slash commands in Focus writing (src/core/slash.ts): the list that opens under a "/", and the result of a
- * command, which takes the place of the section and chord bar until it's closed. They only report what was
- * tapped; what a command does to the lyrics is in FocusWriting and src/core/slash.ts.
+ * Slash commands typed on the lyrics (src/core/slash.ts): the list that opens for a "/", and the result of a
+ * command. Both take the bar's place (WritingBar.tsx). They only report what was
+ * tapped; what a command does to the lyrics is in useWritingTools.tsx and src/core/slash.ts.
  */
 
 /** A command that was run: its name, and the word and line it was run on, fixed when it ran so typing on doesn't change the result. */
@@ -24,16 +24,12 @@ export interface SlashRun {
   note: string;
 }
 
-/** The list under a typed "/", over the bottom of the page. It scrolls where the page is shorter than it (a small phone with its keyboard up). */
+/** The list for a typed "/". A few show, and the rest scroll, so the line being typed stays in view over it. */
 export function SlashMenu({ slash, onPick }: { slash: Slash; onPick: (name: SlashName) => void }) {
   const c = useColors();
   return (
-    <View
-      accessibilityRole="menu"
-      accessibilityLabel="Commands"
-      style={{ position: 'absolute', left: space.md, right: space.md, bottom: space.sm, maxHeight: '96%', backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, padding: space.xs }}
-    >
-      <ScrollView keyboardShouldPersistTaps="always" style={{ flexGrow: 0, flexShrink: 1 }}>
+    <ToolBar>
+      <ScrollView accessibilityRole="menu" accessibilityLabel="Commands" keyboardShouldPersistTaps="always" style={{ flexGrow: 0, maxHeight: 48 * 3.5 }}>
         {slash.matches.map((m, i) => (
           <Pressable
             key={m.name}
@@ -50,8 +46,8 @@ export function SlashMenu({ slash, onPick }: { slash: Slash; onPick: (name: Slas
           </Pressable>
         ))}
       </ScrollView>
-      <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xs }}>Return runs the first one.</Text>
-    </View>
+      <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.md }}>Return runs the first one.</Text>
+    </ToolBar>
   );
 }
 

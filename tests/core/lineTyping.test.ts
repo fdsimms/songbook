@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addAlternate } from '../../src/core/alternates';
 import { letteredSections } from '../../src/core/chords';
-import { addSection, baseOf, caretBeside, caretIn, caretKept, chordAtCaret, chordOver, cursorOf, joinAbove, lineBelow, lineOf, lineParts, newSectionName, renameSection, typedLines, typeInto, withVersionsOf, type LineEdit } from '../../src/core/lineTyping';
+import { addKeyChange, addSection, baseOf, caretBeside, caretIn, caretKept, chordAtCaret, chordOver, cursorOf, joinAbove, lineBelow, lineOf, lineParts, marksInWords, newSectionName, renameSection, typedLines, typeInto, withVersionsOf, type LineEdit } from '../../src/core/lineTyping';
 import { newSong } from '../../src/core/song';
 
 const now = new Date(2026, 11, 25, 12);
@@ -237,6 +237,13 @@ describe('addSection', () => {
     expect(seen(addSection('one\ntwo', { line: 0, at: 0 }, 'Verse'))).toBe('[Verse]\n|one\ntwo');
     expect(seen(addSection('one\n\n[G]two', { line: 1, at: 0 }, 'Chorus'))).toBe('one\n[Chorus]\n|[G]two');
   });
+  it('leaves the caret on the name of one that repeats another', () => {
+    const song = '[Chorus]\nhome\n[Verse]\none\ntwo';
+    expect(seen(addSection(song, { line: 4, at: 0 }, 'Chorus', true))).toBe('[Chorus]\nhome\n[Verse]\none\ntwo\n[Chorus|]');
+    expect(seen(addSection(`${song}\n`, { line: 5, at: 0 }, 'Chorus', true))).toBe('[Chorus]\nhome\n[Verse]\none\ntwo\n[Chorus|]');
+    // Over words it would be a section with those words, not a repeat.
+    expect(seen(addSection('[Chorus]\nhome\n[Verse]\none\n\ntwo', { line: 4, at: 0 }, 'Chorus', true))).toBe('[Chorus]\nhome\n[Verse]\none\n\ntwo\n[Chorus|]');
+  });
   it('takes the next number when there is one already', () => {
     expect(newSectionName('[Verse]\none', 'Verse')).toBe('Verse 2');
     expect(newSectionName('[Verse 1]\none\n[verse 3:]\ntwo', 'Verse')).toBe('Verse 4');
@@ -244,10 +251,25 @@ describe('addSection', () => {
   });
 });
 
+describe('addKeyChange', () => {
+  it('goes over the line, or under a section name', () => {
+    expect(seen(addKeyChange('[Verse]\none', { line: 1, at: 2 }, 'A'))).toBe('[Verse]\n{key: A}\non|e');
+    expect(seen(addKeyChange('[Verse]\none', { line: 0, at: 2 }, 'A'))).toBe('[Ve|rse]\n{key: A}\none');
+  });
+});
+
 describe('caretKept', () => {
   it('stays in its line when lines are put in above it', () => {
     expect(caretKept('one\n[G]two', 'new\none\n[G]two', { line: 1, at: 2 })).toEqual({ line: 2, at: 2 });
     expect(caretKept('one\ntwo', 'one', { line: 1, at: 2 }).line).toBe(0);
+  });
+});
+
+describe('marksInWords', () => {
+  it('counts without the chords', () => {
+    const mark = { pieces: [{ from: 3, to: 5 }, { from: 9, to: 11 }], sound: 'AH', color: 0, rhymes: true };
+    // "[G]lo[Em]ve me": the word is "lo" and "ve" either side of a chord.
+    expect(marksInWords('[G]lo[Em]ve me', [mark], true)[0].pieces).toEqual([{ from: 0, to: 2 }, { from: 2, to: 4 }]);
   });
 });
 

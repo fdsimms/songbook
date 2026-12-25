@@ -44,7 +44,7 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     title: 'Write the lyrics with chords',
     button: 'Lyrics',
     where: 'The first tab of a song',
-    text: 'Type the words, and put a chord in brackets right before the syllable it falls on, like [G]Hello [C]there. The chord sheet shows them above the words.',
+    text: 'Tap the page and type the words. To put a chord over a word, tap the word, then tap Chords and pick one. You can also type it in brackets before the word, like [G].',
     color: 'moss',
   },
   {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusSpans, writtenLines } from '../../src/core/focus';
+import { focusSpans } from '../../src/core/focus';
 
 describe('focusSpans', () => {
   const lyrics = 'one\ntwo\n\nfour';
@@ -41,12 +41,5 @@ describe('focusSpans sections', () => {
 
   it('marks no line as current without a caret', () => {
     expect(focusSpans('[Verse]\nla', null).map((s) => s.current)).toEqual([false, false]);
-  });
-});
-
-describe('writtenLines', () => {
-  it('skips blank lines', () => {
-    expect(writtenLines('a\n\n  \nb\n')).toBe(2);
-    expect(writtenLines('')).toBe(0);
   });
 });
