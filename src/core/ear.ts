@@ -84,6 +84,11 @@ export function parseChordNumber(label: string): { root: number; quality: Qualit
   return { root, quality: m[2] === 'm' ? 'minor' : m[2] === 'dim' ? 'dim' : 'major' };
 }
 
+/** How far above the lower 1 a note's step or a chord's root is. */
+export function semitonesOf(label: string): number {
+  return degreeOffset(label) ?? parseChordNumber(label)?.root ?? 0;
+}
+
 export function chordNumberLabel(root: number, quality: Quality): string {
   return DEGREES[((root % 12) + 12) % 12] + (quality === 'minor' ? 'm' : quality === 'dim' ? 'dim' : '');
 }
@@ -133,10 +138,23 @@ export interface Tone {
   level: number;
 }
 
+/**
+ * A stretch of a sound to show as it plays: the step of the staircase it is (src/core/earStairs.ts `Stair`), and the place
+ * in a run of answers it belongs to, as what was picked there or what it was. Null when it's only a step.
+ */
+export interface Part {
+  at: number;
+  length: number;
+  step: { label: string; semitones: number };
+  place: number | null;
+}
+
 export interface Sound {
   tones: Tone[];
   /** Seconds, with room for the last note to fall away. */
   duration: number;
+  /** What to light as it plays, only on a sound for after the answer: on one from before it, this would give the answer away. */
+  parts?: Part[];
 }
 
 /** The tonic is put between F#3 and F4, so the notes above it sit where a voice does. */
@@ -214,9 +232,9 @@ function numbers(labels: readonly string[]): { root: number; quality: Quality }[
 }
 
 /** `tones` as something to play, with room for the last to fall away. */
-export function sound(tones: Tone[]): Sound {
+export function sound(tones: Tone[], parts?: Part[]): Sound {
   const end = tones.reduce((e, t) => Math.max(e, t.at + t.length), 0);
-  return { tones, duration: end + TAIL };
+  return { tones, duration: end + TAIL, ...(parts ? { parts } : {}) };
 }
 
 // ==== Questions ====
@@ -288,25 +306,70 @@ function keyTones(q: Pick<Question, 'tonic' | 'scale' | 'context'>, at: number):
   return { tones, end };
 }
 
+/** Seconds each note or chord asked about lasts: one alone, and each of several. */
+const EACH: Record<EarMode, { alone: number; several: number }> = { notes: { alone: 1.2, several: 0.6 }, chords: { alone: 1.4, several: 1 } };
+const eachOf = (q: Pick<Question, 'mode' | 'answer'>) => (q.answer.length > 1 ? EACH[q.mode].several : EACH[q.mode].alone);
+
 /** Only the notes or chords asked about, from `at`. */
 function askedTones(q: Question, at: number): Tone[] {
-  if (q.mode === 'notes') {
-    const each = q.midis.length > 1 ? 0.6 : 1.2;
-    return q.midis.map((midi, i) => ({ midi, at: at + i * each, length: each - GAP, level: 0.9 }));
-  }
-  const each = q.answer.length > 1 ? 1 : 1.4;
+  const each = eachOf(q);
+  if (q.mode === 'notes') return q.midis.map((midi, i) => ({ midi, at: at + i * each, length: each - GAP, level: 0.9 }));
   return chordTones(tonicMidi(q.tonic), numbers(q.answer), at, each).tones;
 }
 
+/** When what's asked starts, after the key and a breath. */
+const askedAt = (q: Question) => keyTones(q, 0).end + 0.45;
+
 /** What plays when a question comes up: the key, a breath, then what's asked. */
 export function questionSound(q: Question): Sound {
-  const key = keyTones(q, 0);
-  return sound([...key.tones, ...askedTones(q, key.end + 0.45)]);
+  return sound([...keyTones(q, 0).tones, ...askedTones(q, askedAt(q))]);
 }
 
 /** Only what's asked, again. */
 export function askedSound(q: Question): Sound {
   return sound(askedTones(q, 0));
+}
+
+/** What was asked, again, once it's answered, on its own or after the key: each note or chord lights as it sounds. */
+export function answerSound(q: Question, afterKey: boolean): Sound {
+  const each = eachOf(q);
+  const from = afterKey ? askedAt(q) : 0;
+  return sound(
+    (afterKey ? questionSound(q) : askedSound(q)).tones,
+    q.answer.map((label, i) => ({ at: from + i * each, length: each - GAP, step: stepOf(label), place: i })),
+  );
+}
+
+const stepOf = (label: string): Part['step'] => ({ label, semitones: semitonesOf(label) });
+
+/** The note `picked` would have been at `place`, in the octave of the one that was asked there. */
+const pickedMidi = (q: Pick<Question, 'midis' | 'answer'>, picked: string, place: number) => q.midis[place] - semitonesOf(q.answer[place]) + semitonesOf(picked);
+
+/**
+ * One step of the staircase on its own, for hearing it once the question is answered: a chord in the question's key,
+ * or a note counted from the 1 under the last note asked, so that note's own step plays the very note that was asked.
+ */
+export function stepSound(q: Question, step: { label: string; semitones: number }): Sound {
+  const length = EACH[q.mode].alone - GAP;
+  const parts: Part[] = [{ at: 0, length, step: { label: step.label, semitones: step.semitones }, place: null }];
+  if (q.mode === 'chords') return sound(chordTones(tonicMidi(q.tonic), numbers([step.label]), 0, EACH.chords.alone).tones, parts);
+  const last = q.answer.length - 1;
+  return sound([{ midi: pickedMidi(q, '1', last) + step.semitones, at: 0, length, level: 0.9 }], parts);
+}
+
+/**
+ * What was picked at `place` in a run, or what it was, on its own and held as long as one alone. The right one has the same
+ * notes it had in the run.
+ */
+export function placeSound(q: Question, place: number, label: string): Sound {
+  const length = EACH[q.mode].alone - GAP;
+  const parts: Part[] = [{ at: 0, length, step: stepOf(label), place }];
+  if (q.mode === 'notes') return sound([{ midi: pickedMidi(q, label, place), at: 0, length, level: 0.9 }], parts);
+  if (label !== q.answer[place]) return sound(chordTones(tonicMidi(q.tonic), numbers([label]), 0, EACH.chords.alone).tones, parts);
+  const tones = askedTones(q, 0)
+    .filter((t) => Math.round(t.at / eachOf(q)) === place)
+    .map((t) => ({ ...t, at: 0, length }));
+  return sound(tones, parts);
 }
 
 /** Only the chords that set the key, again. */
@@ -371,18 +434,24 @@ export function firstWrong(answer: readonly string[], picked: readonly string[])
 
 /** The note or chord that was picked at `i`, then the right one, a breath apart, for hearing the difference. */
 export function compareSound(q: Pick<Question, 'mode' | 'tonic' | 'midis' | 'answer'>, picked: string, i: number): Sound {
+  /** The one picked, then the right one, from `next`. */
+  const parts = (next: number, length: number): Part[] => [
+    { at: 0, length, step: stepOf(picked), place: i },
+    { at: next, length, step: stepOf(q.answer[i]), place: i },
+  ];
   if (q.mode === 'notes') {
-    const right = q.midis[i];
-    const wrong = right - (degreeOffset(q.answer[i]) ?? 0) + (degreeOffset(picked) ?? 0);
-    return sound([
-      { midi: wrong, at: 0, length: 1 - GAP, level: 0.9 },
-      { midi: right, at: 1.4, length: 1 - GAP, level: 0.9 },
-    ]);
+    return sound(
+      [
+        { midi: pickedMidi(q, picked, i), at: 0, length: 1 - GAP, level: 0.9 },
+        { midi: q.midis[i], at: 1.4, length: 1 - GAP, level: 0.9 },
+      ],
+      parts(1.4, 1 - GAP),
+    );
   }
   const base = tonicMidi(q.tonic);
   const a = chordTones(base, numbers([picked]), 0, 1.2);
   const b = chordTones(base, numbers([q.answer[i]]), 1.6, 1.2);
-  return sound([...a.tones, ...b.tones]);
+  return sound([...a.tones, ...b.tones], parts(1.6, 1.2 - GAP));
 }
 
 /**

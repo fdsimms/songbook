@@ -1,4 +1,4 @@
-import { askedSound, degreeOffset, keyName, parseChordNumber, stepsOf, USUAL_OUTSIDE, type EarMode, type Quality, type Scale, type Sound, tonicMidi } from './ear';
+import { askedSound, keyName, parseChordNumber, semitonesOf, stepsOf, USUAL_OUTSIDE, type EarMode, type Quality, type Scale, type Sound, tonicMidi } from './ear';
 import { COLUMNS, isFlat, numberOf } from './earStairs';
 import { DEGREES } from './chords';
 import type { EarHintId, Hint, HintId } from './hints';
@@ -19,7 +19,7 @@ const KIND: Record<Quality, string> = { major: 'major', minor: 'minor', dim: 'di
  * written with sharps (`keySpelling`, src/core/chords.ts). A note that's a plain letter is always written as one: b6 in Eb is B, not Cb.
  */
 function noteName(tonic: number, scale: Scale, label: string): string {
-  const pc = (((tonic + (degreeOffset(label) ?? 0)) % 12) + 12) % 12;
+  const pc = (((tonic + semitonesOf(label)) % 12) + 12) % 12;
   const plain = NATURALS.indexOf(pc);
   if (plain >= 0) return LETTERS[plain];
   const letter = (LETTERS.indexOf(keyName(tonic, scale)[0]) + numberOf(label) - 1) % 7;
@@ -56,7 +56,7 @@ export function answerNote(scale: Scale, label: string): string | undefined {
 
 /** One number alone, as a question that asked it would play it. */
 export function numberSound(mode: EarMode, label: string, tonic: number, scale: Scale): Sound {
-  return askedSound({ mode, step: 0, tonic, scale, answer: [label], midis: mode === 'notes' ? [tonicMidi(tonic) + (degreeOffset(label) ?? 0)] : [], context: -1 });
+  return askedSound({ mode, step: 0, tonic, scale, answer: [label], midis: mode === 'notes' ? [tonicMidi(tonic) + semitonesOf(label)] : [], context: -1 });
 }
 
 // ==== What the numbers mean ====
