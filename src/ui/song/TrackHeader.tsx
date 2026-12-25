@@ -5,7 +5,8 @@ import type { TrackColumn } from '../../core/layout';
 import { trackKindOf, TRACK_KIND_WORDS } from '../../core/trackKind';
 import type { Track } from '../../core/types';
 import { NoTextScale } from '../AppFont';
-import { Icon } from '../kit';
+import { Icon, pressDim } from '../kit';
+import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { dim, radius, size, space, tracking, useColors, weight } from '../theme';
 import { ColumnGrip, KeepsColumn } from './ColumnDrag';
 import { PanKnob, SMALL_KNOB } from './Knob';
@@ -240,23 +241,43 @@ function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; 
   );
 }
 
-/** The New track row's header: an empty slot in the track's place. Only its record button turns red while recording goes on it. */
-export function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; disabled: boolean; narrow: boolean; onArm: () => void }) {
+/**
+ * The New track row's header: an empty slot in the track's place. A tap on it opens a menu of the kinds of track to add
+ * (`items`); its record button puts the next recording on a new one, and only that turns red while recording goes on it.
+ */
+export function NewTrackHeader({ armed, disabled, narrow, items, onArm }: { armed: boolean; disabled: boolean; narrow: boolean; items: MenuItem[]; onArm: () => void }) {
   const c = useColors();
   const side = narrow ? NARROW_TILE : MEMBER_TILE;
   return (
-    <View style={{ height: NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: narrow ? space.xsm : space.smd, paddingRight: narrow ? space.xs : space.smd }}>
-      <View style={{ width: side, height: side, borderRadius: Math.round(side * 0.3), borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="plus" size={12} color={c.inkSoft} fallback="+" />
+    <View style={{ height: NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', paddingRight: narrow ? space.xs : space.smd }}>
+      <View style={{ flex: 1 }}>
+        <MoreMenu
+          label="New track"
+          title="Add"
+          items={items}
+          disabled={disabled}
+          stretch
+          trigger={(open) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New track"
+              disabled={disabled}
+              onPress={open}
+              style={pressDim({ height: NEW_ROW_H - 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: narrow ? space.xsm : space.smd, paddingRight: space.sm, opacity: disabled ? dim.disabled : 1 })}
+            >
+              <View style={{ width: side, height: side, borderRadius: Math.round(side * 0.3), borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="plus" size={12} color={c.inkSoft} fallback="+" />
+              </View>
+              {/* The narrow column has room for the plus and the record button only. */}
+              {narrow ? null : (
+                <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+                  New track
+                </Text>
+              )}
+            </Pressable>
+          )}
+        />
       </View>
-      {/* The narrow column has room for the plus and the record button only: the name is left to that button's own label. */}
-      {narrow ? (
-        <View style={{ flex: 1 }} />
-      ) : (
-        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-          New track
-        </Text>
-      )}
       <LaneToggle label={armed ? 'Recording goes on a new track' : 'Record on a new track'} on={armed} kind="record" disabled={disabled} onPress={onArm} {...(narrow ? NARROW_TOGGLE : TOGGLE)} />
     </View>
   );

@@ -103,7 +103,7 @@ export function backToStart(transport: Transport, loop: Section | null): void {
 }
 
 /**
- * The transport: back to the start, the clock, the metronome, Play and Record. On Layers it also has the
+ * The transport: the clock, then back to the start, the metronome, Play and Record together. On Layers it also has the
  * scrubber, which the level meter takes the place of while recording (and a thin one runs along while the
  * song plays); on the Lyrics tab (`compact`) it's the same bar without it, so a song can be played and
  * recorded from the words. What a recording goes onto is on the record button's label and the armed track;
@@ -179,16 +179,6 @@ export function LayerTransport({
       {recording ? <MarkPad transport={transport} /> : null}
       {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. A narrower one sets them closer still (`tightTransport`). */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? space.xs : space.sm }}>
-        {recording ? null : (
-          <IconButton icon="backward.end.fill" label="Back to the start"
-            disabled={backToStartDisabled(transport, timelineAtStart)}
-            onPress={() => {
-              onBackToStart();
-              backToStart(transport, loop);
-            }}
-            fallback="⏮"
-          />
-        )}
         <View onLayout={(e) => setClockW(Math.round(e.nativeEvent.layout.width))} style={oneRow ? { width: ROW_CLOCK_W } : { flex: 1 }}>
           <NoTextScale>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: fitDigits(clockW, time.length, (tight ? size.lead : size.clock) * textScale), fontWeight: weight.semibold, ...tabular }}>
@@ -206,6 +196,17 @@ export function LayerTransport({
           </NoTextScale>
         </View>
         {oneRow ? scrubLine : null}
+        {/* First of the buttons: it goes while recording, and only the room beside it (the clock, or the one-row bar's scrubber) takes its space, so no button moves. */}
+        {recording ? null : (
+          <IconButton icon="backward.end.fill" label="Back to the start"
+            disabled={backToStartDisabled(transport, timelineAtStart)}
+            onPress={() => {
+              onBackToStart();
+              backToStart(transport, loop);
+            }}
+            fallback="⏮"
+          />
+        )}
         <ABButton song={song} transport={transport} />
         <IconButton
           icon="metronome"
