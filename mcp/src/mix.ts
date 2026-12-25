@@ -30,6 +30,7 @@ import {
   sweepLabel,
 } from '../../src/core/effects';
 import { DOUBLER_PLACE_LABEL, TREMOLO_SHAPE_LABEL, chorusSpeedLabel, phaserSpeedLabel, tremoloSpeedLabel } from '../../src/core/modulation';
+import { fadeShapeName, fadeShapeOf } from '../../src/core/fadeShape';
 import { bandName, boostLabel, pitchLabel, widthLabel } from '../../src/core/eq';
 import { groupOf, layerRows, membersOf } from '../../src/core/groups';
 import { EFFECT_LINE_KINDS, LINE_NAME, effectLineHeard, lineIsOn, lineOf, lineValueLabel, panLabel, sendLabel, type LineKind } from '../../src/core/lines';
@@ -142,8 +143,8 @@ function clipOf(song: Song, c: Clip) {
     // How far into the take it begins, when the front of the take is trimmed off.
     ...(c.offset > 0.005 ? { startsIntoTake: seconds(c.offset) } : {}),
     volume: dbChangeLabel(c.db ?? 0),
-    ...(c.fadeIn ? { fadeIn: seconds(c.fadeIn) } : {}),
-    ...(c.fadeOut ? { fadeOut: seconds(c.fadeOut) } : {}),
+    ...(c.fadeIn ? { fadeIn: seconds(c.fadeIn), fadeInShape: fadeShapeName(fadeShapeOf(c, 'in')) } : {}),
+    ...(c.fadeOut ? { fadeOut: seconds(c.fadeOut), fadeOutShape: fadeShapeName(fadeShapeOf(c, 'out')) } : {}),
   };
 }
 

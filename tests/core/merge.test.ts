@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { CONFLICT_LYRICS, mergeConflict, mergeSong, rebaseOnSave } from '../../src/core/merge';
-import { addClip, addTake, editSong, editTake, editTrack, newSong, parseSong, removeTrack, serializeSong, takeToNewTrack } from '../../src/core/song';
+import { clipsToTrack } from '../../src/core/clipToTrack';
+import { addClip, addTake, editSong, editTake, editTrack, newSong, parseSong, removeClip, removeTrack, replaceClip, serializeSong, takeToNewTrack } from '../../src/core/song';
 import { deleteTake, forgetDeleted, restoreTake } from '../../src/core/trash';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
@@ -431,6 +432,37 @@ describe('mergeConflict', () => {
     expect(merged.notes).toBe(`Capo 2\n\n${CONFLICT_LYRICS}\nfrom the plane`);
     // Merging the same pair again doesn't add them twice.
     expect(mergeConflict(merged, editSong(b, { lyrics: 'from the plane' }, T1)).notes).toBe(merged.notes);
+  });
+});
+
+describe('a clip moved to another track', () => {
+  const three = () => takeToNewTrack(takeToNewTrack(addTake(addTake(base(), take('b'), T0), take('c'), T0), 'b', T0), 'c', T0);
+  const where = (s: Song, id: string) => s.tracks.filter((t) => t.clips.some((c) => c.id === id)).map((t) => t.id);
+  const at = (s: Song, id: string) => s.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
+  const move = (s: Song, id: string, to: string, by = 30) => clipsToTrack(s, [id], to, by, true, () => 'x', T1);
+
+  it('is on that track alone, with what the other device changed on it', () => {
+    const b = three();
+    const id = b.tracks[0].clips[0].id;
+    const louder = replaceClip(b, { ...b.tracks[0].clips[0], db: 3 }, T2);
+    for (const merged of [mergeSong(b, move(b, id, b.tracks[1].id), louder), mergeSong(b, louder, move(b, id, b.tracks[1].id))]) {
+      expect(where(merged, id)).toEqual([b.tracks[1].id]);
+      expect(at(merged, id)).toMatchObject({ start: 30, db: 3 });
+    }
+  });
+
+  it('goes where this side put it when both moved it', () => {
+    const b = three();
+    const id = b.tracks[0].clips[0].id;
+    const merged = mergeSong(b, move(b, id, b.tracks[1].id), move(b, id, b.tracks[2].id));
+    expect(where(merged, id)).toEqual([b.tracks[1].id]);
+  });
+
+  it('stays removed when it was removed here, and stays when it was only removed there', () => {
+    const b = three();
+    const id = b.tracks[0].clips[0].id;
+    expect(where(mergeSong(b, removeClip(b, id, T2), move(b, id, b.tracks[1].id)), id)).toEqual([]);
+    expect(where(mergeSong(b, move(b, id, b.tracks[1].id), removeClip(b, id, T2)), id)).toEqual([b.tracks[1].id]);
   });
 });
 

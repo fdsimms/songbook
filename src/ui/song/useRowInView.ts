@@ -7,13 +7,14 @@ const SETTLING_MS = 800;
 const STILL_MS = 60;
 
 /**
- * Scrolls the Tracks page to the row picked on it, each time `picked` changes. The panel that opens for the row takes
+ * Scrolls the Tracks page to the row picked on it, each time `picked` changes, and again when `opened` turns true: a
+ * clip picked by holding it leaves the page where it is, so its settings would open on top of it. The panel that opens for the row takes
  * height from the page a moment later, and a page can't scroll further than it reaches at the time, so a row
  * near the bottom would end up under the panel: once the page has stopped changing size it scrolls there again. After
  * that the page is left alone, so dragging the panel's handle or scrolling away isn't undone.
  * `rowTop` says where the row is when it's asked, or null for nothing to show.
  */
-export function useRowInView(page: RefObject<ScrollViewInstance | null>, picked: string, rowTop: () => number | null): { onLayout: () => void; onScrollBeginDrag: () => void } {
+export function useRowInView(page: RefObject<ScrollViewInstance | null>, picked: string, opened: boolean, rowTop: () => number | null): { onLayout: () => void; onScrollBeginDrag: () => void } {
   const latest = useRef(rowTop);
   latest.current = rowTop;
   const until = useRef(0);
@@ -28,10 +29,14 @@ export function useRowInView(page: RefObject<ScrollViewInstance | null>, picked:
     if (y !== null) page.current?.scrollTo({ y: Math.max(0, y), animated: true });
     return y !== null;
   }, [page]);
-  useEffect(() => {
+  const start = useCallback(() => {
     cancel();
     if (show()) until.current = Date.now() + SETTLING_MS;
-  }, [picked, show, cancel]);
+  }, [show, cancel]);
+  useEffect(start, [picked, start]);
+  useEffect(() => {
+    if (opened) start();
+  }, [opened, start]);
   useEffect(() => cancel, [cancel]);
   const onLayout = useCallback(() => {
     if (Date.now() > until.current) return;

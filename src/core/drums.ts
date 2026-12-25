@@ -8,7 +8,7 @@ import { OUTPUT_RATE, seeded } from './synth';
 import { DRUM_SOUNDS, HIT_VELOCITY, PLAIN_GAIN, anySolo, clampVelocity, levelOfVelocity, loudnessVelocity, noteOf, isOwnSound, rowGain, rowHeard, rowsField, soundsIn, soundsOfSteps, velocityLoudness } from './drumRows';
 import { NO_VOICING, chokeTimes, lowPass, softCutoff, panned, sampleKey, shapedSeconds, type DrumVoicing } from './drumSamples';
 import { rowEffectsKey, rowHasEffects, rowMix, rowTail, rowTrack, softClip, type RowSong } from './drumEffects';
-import type { MixEntry } from './timeline';
+import { fadeFields, withoutFades, type MixEntry } from './timeline';
 import { INSTRUMENT_TAIL, instrumentKey, instrumentOf } from './instruments';
 import { parsePlugins } from './plugins';
 import { beatKey, nativeBeat, type NativeBeat } from './songBeat';
@@ -785,7 +785,7 @@ export function drumsRunOn(song: Song): Song {
         c !== clip
           ? [c]
           : [
-              { ...clip, length: end, fadeOut: PUNCH_FADE },
+              { ...withoutFades(clip), length: end, ...fadeFields(clip, 'in'), fadeOut: PUNCH_FADE },
               { id: `${clip.id}-on`, takeId: take.id, start: clip.start + end, offset: clip.offset + clip.length, length: take.duration - clip.offset - clip.length, fadeIn: PUNCH_FADE },
             ],
       ),

@@ -26,6 +26,7 @@ import { WIDTH_MOST, WIDTH_START } from '../../src/core/width';
 import { bitDepth, holdSamples } from '../../src/core/bitcrusher';
 import { MAX_GAIN_DB, shapeLabel } from '../../src/core/transientShaper';
 import { HIGHEST, LOWEST, WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
+import { FADE_SHAPES } from '../../src/core/fadeShape';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
 import { STARTING_SOUNDS, SOUND_NAME } from '../../src/core/sounds';
@@ -411,9 +412,9 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'fades',
     name: 'Fade in and Fade out',
-    where: "On the Tracks tab, tap a clip and drag the dots at its top corners, or open Exact times in its panel.",
-    does: 'Brings a clip in or out gradually instead of starting or stopping it at once.',
-    shown: [S('Fade in', 'ui/song/LayersPane.tsx'), S('Fade out', 'ui/song/LayersPane.tsx')],
+    where: "On the Tracks tab, tap a clip and drag the dots at its top corners. Fades in its panel has the shapes, a picture for each, and Exact times there has each fade's length.",
+    does: 'Brings a clip in or out gradually instead of starting or stopping it at once. Each fade has a shape: Round comes up early, and keeps the level even where one clip fades into another; Straight comes up evenly; Steep stays quiet and comes up at the end; S-curve eases at both ends. A fade out goes down the same way in reverse.',
+    shown: [S('Fades', 'ui/song/ClipFades.tsx'), S('Fade in', 'ui/song/ClipFades.tsx'), S('Fade out', 'ui/song/ClipFades.tsx'), S('Exact times', 'ui/song/ExactTimes.tsx'), ...FADE_SHAPES.map((s) => S(s.name, 'core/fadeShape.ts'))],
   },
   {
     id: 'tighten',

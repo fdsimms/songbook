@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeStep, EMPTY_HISTORY, recordEdit, redo, touches, undo, type History } from '../../src/core/history';
+import { clipsToTrack } from '../../src/core/clipToTrack';
 import { addTake, editSong, editTrack, newSong, removeClip, replaceClip, takeToNewTrack } from '../../src/core/song';
 import { moveClip } from '../../src/core/timeline';
 import type { Song, Take } from '../../src/core/types';
@@ -104,6 +105,18 @@ describe('describeStep', () => {
     expect(describeStep(s, editTrack(s, t.id, { volume: 0.5 }, at(1)))).toBe(`Changed ${t.name} volume`);
     expect(describeStep(s, replaceClip(s, moveClip(t.clips[0], 2), at(1)))).toBe(`Moved a clip on ${t.name}`);
     expect(describeStep(editTrack(s, t.id, { muted: true }, at(1)), s)).toBe(`Unmuted ${t.name}`);
+  });
+
+  it('names a clip carried to another track as the one edit it is, and takes it back', () => {
+    const s = takeToNewTrack(addTake(base(), take('b'), T0), 'b', T0);
+    const [a, b] = s.tracks;
+    const moved = clipsToTrack(s, [a.clips[0].id], b.id, 20, true, () => 'x', at(1));
+    expect(describeStep(s, moved)).toBe(`Moved a clip to ${b.name}`);
+    expect(describeStep(s, clipsToTrack(s, [a.clips[0].id], null, 0, true, () => 'x', at(1)))).toBe('Moved a clip to Track 3');
+    const [h] = [recordEdit(EMPTY_HISTORY, s, moved, 0)];
+    const back = undo(h, moved, at(2))!;
+    expect(back.song.tracks).toEqual(s.tracks);
+    expect(redo(back.history, back.song, at(3))!.song.tracks).toEqual(moved.tracks);
   });
 
   it('counts several changes and handles added and removed items', () => {

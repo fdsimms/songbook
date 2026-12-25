@@ -10,6 +10,8 @@ import type { Storage } from './storage';
 export const PEAK_BUCKET = LEVEL_BUCKET;
 
 const cache = new Map<string, Promise<number[]>>();
+/** What `usePeaks` has read, by path, so a clip drawn again somewhere else (carried to another track) has its waveform from the first frame. */
+const read = new Map<string, number[]>();
 
 /** Whether there are levels to draw a waveform from at all: an engine to read them, or the web preview's made-up ones. */
 export const canReadPeaks = !!SongAudio || !!previewPeaks;
@@ -44,14 +46,17 @@ function drawnPeaks(path: string, ensureDownloaded: (path: string) => Promise<vo
  * hasn't brought over yet.
  */
 export function usePeaks(path: string | null, ensureDownloaded: (path: string) => Promise<void>): number[] | null {
-  const [peaks, setPeaks] = useState<number[] | null>(null);
+  const [peaks, setPeaks] = useState<number[] | null>(path ? (read.get(path) ?? null) : null);
   useEffect(() => {
     // Another file (a clip switched to another pass): not the last one's shape while this one loads.
-    setPeaks(null);
-    if (!canReadPeaks || !path) return;
+    setPeaks(path ? (read.get(path) ?? null) : null);
+    if (!canReadPeaks || !path || read.has(path)) return;
     let live = true;
     drawnPeaks(path, ensureDownloaded)
-      .then((p) => live && setPeaks(p))
+      .then((p) => {
+        read.set(path, p);
+        if (live) setPeaks(p);
+      })
       .catch(() => undefined);
     return () => {
       live = false;

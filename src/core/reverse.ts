@@ -5,6 +5,7 @@
  */
 
 import { replaceClip } from './song';
+import { fadeFields, withoutFades } from './timeline';
 import type { Clip, Song, Take } from './types';
 
 /** The longest clip a reversed version is made from. */
@@ -38,8 +39,7 @@ export function reversedTakeNote(source: Pick<Take, 'name'>): string {
  * they stay with the sound they were on. Volume and the rest of the clip are kept.
  */
 export function reversedClip(clip: Clip, reversed: Pick<Take, 'id' | 'duration'>): Clip {
-  const { fadeIn, fadeOut, ...rest } = clip;
-  return { ...rest, takeId: reversed.id, offset: 0, length: reversed.duration, ...(fadeOut ? { fadeIn: fadeOut } : {}), ...(fadeIn ? { fadeOut: fadeIn } : {}) };
+  return { ...withoutFades(clip), takeId: reversed.id, offset: 0, length: reversed.duration, ...fadeFields(clip, 'out', 'in'), ...fadeFields(clip, 'in', 'out') };
 }
 
 /** Whether `clip` still plays the same stretch of the same take as `source`, the clip a reversed version was made from. */

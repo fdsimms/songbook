@@ -50,6 +50,9 @@ function trimmed(next: Point[], was: readonly Point[]): Point[] {
   return out;
 }
 
+/** A line's points with what it did over the stretches taken out, for clips that went to another track. */
+const pointsWithout = (stretches: readonly Pick<Stretch, 'from' | 'to'>[]) => (points: Point[]): Point[] => trimmed(stretches.reduce<Point[]>((p, s) => cleared(p, s.from, s.to), points), points);
+
 /** A line's points after the stretches moved (or, `copied`, were copied) together: all of them read as the line was before any did. */
 function pointsAfter(stretches: readonly Stretch[], copied: boolean) {
   return (points: Point[]): Point[] => {
@@ -72,7 +75,16 @@ export function linesWithClips(song: Song, moved: readonly { trackId: string; cl
     byTrack.set(trackId, [...(byTrack.get(trackId) ?? []), { from: clip.start, to: clip.start + clip.length, at }]);
   }
   if (byTrack.size === 0) return song;
-  const moves = new Map([...byTrack].map(([id, stretches]) => [id, pointsAfter(stretches, copied)]));
+  return withPoints(song, new Map([...byTrack].map(([id, stretches]) => [id, pointsAfter(stretches, copied)])));
+}
+
+/** The song with what `trackId`'s lines did over these clips taken out, once they've gone to another track (src/core/clipToTrack.ts). */
+export function linesTaken(song: Song, trackId: string, clips: readonly Clip[]): Song {
+  return withPoints(song, new Map([[trackId, pointsWithout(clips.map((c) => ({ from: c.start, to: c.start + c.length })))]]));
+}
+
+/** The song with each of these tracks' lines, and the mix versions' for it, put through its function. */
+function withPoints(song: Song, moves: ReadonlyMap<string, (points: Point[]) => Point[]>): Song {
   return {
     ...song,
     tracks: song.tracks.map((t) => (moves.has(t.id) ? withLinesMoved(t, moves.get(t.id)!) : t)),
