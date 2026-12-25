@@ -157,7 +157,7 @@ function soundStyle(mark: SoundMark, c: Colors, isDark: boolean): TextStyle {
 }
 
 /**
- * The lyrics box of the Edit tab: a `TapToFocusInput` with `LyricsTokens` over it. `cursor` is where the caret is,
+ * The lyrics box typed in on the Lyrics tab itself: a `TapToFocusInput` with `LyricsTokens` over it. `cursor` is where the caret is,
  * used only while the box has focus. Its `style` sets the padding, border, font size and line height the copy follows.
  */
 export function TokenLyricsInput({

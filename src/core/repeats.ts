@@ -4,8 +4,8 @@ import { lyricBlocks, normal } from './follow';
 /**
  * A repeated section: a heading with no lines under it ("[Chorus]" on its own) repeats the section of the same
  * name that is written out, the last one above it, or else the first one below. So a chorus is written once,
- * and a change to it shows wherever it's repeated. The file only ever holds the bare heading; the Read tab,
- * Perform, Learn and the printed sheet write the lines out under it (`sheetLines`), and the Edit tab says
+ * and a change to it shows wherever it's repeated. The file only ever holds the bare heading; the Lyrics tab,
+ * Perform, Learn and the printed sheet write the lines out under it (`sheetLines`), and the lyrics being typed say
  * what it repeats beside it. Names are matched as lyrics follow playback matches them (`normal` in follow.ts):
  * case, spacing and a trailing colon don't matter, but "Chorus 2" is not "Chorus".
  */
@@ -78,7 +78,7 @@ export function repeatableSections(lyrics: string): string[] {
   return out;
 }
 
-/** What a bare heading says beside it in the Edit tab: "Repeats the Chorus above". */
+/** What a bare heading says beside it while the lyrics are typed: "Repeats the Chorus above". */
 export function repeatHint(repeat: Repeat): string {
   return `Repeats the ${repeat.name.replace(/[:.]+$/, '')} ${repeat.above ? 'above' : 'below'}`;
 }

@@ -321,11 +321,11 @@ synth.
   straight on. With a clip open on the Tracks tab, Loop above the timeline makes a
   section as long as the clip and loops it; tap Stop loop to end it. The section stays on the timeline.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
-  same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
-  plays from there.
+  same name on the timeline, so the block of the part playing turns bright and is kept in view, and the Play button on a
+  block plays from there.
 - **Repeat a section**: a heading with no lines under it, like a second `[Chorus]` (or `[Chorus x2]`), repeats the chorus
   written out above it, so it's written once and a change to it shows everywhere. The Sections bar's
-  Repeat Chorus puts one in. The Edit tab says what a heading repeats; Read, Learn, Perform and the
+  Repeat Chorus puts one in. While you write, a heading says what it repeats; the Lyrics tab, Learn, Perform and the
   printed sheet write its lines out.
 - **Speed and key**: play the song and its takes slower (down to half speed) without changing the
   pitch, or up to six half steps higher or lower, to learn a part or find a key. Recording, the click
@@ -379,8 +379,9 @@ synth.
   under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
   a take. GarageBand projects themselves can't be opened.
 - **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
-- **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
-  the words, and transposed a half step at a time (the drafts with them), spelled for the key, or for
+- **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read as a block for each section with the chords over
+  the words. The Lyrics tab's View holds the rest: Learn, History, the song's lyrics font, syllables, the rhyme scheme,
+  stresses, the chord tray, Rhymes and Scraps. In a roomy window Edit types in the lyrics beside the tracks. The chords are transposed a half step at a time (the drafts with them), spelled for the key, or for
   the key the chords are in when the song has none. A chord can be written the usual other ways too
   (`[Cmi7]`, `[CΔ7]`, `[C7alt]`, `[am]`), and `[N.C.]` marks a bar with no chord. A key can be a
   mode (`D dorian`, `G mixolydian`). With a capo, or tuned down, chords can show as the shapes played;
@@ -390,7 +391,7 @@ synth.
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
   the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
   other versions of it and switch between them.
-- **Write**, floating over the lyrics, opens them full screen on a bare page. Loop at the top plays the
+- **Write**, at the top of the Lyrics tab, opens them full screen on a bare page. Loop at the top plays the
   music of the section you're writing, round and round (a second verse goes round the first one's until
   it has its own). Tools, or a `/` on an empty line, opens the writing tools. None of them writes a word
   for you:
@@ -405,7 +406,7 @@ synth.
     you like, to put together another way. What you make is kept as another version of the line.
   - **Timer** is an empty page for 3, 5 or 10 minutes, where delete doesn't work until the time is up. Then
     you pick the lines to put in Scraps. It's on the Scraps screen too, as Write without stopping.
-- **Versions of the lyrics**: History, under the lyrics, keeps a copy of them each day they change,
+- **Versions of the lyrics**: History, in the Lyrics tab's View, keeps a copy of them each day they change,
   and saves them under a name when asked ("Before rewriting verse 2"); a saved version stays until
   it's deleted. Any two versions can be compared line by line, and an earlier one restored (Undo
   takes it back). A draft is another copy of the lyrics to try an idea in, picked from the menu at
@@ -436,7 +437,7 @@ synth.
   added there, along with its sections, notes, tags and things to work on, and the other song keeps
   its own details, taking from it only those it hasn't set (no key, no tempo). Setlists, albums and
   scraps that had it point to the other song, and it moves to Recently Deleted, where it can be
-  brought back. The other song's lyrics from before the merge can be restored from History, under its lyrics.
+  brought back. The other song's lyrics from before the merge can be restored from History, in its Lyrics tab's View.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. You answer on a staircase of the key, where each step has its own

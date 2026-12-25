@@ -206,6 +206,7 @@ export function SongHeader({
   title,
   onTitle,
   subtitle,
+  facts,
   art,
   actions,
   children,
@@ -221,6 +222,8 @@ export function SongHeader({
   onTitle?: () => void;
   /** A line under the title (a cover's artist); not shown in the compact, slim or folded header. */
   subtitle?: string;
+  /** The key, tempo and time under it (`SongSummary`); not shown in the compact, slim or folded header. */
+  facts?: React.ReactNode;
   /** The album art of a cover's original (src/core/original.ts), beside the title; not shown in the compact, slim or folded header. */
   art?: string;
   actions?: React.ReactNode;
@@ -245,9 +248,10 @@ export function SongHeader({
   React.useEffect(() => {
     fold.value = withTiming(folded ? 1 : 0, { duration: 200 });
   }, [folded, fold]);
+  // Unfolded, the title is as tall as it is, whatever was measured: a height of 0 kept from a moment it wasn't laid out would hide it for good.
   const bigStyle = useAnimatedStyle(() => {
     const p = fold.value;
-    if (fullHeight.value < 0) return { opacity: 1 - p };
+    if (p === 0 || fullHeight.value <= 0) return { height: 'auto' as const, marginBottom: -space.md * p, opacity: 1 - p };
     return { height: fullHeight.value * (1 - p), marginBottom: -space.md * p, opacity: 1 - p };
   });
   const rowTitleStyle = useAnimatedStyle(() => ({ opacity: fold.value }));
@@ -294,10 +298,10 @@ export function SongHeader({
       {small ? null : (
         <Animated.View style={[{ overflow: 'hidden' }, bigStyle]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={!!folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
           {/* Measured folded or not: a title that arrives while the header is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. The tile keeps an empty title from measuring 0. */}
-          <View onLayout={(e) => { fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs }}>
-            <OpenSongTile song={song} side={44} />
+          <View onLayout={(e) => { const { height } = e.nativeEvent.layout; if (height > 0) fullHeight.value = height; }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs }}>
+            <OpenSongTile song={song} side={48} />
             <View style={{ flex: 1, gap: space.xxs }}>
-              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(BIG_TITLE), prompt]}>
+              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(size.title), prompt]}>
                 {title}
               </Text>
               {subtitle ? (
@@ -305,6 +309,7 @@ export function SongHeader({
                   {subtitle}
                 </Text>
               ) : null}
+              {facts}
             </View>
             {art ? <OriginalArt artwork={art} side={64} /> : null}
           </View>
@@ -335,9 +340,6 @@ export function SongHeader({
     </View>
   );
 }
-
-/** A song's title at the top of its screen: a step down from `size.display`, since the tile takes some of its row. */
-const BIG_TITLE = 34;
 
 /** The song's tabs: kit's segmented control, larger, with the picked tab in the song's color, as bright as its tile. */
 export function SongTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {

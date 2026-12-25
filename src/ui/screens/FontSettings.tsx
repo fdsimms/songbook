@@ -89,7 +89,7 @@ export function LyricsFontScreen() {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Lyrics font" small column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-        <Group footer="A song can have its own lyrics font, picked under its lyrics.">
+        <Group footer="A song can have its own lyrics font. Open the song, then tap View on its Lyrics tab.">
           <FontRow font={{ id: showing, label: 'Same as the app', hint: fontOption(showing).label, weights: [] }} kind="radio" on={a.lyricsFont === 'app'} onPress={() => save('app')} />
           {FONTS.map((f) => (
             <FontRow key={f.id} font={f} kind="radio" on={a.lyricsFont === f.id} onPress={() => save(f.id)} />

@@ -15,6 +15,7 @@ import { LyricsFont } from '../AppFont';
 import { Chip, Notice } from '../kit';
 import { NonstopPage } from '../NonstopPage';
 import { CutUpPanel } from './CutUpPanel';
+import { LineCount } from './LineCount';
 import { DealPanel } from './DealPanel';
 import { LoopButton } from './LoopButton';
 import { LyricsTokens } from './SectionTokens';
@@ -35,7 +36,7 @@ const PANELS: readonly OpenTool[] = ['deal', 'cut', 'tap'];
 
 /**
  * Focus writing: the lyrics on a bare page, full screen, with the chord and section bar over the keyboard and the line
- * being written's syllable count (opened by Write on the Lyrics tab, WriteButton.tsx; src/ui/song/LyricsPane.tsx
+ * being written's syllable count (opened by Write on the Lyrics tab; src/ui/song/LyricsPane.tsx
  * keeps the lyrics, the caret and the bar). At the top are the Spotlight switch, the music of the section being
  * written (LoopButton.tsx) and Done.
  *
@@ -62,7 +63,7 @@ export function FocusWriting({
   onSelectionChange,
   selection,
   cursor,
-  syllables,
+  line,
   editBar,
   barOnKeyboard,
   placeholder,
@@ -82,8 +83,8 @@ export function FocusWriting({
   /** Set after a chord or section goes in, so the caret moves past it. */
   selection?: { start: number; end: number };
   cursor: number;
-  /** The current line's syllables, 0 when it isn't a line of words. */
-  syllables: number;
+  /** The line being written, empty when it isn't a line of words. */
+  line: string;
   /** The chord and section bar. */
   editBar: React.ReactNode;
   /** The bar goes over the on-screen keyboard; a Mac has none, so it sits under the page there. */
@@ -261,7 +262,7 @@ export function FocusWriting({
         </LyricsFont>
         {panel ? null : (
           <View style={{ paddingHorizontal: space.xl, paddingVertical: space.sm, paddingBottom: barOnKeyboard ? space.sm + insets.bottom : space.sm }}>
-            {syllables > 0 ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>This line: {syllables} {syllables === 1 ? 'syllable' : 'syllables'}</Text> : null}
+            <LineCount line={line} />
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>
               {writtenLines(lyrics)} {writtenLines(lyrics) === 1 ? 'line' : 'lines'}
             </Text>

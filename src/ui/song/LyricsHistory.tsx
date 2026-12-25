@@ -3,8 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { dayDate } from '../../core/dates';
 import { lineChanges } from '../../core/lyricsHistory';
 import type { Song } from '../../core/types';
-import { LyricsFont } from '../AppFont';
-import { Body, Button, Card, Field, Label } from '../kit';
+import { Body, Button, Field, Label } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { ChordSheet } from './ChordSheet';
 import { keptDay, type LyricsVersions } from './useLyricsVersions';
@@ -24,23 +23,17 @@ function summary(lyrics: string, current: string): string {
 }
 
 /**
- * A "History" row at the bottom of the Lyrics pane that opens the song's earlier lyrics: saving the
- * lyrics now under a name (src/core/savedLyrics.ts), the versions saved that way, kept until deleted,
+ * View's History page (LyricsView.tsx), the song's earlier lyrics: saving the lyrics now under a name (src/core/savedLyrics.ts), the versions saved that way, kept until deleted,
  * and the copies kept each day (src/core/lyricsHistory.ts), each newest first with what restoring it
  * would do. Tapping one reads it in full; Compare opens it beside the lyrics now; Restore puts it in the
  * lyrics as an ordinary edit (Undo takes it back), after keeping the lyrics it replaces as a copy.
  */
 export function LyricsHistory({ song, versions }: { song: Song; versions: LyricsVersions }) {
-  const [open, setOpen] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const [name, setName] = useState('');
-  const { kept, saved, busy, note, available } = versions;
+  const { saved, busy, note, available } = versions;
 
-  // A day's copy identical to the current lyrics has nothing to read or restore, so it isn't listed.
-  const earlier = kept?.filter((v) => v.lyrics !== song.lyrics) ?? null;
-
-  // Nothing to show until there are lyrics to save or a copy to read.
-  if (available && !song.lyrics.trim() && !earlier?.length && !saved?.length) return null;
+  const earlier = earlierOf(song, versions);
 
   const row = (key: string, title: string, subtitle: string | null, lyrics: string, extra?: React.ReactNode) => (
     <VersionRow
@@ -62,49 +55,48 @@ export function LyricsHistory({ song, versions }: { song: Song; versions: Lyrics
   );
 
   return (
-    <View style={{ gap: space.sm }}>
-      <Button title="History" icon="clock.arrow.circlepath" kind="ghost" onPress={() => setOpen(!open)} accessibilityLabel={open ? 'Hide earlier lyrics' : 'Show earlier lyrics'} />
-      {open ? (
-        <Animated.View entering={appear}>
-        <Card style={{ padding: space.md, gap: space.md }}>
-          {note ? <Body soft>{note}</Body> : null}
-          {available && song.lyrics.trim() ? (
-            <View style={{ gap: space.sm }}>
-              <Field label="Save these lyrics as a version" value={name} onChangeText={setName} placeholder="e.g. Before rewriting verse 2" returnKeyType="done" />
-              <Button
-                title="Save"
-                kind="primary"
-                disabled={busy}
-                style={{ alignSelf: 'flex-start' }}
-                onPress={() => void versions.saveVersion(name).then((ok) => ok && setName(''))}
-              />
-            </View>
-          ) : null}
-          {saved?.length ? (
-            <View style={{ gap: space.xs }}>
-              <Label>Saved</Label>
-              {saved.map((v) =>
-                row(`saved:${v.id}`, v.name, savedOn(v.savedAt), v.lyrics, <Button title="Delete" kind="danger" small onPress={() => versions.deleteSaved(v)} accessibilityLabel={`Delete ${v.name}`} />),
-              )}
-            </View>
-          ) : null}
-          {earlier?.length ? (
-            <View style={{ gap: space.xs }}>
-              <Label>Kept each day</Label>
-              {earlier.map((v) => row(`kept:${v.id}`, `As of ${keptDay(v)}`, "Before that day's first edit", v.lyrics))}
-            </View>
-          ) : null}
-          {available && earlier === null ? <Body soft>Looking for earlier lyrics.</Body> : null}
-          {available ? null : (
-            <LyricsFont>
-              <Body soft>Earlier lyrics aren't available here.</Body>
-            </LyricsFont>
-          )}
-        </Card>
-        </Animated.View>
+    <View style={{ gap: space.lg }}>
+      {note ? <Body soft>{note}</Body> : null}
+      {available && song.lyrics.trim() ? (
+        <View style={{ gap: space.sm }}>
+          <Field label="Save these lyrics as a version" value={name} onChangeText={setName} placeholder="e.g. Before rewriting verse 2" returnKeyType="done" />
+          <Button
+            title="Save"
+            kind="primary"
+            disabled={busy}
+            style={{ alignSelf: 'flex-start' }}
+            onPress={() => void versions.saveVersion(name).then((ok) => ok && setName(''))}
+          />
+        </View>
       ) : null}
+      {saved?.length ? (
+        <View style={{ gap: space.xs }}>
+          <Label>Saved</Label>
+          {saved.map((v) =>
+            row(`saved:${v.id}`, v.name, savedOn(v.savedAt), v.lyrics, <Button title="Delete" kind="danger" small onPress={() => versions.deleteSaved(v)} accessibilityLabel={`Delete ${v.name}`} />),
+          )}
+        </View>
+      ) : null}
+      {earlier?.length ? (
+        <View style={{ gap: space.xs }}>
+          <Label>Kept each day</Label>
+          {earlier.map((v) => row(`kept:${v.id}`, `As of ${keptDay(v)}`, "Before that day's first edit", v.lyrics))}
+        </View>
+      ) : null}
+      {available && earlier === null ? <Body soft>Looking for earlier lyrics.</Body> : null}
+      {available ? null : <Body soft>Earlier lyrics aren't available here.</Body>}
     </View>
   );
+}
+
+/** Whether there's anything on the page: lyrics to save, or a copy to read. */
+export function hasHistory(song: Song, versions: LyricsVersions): boolean {
+  return !versions.available || !!song.lyrics.trim() || !!earlierOf(song, versions)?.length || !!versions.saved?.length;
+}
+
+/** The copies kept each day, without one identical to the lyrics now, which has nothing to read or restore; null until they're read. */
+function earlierOf(song: Song, { kept }: LyricsVersions) {
+  return kept?.filter((v) => v.lyrics !== song.lyrics) ?? null;
 }
 
 function savedOn(iso: string): string | null {

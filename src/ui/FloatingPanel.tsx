@@ -129,6 +129,7 @@ export function PanelSheet({
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
+        keyboardShouldPersistTaps="handled"
       >
         {children}
       </ScrollView>

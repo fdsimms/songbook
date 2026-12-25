@@ -64,4 +64,10 @@ describe('a take no track plays', () => {
     listed(mode).forEach((line, i) => expect(contrast(line, mix(listed('block')[i], c.bg, amount(mode))), `line ${line}`).toBeGreaterThanOrEqual(3));
     for (const s of SONG_COLORS) expect(contrast(s[mode], mix(s.dark, c.bg, amount(mode))), s.name).toBeGreaterThanOrEqual(3);
   });
+
+  // The Lyrics tab's blocks: a chord is text, so it has to be easier to see there than a thin mark (`paleAccent`).
+  it.each([['light', light], ['dark', dark]] as const)('has chords that can be read on it in %s', (mode, c) => {
+    const kept = mode === 'dark' ? 1 : Number(/const PALE_ACCENT = ([0-9.]+)/.exec(theme)?.[1]);
+    for (const s of SONG_COLORS) expect(contrast(mix(s[mode], c.ink, kept), mix(s.dark, c.bg, amount(mode))), s.name).toBeGreaterThanOrEqual(4.5);
+  });
 });
