@@ -2,15 +2,16 @@ import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { RECENT, songChoices, stepsOf, TO_MOVE_ON, type EarMode } from '../../core/ear';
 import { stairsFor } from '../../core/earStairs';
-import { BAR_H, DOT, DrillHead, PlayButton, SLOT_H, TapToHear } from '../ear/parts';
+import { BAR_H, DOT, DrillHead, lineRule, PlayButton, SLOT_H, TapToHear } from '../ear/parts';
 import { Body, Button } from '../kit';
-import { GhostBlock, GhostText, NotYet, Skeleton } from '../Skeleton';
+import { GhostBlock, GhostPara, GhostText, NotYet, Skeleton } from '../Skeleton';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 const nothing = () => undefined;
 const NONE: readonly string[] = [];
 /** What a line in a major key offers, inside it and out. */
-const LINE_CHOICES = Object.values(songChoices({ scale: 'major', numbers: [] })).flat();
+const lineChoices = (inversions: boolean) => Object.values(songChoices({ scale: 'major', numbers: [] }, inversions)).flat();
+const LINE_CHOICES = { plain: lineChoices(false), inverted: lineChoices(true) };
 
 /** A question on Ear training's Notes or Chords (src/ui/ear/EarDrill.tsx) while the step it asks from is read. */
 export function DrillSkeleton({ mode }: { mode: EarMode }) {
@@ -49,8 +50,8 @@ export function DrillSkeleton({ mode }: { mode: EarMode }) {
   );
 }
 
-/** A line to name on Your songs (src/ui/ear/SongDrill.tsx) while the songs are read for one. */
-export function SongDrillSkeleton() {
+/** A line to name on Your songs (src/ui/ear/SongDrill.tsx) while the songs are read for one. `inversions` is null until it's known whether they're asked for. */
+export function SongDrillSkeleton({ inversions }: { inversions: boolean | null }) {
   return (
     <Skeleton label="Finding lines in your songs" style={{ gap: space.lg }}>
       <DrillCard>
@@ -60,7 +61,7 @@ export function SongDrillSkeleton() {
             <GhostBlock key={i} style={{ flex: 1, height: SLOT_H, borderRadius: radius.md }} />
           ))}
         </View>
-        <GhostStairs mode="chords" choices={LINE_CHOICES} />
+        <GhostStairs mode="chords" choices={inversions ? LINE_CHOICES.inverted : LINE_CHOICES.plain} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
           <Button title="Hear the key again" small disabled onPress={nothing} />
           <Button title="Bass only" small disabled onPress={nothing} />
@@ -70,7 +71,7 @@ export function SongDrillSkeleton() {
         <View style={{ flexDirection: 'row' }}>
           <Button title="Delete" small icon="delete.left" disabled onPress={nothing} />
         </View>
-        <Body soft style={{ fontSize: size.small }}>Only the root and major or minor count. A 7, a sus or a bass note is left out.</Body>
+        {inversions === null ? <GhostPara style={{ fontSize: size.small }}>{lineRule(false)}</GhostPara> : <Body soft style={{ fontSize: size.small }}>{lineRule(inversions)}</Body>}
       </View>
     </Skeleton>
   );

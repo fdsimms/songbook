@@ -15,6 +15,7 @@ import {
   nextKey,
   placeSound,
   questionSound,
+  RECENT_ASKED,
   resolutionSound,
   resolutionText,
   rightsInRow,
@@ -79,7 +80,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
       k.asked = 0;
     }
     const made = makeQuestion(mode, progress.steps[mode].step, k.tonic, Math.random, q.answer, recent.current);
-    recent.current = [...recent.current, ...made.answer].slice(-24);
+    recent.current = [...recent.current, ...made.answer].slice(-RECENT_ASKED);
     setQ(made);
     setPicked([]);
     setChecked(false);

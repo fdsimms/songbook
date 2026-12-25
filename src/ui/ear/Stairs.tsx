@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { EarMode, Part, Scale } from '../../core/ear';
 import { jumpAt, movesTime, RISE, rippleOf, type Move } from '../../core/earCheer';
-import { ballAt, stairAt, stairsFor, wayHome, wayHomeTime, type Stair } from '../../core/earStairs';
+import { ballAt, bassOf, stairAt, stairsFor, wayHome, wayHomeTime, type Stair } from '../../core/earStairs';
 import { NoTextScale } from '../AppFont';
 import { Icon, pressPosition, tap } from '../kit';
 import { pop } from '../motion';
@@ -73,11 +73,14 @@ export function Stairs({ mode, scale, choices, snug, onPick, ready, answered, ch
 
 function Step({ step: s, live, checked, mark, lit, clock, move, onPress }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; /** It's sounding now. */ lit: boolean; clock: SharedValue<number>; /** Its part in the ripple of a right answer. */ move?: Move; onPress: (step: Stair) => void }) {
   const c = useColors();
-  const look = useNumberLook()(s.label);
+  const lookOf = useNumberLook();
+  const look = lookOf(s.label);
+  const bass = bassOf(s.label);
+  const foot = (faint: boolean) => (bass ? { color: lookOf(bass).bright, faint } : null);
   const shape = { height: s.height, corner: s.floating ? radius.md : Math.min(radius.md, s.width / 2), floating: s.floating, clock, move };
   const label = (color: string) => <BlockLabel text={s.label} width={s.width} color={color} struck={mark === 'wrong'} />;
   // How it looks as the ripple passes it. The right one is as bright as it gets already.
-  const passing = move && mark !== 'right' ? { back: look.bright, children: label(c.onTrack) } : null;
+  const passing = move && mark !== 'right' ? { back: look.bright, foot: foot(false), children: label(c.onTrack) } : null;
   if (!s.asked) {
     return (
       <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height }}>
@@ -106,6 +109,7 @@ function Step({ step: s, live, checked, mark, lit, clock, move, onPress }: { ste
         face={{
           back: filled ? look.bright : look.pale,
           outline: checked && mark === undefined ? null : outline,
+          foot: foot(!filled),
           children: (
             <>
               {label(ink)}

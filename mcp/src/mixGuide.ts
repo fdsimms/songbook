@@ -375,21 +375,21 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     name: 'Mix versions',
     where: `${MIX_ROW('Mix versions')}: Save this mix as a version, then Switch between them.`,
     does: 'Keeps the mix under a name so a change can be tried and compared with how it was, or undone by switching back.',
-    shown: [S('Mix versions', 'ui/song/Mixer.tsx'), S('Save this mix as a version', 'ui/song/MixVersions.tsx')],
+    shown: [S('Mix versions', 'ui/song/MixerButtons.tsx'), S('Save this mix as a version', 'ui/song/MixVersions.tsx')],
   },
   {
     id: 'mixCheck',
     name: 'Check the mix',
     where: `${MIX_ROW('Check the mix')}, then Check the mix (stop playback first).`,
     does: 'Listens to the mix and each track and points out six things: Tracks crowding each other, Ringing, Mono, Clipping, Left and right, and Loudness, most with a button that makes the fix right there in the panel (a cut, Glue, narrower width or a pan slider), with Undo and a button to open the track or Whole mix.',
-    shown: [S('Check the mix', 'ui/song/Mixer.tsx')],
+    shown: [S('Check the mix', 'ui/song/MixerButtons.tsx')],
   },
   {
     id: 'compare',
     name: 'Compare',
     where: `${MIX_ROW('Compare')}, then add a reference: Add a reference from your music library, or Add a reference from Apple Music (with Apple Music on in Settings). The A/B button that switches between your mix and the reference is in the bar at the bottom (a roomy window has it in the top toolbar).`,
     does: "Plays a finished song you like beside your mix, at the same loudness (Same loudness), and shows how the two differ pitch by pitch.",
-    shown: [S('Compare', 'ui/song/Mixer.tsx'), S('Same loudness', 'ui/song/ComparePanel.tsx'), S('A/B', 'ui/song/ComparePanel.tsx'), S('Add a reference from your music library', 'ui/song/ComparePanel.tsx'), S('Add a reference from Apple Music', 'ui/song/ComparePanel.tsx')],
+    shown: [S('Compare', 'ui/song/MixerButtons.tsx'), S('Same loudness', 'ui/song/ComparePanel.tsx'), S('A/B', 'ui/song/ComparePanel.tsx'), S('Add a reference from your music library', 'ui/song/ComparePanel.tsx'), S('Add a reference from Apple Music', 'ui/song/ComparePanel.tsx')],
   },
   {
     id: 'matchEq',
@@ -403,7 +403,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     name: 'Hear raw',
     where: `${MIX_ROW('Hear raw')} to switch it on, and again to switch it off. It's only for listening and isn't saved or shared.`,
     does: "Plays the song with all its processing off: every track's effects, plugins, sends, ducking, Clean up and pitch correction, and the song reverb, song echo and whole mix. Volume, left and right, mute, solo, groups and the clips stay, so what is left is the balance. Switching it on and off is the quickest way to hear what the effects are doing.",
-    shown: [S('Hear raw', 'ui/song/Mixer.tsx')],
+    shown: [S('Hear raw', 'ui/song/MixerButtons.tsx')],
   },
   {
     id: 'clipVolume',

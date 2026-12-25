@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
   answerSound,
+  asksInversions,
   askedSound,
   bassSound,
   compareSound,
@@ -17,6 +18,7 @@ import {
   questionSound,
   songChoices,
   songPhrases,
+  type EarProgress,
   type SongPhrase,
 } from '../../core/ear';
 import { useApp } from '../../state/AppState';
@@ -25,12 +27,12 @@ import { SongDrillSkeleton } from '../skeletons/Drill';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
-import { DrillHead, PlayButton, Slots, slotsOf, TapToHear } from './parts';
+import { DrillHead, lineRule, PlayButton, Slots, slotsOf, TapToHear } from './parts';
 import { Stairs } from './Stairs';
 import { useEarSound } from './useEarSound';
 
 /** Every line to name from the songs, in a random order. */
-function useSongPhrases(): SongPhrase[] | null {
+function useSongPhrases(inversions: boolean): SongPhrase[] | null {
   const { storage, songs, reading } = useApp();
   const [phrases, setPhrases] = useState<SongPhrase[] | null>(null);
   useEffect(() => {
@@ -42,7 +44,7 @@ function useSongPhrases(): SongPhrase[] | null {
       for (const summary of songs) {
         try {
           const song = await storage.library.loadSong(summary.id);
-          if (song) out.push(...songPhrases(song));
+          if (song) out.push(...songPhrases(song, inversions));
         } catch {
           // Still downloading or damaged: its lines are left out this time.
         }
@@ -64,11 +66,13 @@ function useSongPhrases(): SongPhrase[] | null {
 
 /**
  * Naming the chords of a line from one of the songs (src/core/ear.ts `songPhrases`), played on the synth
- * in the song's key. The song is named only once the answer is checked, and then each chord plays when it's tapped.
+ * in the song's key. The inversions written in it are asked for once their steps have been reached. The song is named only once the answer is checked, and then each chord plays when it's tapped.
  */
-export function SongDrill() {
+export function SongDrill({ progress }: { progress: EarProgress }) {
   const c = useColors();
-  const phrases = useSongPhrases();
+  // As it was when the tab opened, like the lines themselves.
+  const [inversions] = useState(() => asksInversions(progress));
+  const phrases = useSongPhrases(inversions);
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
@@ -79,11 +83,11 @@ export function SongDrill() {
   // The same list from one render to the next, so the staircase isn't laid out again as sounds start and stop.
   const choices = useMemo(() => {
     if (!phrase) return [];
-    const { inKey, outside } = songChoices(phrase);
+    const { inKey, outside } = songChoices(phrase, inversions);
     return [...inKey, ...outside];
-  }, [phrase]);
+  }, [phrase, inversions]);
 
-  if (!phrases) return <SongDrillSkeleton />;
+  if (!phrases) return <SongDrillSkeleton inversions={inversions} />;
   if (!phrase) {
     return (
       <Empty
@@ -139,7 +143,7 @@ export function SongDrill() {
             </View>
             <ChordSheet
               lyrics={phrase.lines.join('\n')}
-              chordText={(chord) => earChordNumber(chord, phrase.tonic) ?? chord}
+              chordText={(chord) => earChordNumber(chord, phrase.tonic, inversions) ?? chord}
               chordPill={(shown) => (parseChordNumber(shown) ? { back: lookOf(shown).bright, ink: c.onTrack } : null)}
             />
             {mixUp ? <Body soft style={{ fontSize: size.small }}>{mixUp}</Body> : null}
@@ -167,7 +171,7 @@ export function SongDrill() {
           <View style={{ flexDirection: 'row' }}>
             <Button title="Delete" small icon="delete.left" disabled={!picked.length} onPress={() => setPicked(picked.slice(0, -1))} />
           </View>
-          <Body soft style={{ fontSize: size.small }}>Only the root and major or minor count. A 7, a sus or a bass note is left out.</Body>
+          <Body soft style={{ fontSize: size.small }}>{lineRule(inversions)}</Body>
         </View>
       ) : (
         <>

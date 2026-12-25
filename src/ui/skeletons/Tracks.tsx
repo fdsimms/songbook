@@ -17,6 +17,7 @@ import { LaneToggle } from '../song/LaneToggle';
 import { RANGE_STRIP_H, RULER_H } from '../song/LayersPane';
 import { LayerTransport } from '../song/LayerTransport';
 import { STRIP_GAP, STRIP_PAD } from '../song/Mixer';
+import { MixerButtonsToCome } from '../song/MixerButtons';
 import { EmptyInspector, INSPECTOR_SAYS } from '../song/PanelDock';
 import { SECTION_H, SectionLaneHeader } from '../song/Sections';
 import { STRIP_W } from '../song/EffectChain';
@@ -70,7 +71,10 @@ export function TracksSkeleton({ song, known, fresh, transport }: { song: Song; 
         <View style={{ flex: 1, overflow: 'hidden' }}>
           <Toolbar tracks={count} phone={phone} mixing={mixing} split={split} />
           {mixing ? (
-            <GhostStrips names={tracks.map((t) => t.name)} room={null} />
+            <View style={{ gap: space.sm }}>
+              <MixerButtonsToCome />
+              <GhostStrips names={tracks.map((t) => t.name)} room={null} />
+            </View>
           ) : (
             <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
               <View style={{ width: widths[column], borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
@@ -289,6 +293,7 @@ function GhostStrips({ names, room }: { names: readonly string[]; room: number |
   const scale = useTextScale();
   const width = stripWidth(scale, useRoomy(), 0, names.length);
   const parts = mixerParts(scale, room);
+  const toggle = (width - 2 * STRIP_GAP - 2 * STRIP_PAD - space.xs) / 2;
   return (
     <Skeleton label="Loading the mixer" style={{ flexDirection: 'row', overflow: 'hidden', paddingVertical: space.sm, ...(room === null ? { borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border } : null) }}>
       {names.map((name) => (
@@ -312,8 +317,8 @@ function GhostStrips({ names, room }: { names: readonly string[]; room: number |
             </View>
           </View>
           <View style={{ height: parts.buttons, flexDirection: 'row', justifyContent: 'center', gap: space.xs }}>
-            <LaneToggle letter="M" label="Mute" on={false} kind="mute" disabled onPress={nothing} />
-            <LaneToggle letter="S" label="Solo" on={false} kind="solo" disabled onPress={nothing} />
+            <LaneToggle letter="M" label="Mute" on={false} kind="mute" disabled onPress={nothing} width={toggle} />
+            <LaneToggle letter="S" label="Solo" on={false} kind="solo" disabled onPress={nothing} width={toggle} />
           </View>
         </View>
       ))}
