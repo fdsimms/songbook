@@ -1,11 +1,11 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
 import { IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { appear, disappear } from '../motion';
-import { radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
 import { useNumberLook } from './numberLook';
 
 /** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor". */
@@ -17,18 +17,24 @@ export function spoken(label: string): string {
 const HEAD = 72;
 /** How far the ring around Play reaches past it. */
 const RING = 9;
+/** The same around a step or an answer, inside the gap to the next one. */
+const SMALL_RING = 4;
+
+/** A soft ring in its own color around what's sounding. It goes first inside it, under its label. */
+export function SoundingRing({ color, corner, reach = SMALL_RING }: { color: string; corner: number; reach?: number }) {
+  return (
+    <Animated.View entering={appear} exiting={disappear} pointerEvents="none" style={{ position: 'absolute', top: -reach, left: -reach, right: -reach, bottom: -reach }}>
+      <View style={{ flex: 1, borderRadius: corner + reach, backgroundColor: color, opacity: 0.3 }} />
+    </Animated.View>
+  );
+}
 
 /** The green round button that plays the question, with a soft ring around it while that's sounding. */
 export function PlayButton({ onPress, label, sounding }: { onPress: () => void; label: string; sounding: boolean }) {
   const c = useColors();
-  const side = Math.round(HEAD * useWideScale());
   return (
     <View>
-      {sounding ? (
-        <Animated.View entering={appear} exiting={disappear} pointerEvents="none" style={{ position: 'absolute', top: -RING, left: -RING, width: side + 2 * RING, height: side + 2 * RING }}>
-          <View style={{ flex: 1, borderRadius: radius.pill, backgroundColor: c.play, opacity: 0.3 }} />
-        </Animated.View>
-      ) : null}
+      {sounding ? <SoundingRing color={c.play} corner={radius.pill} reach={RING} /> : null}
       <IconButton icon="play.fill" fallback="▶" label={label} diameter={HEAD} color={c.onPlay} background={c.play} onPress={onPress} />
     </View>
   );
@@ -83,8 +89,8 @@ export function slotsOf(answer: readonly string[], picked: readonly string[], ch
 /** The most answers side by side before they go on two rows. */
 const SLOTS_ACROSS = 5;
 
-/** A run of answers being filled in, each in its number's color. */
-export function Slots({ slots }: { slots: Slot[] }) {
+/** A run of answers being filled in, each in its number's color. Once they're checked, a tap on one plays it (`onHear`) and it lights as it sounds (`lit`). */
+export function Slots({ slots, onHear, lit = null }: { slots: Slot[]; onHear?: (place: number) => void; lit?: number | null }) {
   const across = Math.ceil(slots.length / Math.ceil(slots.length / SLOTS_ACROSS));
   const rows = Array.from({ length: Math.ceil(slots.length / across) }, (_, r) => slots.slice(r * across, (r + 1) * across));
   return (
@@ -92,7 +98,7 @@ export function Slots({ slots }: { slots: Slot[] }) {
       {rows.map((row, r) => (
         <View key={r} style={{ flexDirection: 'row', gap: space.sm }}>
           {row.map((s, i) => (
-            <SlotBox key={i} slot={s} place={r * across + i + 1} />
+            <SlotBox key={i} slot={s} place={r * across + i + 1} lit={lit === r * across + i} onHear={onHear && (() => onHear(r * across + i))} />
           ))}
           {Array.from({ length: across - row.length }, (_, i) => (
             <View key={`gap${i}`} style={{ flex: 1 }} />
@@ -103,22 +109,44 @@ export function Slots({ slots }: { slots: Slot[] }) {
   );
 }
 
-function SlotBox({ slot: s, place }: { slot: Slot; place: number }) {
+function SlotBox({ slot: s, place, lit, onHear }: { slot: Slot; place: number; lit: boolean; onHear?: () => void }) {
   const c = useColors();
   const lookOf = useNumberLook();
   const look = 'label' in s ? lookOf(s.label) : null;
   const wrong = s.kind === 'wrong';
   const said = wrong ? `it was ${spoken(s.label)}. You picked ${spoken(s.picked)}.` : 'label' in s ? `${spoken(s.label)}${s.kind === 'right' ? ', right' : ''}` : s.kind === 'next' ? 'next to fill in' : 'empty';
-  return (
-    <View accessible accessibilityLabel={`${place}: ${said}`} style={{ flex: 1, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : wrong ? look.pale : look.bright }}>
+  const pale = wrong && !lit;
+  const ink = pale ? c.ink : c.onTrack;
+  const box: ViewStyle = { flex: 1, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : pale ? look.pale : look.bright };
+  const contents = (
+    <>
+      {lit && look ? <SoundingRing color={look.bright} corner={radius.md} /> : null}
       <NoTextScale>
-        {'label' in s ? <Text style={{ color: wrong ? c.ink : c.onTrack, fontSize: size.heading, fontWeight: weight.bold }}>{s.label}</Text> : null}
-        {wrong ? <Text style={{ color: c.ink, fontSize: size.caption, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
+        {'label' in s ? <Text style={{ color: ink, fontSize: size.heading, fontWeight: weight.bold }}>{s.label}</Text> : null}
+        {wrong ? <Text style={{ color: ink, fontSize: size.caption, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
       </NoTextScale>
       {/* Over the contents, so a place doesn't change size as it's filled. */}
       {wrong || s.kind === 'next' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
-    </View>
+    </>
   );
+  if (!onHear) {
+    return (
+      <View accessible accessibilityLabel={`${place}: ${said}`} style={box}>
+        {contents}
+      </View>
+    );
+  }
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${place}: ${said}`} accessibilityHint="Plays it" onPress={onHear} style={({ pressed }) => [box, { cursor: 'pointer', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] }]}>
+      {contents}
+    </Pressable>
+  );
+}
+
+/** Says that the answers play when they're tapped, once they do. */
+export function TapToHear({ what }: { what: 'note' | 'chord' }) {
+  const c = useColors();
+  return <Text style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center' }}>Tap a {what} to hear it.</Text>;
 }
 
 const BAR_H = 24;

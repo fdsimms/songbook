@@ -1,4 +1,4 @@
-import { degreeOffset, HOME_EACH, parseChordNumber, resolution, type EarMode, type Scale } from './ear';
+import { degreeOffset, HOME_EACH, resolution, semitonesOf, type EarMode, type Scale } from './ear';
 
 /**
  * Ear training's answers drawn as a staircase: each step of the key is a bar, taller the higher it sounds, so how far
@@ -7,7 +7,7 @@ import { degreeOffset, HOME_EACH, parseChordNumber, resolution, type EarMode, ty
  */
 
 export interface Stair {
-  /** The answer a tap on it gives. */
+  /** The answer it is. */
   label: string;
   /** Semitones above the lower 1; the 1 at the top of the scale is 12. */
   semitones: number;
@@ -44,11 +44,6 @@ const COLUMNS: Record<EarMode, Record<Scale, readonly string[]>> = {
   notes: { major: ['1', '2', '3', '4', '5', '6', '7'], minor: ['1', '2', 'b3', '4', '5', 'b6', 'b7'] },
   chords: { major: ['1', '2m', '3m', '4', '5', '6m', '7dim'], minor: ['1m', '2dim', 'b3', '4m', '5m', 'b6', 'b7'] },
 };
-
-/** How far above 1 a note or chord number is. */
-function semitonesOf(label: string): number {
-  return degreeOffset(label) ?? parseChordNumber(label)?.root ?? 0;
-}
 
 const barTop = (semitones: number, height: number) => height - FIRST - semitones * HALF_STEP;
 
@@ -90,8 +85,8 @@ export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[
   };
 }
 
-/** The answer a tap at `x`, `y` gives: the nearest step's, within `REACH`. Null when that one isn't an answer now, or none is near. */
-export function stairAt(stairs: Stairs, x: number, y: number): string | null {
+/** The step a tap at `x`, `y` means: the nearest, within `REACH`. Null when that one isn't an answer now, or none is near. */
+export function stairAt(stairs: Stairs, x: number, y: number): Stair | null {
   let best: Stair | null = null;
   let bestAway = REACH;
   for (const s of stairs.steps) {
@@ -101,7 +96,7 @@ export function stairAt(stairs: Stairs, x: number, y: number): string | null {
       bestAway = away;
     }
   }
-  return best?.asked ? best.label : null;
+  return best?.asked ? best : null;
 }
 
 /** The middle of the top of each step the note `label` walks over on its way home (`resolution`), itself first. */

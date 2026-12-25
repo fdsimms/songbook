@@ -5,6 +5,7 @@ import {
   NO_PROGRESS,
   RECENT,
   TO_MOVE_ON,
+  answerSound,
   askedSound,
   bassSound,
   chordTones,
@@ -24,6 +25,7 @@ import {
   parseChordNumber,
   parseProgress,
   phraseQuestion,
+  placeSound,
   questionSound,
   recentScore,
   recordAnswer,
@@ -33,6 +35,7 @@ import {
   resolutionText,
   serializeProgress,
   setStep,
+  stepSound,
   songChoices,
   songPhrases,
   toFrames,
@@ -207,6 +210,49 @@ describe('sounds', () => {
     expect(on[0]).toBe(0);
     expect(Math.max(...on)).toBeCloseTo(0.8);
     expect(on[on.length - 1]).toBe(0);
+  });
+});
+
+describe('hearing the answers once a question is answered', () => {
+  const note: Question = { mode: 'notes', step: 2, tonic: 9, scale: 'major', answer: ['6'], midis: [54], context: -1 };
+  const chord: Question = { mode: 'chords', step: 4, tonic: 9, scale: 'major', answer: ['b7'], midis: [], context: -1 };
+  const run4: Question = { mode: 'chords', step: 3, tonic: 9, scale: 'major', answer: ['1', '6m', '4', '5'], midis: [], context: -1 };
+  const midis = (s: { tones: { midi: number }[] }) => s.tones.map((t) => t.midi);
+
+  it("plays the asked step as it was asked, and the others in the same octave's scale", () => {
+    // The 6 was asked an octave down, so the whole staircase is.
+    expect(midis(stepSound(note, { label: '6', semitones: 9 }))).toEqual([54]);
+    expect(midis(stepSound(note, { label: '1', semitones: 0 }))).toEqual([45]);
+    expect(midis(stepSound(note, { label: '1', semitones: 12 }))).toEqual([57]);
+    expect(midis(stepSound(chord, { label: 'b7', semitones: 10 }))).toEqual(midis(askedSound(chord)));
+    expect(midis(stepSound(chord, { label: 'b3', semitones: 3 }))).toEqual(midis(compareSound(chord, 'b3', 0)).slice(0, 4));
+  });
+
+  it('plays one of several with the notes it had in the run', () => {
+    const all = midis(askedSound(run4));
+    for (let i = 0; i < 4; i++) {
+      const s = placeSound(run4, i);
+      expect(midis(s)).toEqual(all.slice(i * 4, i * 4 + 4));
+      expect(s.tones.every((t) => t.at === 0)).toBe(true);
+    }
+    const notes: Question = { mode: 'notes', step: 4, tonic: 0, scale: 'major', answer: ['2', '7', '1'], midis: [62, 59, 60], context: -1 };
+    expect([0, 1, 2].map((i) => midis(placeSound(notes, i)))).toEqual([[62], [59], [60]]);
+  });
+
+  it('lights each one as it sounds', () => {
+    expect(stepSound(chord, { label: '4m', semitones: 5 }).parts).toEqual([{ at: 0, length: expect.closeTo(1.33), step: { label: '4m', semitones: 5 }, place: null }]);
+    const again = answerSound(run4);
+    expect(midis(again)).toEqual(midis(askedSound(run4)));
+    expect(again.parts!.map((p) => [p.step.label, p.step.semitones, p.place, p.at])).toEqual([['1', 0, 0, 0], ['6m', 9, 1, 1], ['4', 5, 2, 2], ['5', 7, 3, 3]]);
+    for (const s of [compareSound(run4, '2m', 2), compareSound(note, '3', 0)]) {
+      // The one picked, which has no place among the answers, then the right one.
+      expect(s.parts!.map((p) => p.place === null)).toEqual([true, false]);
+      for (const p of s.parts!) expect(s.tones.some((t) => t.at === p.at && t.length === p.length)).toBe(true);
+    }
+  });
+
+  it("doesn't light anything before the answer, which would give it away", () => {
+    for (const q of [note, chord, run4]) for (const s of [questionSound(q), askedSound(q), keySound(q), bassSound(q)]) expect(s.parts).toBeUndefined();
   });
 });
 

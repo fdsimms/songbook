@@ -84,6 +84,11 @@ export function parseChordNumber(label: string): { root: number; quality: Qualit
   return { root, quality: m[2] === 'm' ? 'minor' : m[2] === 'dim' ? 'dim' : 'major' };
 }
 
+/** How far above the lower 1 a note's step or a chord's root is. */
+export function semitonesOf(label: string): number {
+  return degreeOffset(label) ?? parseChordNumber(label)?.root ?? 0;
+}
+
 export function chordNumberLabel(root: number, quality: Quality): string {
   return DEGREES[((root % 12) + 12) % 12] + (quality === 'minor' ? 'm' : quality === 'dim' ? 'dim' : '');
 }
@@ -133,10 +138,20 @@ export interface Tone {
   level: number;
 }
 
+/** A stretch of a sound to show as it plays: the step of the staircase it is (src/core/earStairs.ts `Stair`), and its place in a run of answers. */
+export interface Part {
+  at: number;
+  length: number;
+  step: { label: string; semitones: number };
+  place: number | null;
+}
+
 export interface Sound {
   tones: Tone[];
   /** Seconds, with room for the last note to fall away. */
   duration: number;
+  /** What to light as it plays, only on a sound for after the answer: on one from before it, this would give the answer away. */
+  parts?: Part[];
 }
 
 /** The tonic is put between F#3 and F4, so the notes above it sit where a voice does. */
@@ -214,9 +229,9 @@ function numbers(labels: readonly string[]): { root: number; quality: Quality }[
 }
 
 /** `tones` as something to play, with room for the last to fall away. */
-export function sound(tones: Tone[]): Sound {
+export function sound(tones: Tone[], parts?: Part[]): Sound {
   const end = tones.reduce((e, t) => Math.max(e, t.at + t.length), 0);
-  return { tones, duration: end + TAIL };
+  return { tones, duration: end + TAIL, ...(parts ? { parts } : {}) };
 }
 
 // ==== Questions ====
@@ -288,13 +303,14 @@ function keyTones(q: Pick<Question, 'tonic' | 'scale' | 'context'>, at: number):
   return { tones, end };
 }
 
+/** Seconds each note or chord asked about lasts: one alone, and each of several. */
+const EACH: Record<EarMode, { alone: number; several: number }> = { notes: { alone: 1.2, several: 0.6 }, chords: { alone: 1.4, several: 1 } };
+const eachOf = (q: Pick<Question, 'mode' | 'answer'>) => (q.answer.length > 1 ? EACH[q.mode].several : EACH[q.mode].alone);
+
 /** Only the notes or chords asked about, from `at`. */
 function askedTones(q: Question, at: number): Tone[] {
-  if (q.mode === 'notes') {
-    const each = q.midis.length > 1 ? 0.6 : 1.2;
-    return q.midis.map((midi, i) => ({ midi, at: at + i * each, length: each - GAP, level: 0.9 }));
-  }
-  const each = q.answer.length > 1 ? 1 : 1.4;
+  const each = eachOf(q);
+  if (q.mode === 'notes') return q.midis.map((midi, i) => ({ midi, at: at + i * each, length: each - GAP, level: 0.9 }));
   return chordTones(tonicMidi(q.tonic), numbers(q.answer), at, each).tones;
 }
 
@@ -307,6 +323,40 @@ export function questionSound(q: Question): Sound {
 /** Only what's asked, again. */
 export function askedSound(q: Question): Sound {
   return sound(askedTones(q, 0));
+}
+
+/** What was asked, again, once it's answered: each note or chord lights as it sounds. */
+export function answerSound(q: Question): Sound {
+  const each = eachOf(q);
+  return sound(
+    askedTones(q, 0),
+    q.answer.map((_, i) => partOf(q, i, i * each, each - GAP)),
+  );
+}
+
+function partOf(q: Pick<Question, 'answer'>, place: number, at: number, length: number): Part {
+  return { at, length, step: { label: q.answer[place], semitones: semitonesOf(q.answer[place]) }, place };
+}
+
+/**
+ * One step of the staircase on its own, for hearing it once the question is answered: a chord in the question's key,
+ * or a note counted from the 1 under the last note asked, so that note's own step plays the very note that was asked.
+ */
+export function stepSound(q: Question, step: { label: string; semitones: number }): Sound {
+  const length = EACH[q.mode].alone - GAP;
+  const parts: Part[] = [{ at: 0, length, step: { label: step.label, semitones: step.semitones }, place: null }];
+  if (q.mode === 'chords') return sound(chordTones(tonicMidi(q.tonic), numbers([step.label]), 0, EACH.chords.alone).tones, parts);
+  const last = q.answer.length - 1;
+  return sound([{ midi: q.midis[last] - semitonesOf(q.answer[last]) + step.semitones, at: 0, length, level: 0.9 }], parts);
+}
+
+/** One of several notes or chords asked about, on its own: the same notes it had in the run, held as long as one alone. */
+export function placeSound(q: Question, place: number): Sound {
+  const length = EACH[q.mode].alone - GAP;
+  const tones = askedTones(q, 0)
+    .filter((t) => Math.round(t.at / eachOf(q)) === place)
+    .map((t) => ({ ...t, at: 0, length }));
+  return sound(tones, [partOf(q, place, 0, length)]);
 }
 
 /** Only the chords that set the key, again. */
@@ -371,18 +421,22 @@ export function firstWrong(answer: readonly string[], picked: readonly string[])
 
 /** The note or chord that was picked at `i`, then the right one, a breath apart, for hearing the difference. */
 export function compareSound(q: Pick<Question, 'mode' | 'tonic' | 'midis' | 'answer'>, picked: string, i: number): Sound {
+  const pickedStep = { label: picked, semitones: semitonesOf(picked) };
   if (q.mode === 'notes') {
     const right = q.midis[i];
     const wrong = right - (degreeOffset(q.answer[i]) ?? 0) + (degreeOffset(picked) ?? 0);
-    return sound([
-      { midi: wrong, at: 0, length: 1 - GAP, level: 0.9 },
-      { midi: right, at: 1.4, length: 1 - GAP, level: 0.9 },
-    ]);
+    return sound(
+      [
+        { midi: wrong, at: 0, length: 1 - GAP, level: 0.9 },
+        { midi: right, at: 1.4, length: 1 - GAP, level: 0.9 },
+      ],
+      [{ at: 0, length: 1 - GAP, step: pickedStep, place: null }, partOf(q, i, 1.4, 1 - GAP)],
+    );
   }
   const base = tonicMidi(q.tonic);
   const a = chordTones(base, numbers([picked]), 0, 1.2);
   const b = chordTones(base, numbers([q.answer[i]]), 1.6, 1.2);
-  return sound([...a.tones, ...b.tones]);
+  return sound([...a.tones, ...b.tones], [{ at: 0, length: 1.2 - GAP, step: pickedStep, place: null }, partOf(q, i, 1.6, 1.2 - GAP)]);
 }
 
 /**

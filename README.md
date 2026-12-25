@@ -442,7 +442,7 @@ synth.
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. You answer on a staircase of the key, where each step has its own
   color, and a ball hops back to 1 as the note walks home. You move on after 18 of the last 20 right, and can
-  hear the right answer against yours. Your songs plays a line from one of your own
+  hear the right answer against yours. Once you've answered, tap any chord or note to hear it. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for

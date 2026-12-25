@@ -1,29 +1,39 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import type { EarMode, Scale } from '../../core/ear';
+import type { EarMode, Part, Scale } from '../../core/ear';
 import { ballAt, stairAt, stairsFor, wayHome, wayHomeTime, type Stair } from '../../core/earStairs';
 import { NoTextScale } from '../AppFont';
 import { Icon, pressPosition, tap } from '../kit';
 import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
-import { spoken } from './parts';
+import { SoundingRing, spoken } from './parts';
 
 /** How a step shows once the answer is checked: the right one, the one picked wrong, or neither. */
 export type StairMark = 'right' | 'wrong';
 
+/** The staircase once the answer is checked: how the steps show, and a tap on one plays it, lighting it as it sounds. */
+export interface Answered {
+  marks: Record<string, StairMark>;
+  onHear: (step: Stair) => void;
+  lit: Part['step'] | null;
+}
+
 /**
  * The answers as a staircase (src/core/earStairs.ts), each step in its number's color. They're faint until there's
- * something to name (`ready`), bright while it's asked, and once it's checked (`marks`) only the right one stays bright,
- * with a check, and one picked wrong is outlined and crossed out. A tap picks the nearest step, since the bars are narrow.
+ * something to name (`ready`), bright while it's asked, and once it's checked (`answered`) only the right one stays bright,
+ * with a check, and one picked wrong is outlined and crossed out. A tap is for the nearest step, since the bars are narrow:
+ * it's the answer while the question is open, and plays that step afterward.
  */
-export function Stairs({ mode, scale, choices, onPick, ready, marks, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; onPick: (label: string) => void; ready: boolean; marks?: Record<string, StairMark>; /** The ball that walks home (`HomeBall`), which needs the staircase's width. */ children?: (width: number) => React.ReactNode }) {
+export function Stairs({ mode, scale, choices, onPick, ready, answered, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; onPick: (label: string) => void; ready: boolean; answered?: Answered; /** The ball that walks home (`HomeBall`), which needs the staircase's width. */ children?: (width: number) => React.ReactNode }) {
   const [width, setWidth] = useState(0);
   const stairs = useMemo(() => stairsFor(mode, scale, choices, width), [mode, scale, choices, width]);
-  const live = ready && !marks;
-  const pick = (label: string) => {
+  const live = ready && !answered;
+  const press = (step: Stair) => {
+    // Playing a step doesn't tap back, as no button that only plays something does.
+    if (answered) return answered.onHear(step);
     tap();
-    onPick(label);
+    onPick(step.label);
   };
   // Laid out to fit its labels: the text size setting leaves it alone.
   return (
@@ -36,16 +46,16 @@ export function Stairs({ mode, scale, choices, onPick, ready, marks, children }:
               accessible={false}
               importantForAccessibility="no"
               tabIndex={-1}
-              disabled={!live}
+              disabled={!live && !answered}
               onPress={(e) => {
                 const at = pressPosition(e);
-                const label = stairAt(stairs, at.x, at.y);
-                if (label) pick(label);
+                const step = stairAt(stairs, at.x, at.y);
+                if (step) press(step);
               }}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             />
             {stairs.steps.map((s, i) => (
-              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!marks} mark={marks?.[s.label]} onPick={pick} />
+              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!answered} mark={answered?.marks[s.label]} lit={answered?.lit?.label === s.label && answered.lit.semitones === s.semitones} onPress={press} />
             ))}
             {children?.(width)}
           </>
@@ -55,7 +65,7 @@ export function Stairs({ mode, scale, choices, onPick, ready, marks, children }:
   );
 }
 
-function Step({ step: s, live, checked, mark, onPick }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; onPick: (label: string) => void }) {
+function Step({ step: s, live, checked, mark, lit, onPress }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; lit: boolean; onPress: (step: Stair) => void }) {
   const c = useColors();
   const look = useNumberLook()(s.label);
   const corner = s.floating ? radius.md : Math.min(radius.md, s.width / 2);
@@ -66,19 +76,22 @@ function Step({ step: s, live, checked, mark, onPick }: { step: Stair; live: boo
       </View>
     );
   }
-  const filled = mark === 'right' || (live && !look.flat);
+  const filled = mark === 'right' || lit || (live && !look.flat);
   const outline = mark === 'wrong' ? c.ink : look.flat && (live || mark === 'right') ? look.line : null;
-  const ink = filled ? c.onTrack : live || mark === 'wrong' ? c.ink : c.inkSoft;
+  const usable = live || checked;
+  const ink = filled ? c.onTrack : usable ? c.ink : c.inkSoft;
   const name = `${s.semitones === 12 ? 'high ' : ''}${spoken(s.label)}`;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={mark === 'right' ? `${name}, the right answer` : mark === 'wrong' ? `${name}, your answer` : name}
-      accessibilityState={{ disabled: !live }}
-      disabled={!live}
-      onPress={() => onPick(s.label)}
-      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, borderRadius: corner, backgroundColor: filled ? look.bright : look.pale, alignItems: 'center', justifyContent: s.floating ? 'center' : 'flex-start', paddingTop: s.floating ? 0 : space.sm, cursor: live ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
+      accessibilityHint={checked ? 'Plays it' : undefined}
+      accessibilityState={{ disabled: !usable }}
+      disabled={!usable}
+      onPress={() => onPress(s)}
+      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, borderRadius: corner, backgroundColor: filled ? look.bright : look.pale, alignItems: 'center', justifyContent: s.floating ? 'center' : 'flex-start', paddingTop: s.floating ? 0 : space.sm, cursor: usable ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
     >
+      {lit ? <SoundingRing color={look.bright} corner={corner} /> : null}
       <Label text={s.label} width={s.width} color={ink} struck={mark === 'wrong'} />
       {mark === 'right' ? <Icon name="checkmark" color={ink} size={s.floating ? 10 : 14} fallback="✓" /> : null}
       {/* Over the contents rather than a border around them, so nothing in the step moves as it comes and goes. */}

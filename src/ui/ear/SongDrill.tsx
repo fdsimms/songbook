@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
+  answerSound,
   askedSound,
   bassSound,
   compareSound,
@@ -12,6 +13,7 @@ import {
   mixUpText,
   parseChordNumber,
   phraseQuestion,
+  placeSound,
   questionSound,
   songChoices,
   songPhrases,
@@ -22,7 +24,7 @@ import { Body, Button, Empty, Loading, Notice } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
-import { DrillHead, PlayButton, Slots, slotsOf } from './parts';
+import { DrillHead, PlayButton, Slots, slotsOf, TapToHear } from './parts';
 import { Stairs } from './Stairs';
 import { useEarSound } from './useEarSound';
 
@@ -60,7 +62,7 @@ function useSongPhrases(): SongPhrase[] | null {
 
 /**
  * Naming the chords of a line from one of the songs (src/core/ear.ts `songPhrases`), played on the synth
- * in the song's key. The song is named only once the answer is checked.
+ * in the song's key. The song is named only once the answer is checked, and then each chord plays when it's tapped.
  */
 export function SongDrill() {
   const c = useColors();
@@ -69,7 +71,7 @@ export function SongDrill() {
   const [picked, setPicked] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
   const [heard, setHeard] = useState(false);
-  const { play, sounding, error } = useEarSound<'question' | 'other'>();
+  const { play, sounding, lit, error } = useEarSound<'question' | 'other'>();
   const lookOf = useNumberLook();
   const phrase = phrases?.length ? phrases[index % phrases.length] : null;
   // The same list from one render to the next, so the staircase isn't laid out again as sounds start and stop.
@@ -122,9 +124,10 @@ export function SongDrill() {
           title={checked ? `${rights} of ${q.answer.length} right` : 'A line from one of your songs'}
           under={checked ? undefined : `${q.answer.length} chords`}
         />
-        <Slots slots={slotsOf(q.answer, picked, checked)} />
+        <Slots slots={slotsOf(q.answer, picked, checked)} onHear={checked ? (i) => play('other', placeSound(q, i)) : undefined} lit={checked ? lit?.place : null} />
         {checked ? (
           <>
+            <TapToHear what="chord" />
             <View style={{ gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{phrase.title}</Text>
               {phrase.section ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{phrase.section}</Text> : null}
@@ -142,7 +145,7 @@ export function SongDrill() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
           {checked ? (
             <>
-              <Button title="Hear it again" small onPress={() => play('other', askedSound(q))} />
+              <Button title="Hear it again" small onPress={() => play('other', answerSound(q))} />
               {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
             </>
           ) : (
