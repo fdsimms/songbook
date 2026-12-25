@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeysCapture, type KeyMoment } from '../core/keysCapture';
+import { justPlayed, KeysCapture, type KeyMoment } from '../core/keysCapture';
 import { KeysRecording, type Recorded, type SongClock } from '../core/keysRecording';
 import { editNotes, sortNotes } from '../core/noteTrack';
 import type { Change } from './useSong';
@@ -49,6 +49,9 @@ export interface RecordKeys {
   pedal(down: boolean, at: number | null): void;
 }
 
+/** A phone's open keyboard, for the transport's Record to work (LayerTransport.tsx): it records what's played as notes, in place of the microphone. */
+export type KeysRecorder = Pick<RecordKeys, 'recording' | 'start' | 'stop'>;
+
 export function useRecordKeys(playback: KeysPlayback | null, trackId: string, change: Change): RecordKeys {
   const take = useRef<KeysRecording | null>(null);
   const [recording, setRecording] = useState(false);
@@ -90,7 +93,7 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
     const { trackId: id, change: apply } = latest.current;
     if (made.notes.length > 0) apply((s) => editNotes(s, id, (ns) => sortNotes([...ns, ...made.notes]), new Date()));
     const n = made.notes.length;
-    const added = !kept || n === 0 ? null : n === 1 ? 'Added the note you just played.' : `Added the ${n} notes you just played.`;
+    const added = !kept || n === 0 ? null : `Added ${justPlayed(n)}.`;
     const early =
       made.early === 0
         ? null

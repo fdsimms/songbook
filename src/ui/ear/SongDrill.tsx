@@ -20,7 +20,7 @@ import {
   type SongPhrase,
 } from '../../core/ear';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Empty, Loading, Notice } from '../kit';
+import { Body, Button, Empty, Loading, Notice, success } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
@@ -102,7 +102,9 @@ export function SongDrill() {
     if (checked) return;
     const now = [...picked, label];
     setPicked(now);
-    if (now.length >= q.answer.length) setChecked(true);
+    if (now.length < q.answer.length) return;
+    setChecked(true);
+    if (firstWrong(q.answer, now) < 0) success();
   }
 
   function next() {
@@ -127,10 +129,10 @@ export function SongDrill() {
           under={checked ? undefined : `${q.answer.length} chords`}
         />
         {/* No room kept for the right answers: the staircase under them gives way to the song as they come in. */}
-        <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom={false} onHear={checked ? (i, label) => play('other', placeSound(q, i, label)) : undefined} lit={lit} />
+        <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom={false} cheer={checked && wrongAt < 0} onHear={checked ? (i, label) => play('other', placeSound(q, i, label)) : undefined} lit={lit} />
         {checked ? (
           <>
-            <TapToHear what="chord" />
+            <TapToHear what="chord" shown />
             <View style={{ gap: space.xxs }}>
               <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{phrase.title}</Text>
               {phrase.section ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{phrase.section}</Text> : null}

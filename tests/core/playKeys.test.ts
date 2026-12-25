@@ -9,6 +9,7 @@ import {
   clampLow,
   keyAt,
   keyboardLayout,
+  keysLine,
   moveFingers,
   shiftOctave,
   whiteKeyName,
@@ -148,5 +149,26 @@ describe('touchVelocity', () => {
   it('stays in range past the keys', () => {
     expect(touchVelocity(-10, 200, false)).toBe(SOFTEST_TOUCH);
     expect(touchVelocity(500, 200, false)).toBe(LOUDEST_TOUCH);
+  });
+});
+
+describe('keysLine', () => {
+  const quiet = { recording: false, told: null, keepable: 0, midi: null, letters: false };
+
+  it('always says something, a hint when nothing has happened', () => {
+    expect(keysLine(quiet)).toEqual({ text: 'Touch nearer the bottom of a key to play it louder.', tone: 'hint' });
+    expect(keysLine({ ...quiet, letters: true }).text).toMatch(/^Your keyboard's letters/);
+    expect(keysLine({ ...quiet, letters: true, midi: 'Playing from KeyStep 37' })).toEqual({ text: 'Playing from KeyStep 37', tone: 'hint' });
+  });
+
+  it('says what Keep would add as soon as something is played, over what the last Keep did', () => {
+    const told = 'Added the 3 notes you just played.';
+    expect(keysLine({ ...quiet, told, midi: 'Playing from KeyStep 37' })).toEqual({ text: told, tone: 'said' });
+    expect(keysLine({ ...quiet, told, keepable: 1 })).toEqual({ text: 'Keep adds the note you just played.', tone: 'said' });
+    expect(keysLine({ ...quiet, keepable: 12 }).text).toBe('Keep adds the 12 notes you just played.');
+  });
+
+  it('says it is recording over everything else', () => {
+    expect(keysLine({ recording: true, told: 'x', keepable: 2, midi: 'y', letters: true }).tone).toBe('recording');
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
-import { mergeProgress, recordAnswer, setStep, type EarMode, type EarProgress } from '../core/ear';
+import { mergeProgress, recordAnswer, setStep, type EarMode, type EarProgress, type Finished } from '../core/ear';
 import { failureText } from '../core/failure';
 import { newId } from '../core/id';
 import { useApp } from './AppState';
@@ -12,8 +12,8 @@ import { useApp } from './AppState';
  */
 export function useEarProgress(): {
   progress: EarProgress | null;
-  /** Adds an answer; true when it moved the step on. */
-  answer(mode: EarMode, step: number, right: boolean): boolean;
+  /** Adds an answer; the step, when it finished it. */
+  answer(mode: EarMode, step: number, right: boolean): Finished | null;
   pickStep(mode: EarMode, step: number): void;
   message: string | null;
 } {
@@ -58,12 +58,12 @@ export function useEarProgress(): {
   const answer = useCallback(
     (mode: EarMode, step: number, right: boolean) => {
       const p = current.current;
-      if (!p) return false;
+      if (!p) return null;
       const now = new Date();
       const out = recordAnswer(p, mode, step, right, now, newId(now));
       show(out.progress);
       save();
-      return out.movedOn;
+      return out.finished;
     },
     [show, save],
   );

@@ -55,9 +55,11 @@ function LiveNotes({ entry: e }: { entry: NoteEntry }) {
   return null;
 }
 
-export function ViewSwitch({ entry: e, compact, disabled }: { entry: NoteEntry; compact?: boolean; disabled?: boolean }) {
+export function ViewSwitch({ entry: e, compact, snug, disabled }: { entry: NoteEntry; compact?: boolean; /** On the narrowest phones (`Segmented`). */ snug?: boolean; disabled?: boolean }) {
   return (
     <Segmented
+      fit={!compact}
+      snug={snug}
       compact={compact}
       disabled={disabled}
       options={[
