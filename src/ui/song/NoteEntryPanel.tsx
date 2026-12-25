@@ -110,9 +110,9 @@ export function NoteEntryPanel({ onBack, onClose, onRecorder, ...props }: NoteEn
         >
           {(k) => (
             <View style={{ flex: 1, gap }}>
-              {wide ? null : soundRow(k.octave)}
+              {wide ? null : soundRow(k.octave(true))}
               <View style={[inset, { flexDirection: 'row', alignItems: 'center', gap: wide ? space.md : space.sm }]}>
-                {wide ? k.octave : null}
+                {wide ? k.octave(true) : null}
                 <View style={{ flex: 1 }}>{k.status(wide ? 1 : 2)}</View>
                 {k.keep}
               </View>

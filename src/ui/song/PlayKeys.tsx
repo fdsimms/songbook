@@ -33,8 +33,8 @@ export interface KeysParts {
    * there isn't. On a phone the transport's own Record does it (`onRecorder`), so there aren't two.
    */
   record: (word: boolean) => React.ReactNode;
-  /** Which keys are shown ("C3 to F4"), between the arrows that move them an octave. */
-  octave: React.ReactNode;
+  /** The arrows that move the keys an octave, with which are shown ("C3 to F4") between them where there's room. */
+  octave: (range: boolean) => React.ReactNode;
   keep: React.ReactNode;
   /** The line over the keys (`keysLine`), under anything that's wrong with the sound. It always takes the room of `lines` lines, so the keys stay put whatever it says. */
   status: (lines: 1 | 2) => React.ReactNode;
@@ -161,10 +161,10 @@ export function PlayKeys({ song, storage, track, change, playback, color, soundi
     input.shift(by);
   };
 
-  const octave = (
+  const octave = (range: boolean) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, backgroundColor: c.fill }}>
       <IconButton icon="chevron.left" label="Show the octave below" color={c.ink} diameter={SMALL_BUTTON} disabled={!canShift(layout.low, -1, whites)} fallback="‹" onPress={() => move(-1)} />
-      <Text numberOfLines={1} style={{ minWidth: RANGE_W * textScale, textAlign: 'center', color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{`${whiteKeyName(layout.low)} to ${whiteKeyName(layout.high)}`}</Text>
+      {range ? <Text numberOfLines={1} style={{ minWidth: RANGE_W * textScale, textAlign: 'center', color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{`${whiteKeyName(layout.low)} to ${whiteKeyName(layout.high)}`}</Text> : null}
       <IconButton icon="chevron.right" label="Show the octave above" color={c.ink} diameter={SMALL_BUTTON} disabled={!canShift(layout.low, 1, whites)} fallback="›" onPress={() => move(1)} />
     </View>
   );

@@ -56,7 +56,7 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
         <>
           {k.record(words)}
           {k.keep}
-          {k.octave}
+          {k.octave(words)}
         </>,
       )}
       <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{k.status(1)}</View>
