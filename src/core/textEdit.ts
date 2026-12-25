@@ -335,6 +335,21 @@ function apart(changes: Change[]): Change[] {
 }
 
 /**
+ * The one stretch of `old` a field changed to make `next`, given where its selection ended. The text both share at the
+ * end is counted first, but never past the end of the selection, so a Delete after "aa" takes the "a" before the
+ * caret rather than one after it.
+ */
+export function fieldChange(old: string, next: string, selectionEnd: number): { from: number; to: number; insert: string } {
+  let suffix = 0;
+  const maxSuffix = Math.min(old.length - selectionEnd, next.length);
+  while (suffix < maxSuffix && old[old.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++;
+  let prefix = 0;
+  const maxPrefix = Math.min(old.length, next.length) - suffix;
+  while (prefix < maxPrefix && old[prefix] === next[prefix]) prefix++;
+  return { from: prefix, to: old.length - suffix, insert: next.slice(prefix, next.length - suffix) };
+}
+
+/**
  * What the field reported after a key was typed, pasted, deleted or autocorrected at its own selection, done at
  * every selection. The field changed one stretch of text; that stretch is placed relative to the field's
  * selection (a Delete takes the character before a caret, so the same at each caret), and the same is done at the
@@ -344,17 +359,7 @@ export function typed(state: TextState, next: string): TextState {
   const old = state.text;
   if (next === old) return state;
   const n = native(state);
-  // Where the change is: the text both share at the end is counted first, but never past the end of the selection,
-  // so a Delete after "aa" takes the "a" before the caret rather than one after it.
-  let suffix = 0;
-  const maxSuffix = Math.min(old.length - n.end, next.length);
-  while (suffix < maxSuffix && old[old.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++;
-  let prefix = 0;
-  const maxPrefix = Math.min(old.length, next.length) - suffix;
-  while (prefix < maxPrefix && old[prefix] === next[prefix]) prefix++;
-  const from = prefix;
-  const to = old.length - suffix;
-  const insert = next.slice(prefix, next.length - suffix);
+  const { from, to, insert } = fieldChange(old, next, n.end);
   const near = from <= n.end && to >= n.start;
   if (!near || state.ranges.length === 1) {
     const at = from + insert.length;
@@ -376,7 +381,7 @@ export function typed(state: TextState, next: string): TextState {
 }
 
 /** How much of `a` has to change to make `b`: what's left once the start and end they share are taken off both. */
-function distance(a: string, b: string): number {
+export function distance(a: string, b: string): number {
   let p = 0;
   while (p < a.length && p < b.length && a[p] === b[p]) p++;
   let q = 0;

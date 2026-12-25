@@ -26,7 +26,7 @@ export const HINTS: Record<SongHintId, Hint> = {
   },
   sampleLyrics: {
     title: 'Try it: put a chord over a word',
-    lines: [{ text: 'Tap Write, then type a chord in brackets right before a word, like [G]. Tap the check mark and it shows above the word.' }],
+    lines: [{ text: "Tap a word, then tap Chords and pick one. It goes above the word. Tap Done when you're finished." }],
   },
   sampleTakes: {
     title: 'Try it: record a take',

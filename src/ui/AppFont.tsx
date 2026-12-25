@@ -150,10 +150,15 @@ export function AppearanceScope({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Text below this is in the lyrics' font: the lyrics, the chord sheet and the performance view. */
-export function LyricsFont({ children }: { children: React.ReactNode }) {
+/**
+ * Text below this is in the lyrics' font: the lyrics, the chord sheet and the performance view. `off` puts it back in the
+ * app's, for a text box that goes from a line to a section's name: taking `LyricsFont` from around it would make it a new one.
+ */
+export function LyricsFont({ off, children }: { off?: boolean; children: React.ReactNode }) {
+  const app = useContext(FontContext);
   const song = useContext(SongLyricsFontContext);
-  return <FontContext.Provider value={song ?? useContext(LyricsFontContext)}>{children}</FontContext.Provider>;
+  const lyrics = useContext(LyricsFontContext);
+  return <FontContext.Provider value={off ? app : (song ?? lyrics)}>{children}</FontContext.Provider>;
 }
 
 /** Lyrics below this are in the song's own font when it has one (`Song.lyricsFont`), else the one in Settings. */

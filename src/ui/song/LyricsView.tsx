@@ -22,7 +22,7 @@ export function lyricsViewCount({ marks, settings, rhymes, scraps }: { /** Wheth
 
 /**
  * View, from the row at the top of the lyrics: a sheet on a phone, and a panel beside the lyrics in a roomy window. It holds
- * everything about the lyrics but the words: learning them, their earlier versions, their font, what can be tapped on them, what's
+ * everything about the lyrics but the words: learning them, editing them as text, their earlier versions, their font, what can be tapped on them, what's
  * drawn on them (syllable counts, the rhyme scheme, stresses), the tools that open beside them, and how chords are written.
  * `over` is what opens over it (the Compare lyrics sheet), which iOS only shows from inside the sheet that's up.
  */
@@ -41,6 +41,7 @@ export function LyricsView({
   scraps,
   onScraps,
   onLearn,
+  onText,
   history,
   font,
   taps,
@@ -63,10 +64,12 @@ export function LyricsView({
   onScraps: () => void;
   /** Null on a draft, and with no words to learn: Learn learns the main lyrics only. */
   onLearn: (() => void) | null;
+  /** Opens the lyrics as text (LyricsText.tsx); null while they already are. */
+  onText: (() => void) | null;
   /** The History page (LyricsHistory.tsx); null with nothing to save or read yet. */
   history: React.ReactNode | null;
   font: { title: string; value: FontId | undefined; onChange: (font: FontId | undefined) => void };
-  /** What can be tapped on the lyrics, a sentence each; none while they're being edited. */
+  /** What can be tapped on the lyrics, a sentence each; none while they're being typed on. */
   taps: string[];
   over: React.ReactNode;
 }) {
@@ -103,6 +106,7 @@ export function LyricsView({
         <>
           <Group>
             {onLearn ? <Row title="Learn" subtitle="Learn the song by heart" onPress={onLearn} /> : null}
+            {onText ? <Row title="Edit as text" subtitle="All the lyrics in one box, with chords in brackets" onPress={onText} /> : null}
             {history ? <Row title="History" subtitle="Earlier versions of these lyrics" onPress={() => onPage('history')} /> : null}
             <Row title={font.title} subtitle={fontName} onPress={() => onPage('font')} />
             {taps.length > 0 ? (

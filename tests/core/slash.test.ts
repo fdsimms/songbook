@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SLASH_COMMANDS, untypedSlash, commandWord, gutters, insertWord, lineAbove, slashAt, replaceWord, slashSubmitted, usedIn, wordChoices, withNote, withoutSlash } from '../../src/core/slash';
+import { SLASH_COMMANDS, untypedSlash, commandWord, insertWord, lineAbove, slashAt, replaceWord, usedIn, wordChoices, withNote, withoutSlash } from '../../src/core/slash';
 import type { SongSummary } from '../../src/core/types';
 
 const verse = '[Verse]\nI have tumbled down\nEvery hill in town\n';
@@ -45,19 +45,6 @@ describe('withoutSlash', () => {
   });
 });
 
-describe('slashSubmitted', () => {
-  const typed = `${verse}/count`;
-  it('reads a line break typed at the end of the command as Return', () => {
-    expect(slashSubmitted(typed, `${typed}\n`, typed.length)?.matches[0].name).toBe('count');
-  });
-  it('ignores any other edit', () => {
-    expect(slashSubmitted(typed, `${typed}s`, typed.length)).toBeNull();
-    expect(slashSubmitted(typed, `${typed.slice(0, -1)}\nt`, typed.length)).toBeNull();
-    expect(slashSubmitted(typed, `${typed}\n`, typed.length - 1)).toBeNull();
-    expect(slashSubmitted(verse, `${verse}\n`, verse.length)).toBeNull();
-  });
-});
-
 describe('commandWord and lineAbove', () => {
   it('uses the last word of the nearest line of words above', () => {
     const lyrics = `${verse}\n/rhymes`;
@@ -83,22 +70,6 @@ describe('insertWord', () => {
     expect(insertWord('a\n', 2, 'found')).toEqual({ lyrics: 'a\nfound', cursor: 7 });
     expect(insertWord('I stay on the', 13, 'ground')).toEqual({ lyrics: 'I stay on the ground', cursor: 20 });
     expect(insertWord('one ', 4, 'two').lyrics).toBe('one two');
-  });
-});
-
-describe('gutters', () => {
-  const lyrics = '[Verse]\nI have tumbled down\nEvery hill in town\n\nBut i always stood back up';
-  it('counts syllables for lines of words only', () => {
-    expect(gutters(lyrics, [], { count: true, scheme: false }).map((g) => g.count)).toEqual([null, 5, 6, null, 7]);
-  });
-  it('gives rhyme letters, and none for a line that rhymes with nothing', () => {
-    expect(gutters(lyrics, [], { count: false, scheme: true }).map((g) => g.letter)).toEqual([null, 'A', 'A', null, null]);
-  });
-  it('shows nothing that was not asked for', () => {
-    expect(gutters(lyrics, [], { count: false, scheme: false }).every((g) => g.count === null && g.letter === null)).toBe(true);
-  });
-  it('has one entry per line', () => {
-    expect(gutters('a\nb\n', [], { count: true, scheme: true })).toHaveLength(3);
   });
 });
 

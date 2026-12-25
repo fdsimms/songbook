@@ -8,7 +8,7 @@ import { dim, radius, size, space, useColors, useWideScale, weight } from '../th
 const HEIGHT = 40;
 
 /**
- * A button in the row at the top of the lyrics (LyricsPane.tsx): Write and Done in the accent (`main`), View and Edit quiet.
+ * A button in the row at the top of the lyrics (LyricsPane.tsx), and Done wherever they're typed: Done in the accent (`main`), View quiet.
  * `open` is for View, washed while its panel is up; `count` is how many of its switches are on.
  */
 export function LyricsPill({ title, hint, icon, fallback, main, open, count = 0, menu, onPress }: { title: string; hint?: string; icon?: SFSymbol; fallback?: string; main?: boolean; open?: boolean; count?: number; /** It opens more to pick from, so an arrow says so. */ menu?: boolean; onPress: () => void }) {

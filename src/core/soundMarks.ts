@@ -3,7 +3,7 @@ import { rhymeKey } from './rhymeScheme';
 import { normalizeWord, rhymePart, saidEitherWay, soundsLike, soundsOf, TRAILING_AD_LIB, wordStresses } from './words';
 
 /**
- * The words of the lyrics that sound alike, for Sounds in Focus writing, which colors them as they're written: the
+ * The words of the lyrics that sound alike, for Sounds, one of the writing tools, which colors them as they're written: the
  * same vowel, stressed, anywhere in the line, and which of those rhyme outright. Read from the same dictionary as the
  * rhyme letters (src/core/rhymeScheme.ts) and in the same sections, the lines between blank lines and headings, each
  * starting over. A whole song shares every vowel English has, so marking it as one would color nearly every word.

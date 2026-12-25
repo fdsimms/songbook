@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useSyncExternalStore } from 'react';
-import { Text, View, type HostInstance } from 'react-native';
+import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { Icon, IconButton } from '../kit';
+import { headText, HeadSlot, TEXT_CURSOR, type SheetTyping } from './LineField';
 import { GAP, useReorderable, type LineReorder } from './LineReorder';
 import { paleAccent, paleBlock, paleWash, radius, rhymeColors, sectionColors, size, SongColorContext, space, useColors, useIsDark, weight } from '../theme';
 
@@ -74,16 +75,21 @@ const HEAD = 40;
  * A block's first row: the section's name in its color over the timeline (`color`, src/core/sectionColor.ts), whether it
  * repeats one written elsewhere, and Play, which plays from its section and is Stop while that's what's playing.
  */
-export function LyricBlockHead({ name, color, look, repeat, play }: { name: string; color: number; look: LyricLook; repeat: boolean; /** Left out for a heading with no section on the timeline. */ play: { from: string; playing: boolean; onPress: (() => void) | null } | null }) {
+export function LyricBlockHead({ name, color, look, repeat, onName, typing, play }: { name: string; color: number; look: LyricLook; repeat: boolean; /** Tapping the name puts the cursor in it. */ onName?: () => void; /** Set while the name is being typed, with what it is so far. */ typing: SheetTyping | null; /** Left out for a heading with no section on the timeline. */ play: { from: string; playing: boolean; onPress: (() => void) | null } | null }) {
   const c = useColors();
+  const mark = repeat ? <RepeatMark color={look.soft} /> : null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: HEAD }}>
-      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: space.xs }}>
-        <View style={{ backgroundColor: sectionColors[color], borderRadius: radius.xs, paddingHorizontal: space.sm, paddingVertical: space.xxs }}>
-          <Text accessibilityRole="header" style={{ color: c.onTrack, fontSize: size.small, fontWeight: weight.bold }}>{name}</Text>
+      {typing ? (
+        <HeadSlot slot={typing.slot} name={typing.text} color={sectionColors[color]} after={mark} />
+      ) : (
+        <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: space.xs }}>
+          <Pressable disabled={!onName} accessibilityRole="header" accessibilityHint={onName ? 'Puts the cursor in the name' : undefined} hitSlop={space.sm} onPress={onName} style={[{ backgroundColor: sectionColors[color], borderRadius: radius.xs, paddingHorizontal: space.sm, paddingVertical: space.xxs }, onName ? TEXT_CURSOR : null]}>
+            <Text style={headText(c)}>{name}</Text>
+          </Pressable>
+          {mark}
         </View>
-        {repeat ? <RepeatMark color={look.soft} /> : null}
-      </View>
+      )}
       {play ? (
         <IconButton
           icon={play.playing ? 'stop.fill' : 'play.fill'}

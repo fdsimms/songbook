@@ -10,7 +10,7 @@ import { useHover } from '../useHover';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
- * At the top of Focus writing: plays the music of the section being written, round and round, so words can be tried
+ * In Tools, over the keyboard: plays the music of the section being written, round and round, so words can be tried
  * over it without leaving the page. Which music that is, is `musicFor` (src/core/caretPlace.ts); where there's none it
  * plays the song. Not there while the song has nothing to play.
  */
@@ -33,7 +33,7 @@ export function LoopButton({ song, cursor, transport }: { song: Song; cursor: nu
       onPress={() => void (playing ? transport.stop() : music ? transport.playSong(music.start, music) : transport.playSong())}
       style={({ pressed }) => ({
         flexShrink: 1,
-        minHeight: 40,
+        minHeight: 36,
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.xsm,

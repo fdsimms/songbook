@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capoOf } from '../../core/chords';
 import { isStandardTuning, tuningLabel } from '../../core/tuning';
@@ -24,6 +24,7 @@ import { useTempoEntry } from './useTempoEntry';
 import { STATUS_LABEL } from '../StatusBadge';
 import { songColorOf } from '../../core/songColor';
 import { dim, size, space, useColors, useContentMax, weight } from '../theme';
+import { SettledScrollView } from '../SettledScrollView';
 import { SheetModal } from '../SheetModal';
 import type { Change } from '../../state/useSong';
 import { SheetHeader } from '../SheetHeader';
@@ -50,14 +51,14 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
   return (
     <SheetModal visible={open} onClose={onClose}>
       <SheetHeader title="Song details" onDone={onClose} />
-      <ScrollView
+      <SettledScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         <DetailsForm song={song} change={change} transport={transport} at={at} />
-      </ScrollView>
+      </SettledScrollView>
     </SheetModal>
   );
 }

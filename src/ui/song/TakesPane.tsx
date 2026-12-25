@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Alert, Platform, Pressable, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
 import { isCover, ownTakes, referenceTakes } from '../../core/cover';
@@ -19,6 +19,7 @@ import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pi
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Chip, Divider, Empty, Icon, IconButton, Label, PanelHeader, SearchField } from '../kit';
+import { SettledScrollView } from '../SettledScrollView';
 import { songTileColor } from '../SongTile';
 import { dim, radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
@@ -397,7 +398,7 @@ export function TakesPane({
   return (
     <View style={{ flex: 1, flexDirection: inspector ? 'row' : 'column' }} onLayout={(e) => setPane({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <View style={{ flex: 1 }}>
-      <ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} stickyHeaderIndices={STICKY_GROUPS ? stickyAt : undefined} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
+      <SettledScrollView ref={list} onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} stickyHeaderIndices={STICKY_GROUPS ? stickyAt : undefined} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
         <SongHint tab="takes" song={song} />
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
@@ -436,7 +437,7 @@ export function TakesPane({
           groupItems
         )}
         {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} onPutBack={(d) => void putBack(d)} /> : null}
-      </ScrollView>
+      </SettledScrollView>
       <AddedToTrack added={added} onShow={onShowClip} />
       {/* A roomy window has it over the status bar (Song.tsx). */}
       {split ? null : <OtherPlayingLine background={c.surface} />}

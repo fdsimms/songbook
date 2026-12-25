@@ -4,7 +4,7 @@ import type { Section, Song } from './types';
 import { lyricWords } from './words';
 
 /**
- * Where in the song the caret is, for the writing tools in Focus writing (src/core/slash.ts `TOOLS`): the section it's
+ * Where in the song the caret is, for the writing tools (src/core/slash.ts `TOOLS`): the section it's
  * in, which of its lines it's on, the line above it, and the part of the timeline that section is sung over.
  */
 export interface CaretPlace {

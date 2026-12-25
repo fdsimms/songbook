@@ -28,6 +28,9 @@ import { DeskDivider } from '../song/DeskDivider';
 import { rangeLoop } from '../../core/loopRange';
 import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
+import { LyricsDock, LyricsDockProvider } from '../song/LyricsDock';
+import { LyricsPill } from '../song/LyricsPill';
+import { useTypingHeld } from '../song/useLineTyping';
 import { ChordDragProvider, ChordDrawer, DragScrollView } from '../song/ChordDrag';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
@@ -146,7 +149,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
-  const [writing, setWriting] = useState(false);
+  // Whether the lyrics are being typed on. Held here since the band and the transport make room for it, and so turning the phone, which moves the pane, leaves the cursor where it was.
+  const typing = useTypingHeld();
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
   const reveal = useCallback((node: HostInstance) => {
@@ -175,6 +179,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const switchMetronome = () => void updateSettings({ metronome: !settings.metronome });
   // Its key does what its button does (`useMetronomeButton`): with no tempo there's nothing to click, so it asks for one.
   const toggleMetronome = () => (song && !song.bpm ? openDetails('tempo') : switchMetronome());
+  const undoKey = typing.on ? { beforeTyping: true } : { unlessTyping: true };
   // The Layers pane registers its own Space, R and ⌘R (looping, the armed track), which win while it shows.
   useKeyCommands(
     [
@@ -185,9 +190,9 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       { input: 'k', title: 'Metronome on or off', unlessTyping: true, run: toggleMetronome },
       // F for the flag it puts there: M mutes on the Tracks tab (src/ui/song/useTrackKeys.ts).
       { input: 'f', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
-      // While typing, the text field's own undo answers instead.
-      { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !locked && undo() },
-      { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !locked && redo() },
+      // In a text field, its own undo answers instead, except on the lyrics, which only the song's undo knows all of.
+      { input: 'z', modifiers: ['command'], title: 'Undo', ...undoKey, run: () => !locked && undo() },
+      { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', ...undoKey, run: () => !locked && redo() },
       // The app's own Command-K, held back while recording as the search button is.
       { input: 'k', modifiers: ['command'], title: 'Search', run: () => !locked && openSpotlight() },
     ],
@@ -245,19 +250,31 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
         { title: 'Delete song', icon: 'trash' as const, destructive: true, disabled: busy, onPress: confirmDelete },
       ]
     : [];
-  const actions = song ? (
+  const undoRedo = (
+    <>
+      <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={locked || !canUndo} onPress={undo} fallback="↶" />
+      <HeaderButton icon="arrow.uturn.forward" label="Redo" disabled={locked || !canRedo} onPress={redo} fallback="↷" />
+    </>
+  );
+  // While the lyrics are typed on, a phone gives them the band's height: only the way back, the title, Undo and Redo, and Done.
+  const typingHere = typing.on && !split && tab === 'lyrics';
+  const actions = !song ? null : typingHere ? (
+    <>
+      {undoRedo}
+      <LyricsPill main title="Done" hint="Stops typing" onPress={() => typing.set(false)} />
+    </>
+  ) : (
     <>
       {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
       <HeaderButton icon="magnifyingglass" label="Search" disabled={locked} onPress={openSpotlight} fallback="⌕" />
-      <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={locked || !canUndo} onPress={undo} fallback="↶" />
-      <HeaderButton icon="arrow.uturn.forward" label="Redo" disabled={locked || !canRedo} onPress={redo} fallback="↷" />
+      {undoRedo}
       <HeaderMenu label="More" items={moreItems} />
     </>
-  ) : null;
+  );
   // Folded on the Tracks tab on a phone, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <SongHeader song={song} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} facts={song ? <SongSummary song={song} /> : undefined} art={song && isCover(song) && settings.appleMusic ? song.original?.artwork : undefined} actions={actions} lockBack={locked}>
-      {tabs}
+    <SongHeader song={song} slim={slimBand} folded={!split && (typingHere || bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} facts={song ? <SongSummary song={song} /> : undefined} art={song && isCover(song) && settings.appleMusic ? song.original?.artwork : undefined} actions={actions} lockBack={locked}>
+      {typingHere ? null : tabs}
     </SongHeader>
   );
 
@@ -310,6 +327,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const detailsSheet = <>{share.sheet}<SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} /></>;
 
   const lyrics = (
+    <LyricsDockProvider>
     <ChordDragProvider change={change}>
     <DragScrollView
       ref={lyricsScroll}
@@ -327,13 +345,14 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });
           }}
           onFontShown={() => setFocus(null)}
-          writing={writing}
-          setWriting={setWriting}
+          held={typing}
         />
       </View>
     </DragScrollView>
-    <ChordDrawer song={song} shown={settings.chordTray} />
+    <ChordDrawer song={song} shown={settings.chordTray && !typing.on} />
     </ChordDragProvider>
+    <LyricsDock />
+    </LyricsDockProvider>
   );
 
   const recordingSide = (which: 'takes' | 'layers') =>
@@ -448,7 +467,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
           lyrics
         )}
         {/* Play and record from the words, the same bar as Layers; it records onto the track Layers has armed. */}
-        {tab === 'lyrics' ? (
+        {tab === 'lyrics' && !typing.on ? (
           <LayerTransport
             compact
             song={song}

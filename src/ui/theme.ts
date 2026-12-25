@@ -290,7 +290,7 @@ export const stroke = { line: 1, ring: 2 };
 
 /** Lyrics are set a little larger, for reading off the page while playing. */
 export const lyricSize = 18;
-/** The words on a page with nothing else on it: Focus writing and writing without stopping. */
+/** The words on a page with nothing else on it: writing without stopping. */
 export const pageSize = lyricSize + 2;
 
 /** Monospaced digits for times, so a running clock doesn't jiggle. */

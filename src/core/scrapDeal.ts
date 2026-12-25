@@ -5,7 +5,7 @@ import { insertScrap, isOfKind, type Scrap } from './scraps';
 import { lastWord, lineSyllables, lyricWords, rhymeVowels } from './words';
 
 /**
- * Deal, in Focus writing: three lines from Scraps that could go here, picked by chance from the ones that fit
+ * Deal, one of the writing tools (src/core/slash.ts): three lines from Scraps that could go here, picked by chance from the ones that fit
  * (src/ui/song/DealPanel.tsx). They're the writer's own lines, filtered by sound and length and never changed. One can
  * be held on to while the others are dealt again.
  */
