@@ -4,26 +4,38 @@ import AVFoundation
 /// mix version all come down to. Kept apart from Plugins.swift, which needs ExpoModulesCore, so the check
 /// (check/PluginSettingsCheck.swift) can run it.
 final class PluginSettings {
-  private let first: String
-  private var applied: String
+  /// The file it was last asked to be on, which it moves to once it has opened.
+  private var wanted: String
+  /// The file it's on, empty for how it starts; nil until it has opened.
+  private var applied: String?
+  /// What the plugin itself last wrote, while that's still what it's on.
   private var own: Data?
+  /// Its settings as it opened, to go back to when it's asked to be on no file.
+  private var start: [String: Any]?
 
   /// `file` is the settings file it opens with: an absolute path, empty for how the plugin starts.
   init(_ file: String) {
-    first = file
-    applied = file
+    wanted = file
   }
 
-  /// The plugin has just opened, with nothing applied to it yet.
+  /// The plugin has just opened, with nothing applied to it yet. It moves to the file asked for last, which may
+  /// have changed while it was opening.
   func begin(_ unit: AUAudioUnit) {
-    if !first.isEmpty, let state = try? Self.read(first) { unit.fullState = state }
+    start = unit.fullState
+    applied = ""
+    own = nil
+    apply(wanted, to: unit)
   }
 
-  /// Applies a settings file when it isn't the one applied already, unless it holds what the plugin itself
-  /// last wrote (its own settings, saved and sent back). `unit` is nil while it's still opening.
+  /// Applies a settings file when it isn't the one it's on, unless it holds what the plugin itself last
+  /// wrote (its own settings, saved and sent back). `unit` is nil while it's still opening.
   func apply(_ file: String, to unit: AUAudioUnit?) {
-    guard file != applied else { return }
-    guard let unit = unit, !file.isEmpty else {
+    wanted = file
+    guard let unit = unit, let current = applied, file != current else { return }
+    if file.isEmpty {
+      // A plugin that gave no settings as it opened has nothing to go back to, and stays as it is.
+      if let start = start { unit.fullState = start }
+      own = nil
       applied = file
       return
     }
@@ -31,6 +43,7 @@ final class PluginSettings {
     guard let data = try? Data(contentsOf: URL(fileURLWithPath: file)) else { return }
     applied = file
     if data == own { return }
+    own = nil
     if let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
       unit.fullState = state
     }
@@ -39,11 +52,6 @@ final class PluginSettings {
   /// The plugin's settings were written by `write`, to come back in a file with the song.
   func wrote(_ data: Data) {
     own = data
-  }
-
-  static func read(_ path: String) throws -> [String: Any]? {
-    let data = try Data(contentsOf: URL(fileURLWithPath: path))
-    return try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
   }
 
   /// Writes the plugin's settings as it gives them to a new temporary file; returns its path and what was written.
