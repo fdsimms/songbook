@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useTextScale } from '../AppFont';
 import { SongHint } from '../HintNote';
 import { useIsFocused } from 'expo-router';
-import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInstance, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, editSection, mixLoop, newSection } from '../../core/loop';
 import { dragRange, grabRange, rangeIsOn, rangeLoop, rangeOver, type LoopRange, type RangeGrab } from '../../core/loopRange';
@@ -42,7 +42,7 @@ import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import { stretchClip } from '../../state/stretch';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Icon, pressDim, pressPosition, Segmented, Stepper, tap } from '../kit';
+import { Body, Button, Icon, pressDim, pressPosition, Segmented, SMALL_BUTTON, Stepper, tap } from '../kit';
 import { dim, radius, size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
@@ -198,6 +198,9 @@ export function LayersPane({
   // The size of the area the panel shares with the timeline (the transport is outside it, so a tall panel can't reach under it) and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
+  // How wide the toolbar's row is, kept from before a clip is opened, so the clip's buttons fit it the moment they show.
+  const [barW, setBarW] = useState(win.width - 2 * space.lg);
+  const sizeBar = useCallback((e: LayoutChangeEvent) => setBarW(e.nativeEvent.layout.width), []);
   const inspectorW = deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size;
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
@@ -952,6 +955,8 @@ export function LayersPane({
               made={clipTrack && isMadeTrack(clipTrack) ? { edit: clipTrack.drums ? 'Edit beats' : 'Edit notes', onEdit: () => openPart(clipTrack.id), onlyClip: clipTrack.clips.length === 1 } : undefined}
               onDone={() => setSelection(null)}
               iconsOnly={!words}
+              width={barW}
+              onLayout={sizeBar}
             >
               {trailing}
             </ClipStrip>
@@ -960,7 +965,7 @@ export function LayersPane({
               <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} lines={settings.linesFollowClips} onPicked={setPicked} disabled={recording} />
             </ClipsStrip>
           ) : (
-          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
+          <View onLayout={sizeBar} style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             {song.tracks.length === 0 || split ? null : chrome.oneRowToolbar ? (
               // A phone's row has room for a round button, not the two words.
               <Button
@@ -1062,7 +1067,7 @@ export function LayersPane({
                 icon="ellipsis"
                 color={c.ink}
                 background={c.fill}
-                diameter={34}
+                diameter={SMALL_BUTTON}
                 items={[
                   ...(mixing ? [] : [{ title: 'Insert or delete bars', icon: 'plus.forwardslash.minus' as const, disabled: recording || song.tracks.length === 0, onPress: toggleBars }]),
                   // The Snap button's own menu, also on touch and hold, which isn't something a person finds by looking.
