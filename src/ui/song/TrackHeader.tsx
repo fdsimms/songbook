@@ -7,6 +7,7 @@ import type { Track } from '../../core/types';
 import { NoTextScale } from '../AppFont';
 import { Icon } from '../kit';
 import { dim, radius, size, space, tracking, useColors, weight } from '../theme';
+import { ColumnGrip, KeepsColumn } from './ColumnDrag';
 import { PanKnob, SMALL_KNOB } from './Knob';
 import { LaneToggle } from './LaneToggle';
 import { LanesToggle } from './TakeLanes';
@@ -22,7 +23,7 @@ import { TrackTile } from './TrackTile';
  */
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
-/** In narrow mode (`Settings.trackWidth`) it's a small tile, a short name, mute, solo and record, which fit on a track in a group too, or on a phone held upright only a tile (`trackColumn`, src/core/layout.ts). */
+/** Dragged narrower (ColumnDrag.tsx) it's a small tile, a short name, mute, solo and record, which fit on a track in a group too, and on a phone held upright narrower still, only a tile (`trackColumns`, src/core/layout.ts). */
 export const HEADER_W: Record<TrackColumn, number> = { wide: 190, narrow: 104, tiles: 76 };
 /** Mute, solo and record: the full header's, and narrow mode's, a little closer. */
 const TOGGLE = { width: 28, height: 26 };
@@ -127,6 +128,7 @@ export function TrackHeader({
           {track.solo ? <OnMark letter="S" color={c.solo} ink={c.onSolo} /> : null}
           {armed ? <OnMark color={c.record} ink={c.onRecord} /> : null}
         </View>
+        <ColumnGrip />
       </Pressable>
     );
   }
@@ -190,16 +192,19 @@ export function TrackHeader({
               {name}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                 {toggles}
-                <View style={{ marginLeft: 'auto', height: TOGGLE.height, justifyContent: 'center' }}>
+                <KeepsColumn style={{ marginLeft: 'auto', height: TOGGLE.height, justifyContent: 'center' }}>
                   <PanKnob track={track} edit={onEdit} diameter={SMALL_KNOB} />
-                </View>
+                </KeepsColumn>
               </View>
             </View>
           </View>
           {/* The track's volume, with how loud it plays inside it. */}
-          <TrackSlide track={track} color={color} edit={onEdit} />
+          <KeepsColumn>
+            <TrackSlide track={track} color={color} edit={onEdit} />
+          </KeepsColumn>
         </>
       )}
+      <ColumnGrip />
     </Pressable>
   );
 }

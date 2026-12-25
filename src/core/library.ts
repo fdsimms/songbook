@@ -41,7 +41,7 @@ import { RECENT_LIMIT } from './spotlight';
 import { parsePanels } from './floatingPanel';
 import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
-import { parseDeskWidths, parseDrawerSizes, parsePanelSize } from './layout';
+import { isTrackWidth, parseDeskWidths, parseDrawerSizes, parsePanelSize } from './layout';
 import { TRACK_PANEL_SECTIONS } from './trackPanel';
 import type { Album, Setlist, Settings, Song, SongSummary, Take, TakePart } from './types';
 
@@ -261,7 +261,7 @@ export function parseSettings(text: string | null): Settings {
       // The old `narrowTracks` boolean is not read: it was written as false by every save, so a stored false never meant a choice.
       trackHeight: isTrackHeight(raw.trackHeight) ? raw.trackHeight : DEFAULT_SETTINGS.trackHeight,
       wordsLane: typeof raw.wordsLane === 'boolean' ? raw.wordsLane : DEFAULT_SETTINGS.wordsLane,
-      trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
+      trackWidth: isTrackWidth(raw.trackWidth) ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
       deskLyrics: typeof raw.deskLyrics === 'boolean' ? raw.deskLyrics : DEFAULT_SETTINGS.deskLyrics,
       deskInspector: typeof raw.deskInspector === 'boolean' ? raw.deskInspector : DEFAULT_SETTINGS.deskInspector,
       deskWidths: parseDeskWidths(raw),
