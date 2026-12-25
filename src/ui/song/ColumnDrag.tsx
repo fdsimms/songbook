@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, View, type AccessibilityActionEvent, type ViewStyle } from 'react-native';
 import { draggedColumn, isColumnDrag, type TrackColumn } from '../../core/layout';
 import { tap } from '../kit';
@@ -13,6 +13,9 @@ const LINE = 3;
 const GRIP_H = 24;
 
 const SHOWN: Record<TrackColumn, string> = { tiles: 'Pictures only', narrow: 'Names, mute, solo and record', wide: 'All the controls' };
+
+/** Whether the last touch landed on a control that keeps it (`KeepsColumn`): the column clears it as a touch lands, before the control hears it. */
+const KeptTouch = createContext<{ current: boolean }>({ current: false });
 
 /**
  * The column of track names and controls beside the timeline, dragged sideways from anywhere on it to show more or less
@@ -49,6 +52,7 @@ export function ColumnDrag({
   const line = useRef(new Animated.Value(0)).current;
   const latest = useRef({ column, columns, widths, enabled, onColumn, children });
   latest.current = { column, columns, widths, enabled, onColumn, children };
+  const kept = useRef(false);
   // The column and what it held as the drag started.
   const [held, setHeld] = useState<{ column: TrackColumn; children: React.ReactNode } | null>(null);
   const dragging = held !== null;
@@ -75,7 +79,7 @@ export function ColumnDrag({
       onMoveShouldSetPanResponder: (_e, g) => {
         // How far the finger went before the drag was its own: `dx` starts again from 0 there.
         before = g.dx;
-        return g.numberActiveTouches === 1 && isColumnDrag(g.dx, g.dy) && latest.current.enabled();
+        return g.numberActiveTouches === 1 && !kept.current && isColumnDrag(g.dx, g.dy) && latest.current.enabled();
       },
       // The page's scroll must not take the drag over once it has started.
       onPanResponderTerminationRequest: () => false,
@@ -104,8 +108,9 @@ export function ColumnDrag({
   const changed = held !== null && held.column !== column;
   const lit = !dragging && (webHovered || hover.hovered);
   return (
-    // Over the timeline while dragging, where the line goes ahead of the column.
-    <View {...drag.panHandlers} style={{ width: widths[column], borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface, zIndex: dragging ? 2 : undefined }}>
+    <KeptTouch.Provider value={kept}>
+    {/* Over the timeline while dragging, where the line goes ahead of the column. */}
+    <View {...drag.panHandlers} onTouchStartCapture={() => (kept.current = false)} style={{ width: widths[column], borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface, zIndex: dragging ? 2 : undefined }}>
       {/* Always the same view (`collapsable`: never folded into the one around it while it has no style), so the touch in it outlives the change of column. */}
       <View collapsable={false} pointerEvents={changed ? 'none' : 'auto'} accessibilityElementsHidden={changed} style={changed ? { position: 'absolute', left: 0, top: 0, width: widths[held.column], opacity: 0 } : undefined}>
         {changed ? held.children : children}
@@ -129,17 +134,19 @@ export function ColumnDrag({
       </View>
       {dragging ? <Animated.View pointerEvents="none" style={{ position: 'absolute', left: -LINE, top: 0, bottom: 0, width: LINE, backgroundColor: c.accent, transform: [{ translateX: line }] }} /> : null}
     </View>
+    </KeptTouch.Provider>
   );
 }
 
 /**
  * Around a fader or a knob in the column. One that a line over the song sets doesn't move and so doesn't take the touch;
- * without this, dragging it would resize the column instead. A tap on it still selects the track.
+ * without this, dragging it would resize the column instead. The row around it already has the touch by then, so it can't
+ * claim the drag itself: it marks the touch as its own, and the column leaves that one alone.
  */
 export function KeepsColumn({ style, children }: { style?: ViewStyle; children: React.ReactNode }) {
-  const stop = useMemo(() => PanResponder.create({ onMoveShouldSetPanResponder: (_e, g) => isColumnDrag(g.dx, g.dy), onPanResponderTerminationRequest: () => false }), []);
+  const kept = useContext(KeptTouch);
   return (
-    <View {...stop.panHandlers} style={style}>
+    <View onTouchStart={() => (kept.current = true)} style={style}>
       {children}
     </View>
   );
