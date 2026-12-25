@@ -356,6 +356,7 @@ Pure TypeScript, tested.
   - VoicePicker (the list a sound is picked from, as a row and as a button named after the sound)
   - TrackSound (that list for a Keys track, with the instruments from other apps in it)
   - InstrumentControls (under a Keys track's Sound while it's on one, and under it in that list: its presets and controls)
+  - SoundScroll (what that list scrolls in: it opens with the sound picked in view)
   - usePresetHeard.ts (a preset picked in that list plays a note, as a sound does)
   - PluginControls (a plugin's presets and controls, for effects and instruments alike)
   - MidiFileButtons (Bring in a MIDI file and Share as a MIDI file in a Keys track's Notes card)

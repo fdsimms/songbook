@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampDock, EDITOR_TALLEST, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, drawerPane, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, panelSizeKey, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, trackColumn, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize, editorLeaves, scrollToShow } from '../../src/core/layout';
+import { clampDock, EDITOR_TALLEST, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, drawerPane, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, panelSizeKey, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, trackColumn, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize, editorLeaves, listOpensAt, scrollToShow } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -369,6 +369,24 @@ describe('scrollToShow', () => {
 
   it('scrolls up to one above the view', () => {
     expect(scrollToShow({ top: -50, height: 100 }, 400, 16)).toBe(-66);
+  });
+});
+
+describe('listOpensAt', () => {
+  it('opens at the top when the row picked shows from there', () => {
+    expect(listOpensAt({ top: 30, height: 60 }, 800, 32, false)).toBe(0);
+    expect(listOpensAt({ top: 0, height: 60 }, 800, 32, false)).toBe(0);
+    expect(listOpensAt({ top: 700, height: 60 }, 800, 32, false)).toBe(0);
+  });
+
+  it('opens far enough down to show one that is below', () => {
+    expect(listOpensAt({ top: 780, height: 60 }, 800, 32, false)).toBe(72);
+  });
+
+  it('leaves half the view for one whose settings open under it, even when the row itself shows from the top', () => {
+    expect(listOpensAt({ top: 240, height: 60 }, 800, 32, true)).toBe(0);
+    expect(listOpensAt({ top: 700, height: 60 }, 800, 32, true)).toBe(332);
+    expect(listOpensAt({ top: 1000, height: 60 }, 800, 32, true)).toBe(632);
   });
 });
 

@@ -350,6 +350,14 @@ export function scrollToShow(it: { top: number; height: number }, view: number, 
   return Math.min(0, it.top - room);
 }
 
+/**
+ * How far down a list opens, so the row picked in it shows with `room` around it: 0 when it does from the top. One
+ * whose `settings` open under it is given half the view, since they're read after the list opens and grow as they arrive.
+ */
+export function listOpensAt(row: { top: number; height: number }, view: number, room: number, settings: boolean): number {
+  return Math.max(0, scrollToShow({ top: row.top, height: settings ? Math.max(row.height, view / 2) : row.height }, view, room));
+}
+
 /** Which of `PanelSize` a panel's size is kept in. */
 export const panelSizeKey = (edge: SheetEdge, editor: boolean): keyof PanelSize => (edge === 'bottom' && editor ? 'editor' : edge);
 

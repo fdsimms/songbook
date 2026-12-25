@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { NO_INSTRUMENTS, instrumentChoices, pickedNow, type KeysSound } from '../../core/instruments';
-import { COLUMN } from '../../core/layout';
 import { pluginStatus, samePlugin, type PluginInfo } from '../../core/plugins';
 import { isSweep, LIVE_SWEEP } from '../../core/sweep';
 import { PITCHED_VOICES, SYNTH_VOICES, SYNTH_VOICE_LABEL, type SynthVoice } from '../../core/synth';
@@ -14,11 +12,12 @@ import { keysReady, useInstrumentOpening, usePlayKeys } from '../../state/usePla
 import { Body, Icon, Label, pressedRow, tap } from '../kit';
 import { PickPill } from '../MenuPill';
 import { FindPlugins } from './FindPlugins';
+import { SoundScroll, usePickedRow } from './SoundScroll';
 import { usePresetHeard } from './usePresetHeard';
 import { SheetHeader } from '../SheetHeader';
 import { SheetModal } from '../SheetModal';
 import { useHover } from '../useHover';
-import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /** What each sound is like, under its name in the list and behind the help mark beside Sound. */
 export const VOICE_HINT: Record<SynthVoice, string> = {
@@ -129,9 +128,6 @@ export function VoiceButton(props: PickerProps) {
 
 /** The list itself. Tapping a sound picks it and plays a note on it, and a MIDI keyboard plays it while the list is open. */
 function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments, quiet, onClose }: PickerProps & { onClose: () => void }) {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  const contentWidth = useContentMax(COLUMN.list);
   const [sound, setSound] = useState<KeysSound>({ voice: first, instrument: instruments?.picked ?? null });
   const voices = instruments ? SYNTH_VOICES : PITCHED_VOICES;
   // Counted, so tapping the sound already picked plays it again.
@@ -169,12 +165,7 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
   return (
     <>
       <SheetHeader title="Sound" onDone={onClose} />
-      <ScrollView
-        style={{ flex: 1, backgroundColor: c.bg }}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
-      >
+      <SoundScroll>
         <View style={{ gap: space.sm }}>
           {instruments ? <Label>Tinpan</Label> : null}
           <SoundList>
@@ -209,7 +200,7 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
             }}
           />
         ) : null}
-      </ScrollView>
+      </SoundScroll>
     </>
   );
 }
@@ -247,7 +238,7 @@ export function InstrumentList({ picked, controls, onPick }: { picked: TrackPlug
             const last = i === choices.length - 1;
             return (
               <React.Fragment key={`${p.subtype}|${p.manufacturer}`}>
-                <SoundChoice name={p.name} detail={p.maker} on={on} busy={on && opening} last={last && !on} onPress={() => onPick(p)} />
+                <SoundChoice name={p.name} detail={p.maker} on={on} settings busy={on && opening} last={last && !on} onPress={() => onPick(p)} />
                 {on ? <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.lg, gap: space.md, borderBottomWidth: last ? 0 : 1, borderBottomColor: c.border }}>{controls(picked)}</View> : null}
               </React.Fragment>
             );
@@ -274,6 +265,7 @@ export function SoundChoice({
   name,
   detail,
   on = false,
+  settings = false,
   busy,
   opens,
   last,
@@ -283,6 +275,8 @@ export function SoundChoice({
   name: string;
   detail: string;
   on?: boolean;
+  /** Its own settings open under it while it's the one picked. */
+  settings?: boolean;
   /** It's being opened, which an instrument from another app can take a few seconds over. */
   busy?: boolean;
   /** Opens more under it rather than being a sound to pick. */
@@ -293,6 +287,7 @@ export function SoundChoice({
 }) {
   const c = useColors();
   const hover = useHover();
+  usePickedRow(hover.props.ref, on, settings);
   return (
     <Pressable
       {...hover.props}
