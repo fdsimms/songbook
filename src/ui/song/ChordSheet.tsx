@@ -1,18 +1,19 @@
 import { LyricsFont } from '../AppFont';
-import React, { useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, Text, View, type AccessibilityActionEvent, type HostInstance } from 'react-native';
 import { isChord, letteredSections, parseLine } from '../../core/chords';
 import { chordUnder, lineKeys, sectionKey } from '../../core/keyChanges';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
+import { headingColorIndexes } from '../../core/sectionColor';
 import type { RhymeOverride, Section } from '../../core/types';
 import { repeatsIn, sheetLines } from '../../core/repeats';
 import { rhymeScheme } from '../../core/rhymeScheme';
 import { spokenChord, spokenLine } from '../../core/spoken';
 import { lineStresses, lineSyllables } from '../../core/words';
-import { Icon } from '../kit';
 import { ChordTarget } from './ChordDrag';
-import { ReorderRow, type LineReorder } from './LineReorder';
-import { dim, lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
+import { GAP, ReorderRow, type LineReorder } from './LineReorder';
+import { LyricBlock, LyricBlockHead, RepeatMark, useLyricLooks, type LyricLook } from './LyricBlock';
+import { dim, lyricSize, radius, sectionColors, size, space, useColors, weight } from '../theme';
 import { StressDots } from './StressDots';
 
 /** What the chord sheet follows: the timeline time playing (null while stopped) and the song's sections. */
@@ -21,19 +22,19 @@ export interface Follow {
   sections: Section[];
   canPlay: boolean;
   onPlay: (section: Section) => void;
+  /** Stops what's playing; null while that isn't the song (a recording, a take on its own). */
+  onStop: (() => void) | null;
   reveal?: (node: HostInstance) => void;
 }
-
-/** The playing section's bar down its left edge; the lines inside move in by as much, so they stay where they were. */
-const PLAYING_EDGE = 3;
 
 /**
  * The lyrics with each chord printed over the word it falls on, and sections as headings. With
  * `syllables`, each line's syllable count sits at its right; with `stresses`, its stressed syllables
  * show under it (src/core/words.ts); with `scheme`, each line starts with its letter in the rhyme scheme
  * (src/core/rhymeScheme.ts), corrected by `overrides`, and tapping a letter calls `onScheme`. `onChord` makes each
- * chord's name tappable (as written, with the line it's on). With `follow`, the part playing is marked and scrolled into view,
- * and a heading linked to a section plays from it.
+ * chord's name tappable (as written, with the line it's on). With `follow` (the Lyrics tab), each section is a block in the
+ * song's color (LyricBlock.tsx), the one playing is the bright one and is scrolled into view, and one linked to a section of the
+ * timeline plays from it.
  *
  * `chordText` turns a chord into what's shown (capo shapes or numbers, src/core/chords.ts `showChord`), given the
  * key the line is in (`songKey`, then each key change above it, src/core/keyChanges.ts);
@@ -90,16 +91,16 @@ export function ChordSheet({
   reorder?: LineReorder;
 }) {
   const c = useColors();
-  const dark = useIsDark();
+  const looks = useLyricLooks();
   const current = useRef<HostInstance>(null);
   const blocks = lyricBlocks(lyrics);
   const playing = follow && follow.at !== null ? lyricsAt({ lyrics, sections: follow.sections }, follow.at) : null;
   const linked = follow ? blockSections({ lyrics, sections: follow.sections }, blocks) : [];
   const playingHeading = playing?.heading ?? null;
   const reveal = follow?.reveal;
-  // Which line is lifted, so its section's block is drawn over the ones after it while it is carried.
-  const liftedLine = useSyncExternalStore(reorder ? reorder.subscribe : noSubscribe, () => (reorder ? reorder.liftedFrom() : -1));
   const wordSize = lyricSize * scale;
+  /** The column a rhyme letter takes up beside its line. */
+  const letterWidth = 22 * scale;
   const chordSize = size.small * scale;
 
   useEffect(() => {
@@ -107,7 +108,7 @@ export function ChordSheet({
   }, [playingHeading, reveal]);
 
   if (!lyrics.trim()) {
-    return <Text style={{ color: c.inkFaint, fontSize: size.body }}>No lyrics yet. Switch to Edit to write some.</Text>;
+    return <Text style={{ color: c.inkFaint, fontSize: size.body }}>No lyrics yet. Tap Write to start them.</Text>;
   }
 
   const lines = lyrics.split('\n');
@@ -116,6 +117,7 @@ export function ChordSheet({
   const lettered = letteredSections(lyrics);
   const keys = lineKeys(lyrics, songKey);
   const letters = scheme ? rhymeScheme(lyrics, overrides) : null;
+  const colors = follow ? headingColorIndexes(follow.sections, blocks.map((b) => b.name), sectionColors.length) : [];
   // The lines in groups: what comes before the first heading, then each heading with its lines.
   const groups: { from: number; to: number; block: number | null }[] = [];
   const firstHeading = blocks.length > 0 ? blocks[0].heading : lines.length;
@@ -123,109 +125,103 @@ export function ChordSheet({
   blocks.forEach((b, n) => groups.push({ from: b.heading, to: b.end, block: n }));
 
   return (
-    <View style={{ gap: space.xs * scale }}>
+    <View style={{ gap: follow ? GAP.section : space.xs * scale }}>
       {groups.map((g) => {
-        const isPlaying = g.block !== null && blocks[g.block].heading === playingHeading;
+        const heading = g.block !== null ? blocks[g.block].heading : null;
+        const isPlaying = heading !== null && heading === playingHeading;
+        const look = !follow ? looks.page : isPlaying ? looks.bright : looks.pale;
+        const rows = sheet.filter((l) => (l.under ?? l.index) >= g.from && (l.under ?? l.index) < g.to);
+        // The blank lines between two sections are the gap between their blocks.
+        if (follow) while (rows.length > 0 && !rows[rows.length - 1].raw.trim()) rows.pop();
+        if (rows.length === 0) return null;
+        const drawn = rows.map((l) => (
+          <React.Fragment key={l.under === null ? l.index : `${l.under}:${l.index}`}>
+            {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
+            {reorder && l.under === null ? (
+              <ReorderRow reorder={reorder} line={l.index} back={look.back}>
+                {l.index === heading ? blockHead(g.block!, isPlaying, look) : <LyricsFont>{sheetLine(l.raw, l.index, look)}</LyricsFont>}
+              </ReorderRow>
+            ) : (
+              <LyricsFont>{sheetLine(l.raw, l.index, look, l.under)}</LyricsFont>
+            )}
+            {l.under === null ? after?.(l.index) : null}
+          </React.Fragment>
+        ));
+        if (!follow) {
+          return (
+            <View key={g.from} style={{ gap: space.xs * scale, paddingRight: space.xs }}>
+              {drawn}
+            </View>
+          );
+        }
         return (
-          <View
-            key={g.from}
-            ref={isPlaying ? current : undefined}
-            collapsable={false}
-            style={{
-              gap: space.xs * scale,
-              borderLeftWidth: PLAYING_EDGE,
-              borderLeftColor: isPlaying ? c.accent : 'transparent',
-              backgroundColor: isPlaying ? c.accentSoft : 'transparent',
-              borderRadius: radius.sm,
-              zIndex: liftedLine >= g.from && liftedLine < g.to ? 10 : 0,
-              marginLeft: -space.sm,
-              paddingLeft: space.sm - PLAYING_EDGE,
-              paddingRight: space.xs,
-            }}
-          >
-            {sheet
-              .filter((l) => (l.under ?? l.index) >= g.from && (l.under ?? l.index) < g.to)
-              .map((l) => (
-                <React.Fragment key={l.under === null ? l.index : `${l.under}:${l.index}`}>
-                  {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
-                  {reorder && l.under === null ? (
-                    <ReorderRow reorder={reorder} line={l.index}>
-                      <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null)}</LyricsFont>
-                    </ReorderRow>
-                  ) : (
-                    <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, l.under)}</LyricsFont>
-                  )}
-                  {l.under === null ? after?.(l.index) : null}
-                </React.Fragment>
-              ))}
-          </View>
+          <LyricBlock key={g.from} look={look} lines={g} heading={heading} current={isPlaying ? current : null} reorder={reorder}>
+            {drawn}
+          </LyricBlock>
         );
       })}
     </View>
   );
 
+  /** A block's first row, on the Lyrics tab: the section's name, and playing from it. */
+  function blockHead(n: number, isPlaying: boolean, look: LyricLook) {
+    const section = linked[n];
+    const stop = isPlaying ? follow?.onStop : null;
+    return (
+      <LyricBlockHead
+        name={blocks[n].name}
+        color={colors[n]}
+        look={look}
+        repeat={repeats.has(blocks[n].heading)}
+        play={section ? { from: section.name, playing: !!stop, onPress: stop ?? (follow?.canPlay ? () => follow.onPlay(section) : null) } : null}
+      />
+    );
+  }
+
   /** A line's letter in the scheme in its group's color, or a faint dash when it rhymes with nothing in its section. */
-  function schemeMark(letter: string | null, i: number, copy: boolean) {
-    const hue = letter ? rhymeColors[dark ? 'dark' : 'light'][(letter.charCodeAt(0) - 65) % 5] : null;
+  function schemeMark(letter: string | null, i: number, copy: boolean, look: LyricLook) {
+    const hue = letter ? look.rhyme((letter.charCodeAt(0) - 65) % 5) : null;
     const Mark = onScheme && !copy ? Pressable : View;
     return (
       <Mark
         // Tapped, but not a button of its own to VoiceOver: the line says its letter and has this as an action (`lineActions`).
         accessible={false}
         {...(onScheme && !copy ? { onPress: () => onScheme(i) } : {})}
-        style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: letterWidth, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
       >
         {hue ? (
-          <View style={{ width: 20 * scale, height: 20 * scale, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: `${hue}33` }}>
-            <Text style={{ color: hue, fontSize: size.tiny * scale, fontWeight: weight.bold }}>{letter}</Text>
+          <View style={{ width: 20 * scale, height: 20 * scale, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: hue.back }}>
+            <Text style={{ color: hue.ink, fontSize: size.tiny * scale, fontWeight: weight.bold }}>{letter}</Text>
           </View>
         ) : (
-          <Text style={{ color: c.inkFaint, fontSize: size.tiny * scale }}>–</Text>
+          <Text style={{ color: look.faint, fontSize: size.tiny * scale }}>–</Text>
         )}
       </Mark>
     );
   }
 
   /** `under`: the bare heading a repeated section's line is written out under, shown softer and only read. */
-  function sheetLine(raw: string, i: number, section: Section | null, under: number | null = null) {
+  function sheetLine(raw: string, i: number, look: LyricLook, under: number | null = null) {
     const copy = under !== null;
     const line = parseLine(raw, lettered);
     if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
     if (line.kind === 'key') {
-      // A key change as a rule across the sheet with the key in the accent, so it can't be taken for a lyric or a chord.
+      // A key change as a rule across the sheet with the key in the chords' color, so it can't be taken for a lyric or a chord.
       return (
         <View accessible accessibilityLabel={`Key of ${line.key}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm }}>
-          <View style={{ flex: 1, height: 1, backgroundColor: c.accent, opacity: 0.5 }} />
-          <Text style={{ color: c.accent, fontSize: size.small * scale, fontWeight: weight.bold, paddingHorizontal: space.sm, paddingVertical: 1, borderWidth: 1, borderColor: c.accent, borderRadius: radius.pill }}>{`Key of ${line.key}`}</Text>
-          <View style={{ flex: 1, height: 1, backgroundColor: c.accent, opacity: 0.5 }} />
+          <View style={{ flex: 1, height: 1, backgroundColor: look.chord, opacity: 0.5 }} />
+          <Text style={{ color: look.chord, fontSize: size.small * scale, fontWeight: weight.bold, paddingHorizontal: space.sm, paddingVertical: 1, borderWidth: 1, borderColor: look.chord, borderRadius: radius.pill }}>{`Key of ${line.key}`}</Text>
+          <View style={{ flex: 1, height: 1, backgroundColor: look.chord, opacity: 0.5 }} />
         </View>
       );
     }
     if (line.kind === 'section') {
-      // A section's name as a small heading in the soft ink, so it can't be taken for a chord (chords are in the
-      // accent), with the accent's play mark when it plays from its section. Its left edge lines up with the
-      // lyrics, so it stays inside the highlight around the playing section.
-      const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xsm, alignSelf: 'flex-start' as const, paddingVertical: space.xs * scale, marginTop: space.sm };
-      const heading = <Text style={{ color: c.inkSoft, fontSize: size.small * scale, fontWeight: weight.bold }}>{line.name}</Text>;
-      const repeat = repeats.has(i) ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs * scale, marginTop: space.sm }}>
-          <Icon name="repeat" size={11 * scale} color={c.inkSoft} fallback="↻" />
-          <Text style={{ color: c.inkSoft, fontSize: size.tiny * scale, fontWeight: weight.semibold }}>Repeat</Text>
+      // A section's name as a small heading in the soft ink, so it can't be taken for a chord. On the Lyrics tab it's its block's first row instead (`blockHead`).
+      return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm }}>
+          <Text style={{ color: look.soft, fontSize: size.small * scale, fontWeight: weight.bold, paddingVertical: space.xs * scale }}>{line.name}</Text>
+          {repeats.has(i) ? <RepeatMark color={look.soft} scale={scale} /> : null}
         </View>
-      ) : null;
-      const withRepeat = (pillView: React.ReactNode) => (repeat ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{pillView}{repeat}</View> : pillView);
-      if (!section || !follow) return withRepeat(<View style={pill}>{heading}</View>);
-      return withRepeat(
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Play from ${section.name}`}
-          disabled={!follow.canPlay}
-          onPress={() => follow.onPlay(section)}
-          style={({ pressed }) => ({ ...pill, opacity: pressed ? dim.pressed : 1 })}
-        >
-          {heading}
-          {follow.canPlay ? <Icon name="play.fill" color={c.accent} size={10 * scale} fallback="▶" /> : null}
-        </Pressable>
       );
     }
     // A repeated section is played in the key its bare heading starts in, so its chords move there.
@@ -244,28 +240,29 @@ export function ChordSheet({
     }
     // A line that grows takes the whole width, so a sheet around it can't be narrower than its column; with
     // `fit` it only shrinks (and wraps) when the line is too long for the space.
+    const count = syllables ? lineSyllables(raw) : 0;
+    const marks = stresses ? lineStresses(raw) : [];
+    const note = copy ? null : lineNote?.(raw, i) ?? null;
     const words = (
-      <View style={{ ...(fit ? { flexShrink: 1 } : { flex: 1 }), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <View style={{ ...(note || fit ? { flexShrink: 1 } : { flex: 1 }), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {pieces.map((p, n) => (
-          <ChordTarget key={n} line={i} offset={p.offset} enabled={droppable && !copy && /\S/.test(p.text)}>
+          <ChordTarget key={n} line={i} offset={p.offset} enabled={droppable && !copy && /\S/.test(p.text)} wash={look.wash}>
             {/* Only over the words that have one: the words sit on the line's bottom, so a row with a chord makes the room for it, and the
                 rest of a line that wrapped has no gap above it to be taken for a new line. */}
             {p.chord ? (
               <ChordName
                 text={chordText(shownChord(p.chord), shownKey)}
                 size={chordSize}
+                color={look.chord}
                 pill={chordPill}
                 onPress={onChord && isChord(p.chord) && !copy ? () => onChord(p.chord!, i) : undefined}
               />
             ) : null}
-            <Text style={{ color: copy ? c.inkSoft : c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
+            <Text style={{ color: copy ? look.soft : look.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
           </ChordTarget>
         ))}
       </View>
     );
-    const count = syllables ? lineSyllables(raw) : 0;
-    const marks = stresses ? lineStresses(raw) : [];
-    const note = copy ? null : lineNote?.(raw, i) ?? null;
     // What the line says to VoiceOver, as one element: read a word at a time, with the chords between, it can't be followed.
     const said = [spokenLine(line.segments, (chord) => chordText(shownChord(chord), shownKey)), letters ? (letters[i] ? `Rhyme ${letters[i]}` : 'No rhyme') : '', note ?? '', count > 0 ? `${count} ${count === 1 ? 'syllable' : 'syllables'}` : ''].filter(Boolean).join('. ');
     // "N.C." stands where a chord does but has nothing to finger, so it isn't one to show.
@@ -282,22 +279,31 @@ export function ChordSheet({
       },
     };
     const tappable = !!onLine && !copy;
+    const letter = letters ? schemeMark(letters[i], i, copy, look) : null;
     const row = (
       <View {...(tappable ? {} : asOne)} style={{ gap: space.xxs }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
-          {letters ? schemeMark(letters[i], i, copy) : null}
-          {words}
+          {note ? null : letter}
           {note ? (
-            // A small soft badge at the line's end, sitting on the words' baseline, so it reads as a note on the line and not as one of its words.
-            <View style={{ marginBottom: wordSize * 0.2, paddingHorizontal: space.xsm, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: c.accentSoft }}>
-              <Text style={{ color: c.accent, fontSize: size.micro, fontWeight: weight.semibold }}>{note}</Text>
+            // A small soft badge right after the line's last word, sitting on its baseline, so it reads as a note on the line and not as one of its words. It goes under a line with no room for it.
+            // The rhyme letter keeps a column of its own, so a badge that wraps lands under the words.
+            <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: space.sm, paddingLeft: letter ? letterWidth + space.sm : 0 }}>
+              <View style={{ maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end' }}>
+                {letter ? <View style={{ position: 'absolute', bottom: 0, left: -(letterWidth + space.sm) }}>{letter}</View> : null}
+                {words}
+              </View>
+              <View style={{ marginBottom: wordSize * 0.2, paddingHorizontal: space.sm, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: look.wash }}>
+                <Text style={{ color: look.onWash, fontSize: size.caption, fontWeight: weight.semibold }}>{note}</Text>
+              </View>
             </View>
-          ) : null}
+          ) : (
+            words
+          )}
           {syllables && count > 0 ? (
-            <Text style={{ width: 28, textAlign: 'right', color: c.inkFaint, fontSize: size.small, lineHeight: wordSize * 1.4, fontVariant: ['tabular-nums'] }}>{count}</Text>
+            <Text style={{ width: 28, textAlign: 'right', color: look.faint, fontSize: size.small, lineHeight: wordSize * 1.4, fontVariant: ['tabular-nums'] }}>{count}</Text>
           ) : null}
         </View>
-        {marks.length > 0 ? <StressDots stresses={marks} dot={7} /> : null}
+        {marks.length > 0 ? <StressDots stresses={marks} dot={7} color={look === looks.page ? undefined : look.soft} /> : null}
       </View>
     );
     if (!tappable) return row;
@@ -315,18 +321,15 @@ export function ChordSheet({
   }
 }
 
-const noSubscribe = () => () => undefined;
-
 const RHYME_HINT = 'Choose which line this one rhymes with';
 
 /** A chord over its word: text in the chords' color, or a filled pill (`chordPill`). */
-function ChordName({ text, size: fontSize, pill, onPress }: { text: string; size: number; pill?: (shown: string) => { back: string; ink: string } | null; onPress?: () => void }) {
-  const c = useColors();
+function ChordName({ text, size: fontSize, color, pill, onPress }: { text: string; size: number; color: string; pill?: (shown: string) => { back: string; ink: string } | null; onPress?: () => void }) {
   const colors = pill?.(text) ?? null;
   const press = onPress ? { onPress, suppressHighlighting: true } : {};
   if (!colors) {
     return (
-      <Text {...press} style={{ color: c.chord, fontSize, fontWeight: weight.bold, minHeight: fontSize * 1.4, paddingRight: space.xs }}>
+      <Text {...press} style={{ color, fontSize, fontWeight: weight.bold, minHeight: fontSize * 1.4, paddingRight: space.xs }}>
         {text}
       </Text>
     );

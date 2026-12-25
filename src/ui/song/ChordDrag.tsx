@@ -14,7 +14,7 @@ import { radius, size, space, useColors, weight } from '../theme';
  * the scrolling part, so the lyrics can't take a drag from a chord as a scroll. Swiping the strip sideways scrolls it
  * (it is only there while View's Chord tray is on); a chord dragged up comes off it. Each word on the sheet (`ChordTarget`) tells the store where it is; while a chord
  * is dragged the store works out which word is under the finger, and on letting go the chord goes in front of it
- * (src/core/chordDrop.ts). Typing the chord in Edit stays the way to place one without dragging.
+ * (src/core/chordDrop.ts). Typing the chord in Write stays the way to place one without dragging.
  */
 
 interface Rect {
@@ -63,7 +63,7 @@ export class DragStore {
   static key(line: number, offset: number) {
     return `${line}:${offset}`;
   }
-  /** How many words are on the sheet: none while Edit or Learn is open, so the strip is only there to drop on. */
+  /** How many words are on the sheet: none while the lyrics are being edited or learned, so the strip is only there to drop on. */
   count = () => this.nodes.size;
   register(line: number, offset: number, node: HostInstance | null) {
     const key = DragStore.key(line, offset);
@@ -218,9 +218,8 @@ export function DragScrollView({ ref, onScroll, ...props }: ScrollViewProps & { 
 }
 
 /** One word on the sheet, which a chord can be dropped on. `offset` is where it starts in the line's words (chords left out). Outside a `ChordDragProvider` it is a plain view. */
-export function ChordTarget({ line, offset, enabled, children }: { line: number; offset: number; enabled: boolean; children: ReactNode }) {
+export function ChordTarget({ line, offset, enabled, wash, children }: { line: number; offset: number; enabled: boolean; /** Behind the word while a chord is held over it. */ wash: string; children: ReactNode }) {
   const store = useContext(StoreContext);
-  const c = useColors();
   const ref = useRef<HostInstance>(null);
   const key = DragStore.key(line, offset);
   const over = useSyncExternalStore(store ? store.subscribe : noSubscribe, () => store?.hover === key);
@@ -231,7 +230,7 @@ export function ChordTarget({ line, offset, enabled, children }: { line: number;
   }, [store, enabled, line, offset]);
   return (
     // As tall as its row with its word at the bottom, so a chord can be let go over a word that has none yet.
-    <View ref={ref} collapsable={false} style={[{ alignSelf: 'stretch', justifyContent: 'flex-end' }, over ? { backgroundColor: c.accentSoft, borderRadius: radius.sm } : null]}>
+    <View ref={ref} collapsable={false} style={[{ alignSelf: 'stretch', justifyContent: 'flex-end' }, over ? { backgroundColor: wash, borderRadius: radius.sm } : null]}>
       {children}
     </View>
   );
@@ -239,7 +238,7 @@ export function ChordTarget({ line, offset, enabled, children }: { line: number;
 
 const noSubscribe = () => () => undefined;
 
-/** The song's chords as a strip under the lyrics, to drag onto a word, when `shown` (View's Chord tray). Nothing shows while the sheet isn't on screen (Edit, Learn). */
+/** The song's chords as a strip under the lyrics, to drag onto a word, when `shown` (View's Chord tray). Nothing shows while the sheet isn't on screen (editing in place, Learn). */
 export function ChordDrawer({ song, shown }: { song: Song; shown: boolean }) {
   const store = useContext(StoreContext);
   const c = useColors();
@@ -280,7 +279,7 @@ function Chip({ chord, store }: { chord: string; store: DragStore }) {
       accessible
       accessibilityRole="button"
       accessibilityLabel={`${chord} chord`}
-      accessibilityHint="Drag up onto a word to put it there. In Edit, tap a chord in the bar instead."
+      accessibilityHint="Drag up onto a word to put it there. In Write, tap a chord in the bar instead."
       style={{ minWidth: 52, height: 44, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}
     >
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{chord}</Text>
