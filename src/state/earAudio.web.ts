@@ -15,6 +15,9 @@ function run(s: Sound): Float32Array | null {
   }
 }
 
+/** The preview makes a sound quickly enough to do it when it's played. */
+export function prepareSound(_s: Sound): void {}
+
 export async function playSound(s: Sound): Promise<void> {
   const mine = ++latest;
   context ??= new AudioContext();

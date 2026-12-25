@@ -179,7 +179,8 @@ synth.
   Play, the switch's third choice, is a keyboard to play the track live, in its sound and through its
   effects, while the song plays or not; Play the keys on the track opens it too. It fits as many keys as the window is wide (three octaves or more on a phone turned
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
-  even muted or with another track soloed. Record on the keyboard plays the song from the playhead after
+  even muted or with another track soloed. Record (on a phone the big red button, which goes back to the microphone when the
+  keyboard is closed; in a wide window the one over the keys) plays the song from the playhead after
   the count-in (or records at once while it plays), and Stop adds what you played to the track's notes,
   exactly where you played them; one Undo takes them back off. With Record off, what you play is remembered
   all the same, and Keep adds the last run of it as if Record had been on: everything since the
@@ -444,9 +445,10 @@ synth.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. You answer on a staircase of the key, where each step has its own
-  color, and a ball hops back to 1 as the note walks home. You move on after 18 of the last 20 right, and can
-  hear the right answer against yours, or after the key again when you got it wrong. Once you've answered, tap any chord
-  or note to hear it. Your songs plays a line from one of your own
+  color, and a ball hops back to 1 as the note walks home. A right answer ripples along the stairs and
+  counts how many you've had in a row. You move on after 18 of the last 20 right, when the stairs turn into the
+  steps themselves and the ball hops up to the next one. You can hear the right answer against yours, or after the
+  key again when you got it wrong, and once you've answered, tap any chord or note to hear it. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for

@@ -412,6 +412,17 @@ export function resolutionSound(q: Question): Sound {
   return sound(tones);
 }
 
+/** Seconds from one note of a finished step's run to the next. */
+export const DONE_EACH = 0.14;
+
+/** A step finished: a quick run up the 1 chord to the high 1, then the chord itself, in the key just asked in so it stays in the ear. */
+export function doneSound(q: Pick<Question, 'tonic' | 'scale'>): Sound {
+  const base = tonicMidi(q.tonic);
+  const quality: Quality = q.scale === 'minor' ? 'minor' : 'major';
+  const run = [...shapeOf(quality), 12].map((s, i) => ({ midi: base + s, at: i * DONE_EACH, length: DONE_EACH, level: 0.9 }));
+  return sound([...run, ...chordTones(base, [{ root: 0, quality }], run.length * DONE_EACH, 1.4).tones]);
+}
+
 /** "6 goes up to 7, then 1." Empty for 1 itself. */
 export function resolutionText(label: string, scale: Scale): string {
   const r = resolution(label, 60 + (degreeOffset(label) ?? 0), scale);
@@ -645,22 +656,52 @@ export function recentScore(p: EarProgress, mode: EarMode, step: number): { righ
   return { right: r.filter(Boolean).length, asked: r.length };
 }
 
+/** How many of the latest questions of this kind were right in a row, up to the last one. */
+export function rightsInRow(p: EarProgress, mode: EarMode): number {
+  const mine = p.answers.filter((a) => a.mode === mode);
+  let n = 0;
+  while (n < mine.length && mine[mine.length - 1 - n].right) n++;
+  return n;
+}
+
+/** How many right in a row before the run is counted out loud. */
+const RUN_FROM = 3;
+
+/** What's said over a question answered right: the run it's part of, once that's long enough to say. `asked` is how many notes or chords it had. */
+export function rightText(inARow: number, asked: number): string {
+  if (inARow >= RUN_FROM) return `That's ${inARow} in a row.`;
+  return asked > 1 ? `${asked} of ${asked} right` : "That's right.";
+}
+
+/** A step just finished, and how its last answers went: the count starts over at once, so they're kept here to show. */
+export interface Finished {
+  step: number;
+  rights: boolean[];
+}
+
+/** What's said of a step just finished. */
+export function doneText(mode: EarMode, step: number): string {
+  const n = stepsOf(mode).length;
+  return step >= n - 1 ? `All ${n} steps done.` : `Step ${step + 1} done.`;
+}
+
 export function setStep(p: EarProgress, mode: EarMode, step: number, now: Date): EarProgress {
   return { ...p, steps: { ...p.steps, [mode]: { step: clampStep(mode, step), at: now.toISOString() } } };
 }
 
 /**
- * The answer added, and the step moved on when `TO_MOVE_ON` of the last `RECENT` at it were right
- * (never past the last step). `movedOn` says whether it did.
+ * The answer added, and the step moved on when `TO_MOVE_ON` of the last `RECENT` at it were right. The last step has
+ * none to move on to, so its count starts over instead: otherwise every right answer after that would finish it again.
+ * `finished` is the step when this answer finished it, right or wrong (the 20th can be one of the two wrong ones).
  */
-export function recordAnswer(p: EarProgress, mode: EarMode, step: number, right: boolean, now: Date, id: string): { progress: EarProgress; movedOn: boolean } {
+export function recordAnswer(p: EarProgress, mode: EarMode, step: number, right: boolean, now: Date, id: string): { progress: EarProgress; finished: Finished | null } {
   const answers = [...p.answers, { id, mode, step, right, at: now.toISOString() }].slice(-KEEP);
   let next: EarProgress = { ...p, answers };
-  const score = recentScore(next, mode, step);
-  const last = stepsOf(mode).length - 1;
-  const movedOn = p.steps[mode].step === step && step < last && score.asked >= RECENT && score.right >= TO_MOVE_ON;
-  if (movedOn) next = setStep(next, mode, step + 1, now);
-  return { progress: next, movedOn };
+  const rights = recentRights(next, mode, step);
+  const done = p.steps[mode].step === step && rights.length >= RECENT && rights.filter(Boolean).length >= TO_MOVE_ON;
+  // A moment after this answer, so on the last step the new count doesn't begin with it (`recent` counts from the time it was set).
+  if (done) next = setStep(next, mode, step + 1, new Date(now.getTime() + 1));
+  return { progress: next, finished: done ? { step, rights } : null };
 }
 
 /** Two copies put together: every answer from both, once each, in time order; each step as most recently set. */
