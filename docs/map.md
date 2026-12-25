@@ -355,7 +355,9 @@ Pure TypeScript, tested.
   - PlayKeys (the keyboard a Keys track is played on and recorded from, in the notes' Play view)
   - VoicePicker (the list a sound is picked from, as a row and as a button named after the sound)
   - TrackSound (that list for a Keys track, with the instruments from other apps in it)
-  - InstrumentControls (under a Keys track's Sound while it's on one: its presets and controls)
+  - InstrumentControls (under a Keys track's Sound while it's on one, and under it in that list: its presets and controls)
+  - SoundScroll (what that list scrolls in: it opens with the sound picked in view)
+  - usePresetHeard.ts (a preset picked in that list plays a note, as a sound does)
   - PluginControls (a plugin's presets and controls, for effects and instruments alike)
   - MidiFileButtons (Bring in a MIDI file and Share as a MIDI file in a Keys track's Notes card)
   - Plugins
@@ -409,6 +411,7 @@ Pure TypeScript, tested.
   - SendDrag (holding a track's name in the mixer to drag it onto the song reverb or song echo, and the hint above the strips)
   - LaneToggle (mute and solo as M and S, and record as a red dot)
   - TrackHeader (a track beside the timeline: its tile, name, buttons, pan and fader, or on a phone held upright only its tile) and TrackDock (that phone's picked track, its controls above the transport)
+  - ColumnDrag (the column of those beside the timeline, dragged sideways to show more or less of them, and the grip on each row)
   - trackColor.ts (a track's color, on every screen that shows one), TrackTile (its picture on that color) and TrackAccent (its settings in that color)
   - TrackFader (a track's volume as an upright and a lying fader) and Knob (left and right, and the sends), both dragged by useFaderTouch.ts
   - MadeClip (a Drums or Keys clip's beats or notes) and LaneLine (a track's line over its clips)

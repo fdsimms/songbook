@@ -1,4 +1,4 @@
-import { degreeOffset, HOME_EACH, parseChordNumber, resolution, type EarMode, type Scale } from './ear';
+import { degreeOffset, HOME_EACH, resolution, semitonesOf, type EarMode, type Scale } from './ear';
 
 /**
  * Ear training's answers drawn as a staircase: each step of the key is a bar, taller the higher it sounds, so how far
@@ -7,7 +7,7 @@ import { degreeOffset, HOME_EACH, parseChordNumber, resolution, type EarMode, ty
  */
 
 export interface Stair {
-  /** The answer a tap on it gives. */
+  /** The answer it is. */
   label: string;
   /** Semitones above the lower 1; the 1 at the top of the scale is 12. */
   semitones: number;
@@ -45,15 +45,14 @@ const COLUMNS: Record<EarMode, Record<Scale, readonly string[]>> = {
   chords: { major: ['1', '2m', '3m', '4', '5', '6m', '7dim'], minor: ['1m', '2dim', 'b3', '4m', '5m', 'b6', 'b7'] },
 };
 
-/** How far above 1 a note or chord number is. */
-function semitonesOf(label: string): number {
-  return degreeOffset(label) ?? parseChordNumber(label)?.root ?? 0;
-}
-
 const barTop = (semitones: number, height: number) => height - FIRST - semitones * HALF_STEP;
 
-/** The staircase for `choices`, `width` points across. Its height doesn't depend on the width, so nothing moves when that's measured. */
-export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[], width: number): Stairs {
+/**
+ * The staircase for `choices`, `width` points across. Its height doesn't depend on the width, so nothing moves when that's
+ * measured. `snug` leaves out the empty space over the highest step, for a run of chords, whose own row over the stairs
+ * keeps room for the ones missed (`Slots`, src/ui/ear/parts.tsx). Notes keep it: the ball hops there.
+ */
+export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[], width: number, snug: boolean): Stairs {
   const bars = COLUMNS[mode][scale].map((label) => ({ label, semitones: semitonesOf(label), asked: choices.includes(label) }));
   // Notes have the 1 at the top too, where a tune going up comes home. Either one answers "1".
   if (mode === 'notes') bars.push({ label: '1', semitones: 12, asked: choices.includes('1') });
@@ -80,7 +79,7 @@ export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[
     tiles.push({ label, semitones, at, bottom });
   }
   const tallest = Math.max(FIRST + bars[bars.length - 1].semitones * HALF_STEP, ...tiles.map((t) => t.bottom + TILE.height));
-  const height = Math.max(LEAST, tallest + (mode === 'notes' ? BALL_ROOM : 0));
+  const height = Math.max(snug ? 0 : LEAST, tallest + (mode === 'notes' ? BALL_ROOM : 0));
   return {
     height,
     steps: [
@@ -107,8 +106,8 @@ export function numberOfStep(index: number): string {
   return String((index % 7) + 1);
 }
 
-/** The answer a tap at `x`, `y` gives: the nearest step's, within `REACH`. Null when that one isn't an answer now, or none is near. */
-export function stairAt(stairs: Stairs, x: number, y: number): string | null {
+/** The step a tap at `x`, `y` means: the nearest, within `REACH`. Null when that one isn't an answer now, or none is near. */
+export function stairAt(stairs: Stairs, x: number, y: number): Stair | null {
   let best: Stair | null = null;
   let bestAway = REACH;
   for (const s of stairs.steps) {
@@ -118,7 +117,7 @@ export function stairAt(stairs: Stairs, x: number, y: number): string | null {
       bestAway = away;
     }
   }
-  return best?.asked ? best.label : null;
+  return best?.asked ? best : null;
 }
 
 /** The middle of the top of each step the note `label` walks over on its way home (`resolution`), itself first. */

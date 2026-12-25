@@ -318,6 +318,7 @@ describe('parseSettings', () => {
   it('has no track width chosen until one is', () => {
     expect(parseSettings(JSON.stringify({})).trackWidth).toBeNull();
     expect(parseSettings(JSON.stringify({ trackWidth: 'narrow' })).trackWidth).toBe('narrow');
+    expect(parseSettings(JSON.stringify({ trackWidth: 'names' })).trackWidth).toBe('names');
     expect(parseSettings(JSON.stringify({ trackWidth: 'wide' })).trackWidth).toBe('wide');
     expect(parseSettings(JSON.stringify({ trackWidth: 'yes' })).trackWidth).toBeNull();
     // A file from before the choice existed stored a boolean every save wrote, so it says nothing about what was chosen.

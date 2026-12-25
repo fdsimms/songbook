@@ -1,13 +1,13 @@
 import React, { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, type PressableProps, type ViewStyle } from 'react-native';
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
-import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress, type Finished } from '../../core/ear';
+import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress, type Finished, type Part } from '../../core/ear';
 import { jumpAt, movesTime, RIPPLE_EACH } from '../../core/earCheer';
 import { numberOfStep } from '../../core/earStairs';
 import { Icon, IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { appear, disappear, pop } from '../motion';
-import { numberColors, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
+import { dim, numberColors, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
 import { useCheerClock } from './Block';
 import { useNumberLook } from './numberLook';
 
@@ -20,18 +20,24 @@ export function spoken(label: string): string {
 const HEAD = 72;
 /** How far the ring around Play reaches past it. */
 const RING = 9;
+/** The same around a step or an answer, inside the gap to the next one. */
+const SMALL_RING = 4;
+
+/** A soft ring in its own color around what's sounding. It goes first inside it, under its label. */
+export function SoundingRing({ color, corner, reach = SMALL_RING }: { color: string; corner: number; reach?: number }) {
+  return (
+    <Animated.View entering={appear} exiting={disappear} pointerEvents="none" style={{ position: 'absolute', top: -reach, left: -reach, right: -reach, bottom: -reach }}>
+      <View style={{ flex: 1, borderRadius: corner + reach, backgroundColor: color, opacity: 0.3 }} />
+    </Animated.View>
+  );
+}
 
 /** The green round button that plays the question, with a soft ring around it while that's sounding. */
 export function PlayButton({ onPress, label, sounding }: { onPress: () => void; label: string; sounding: boolean }) {
   const c = useColors();
-  const side = Math.round(HEAD * useWideScale());
   return (
     <View>
-      {sounding ? (
-        <Animated.View entering={appear} exiting={disappear} pointerEvents="none" style={{ position: 'absolute', top: -RING, left: -RING, width: side + 2 * RING, height: side + 2 * RING }}>
-          <View style={{ flex: 1, borderRadius: radius.pill, backgroundColor: c.play, opacity: 0.3 }} />
-        </Animated.View>
-      ) : null}
+      {sounding ? <SoundingRing color={c.play} corner={radius.pill} reach={RING} /> : null}
       <IconButton icon="play.fill" fallback="▶" label={label} diameter={HEAD} color={c.onPlay} background={c.play} onPress={onPress} />
     </View>
   );
@@ -79,13 +85,13 @@ export function DrillHead({ play, tile, over, title, under }: { /** Play, while 
   );
 }
 
-/** One place in a run of answers: empty, the next to fill, filled, or checked right or wrong (with the right one shown). */
-export type Slot = { kind: 'empty' } | { kind: 'next' } | { kind: 'filled'; label: string } | { kind: 'right'; label: string } | { kind: 'wrong'; label: string; picked: string };
+/** One place in a run of answers: empty, the next to fill, or what was picked (`label`), then whether it was right and what it `was`. */
+export type Slot = { kind: 'empty' } | { kind: 'next' } | { kind: 'filled'; label: string } | { kind: 'right'; label: string } | { kind: 'wrong'; label: string; was: string };
 
 /** The places for `answer`, as far as `picked` has filled them, or marked once `checked`. */
 export function slotsOf(answer: readonly string[], picked: readonly string[], checked: boolean): Slot[] {
   return answer.map((a, i) => {
-    if (checked) return picked[i] === a ? { kind: 'right', label: a } : { kind: 'wrong', label: a, picked: picked[i] };
+    if (checked) return picked[i] === a ? { kind: 'right', label: a } : { kind: 'wrong', label: picked[i], was: a };
     return i < picked.length ? { kind: 'filled', label: picked[i] } : { kind: i === picked.length ? 'next' : 'empty' };
   });
 }
@@ -93,20 +99,31 @@ export function slotsOf(answer: readonly string[], picked: readonly string[], ch
 /** The most answers side by side before they go on two rows. */
 const SLOTS_ACROSS = 5;
 
+const SLOT_H = 56;
+/** The right answer under a missed place, and the gap between them. */
+const WAS_H = 32;
+const WAS_GAP = space.xsm;
 /** How far a place hops when they're all right. */
 const HOP = 9;
 
-/** A run of answers being filled in, each in its number's color. They hop one after another when every one is right (`cheer`). */
-export function Slots({ slots, cheer }: { slots: Slot[]; cheer: boolean }) {
+/**
+ * A run of answers being filled in, each in its number's color. A place always holds what was picked: once it's checked,
+ * a missed one is crossed out where it is and the right answer comes in under it. `keepRoom` leaves room for that line all
+ * along, so what's under the row doesn't move as it does. When every one is right (`cheer`) they hop one after another.
+ *
+ * Once they're checked, a tap on a place plays what's in it, and one on the right answer under it plays that (`onHear`).
+ * Each lights as it sounds (`lit`).
+ */
+export function Slots({ slots, keepRoom, cheer, onHear, lit }: { slots: Slot[]; keepRoom: boolean; cheer: boolean; onHear?: (place: number, label: string) => void; lit: Part | null }) {
   const clock = useCheerClock(cheer, movesTime([{ delay: (slots.length - 1) * RIPPLE_EACH, rise: HOP }]));
   const across = Math.ceil(slots.length / Math.ceil(slots.length / SLOTS_ACROSS));
   const rows = Array.from({ length: Math.ceil(slots.length / across) }, (_, r) => slots.slice(r * across, (r + 1) * across));
   return (
-    <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
+    <View style={{ gap: space.md, alignSelf: 'stretch' }}>
       {rows.map((row, r) => (
-        <View key={r} style={{ flexDirection: 'row', gap: space.sm }}>
+        <View key={r} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, minHeight: keepRoom ? SLOT_H + WAS_GAP + WAS_H : SLOT_H }}>
           {row.map((s, i) => (
-            <SlotBox key={i} slot={s} place={r * across + i + 1} clock={clock} />
+            <SlotBox key={i} slot={s} place={r * across + i} clock={clock} onHear={onHear} lit={onHear && lit?.place === r * across + i ? lit.step.label : null} />
           ))}
           {Array.from({ length: across - row.length }, (_, i) => (
             <View key={`gap${i}`} style={{ flex: 1 }} />
@@ -117,22 +134,70 @@ export function Slots({ slots, cheer }: { slots: Slot[]; cheer: boolean }) {
   );
 }
 
-function SlotBox({ slot: s, place, clock }: { slot: Slot; place: number; clock: SharedValue<number> }) {
+function SlotBox({ slot: s, place, clock, onHear, lit }: { slot: Slot; place: number; clock: SharedValue<number>; onHear?: (place: number, label: string) => void; /** Which of the two is sounding, what was picked or what it was. */ lit: string | null }) {
   const c = useColors();
   const lookOf = useNumberLook();
   const look = 'label' in s ? lookOf(s.label) : null;
   const wrong = s.kind === 'wrong';
-  const said = wrong ? `it was ${spoken(s.label)}. You picked ${spoken(s.picked)}.` : 'label' in s ? `${spoken(s.label)}${s.kind === 'right' ? ', right' : ''}` : s.kind === 'next' ? 'next to fill in' : 'empty';
-  const hop = useAnimatedStyle(() => ({ transform: [{ translateY: -jumpAt(clock.value - (place - 1) * RIPPLE_EACH) * HOP }] }), [place]);
+  const sounding = 'label' in s && lit === s.label;
+  const pale = wrong && !sounding;
+  const said = wrong ? `you picked ${spoken(s.label)}` : 'label' in s ? `${spoken(s.label)}${s.kind === 'right' ? ', right' : ''}` : s.kind === 'next' ? 'next to fill in' : 'empty';
+  const hop = useAnimatedStyle(() => ({ transform: [{ translateY: -jumpAt(clock.value - place * RIPPLE_EACH) * HOP }] }), [place]);
   return (
-    <Animated.View accessible accessibilityLabel={`${place}: ${said}`} style={[{ flex: 1, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : wrong ? look.pale : look.bright }, hop]}>
+    <Animated.View style={[{ flex: 1, gap: WAS_GAP }, hop]}>
       <NoTextScale>
-        {'label' in s ? <Text style={{ color: wrong ? c.ink : c.onTrack, fontSize: size.heading, fontWeight: weight.bold }}>{s.label}</Text> : null}
-        {wrong ? <Text style={{ color: c.ink, fontSize: size.caption, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
+        <Hearable
+          label={`${place + 1}: ${said}`}
+          onPress={onHear && 'label' in s ? () => onHear(place, s.label) : undefined}
+          style={{ height: SLOT_H, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: !look ? c.fill : pale ? look.pale : look.bright }}
+        >
+          {sounding && look ? <SoundingRing color={look.bright} corner={radius.md} /> : null}
+          {'label' in s ? <Text style={{ color: pale ? c.ink : c.onTrack, fontSize: size.heading, fontWeight: weight.bold, textDecorationLine: wrong ? 'line-through' : 'none' }}>{s.label}</Text> : null}
+          {/* Over the contents, so a place doesn't change size as it's filled. */}
+          {wrong || s.kind === 'next' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
+        </Hearable>
+        {wrong ? (
+          <Hearable
+            label={`${place + 1}: it was ${spoken(s.was)}`}
+            onPress={onHear && (() => onHear(place, s.was))}
+            hitSlop={{ bottom: space.sm, left: space.xs, right: space.xs }}
+            style={{ height: WAS_H, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xxs, backgroundColor: lookOf(s.was).bright }}
+          >
+            {lit === s.was ? <SoundingRing color={lookOf(s.was).bright} corner={radius.sm} /> : null}
+            {/* Shrunk to fit five across on the narrowest phone. */}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: size.small, fontWeight: weight.bold }}>
+              It was {s.was}
+            </Text>
+          </Hearable>
+        ) : null}
       </NoTextScale>
-      {/* Over the contents, so a place doesn't change size as it's filled. */}
-      {wrong || s.kind === 'next' ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: stroke.ring, borderColor: c.ink }} /> : null}
     </Animated.View>
+  );
+}
+
+/** An answer that plays when it's tapped, once there's something to play (`onPress`); until then only a box. */
+function Hearable({ label, onPress, hitSlop, style, children }: { label: string; onPress?: () => void; hitSlop?: PressableProps['hitSlop']; style: ViewStyle; children: React.ReactNode }) {
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={label} style={style}>
+        {children}
+      </View>
+    );
+  }
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Plays it" onPress={onPress} hitSlop={hitSlop} style={({ pressed }) => [style, { cursor: 'pointer', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+/** Says that the answers play when they're tapped, once they do (`shown`). It keeps its line until then, so what's under it doesn't move as it comes in. */
+export function TapToHear({ what, shown }: { what: 'note' | 'chord'; shown: boolean }) {
+  const c = useColors();
+  return (
+    <Text accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center', opacity: shown ? 1 : 0 }}>
+      Tap a {what} to hear it.
+    </Text>
   );
 }
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import type { EarMode, Scale } from '../../core/ear';
+import type { EarMode, Part, Scale } from '../../core/ear';
 import { jumpAt, movesTime, RISE, rippleOf, type Move } from '../../core/earCheer';
 import { ballAt, stairAt, stairsFor, wayHome, wayHomeTime, type Stair } from '../../core/earStairs';
 import { NoTextScale } from '../AppFont';
@@ -10,26 +10,36 @@ import { pop } from '../motion';
 import { dim, radius, space, useColors } from '../theme';
 import { Block, BlockLabel, useCheerClock } from './Block';
 import { useNumberLook } from './numberLook';
-import { spoken } from './parts';
+import { SoundingRing, spoken } from './parts';
 
 /** How a step shows once the answer is checked: the right one, the one picked wrong, or neither. */
 export type StairMark = 'right' | 'wrong';
 
+/** The staircase once the answer is checked: how the steps show, and a tap on one plays it, lighting it as it sounds. */
+export interface Answered {
+  marks: Record<string, StairMark>;
+  onHear: (step: Stair) => void;
+  lit: Part | null;
+}
+
 /**
  * The answers as a staircase (src/core/earStairs.ts), each step in its number's color. They're faint until there's
- * something to name (`ready`), bright while it's asked, and once it's checked (`marks`) only the right one stays bright,
- * with a check, and one picked wrong is outlined and crossed out. A tap picks the nearest step, since the bars are narrow.
- * A right answer (`cheer`) jumps, and the jump runs out along the stairs, lighting each step as it passes (src/core/earCheer.ts).
+ * something to name (`ready`), bright while it's asked, and once it's checked (`answered`) only the right one stays bright,
+ * with a check, and one picked wrong is outlined and crossed out. A tap is for the nearest step, since the bars are narrow:
+ * it's the answer while the question is open, and plays that step afterward. A right answer (`cheer`) jumps, and the jump
+ * runs out along the stairs, lighting each step as it passes (src/core/earCheer.ts).
  */
-export function Stairs({ mode, scale, choices, onPick, ready, marks, cheer, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; onPick: (label: string) => void; ready: boolean; marks?: Record<string, StairMark>; /** The answer just given, when it was right. */ cheer?: string; /** The ball that walks home (`HomeBall`), which needs the staircase's width, and its clock to ride the jump. */ children?: (width: number, clock: SharedValue<number>) => React.ReactNode }) {
+export function Stairs({ mode, scale, choices, snug, onPick, ready, answered, cheer, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; /** No empty space over the highest step (`stairsFor`). */ snug: boolean; onPick: (label: string) => void; ready: boolean; answered?: Answered; /** The answer just given, when it was right. */ cheer?: string; /** The ball that walks home (`HomeBall`), which needs the staircase's width, and its clock to ride the jump. */ children?: (width: number, clock: SharedValue<number>) => React.ReactNode }) {
   const [width, setWidth] = useState(0);
-  const stairs = useMemo(() => stairsFor(mode, scale, choices, width), [mode, scale, choices, width]);
+  const stairs = useMemo(() => stairsFor(mode, scale, choices, width, snug), [mode, scale, choices, width, snug]);
   const moves = useMemo(() => (cheer ? rippleOf(stairs, cheer) : null), [stairs, cheer]);
   const clock = useCheerClock(cheer, moves ? movesTime(moves) : 0);
-  const live = ready && !marks;
-  const pick = (label: string) => {
+  const live = ready && !answered;
+  const press = (step: Stair) => {
+    // Playing a step doesn't tap back, as no button that only plays something does.
+    if (answered) return answered.onHear(step);
     tap();
-    onPick(label);
+    onPick(step.label);
   };
   // Laid out to fit its labels: the text size setting leaves it alone.
   return (
@@ -42,16 +52,16 @@ export function Stairs({ mode, scale, choices, onPick, ready, marks, cheer, chil
               accessible={false}
               importantForAccessibility="no"
               tabIndex={-1}
-              disabled={!live}
+              disabled={!live && !answered}
               onPress={(e) => {
                 const at = pressPosition(e);
-                const label = stairAt(stairs, at.x, at.y);
-                if (label) pick(label);
+                const step = stairAt(stairs, at.x, at.y);
+                if (step) press(step);
               }}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             />
             {stairs.steps.map((s, i) => (
-              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!marks} mark={marks?.[s.label]} clock={clock} move={moves?.[i]} onPick={pick} />
+              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!answered} mark={answered?.marks[s.label]} lit={answered?.lit?.step.label === s.label && answered.lit.step.semitones === s.semitones} clock={clock} move={moves?.[i]} onPress={press} />
             ))}
             {children?.(width, clock)}
           </>
@@ -61,33 +71,36 @@ export function Stairs({ mode, scale, choices, onPick, ready, marks, cheer, chil
   );
 }
 
-function Step({ step: s, live, checked, mark, clock, move, onPick }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; clock: SharedValue<number>; /** Its part in the ripple of a right answer. */ move?: Move; onPick: (label: string) => void }) {
+function Step({ step: s, live, checked, mark, lit, clock, move, onPress }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; /** It's sounding now. */ lit: boolean; clock: SharedValue<number>; /** Its part in the ripple of a right answer. */ move?: Move; onPress: (step: Stair) => void }) {
   const c = useColors();
   const look = useNumberLook()(s.label);
   const shape = { height: s.height, corner: s.floating ? radius.md : Math.min(radius.md, s.width / 2), floating: s.floating, clock, move };
   const label = (color: string) => <BlockLabel text={s.label} width={s.width} color={color} struck={mark === 'wrong'} />;
-  // The right one is as bright as it gets already.
-  const lit = move && mark !== 'right' ? { back: look.bright, children: label(c.onTrack) } : null;
+  // How it looks as the ripple passes it. The right one is as bright as it gets already.
+  const passing = move && mark !== 'right' ? { back: look.bright, children: label(c.onTrack) } : null;
   if (!s.asked) {
     return (
       <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height }}>
-        <Block {...shape} faint face={{ back: c.fill, children: label(c.inkFaint) }} lit={lit} />
+        <Block {...shape} faint face={{ back: c.fill, children: label(c.inkFaint) }} lit={passing} />
       </View>
     );
   }
-  const filled = mark === 'right' || (live && !look.flat);
+  const filled = mark === 'right' || lit || (live && !look.flat);
   const outline = mark === 'wrong' ? c.ink : look.flat && (live || mark === 'right') ? look.line : null;
-  const ink = filled ? c.onTrack : live || mark === 'wrong' ? c.ink : c.inkSoft;
+  const usable = live || checked;
+  const ink = filled ? c.onTrack : usable ? c.ink : c.inkSoft;
   const name = `${s.semitones === 12 ? 'high ' : ''}${spoken(s.label)}`;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={mark === 'right' ? `${name}, the right answer` : mark === 'wrong' ? `${name}, your answer` : name}
-      accessibilityState={{ disabled: !live }}
-      disabled={!live}
-      onPress={() => onPick(s.label)}
-      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, cursor: live ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
+      accessibilityHint={checked ? 'Plays it' : undefined}
+      accessibilityState={{ disabled: !usable }}
+      disabled={!usable}
+      onPress={() => onPress(s)}
+      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, cursor: usable ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
     >
+      {lit ? <SoundingRing color={look.bright} corner={shape.corner} /> : null}
       <Block
         {...shape}
         face={{
@@ -104,7 +117,7 @@ function Step({ step: s, live, checked, mark, clock, move, onPick }: { step: Sta
             </>
           ),
         }}
-        lit={lit}
+        lit={passing}
       />
     </Pressable>
   );
@@ -120,7 +133,7 @@ export const BALL = 14;
 export function HomeBall({ scale, choices, label, width, walk, clock }: { scale: Scale; choices: readonly string[]; label: string; width: number; /** Which time the walk home is sounding; null while it isn't. */ walk: number | null; /** The staircase's (`Stairs`). */ clock: SharedValue<number> }) {
   const c = useColors();
   const still = useReducedMotion();
-  const way = useMemo(() => wayHome(stairsFor('notes', scale, choices, width), label, scale), [scale, choices, label, width]);
+  const way = useMemo(() => wayHome(stairsFor('notes', scale, choices, width, false), label, scale), [scale, choices, label, width]);
   const at = useSharedValue(0);
   useEffect(() => {
     if (walk === null) return;

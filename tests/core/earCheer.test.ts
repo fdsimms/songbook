@@ -21,7 +21,7 @@ describe('a jump', () => {
 
 describe('rippleOf', () => {
   it('starts at the right answer and reaches the bars further off later and lower', () => {
-    const s = stairsFor('chords', 'major', ['1', '4', '5'], WIDTH);
+    const s = stairsFor('chords', 'major', ['1', '4', '5'], WIDTH, false);
     const moves = rippleOf(s, '4');
     expect(moves[3]).toEqual({ delay: 0, rise: RISE });
     expect(moves.map((m) => Math.round(m.delay / RIPPLE_EACH))).toEqual([3, 2, 1, 0, 1, 2, 3]);
@@ -30,21 +30,21 @@ describe('rippleOf', () => {
   });
 
   it('starts at both 1s of the scale', () => {
-    const moves = rippleOf(stairsFor('notes', 'major', ['1', '3', '5'], WIDTH), '1');
+    const moves = rippleOf(stairsFor('notes', 'major', ['1', '3', '5'], WIDTH, false), '1');
     expect(moves.map((m) => Math.round(m.delay / RIPPLE_EACH))).toEqual([0, 1, 2, 3, 3, 2, 1, 0]);
   });
 
   it('takes in the flats floating over the stairs, and keeps still before the width is known', () => {
-    const s = stairsFor('notes', 'major', NOTE_STEPS[6].choices, WIDTH);
+    const s = stairsFor('notes', 'major', NOTE_STEPS[6].choices, WIDTH, false);
     const flat = s.steps.findIndex((x) => x.label === 'b3');
     expect(rippleOf(s, 'b3')[flat]).toEqual({ delay: 0, rise: RISE });
     expect(rippleOf(s, '3')[flat].delay).toBeCloseTo(RIPPLE_EACH / 2);
-    const early = rippleOf(stairsFor('chords', 'major', ['1'], 0), '1');
+    const early = rippleOf(stairsFor('chords', 'major', ['1'], 0, false), '1');
     expect(early.every((m) => Number.isFinite(m.delay) && Number.isFinite(m.rise))).toBe(true);
   });
 
   it('is over once every bar is still and dark, which is where Reduce Motion goes straight to', () => {
-    const moves = rippleOf(stairsFor('notes', 'major', ['1', '3', '5'], WIDTH), '5');
+    const moves = rippleOf(stairsFor('notes', 'major', ['1', '3', '5'], WIDTH, false), '5');
     const end = movesTime(moves);
     for (const m of moves) {
       expect(jumpAt(end - m.delay)).toBe(0);

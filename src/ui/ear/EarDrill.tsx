@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
+  answerSound,
   askedSound,
   compareSound,
   doneSound,
@@ -12,11 +13,13 @@ import {
   makeQuestion,
   mixUpText,
   nextKey,
+  placeSound,
   questionSound,
   resolutionSound,
   resolutionText,
   rightsInRow,
   rightText,
+  stepSound,
   stepsOf,
   type EarMode,
   type EarProgress,
@@ -28,7 +31,7 @@ import { prepareSound } from '../../state/earAudio';
 import { useAnnounced } from '../announce';
 import { Body, Button, Notice, SMALL_BUTTON, success } from '../kit';
 import { radius, size, space, useColors } from '../theme';
-import { DrillHead, PlayButton, Slots, slotsOf, StepCard } from './parts';
+import { DrillHead, PlayButton, Slots, slotsOf, StepCard, TapToHear } from './parts';
 import { HomeBall, Stairs, type StairMark } from './Stairs';
 import { NextStep, StepDoneStairs } from './StepDone';
 import { useEarSound } from './useEarSound';
@@ -38,8 +41,9 @@ const PER_KEY = 10;
 
 /**
  * Notes or chords by ear (src/core/ear.ts): the key is set, then a note or chord (or a few) plays, and
- * the answer is picked on a staircase of the key (Stairs.tsx). After it's checked, the right one can be heard
- * against the one picked, and a note walking home to 1 with a ball hopping down (or up) the stairs.
+ * the answer is picked on a staircase of the key (Stairs.tsx). After it's checked, any step plays when it's tapped, the
+ * right one can be heard after the key and against the one picked, and a note walking home to 1 with a ball hopping down
+ * (or up) the stairs.
  *
  * A right answer ripples along the stairs. When an answer finishes the step, the card then turns into the steps
  * themselves (StepDone.tsx) until the next one is started: by itself once the ripple is over, or, when that answer was one
@@ -65,7 +69,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const [celebrating, setCelebrating] = useState(false);
   /** How tall the card was with the answer in it, which it keeps for the celebration so nothing under it moves. */
   const cardHeight = useRef(0);
-  const { play, sounding, error } = useEarSound<'question' | 'home' | 'other'>();
+  const { play, sounding, lit, error } = useEarSound<'question' | 'home' | 'other'>();
 
   function next() {
     const k = key.current;
@@ -166,15 +170,18 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
           </>
         ) : (
           <>
-            {many ? <Slots slots={slotsOf(q.answer, picked, checked)} cheer={right} /> : null}
-            <Stairs mode={mode} scale={q.scale} choices={step.choices} onPick={pick} ready={heard} marks={marks} cheer={right ? lastNote : undefined}>
+            {many ? <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom cheer={right} onHear={checked ? (i, label) => play('other', placeSound(q, i, label)) : undefined} lit={lit} /> : null}
+            <Stairs mode={mode} scale={q.scale} choices={step.choices} snug={many && mode === 'chords'} onPick={pick} ready={heard} answered={marks && { marks, onHear: (s) => play('other', stepSound(q, s)), lit }} cheer={right ? lastNote : undefined}>
               {(width, clock) => (checked && mode === 'notes' ? <HomeBall scale={q.scale} choices={step.choices} label={lastNote} width={width} walk={sounding?.name === 'home' ? sounding.n : null} clock={clock} /> : null)}
             </Stairs>
+            <TapToHear what={mode === 'notes' ? 'note' : 'chord'} shown={checked} />
             {mixUp ? <Body soft style={{ fontSize: size.small }}>{mixUp}</Body> : null}
             {/* As tall with nothing in it, after a 1, which has no way home to hear. */}
             <View style={{ minHeight: SMALL_BUTTON, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
               {!checked ? <Button title="Hear the key again" small onPress={() => play('other', keySound(q))} disabled={!heard} /> : null}
-              {checked && (many || mode === 'chords') ? <Button title="Hear it again" small onPress={() => play('other', askedSound(q))} /> : null}
+              {/* One chord got wrong is heard on its own in the comparison, so hearing it after the key takes this one's place. */}
+              {checked && (many || (mode === 'chords' && wrongAt < 0)) ? <Button title="Hear it again" small onPress={() => play('other', answerSound(q, false))} /> : null}
+              {wrongAt >= 0 ? <Button title={`Hear the key, then ${many ? `the ${what}` : q.answer[0]}`} small onPress={() => play('other', answerSound(q, true))} /> : null}
               {checked && mode === 'notes' && lastNote !== '1' ? <Button title={`Hear ${lastNote} go home`} small onPress={() => play('home', resolutionSound(q))} /> : null}
               {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
             </View>

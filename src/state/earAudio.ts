@@ -52,6 +52,9 @@ async function render(s: Sound): Promise<Float32Array | null> {
 /** The files being made, so a sound asked for while it's still being made ahead (`prepareSound`) isn't made twice. */
 const making = new Map<string, Promise<{ path: string; duration: number } | null>>();
 
+/** What a sound's file is kept under: only what's heard, since the same sound may light something as it plays, or not (`Sound.parts`). */
+const keyOf = (s: Sound) => JSON.stringify([s.tones, s.duration]);
+
 /** Renders `s` into a file. Null when `wanted` says it no longer is by the time it's rendered. */
 async function make(s: Sound, key: string, wanted: () => boolean): Promise<{ path: string; duration: number } | null> {
   const samples = await render(s);
@@ -64,7 +67,7 @@ async function make(s: Sound, key: string, wanted: () => boolean): Promise<{ pat
 
 /** Makes `s` ahead of time, for one that has to start the moment something on the screen does. One that can't be made says so when it's played. */
 export function prepareSound(s: Sound): void {
-  const key = JSON.stringify(s);
+  const key = keyOf(s);
   if (!SongAudio || made.has(key) || making.has(key)) return;
   making.set(
     key,
@@ -79,7 +82,7 @@ export async function playSound(s: Sound): Promise<void> {
   const engine = SongAudio;
   if (!engine) throw new Error(NO_ENGINE);
   const mine = ++latest;
-  const key = JSON.stringify(s);
+  const key = keyOf(s);
   const file = (await making.get(key)) ?? made.get(key) ?? (await make(s, key, () => mine === latest));
   if (!file || mine !== latest) return;
   // Before taking the engine: only a sound of ear training's own is ducked, a song's is stopped as it was.

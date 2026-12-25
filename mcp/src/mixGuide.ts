@@ -346,14 +346,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     id: 'keysSound',
     name: 'Sound on a Keys track',
     where: "Tracks tab: tap a Keys track, then Sound in its Notes card. The button with the sound's name at the top of Edit notes (in a wide window, the Notes tab of the drawer along the bottom) opens the same list.",
-    does: "What a Keys track's notes play on. Under Tinpan are its own synth sounds, and Noise sweep up and Noise sweep down: hiss that opens or closes over the whole length of a note, for a build into a chorus or the start of one. Under Instruments from other apps are the synths and pianos installed on this device that work as plugins; one of those also has its presets and Show its controls under the row. Tapping a sound plays a note on it and picks it, and the track is made again in that sound. On a device without the instrument the track plays as it last sounded.",
+    does: "What a Keys track's notes play on. Under Tinpan are its own synth sounds, and Noise sweep up and Noise sweep down: hiss that opens or closes over the whole length of a note, for a build into a chorus or the start of one. Under Instruments from other apps are the synths and pianos installed on this device that work as plugins; the one picked has its presets and Show its controls right under it in the list, and under the Sound row in the Notes card too. Tapping a sound, or a preset, plays a note on it and picks it, and the track is made again in that sound. On a device without the instrument the track plays as it last sounded.",
     shown: [S('Instruments from other apps', 'ui/song/VoicePicker.tsx'), S('Find instruments', 'ui/song/VoicePicker.tsx'), S('Show its controls', 'ui/song/PluginControls.tsx')],
   },
   {
     id: 'drumSound',
     name: 'Sound on a Drums track',
     where: "Tracks tab: tap a Drums track (in a wide window, then the Beat tab of the drawer along the bottom), then the button that names what it plays on: Tinpan kit, or another app.",
-    does: "What the beats play on: Tinpan kit, or under Instruments from other apps, a drum app installed on this device that works as a plugin. An app also has its presets and Show its controls under the row. The beats stay as they are, and 808 notes move to a track of their own. Each row plays its usual note in the app; tap the row's name to pick another with Lower, Higher, Choose on pads or Learn from a MIDI pad. On a device without the app the track plays as it last sounded.",
+    does: "What the beats play on: Tinpan kit, or under Instruments from other apps, a drum app installed on this device that works as a plugin. The app picked has its presets and Show its controls right under it in the list, and under the track's sound too. The beats stay as they are, and 808 notes move to a track of their own. Each row plays its usual note in the app; tap the row's name to pick another with Lower, Higher, Choose on pads or Learn from a MIDI pad. On a device without the app the track plays as it last sounded.",
     shown: [S('Tinpan kit', 'core/instruments.ts'), S('Choose on pads', 'ui/song/DrumRowPanel.tsx'), S('Learn from a MIDI pad', 'ui/song/DrumRowPanel.tsx'), S('Instruments from other apps', 'ui/song/VoicePicker.tsx')],
   },
   {

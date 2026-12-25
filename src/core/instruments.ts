@@ -100,6 +100,22 @@ export function editInstrument(song: Song, trackId: string, fn: (now: TrackPlugi
   return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, ...changed } : t)), updatedAt: now.toISOString() };
 }
 
+/**
+ * The instrument picked in the Sound list as the track has it now: its settings can be changed in the list too, and
+ * going on with the ones it was picked with would put those back on the keys. `picked` itself until the track is on it.
+ */
+export function pickedNow(picked: TrackPlugin | null, onTrack: TrackPlugin | null): TrackPlugin | null {
+  return picked && onTrack?.id === picked.id ? onTrack : picked;
+}
+
+/**
+ * Whether what happened between `was` and `now` is that a preset was picked, which the Sound list plays a note on as
+ * it does for a sound: not settings saved as a preset (they sound the same), or its controls closed as they were.
+ */
+export function presetPicked(was: TrackPlugin | null, now: TrackPlugin | null): boolean {
+  return !!was && !!now?.preset && was.id === now.id && was.state !== now.state && was.preset !== now.preset;
+}
+
 /** Exactly how an instrument sounds, as far as the song knows: which it is and its settings (a new file each time they change). */
 export function instrumentKey(p: Pick<TrackPlugin, 'type' | 'subtype' | 'manufacturer' | 'state'>): string {
   return `${p.type}|${p.subtype}|${p.manufacturer}|${p.state ?? ''}`;
