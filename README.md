@@ -363,6 +363,13 @@ synth.
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
   the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
   other versions of it and switch between them.
+- **Write**, floating over the lyrics, opens them full screen on a bare page. Loop at the top plays the
+  music of the section you're writing, round and round (a second verse goes round the first one's until
+  it has its own). Tools, or a `/` on an empty line, opens the writing tools. None of them writes a word
+  for you:
+  - **Sounds** colors the words of each section that share a vowel, and which of those rhyme.
+  - **Deal** picks three lines from Scraps that rhyme with the line you just wrote, or are as long. Hold
+    on to one and deal again.
 - **Versions of the lyrics**: History, under the lyrics, keeps a copy of them each day they change,
   and saves them under a name when asked ("Before rewriting verse 2"); a saved version stays until
   it's deleted. Any two versions can be compared line by line, and an earlier one restored (Undo

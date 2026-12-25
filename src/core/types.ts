@@ -1010,6 +1010,8 @@ export interface Settings {
   chordTray: boolean;
   /** In Focus writing, fade every line but the one being written (src/core/focus.ts). */
   focusSpotlight: boolean;
+  /** In Focus writing, color the words that sound alike (src/core/soundMarks.ts). */
+  focusSounds: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
   chordView: ChordView;
   /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */

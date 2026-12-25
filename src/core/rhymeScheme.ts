@@ -66,7 +66,7 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
  * "ng" of "sing" counted as one sound ("then" and "them" are the rhyme people sing). A word the
  * dictionary doesn't have is placed like the known word that ends the same way. Null when neither works.
  */
-function rhymeKey(word: string): string | null {
+export function rhymeKey(word: string): string | null {
   const sounds = soundsOf(word) ?? soundsOf(soundsLike(word) ?? '');
   if (sounds === null) return null;
   // In the dictionary's encoding a consonant is a capital letter: M is K, N is L and NG is M.
