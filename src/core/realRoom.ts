@@ -507,7 +507,7 @@ export function removeRoom(song: Song, trackId: string, roomId: string, now: Dat
 /** An id for a room about to be recorded: its files are named by it. */
 export const newRoomId = (now: Date): string => newId(now);
 
-/** How long a room's files are kept once nothing names them, in days: another device's song file may still be on its way. */
+/** How long a room's files (and a stretched clip's, src/core/stretchedTakes.ts) are kept once nothing names them, in days: another device's song file may still be on its way. */
 export const KEEP_ROOM_DAYS = 30;
 
 // ==== Reading a song file ====

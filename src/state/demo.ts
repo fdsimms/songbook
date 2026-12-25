@@ -150,6 +150,8 @@ export function demoSong(now: Date): Song {
       { ...take('vox-reversed', 'Melody idea (reversed)', 30), note: 'Made from Melody idea, played backward.' },
       // A fitted version of the same clip (src/core/fit.ts), as "Make a fitted version" in Layers adds it.
       { ...take('vox-fitted', 'Melody idea (fitted)', 31.3), note: 'Made from Melody idea, 96 BPM to 92 BPM and up 2 half steps.' },
+      // The sound of the stretched clip on the Vocal, which isn't listed in Takes (src/core/stretchedTakes.ts).
+      { ...take('vox-slow', 'Melody idea', 2 * BAR), db: 6, made: true, stretched: { takeId: 'vox', offset: 26.2, length: 4.7, speed: 4.7 / (2 * BAR) } },
       // A harmony of the melody idea (src/core/harmony.ts), as Harmony on the take adds it.
       { ...take('vox-harmony', 'Melody idea (third above)', 31), note: 'Made from Melody idea, a third above in G major.' },
       // Recordings on no track: the Takes tab lists them first, under "Not on a track" (src/core/takeGroups.ts).
@@ -240,7 +242,11 @@ export function demoSong(now: Date): Song {
         // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).
         volume: fromDb(2),
         volumeLine: { on: true, points: [{ at: CHORUS.start - 1, db: 0 }, { at: CHORUS.start, db: 3 }, { at: 31, db: 3 }, { at: 35, db: -6 }] },
-        clips: [{ id: 'c2', takeId: 'vox', start: 5.2, offset: 0.4, length: 30 }] },
+        clips: [
+          { id: 'c2', takeId: 'vox', start: 5.2, offset: 0.4, length: 30 },
+          // The last line again at the end, stretched a little slower so it fills two bars (src/core/stretch.ts).
+          { id: 'c6', takeId: 'vox-slow', start: 16 * BAR, offset: 0, length: 2 * BAR, fadeOut: 0.6 },
+        ] },
       {
         id: 't4',
         name: 'Synth of Guitar, verse and chorus',

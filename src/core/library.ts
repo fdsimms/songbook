@@ -31,6 +31,7 @@ import { versionTrackMixes, versionTunes, wholeMixesOf } from './mixVersions';
 import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
 import { KEEP_ROOM_DAYS, roomFile, roomFiles, roomIdOf } from './realRoom';
+import { stretchedFile, stretchedFiles } from './stretchedTakes';
 import { tunedFile } from './tune';
 import { trashedFile } from './trash';
 import { OutsideFolderError, checked, isInnerPath, isPlainName } from './storedNames';
@@ -703,7 +704,6 @@ export class Library {
    * file. Like `importRecording`, a song deleted meanwhile is refused rather than given a folder again.
    */
   async importRoom(songId: string, tempPath: string, roomId: string, n: number): Promise<string> {
-    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     return this.importMade(songId, tempPath, (ext) => roomFile(roomId, n, ext));
   }
 
@@ -713,11 +713,28 @@ export class Library {
    * names it, may still be on its way. Only when a song is opened.
    */
   async clearOldRooms(song: Song, now: Date): Promise<void> {
-    const known = roomFiles(song.tracks);
-    for (const name of await this.files.list(join(this.folder(song.id), 'rooms'))) {
-      const made = idTime(roomIdOf(name));
-      if (known.has(`rooms/${name}`) || !made || now.getTime() - made.getTime() < KEEP_ROOM_DAYS * 86_400_000) continue;
-      await this.files.remove(this.path(song.id, `rooms/${name}`));
+    await this.clearOld(song.id, 'rooms', roomFiles(song.tracks), (name) => idTime(roomIdOf(name)), now);
+  }
+
+  /** Moves the sound of a stretched clip (src/core/stretch.ts) the engine wrote to `tempPath` into the song; returns its file. */
+  async importStretched(songId: string, tempPath: string, takeId: string): Promise<string> {
+    return this.importMade(songId, tempPath, (ext) => stretchedFile(takeId, ext));
+  }
+
+  /**
+   * Removes the sounds of stretches since undone or changed, `KEEP_ROOM_DAYS` after they were made: undo may bring one
+   * back, or the other device's song file, which names it, may still be on its way. Only when a song is opened.
+   */
+  async clearOldStretched(song: Song, now: Date): Promise<void> {
+    await this.clearOld(song.id, 'stretched', stretchedFiles(song), (name) => idTime(name.replace(/\.\w+$/, '')), now);
+  }
+
+  /** Removes the files in the song's `folder` that `known` doesn't list, made (`madeAt`) more than `KEEP_ROOM_DAYS` ago. */
+  private async clearOld(songId: string, folder: string, known: ReadonlySet<string>, madeAt: (name: string) => Date | null, now: Date): Promise<void> {
+    for (const name of await this.files.list(join(this.folder(songId), folder))) {
+      const made = madeAt(name);
+      if (known.has(`${folder}/${name}`) || !made || now.getTime() - made.getTime() < KEEP_ROOM_DAYS * 86_400_000) continue;
+      await this.files.remove(this.path(songId, `${folder}/${name}`));
     }
   }
 
@@ -743,6 +760,7 @@ export class Library {
     return null;
   }
 
+  /** A song deleted meanwhile, here or on the other device, is refused, so no folder is made for it again. */
   private async importMade(songId: string, tempPath: string, fileOf: (ext: string) => string): Promise<string> {
     if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     const file = fileOf(/\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');

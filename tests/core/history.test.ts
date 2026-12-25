@@ -6,6 +6,8 @@ import { moveClip } from '../../src/core/timeline';
 import type { Song, Take } from '../../src/core/types';
 import { addRoom, setRoom } from '../../src/core/realRoom';
 import { recordedRoom, songInARoom } from '../support/realRoom';
+import { atRecordedSpeed } from '../../src/core/stretch';
+import { stretchedTo, unstretched } from '../support/stretched';
 
 const T0 = new Date(2026, 11, 11, 12);
 const at = (s: number) => new Date(2026, 11, 11, 12, 0, s);
@@ -99,6 +101,14 @@ describe('undo and redo', () => {
 });
 
 describe('describeStep', () => {
+  it('names a clip stretched, stretched again and put back, not the sounds made for it', () => {
+    const plain = unstretched();
+    const once = stretchedTo(5);
+    expect(describeStep(plain, once)).toBe('Stretched a clip on Vocal');
+    expect(describeStep(once, stretchedTo(3, 's2', once))).toBe('Stretched a clip on Vocal');
+    expect(describeStep(once, atRecordedSpeed(once, once.tracks[0].clips[0], () => 'n', at(1)))).toBe('Put a clip on Vocal back to its recorded speed');
+  });
+
   it('names the one thing an edit changed', () => {
     const s = base();
     const t = s.tracks[0];

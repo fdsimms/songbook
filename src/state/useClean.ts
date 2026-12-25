@@ -78,6 +78,8 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
         await storage.library.clearOldCleaned(opened).catch(() => undefined);
         // And rooms long deleted (src/core/realRoom.ts).
         await storage.library.clearOldRooms(opened, new Date()).catch(() => undefined);
+        // And the sounds of stretches long undone (src/core/stretch.ts).
+        await storage.library.clearOldStretched(opened, new Date()).catch(() => undefined);
       }
       for (const item of work ? work.split(',') : []) {
         const [trackId, takeId, key] = item.split(':');

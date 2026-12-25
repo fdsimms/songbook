@@ -11,6 +11,7 @@ import CoreMIDI
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
 // then changes what plays while it plays, as an edit does (ClipPlayer.swift, Clicks.swift), and fails when a clip that stays stops, the
 // one taken away is still heard, or the clicks don't change over; plays a clip cut in pieces (SegmentPlayer.swift) and fails when a sample is missed or heard twice; and passes samples through the live monitor's ring (LiveMonitor.swift);
+// then starts new clips while the song plays, many times over, and fails when one is heard late (NewClipCheck.swift);
 // then plays a volume and pan (TrackLevel.swift) and fails when a side of a stereo sound is lost or a change is heard as a step;
 // then plays Apple's echo, reverb and distortion as the app mixes them in (BlendedEffect.swift) and fails when one isn't what Apple's own mix plays, or a change of amount is heard as a step;
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds;
@@ -1484,6 +1485,7 @@ do {
 }
 
 if !checkPluginSettings() { failed = true }
+if !checkNewClip() { failed = true }
 if !checkSongRemoval() { failed = true }
 if !checkSongRemovalFile() { failed = true }
 

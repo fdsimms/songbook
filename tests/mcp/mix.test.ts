@@ -13,6 +13,7 @@ import { setRoom } from '../../src/core/realRoom';
 import { recordedRoom, songInARoom } from '../support/realRoom';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
+import { stretchedTo } from '../support/stretched';
 
 const NOW = new Date(2026, 11, 11, 12);
 
@@ -130,6 +131,10 @@ describe('clips', () => {
       { start: 4, end: 16.5, take: 'Vocal take 2 (louder)', startsIntoTake: 2, volume: '+3.0 dB', fadeIn: 0.5, fadeInShape: 'Round', fadeOut: 1, fadeOutShape: 'S-curve' },
       { start: 20, end: 24, take: 'Vocal take 2 (louder)', volume: '0.0 dB' },
     ] });
+  });
+
+  it('says how fast a stretched clip plays, and where in the recording it begins', () => {
+    expect(describeMix(stretchedTo(5), []).tracks[0]).toMatchObject({ clips: [{ start: 8, end: 13, take: 'Melody idea', startsIntoTake: 5, stretchedToSpeed: '80%' }] });
   });
 
   it('says which tracks play in each marked section, and how long the song is', () => {

@@ -1,3 +1,4 @@
+import { withStretchedFollowing } from './stretchedTakes';
 import type { Clip, HeardWord, Song, Take } from './types';
 
 /**
@@ -85,7 +86,7 @@ export function parseWords(raw: unknown): HeardWord[] | undefined {
 export function withTakeWords(song: Song, takeId: string, heard: readonly HeardWord[], now: Date): Song {
   const words = parseWords(heard.map((w) => ({ text: w.text, at: Math.round(w.at * 100) / 100, length: Math.round(w.length * 100) / 100 })));
   if (!words || !song.takes.some((t) => t.id === takeId)) return song;
-  return { ...song, takes: song.takes.map((t) => (t.id === takeId ? { ...t, words } : t)), updatedAt: now.toISOString() };
+  return { ...song, takes: withStretchedFollowing(song.takes.map((t) => (t.id === takeId ? { ...t, words } : t)), takeId), updatedAt: now.toISOString() };
 }
 
 /** How zoomed in the Tracks tab has to be, in pixels a second, before a clip's words are drawn: below it they'd overlap into a smear. */

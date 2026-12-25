@@ -1,5 +1,6 @@
 import type { Sound } from './ear';
 import type { Loop } from './loop';
+import { isPlayed } from './stretchedTakes';
 import { IN_TUNE } from './tuner';
 import type { NoteEdit, Song, Take, TakeNotes, Track, TrackTune } from './types';
 
@@ -419,7 +420,7 @@ export function noteAbout(centre: number, edit: NoteEdit | null, snap: (midi: nu
 /** The takes a track's clips play, whose notes can be changed, in the order they're first heard. */
 export function notesTakes(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips'>): Take[] {
   const ids = [...new Set([...track.clips].sort((a, b) => a.start - b.start).map((c) => c.takeId))];
-  return ids.flatMap((id) => song.takes.filter((t) => t.id === id && !t.made));
+  return ids.flatMap((id) => song.takes.filter((t) => t.id === id && isPlayed(t)));
 }
 
 /**

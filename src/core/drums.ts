@@ -801,9 +801,13 @@ export function clearDrums(song: Song, trackId: string, now: Date): Song {
   return withoutUnusedMade({ ...song, tracks, updatedAt: now.toISOString() });
 }
 
-/** The song without drum takes that no clip plays: they're made from beats, so there's nothing to keep. Their files go when the song is next opened (`Library.cleanMadeTakes`). */
+/**
+ * The song without the takes the app made that nothing plays: they're made from beats, notes or a recording, so
+ * there's nothing to keep. A stretched take (src/core/stretch.ts) recorded over stays on its track as a lane to go back to. Their files go when the
+ * song is next opened (`Library.cleanMadeTakes`, `clearOldStretched`).
+ */
 export function withoutUnusedMade(song: Song): Song {
-  const used = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.takeId)));
+  const used = new Set(song.tracks.flatMap((t) => [...t.clips, ...(t.lanes ?? [])].map((c) => c.takeId)));
   return song.takes.some((t) => t.made && !used.has(t.id)) ? { ...song, takes: song.takes.filter((t) => !t.made || used.has(t.id)) } : song;
 }
 
