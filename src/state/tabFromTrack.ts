@@ -1,5 +1,6 @@
 import { findNotes } from '../core/notes';
 import { TUNE_ANALYSIS_RATE, TUNE_HOP, notesToHear } from '../core/tune';
+import { isPlayed } from '../core/stretchedTakes';
 import type { PitchedNote } from '../core/tabFinger';
 import type { Song, Track } from '../core/types';
 import { readPitch } from './notePitch';
@@ -20,7 +21,7 @@ export async function pitchedNotesOf(song: Song, track: Track, storage: Storage 
   const out: PitchedNote[] = [];
   for (const clip of track.clips) {
     const take = song.takes.find((t) => t.id === clip.takeId);
-    if (!take || take.made) continue;
+    if (!take || !isPlayed(take)) continue;
     const hear = notesToHear(track, take);
     const pitch = await readPitch(storage.library.path(song.id, hear.file), take.duration, (p) => storage.ensureDownloaded(p), undefined, hear.reads);
     // The notes as played in the recording: a pitch-corrected track's moved notes aren't the ones played on the guitar.

@@ -256,7 +256,10 @@ export const GOALS: readonly GuideGoal[] = [
     goal: 'The timing is loose',
     words: ['timing', 'loose', 'sloppy', 'off beat', 'late', 'early', 'rushed', 'dragging', 'in time', 'groove', 'quantize'],
     why: 'Notes landing ahead of or behind the beat.',
-    try: [{ control: 'tighten', how: 'Start with a low Strength so it stays human.' }],
+    try: [
+      { control: 'tighten', how: 'Start with a low Strength so it stays human.' },
+      { control: 'stretch', how: 'For a whole phrase that was played too slowly or too fast: drag its edge to the bar line it should reach.' },
+    ],
     listen: 'Tighter, but still with feel.',
   },
   {

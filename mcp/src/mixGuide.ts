@@ -27,8 +27,10 @@ import { bitDepth, holdSamples } from '../../src/core/bitcrusher';
 import { MAX_GAIN_DB, shapeLabel } from '../../src/core/transientShaper';
 import { HIGHEST, LOWEST, WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { FADE_SHAPES } from '../../src/core/fadeShape';
+import { FIT_SPEED_MAX, FIT_SPEED_MIN } from '../../src/core/fit';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
+import { speedLabel } from '../../src/core/stretch';
 import { STARTING_SOUNDS, SOUND_NAME } from '../../src/core/sounds';
 import { MOST_TIMES, ROOM_RING, START_AMOUNT } from '../../src/core/realRoom';
 import { FIND_EFFECT_KINDS, FIND_PLUGINS, findPluginsOf } from '../../src/core/findPlugins';
@@ -421,8 +423,15 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     id: 'tighten',
     name: 'Tighten to the beat',
     where: "On the Tracks tab, tap a clip: Tighten to the beat in its panel. Needs the song's tempo.",
-    does: 'Moves the notes of a clip or a whole track toward the beat, by a Strength you set.',
-    shown: [S('Tighten to the beat', 'ui/song/Tighten.tsx')],
+    does: "Moves the notes of a clip, a whole track or several tracks toward the beat, by a Strength you set. Several tracks finds the notes in the clip that's open, then cuts the other tracks you check at the same moments and moves them by the same amount, so two microphones on one instrument, or parts recorded together, stay lined up. A group's other tracks start out checked.",
+    shown: [S('Tighten to the beat', 'ui/song/Tighten.tsx'), S('Several tracks', 'ui/song/Tighten.tsx')],
+  },
+  {
+    id: 'stretch',
+    name: 'Stretch',
+    where: "On the Tracks tab, tap a clip: turn on Stretch in its panel, then drag one of the clip's edges, or pick a length under Make it exactly.",
+    does: `Plays a clip slower or faster at the same pitch, from ${speedLabel(FIT_SPEED_MIN)} to ${speedLabel(FIT_SPEED_MAX)} of the speed it was recorded at, so a phrase or a loop fits the bars. The recording is kept, and stretching again starts from it. Back to the recorded speed undoes it. For a clip whose own tempo or key is off, Make a fitted version works from its tempo instead.`,
+    shown: [S('Stretch', 'ui/song/ClipPanel.tsx'), S('Make it exactly', 'ui/song/ClipStretch.tsx'), S('Back to the recorded speed', 'ui/song/ClipStretch.tsx'), S('Make a fitted version', 'ui/song/FitClip.tsx')],
   },
   {
     id: 'cleanUp',

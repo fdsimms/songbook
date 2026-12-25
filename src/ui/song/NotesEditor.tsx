@@ -27,6 +27,7 @@ import {
   type SungNote,
 } from '../../core/notes';
 import { editSong, editTrack } from '../../core/song';
+import { nameWithSpeed } from '../../core/stretch';
 import { TUNE_ANALYSIS_RATE, TUNE_HOP, noteCorrections, noteName, notesToHear, scaleNotes, snapOf, tuneOf } from '../../core/tune';
 import type { Section, Song, Take, TakeNotes, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
@@ -173,7 +174,7 @@ export function NotesEditor({
         {tuneUnavailable() ? <Body soft>{tuneUnavailable()!}</Body> : null}
         {takes.length > 1 && take ? (
           <Chips
-            options={takes.map((t) => ({ value: t.id, title: t.name }))}
+            options={takes.map((t) => ({ value: t.id, title: nameWithSpeed(t) }))}
             value={take.id}
             onPick={(id) => {
               setTakeId(id);

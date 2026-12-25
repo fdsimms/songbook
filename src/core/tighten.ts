@@ -253,13 +253,18 @@ export function tightenClip(args: {
   const furthest = Math.max(0, ...notes.map((p) => Math.abs(p.shift)));
   if (moved.length === 0) return { clips: [clip], notes: onsets.length, moved: 0, furthest: 0 };
 
+  return { clips: cutInto(clip, pieces, newId), notes: onsets.length, moved: moved.length, furthest };
+}
+
+/** The clip cut into `pieces` of its take, each moved by its own shift: the first keeps the clip's id, and each one fades into the next. */
+export function cutInto(clip: Clip, pieces: readonly Pick<Piece, 'from' | 'to' | 'shift'>[], newId: () => string): Clip[] {
   const { fadeIn, fadeOut } = fadesOf(clip);
-  const clips = pieces.map((p, i): Clip => {
+  return pieces.map((p, i): Clip => {
     const firstPiece = i === 0;
     const lastPiece = i === pieces.length - 1;
     // Each piece but the last runs on past where the next begins, fading out while it fades in.
     const length = p.to - p.from + (lastPiece ? 0 : CUT_FADE);
-    let start = clip.start + (p.from - from) + p.shift;
+    let start = clip.start + (p.from - clip.offset) + p.shift;
     let offset = p.from;
     let cut = 0;
     // A first note moved earlier than the song's start is trimmed there rather than played early.
@@ -271,7 +276,6 @@ export function tightenClip(args: {
     const piece: Clip = { id: firstPiece ? clip.id : newId(), takeId: clip.takeId, start, offset, length: length - cut, ...(clip.db !== undefined ? { db: clip.db } : {}) };
     return withFades(piece, firstPiece ? { ...fadeFields(clip, 'in'), fadeIn } : { fadeIn: CUT_FADE }, lastPiece ? { ...fadeFields(clip, 'out'), fadeOut } : { fadeOut: CUT_FADE });
   });
-  return { clips, notes: onsets.length, moved: moved.length, furthest };
 }
 
 /** The piece with those two fades as far as they fit, a fade of none left off. */
@@ -325,6 +329,15 @@ export function rejoinTightened(song: Song, original: Clip, pieces: readonly Cli
 export interface ClipTightening {
   original: Clip;
   pieces: Clip[];
+  /** The clips on other tracks cut the same way with it (src/core/tightenTogether.ts), put back when it is. */
+  others?: readonly ClipTightening[];
+}
+
+/** The song with a clip put back as it was before `made`, and the ones cut along with it. Null when any piece has been changed since: then they all stay. */
+function untightened(song: Song, made: ClipTightening, now: Date): Song | null {
+  const all = [made, ...(made.others ?? [])];
+  if (!all.every((m) => piecesIntact(song, m.pieces))) return null;
+  return all.reduce((s, m) => rejoinTightened(s, m.original, m.pieces, now) ?? s, song);
 }
 
 export interface TrackTightened extends Omit<Tightened, 'clips'> {
@@ -375,7 +388,7 @@ export function tightenInSong(args: {
     const m = made[i];
     if (!whole && m.pieces[0]?.id !== clipId) continue;
     if (!song.tracks.find((t) => t.id === trackId)?.clips.some((c) => c.id === m.pieces[0]?.id)) continue;
-    const joined = rejoinTightened(song, m.original, m.pieces, now);
+    const joined = untightened(song, m, now);
     if (!joined) continue;
     song = joined;
     made.splice(i, 1);

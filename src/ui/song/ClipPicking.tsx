@@ -43,7 +43,7 @@ export function copyToBoard(song: Song, ids: readonly string[]): number {
 export async function pasteFromBoard(change: Change, storage: Storage | null, song: Song, board: ClipBoard, at: number, onto: string | null, lines: boolean, onPicked: (ids: string[]) => void) {
   if (isPasting()) return;
   const bring = takesToBring(song, board, onto);
-  if (bring.length > 0) {
+  if (bring.length > 0 && board.songId !== song.id) {
     if (!storage) return;
     setPasting(true);
     try {

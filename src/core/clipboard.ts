@@ -1,6 +1,7 @@
 import { copiedLines, linesPasted, type CopiedLines } from './clipLines';
 import { holdsRecordings } from './madeClips';
 import { laidOver } from './overlap';
+import { recordingIds } from './stretchedTakes';
 import type { Clip, Song, Take, Track } from './types';
 
 /**
@@ -14,7 +15,7 @@ export interface ClipBoard {
   songId: string;
   /** Each copied clip and the track it came from, in the order the song keeps them, with that track's lines as they were. */
   clips: { trackId: string; trackName: string; clip: Clip; lines: CopiedLines }[];
-  /** The recordings the clips play, as their song had them. */
+  /** The recordings the clips play, as their song had them; for a stretched clip (src/core/stretch.ts), its sound and the recording that's from. */
   takes: Take[];
 }
 
@@ -23,7 +24,8 @@ export function boardOf(song: Song, ids: readonly string[]): ClipBoard | null {
   const wanted = new Set(ids);
   const clips = song.tracks.flatMap((t) => t.clips.filter((c) => wanted.has(c.id)).map((clip) => ({ trackId: t.id, trackName: t.name, clip, lines: copiedLines(song, t) })));
   if (clips.length === 0) return null;
-  const used = new Set(clips.map((c) => c.clip.takeId));
+  const recording = recordingIds(song.takes);
+  const used = new Set(clips.flatMap((c) => [c.clip.takeId, recording(c.clip.takeId)]));
   return { songId: song.id, clips, takes: song.takes.filter((t) => used.has(t.id)) };
 }
 
@@ -58,7 +60,8 @@ export function freeName(name: string, taken: ReadonlySet<string>): string {
 export function pasteTargets(song: Song, board: ClipBoard, onto: string | null): Map<string, PasteTarget> {
   const out = new Map<string, PasteTarget>();
   const same = board.songId === song.id;
-  const takes = new Map((same ? song.takes : board.takes).map((t) => [t.id, t]));
+  // Cutting a stretched clip lets its sound go from the song, so that comes back from the clipboard.
+  const takes = new Map((same ? [...song.takes, ...board.takes.filter((t) => t.stretched)] : board.takes).map((t) => [t.id, t]));
   const tracks = new Map(song.tracks.map((t) => [t.id, t]));
   const fromOne = new Set(board.clips.map((c) => c.trackId)).size === 1;
   const target = onto ? tracks.get(onto) : undefined;
@@ -99,13 +102,16 @@ export function pasteCount(song: Song, board: ClipBoard, onto: string | null): n
   return pasteTargets(song, board, onto).size;
 }
 
-/** The recordings Paste brings into the song: those the pasted clips play that it hasn't got. Their files are copied in before the song names them. None within the same song. */
+/**
+ * The recordings Paste brings into the song: those the pasted clips play that it hasn't got. Their files are copied
+ * in before the song names them. Within the same song, only the sound of a stretched clip that was cut.
+ */
 export function takesToBring(song: Song, board: ClipBoard, onto: string | null): Take[] {
-  if (board.songId === song.id) return [];
   const has = new Set(song.takes.map((t) => t.id));
   const pasted = pasteTargets(song, board, onto);
-  const used = new Set(board.clips.filter(({ clip }) => pasted.has(clip.id)).map(({ clip }) => clip.takeId));
-  return board.takes.filter((t) => used.has(t.id) && !has.has(t.id));
+  const recording = recordingIds(board.takes);
+  const used = new Set(board.clips.filter(({ clip }) => pasted.has(clip.id)).flatMap(({ clip }) => [clip.takeId, recording(clip.takeId)]));
+  return board.takes.filter((t) => used.has(t.id) && !has.has(t.id) && (board.songId !== song.id || !!t.stretched));
 }
 
 /**

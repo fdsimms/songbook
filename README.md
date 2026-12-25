@@ -63,6 +63,11 @@ synth.
   On a phone, Timeline switches back.
 - **Slide the sound**: in a clip's panel, turn it on and drag the clip to play a different part of its recording.
   The clip's edges stay where they are, and the rest of the recording shows faintly past them.
+- **Stretch**: in a clip's panel, turn it on and drag either edge of the clip to play it slower or faster at the
+  same pitch, from half speed to twice as fast, so a phrase reaches the bar line it should. The edge lands on the beat while Snap is on, and
+  the clip says where it is and the speed. **Make it exactly** picks a length in bars (or beats, for a short clip), and the
+  Speed can be typed. The recording is kept: stretching again starts from it, and **Back to the recorded speed** plays
+  it as it was. Drums and Keys clips follow the song's tempo already, so they have no Stretch.
 - **Fades**: in a clip's panel, give the fade in and the fade out a shape each: Round, Straight, Steep or S-curve.
   The clip draws the curve. Picking a shape where there's no fade makes a short one.
 - **Exact times**: in a clip's panel, where it starts, its edges, the sound inside it and its fades, in steps of a
@@ -75,7 +80,9 @@ synth.
   sixteenth note, from Light (takes the edge off) to Full (exactly on the grid). Eighth and sixteenth
   notes can swing, on the same scale as a drum beat's swing, so a shuffle stays a shuffle. Each cut gets a short crossfade, and nothing is stretched, so the notes sound as they
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
-  strumming. Undo puts the clip back.
+  strumming. Undo puts the clip back. **Several tracks** finds the notes in the open clip, cuts the other tracks you check at the
+  same moments and moves them by the same amount, so two microphones on one guitar stay together. The tracks in the
+  same group start out checked.
 - **Volume** in dB, from silent and -60 dB up to +12 dB, so a quiet take can be brought up past how it was
   recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Song reverb send, Song echo send or the amount
   of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on

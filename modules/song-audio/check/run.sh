@@ -7,5 +7,5 @@ out="$(mktemp -d)"
 xcrun swiftc -O -o "$out/own-units" \
   "$ios/DeEsser.swift" "$ios/Width.swift" "$ios/Saturation.swift" "$ios/Bitcrusher.swift" "$ios/TransientShaper.swift" "$ios/AutoWah.swift" "$ios/Modulation.swift" "$ios/TrackLevel.swift" "$ios/BlendedEffect.swift" "$ios/Stretch.swift" "$ios/Join.swift" "$ios/PluginClock.swift" "$ios/Instrument.swift" "$ios/Struck.swift" "$ios/Sweep.swift" "$ios/Synth.swift" "$ios/Hits.swift" "$ios/LiveWiring.swift" "$ios/ClipPlayer.swift" "$ios/SegmentPlayer.swift" "$ios/Clicks.swift" "$ios/LiveMonitor.swift" "$ios/MidiInput.swift" \
   "$ios/SongRemoval.swift" "$ios/SongRemovalFile.swift" \
-  "$here/SongRemovalCheck.swift" "$here/SongRemovalFileCheck.swift" "$here/main.swift"
+  "$here/NewClipCheck.swift" "$here/SongRemovalCheck.swift" "$here/SongRemovalFileCheck.swift" "$here/main.swift"
 "$out/own-units"

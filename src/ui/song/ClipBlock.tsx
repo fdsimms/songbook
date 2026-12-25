@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, Text, View } from 'react-native';
+import { PanResponder, Pressable, View } from 'react-native';
 import { steppedOn } from '../../core/detents';
 import type { SnapGrid } from '../../core/grid';
 import { isMadeTrack, playedOf } from '../../core/madeClips';
+import type { Stretch } from '../../core/stretch';
 import { barBeatLabel, fadesOf, formatTenths, setFade, slipClip, snapBy, snapMove, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Song } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { tap } from '../kit';
 import { SelectionDot } from '../RowSelection';
-import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
+import { radius, stroke, useColors } from '../theme';
+import { ClipBadge } from './ClipBadge';
 import { CLIP_CORNER, CLIP_RING, ClipFace } from './ClipFace';
 import { useLifted, type ClipLift } from './ClipLift';
+import { useClipStretch } from './ClipStretch';
 import { CutSurface } from './DrawCut';
 import { fingerAt } from './fingerAt';
 import { RestOfRecording } from './RestOfRecording';
@@ -24,6 +27,13 @@ import { useScrollHold } from './ScrollHold';
 let dragEndedAt = 0;
 const dragEnded = () => void (dragEndedAt = Date.now());
 export const justDragged = () => Date.now() - dragEndedAt < 300;
+
+/**
+ * What dragging an open clip does while a button in its panel is on: Slide the sound moves the recording inside the
+ * clip, whose edges stay, and Stretch makes its edges play it slower or faster (ClipStretch.tsx).
+ */
+export type ClipMode = 'slide' | 'stretch';
+
 /** Two taps on a clip closer together than this open its panel. */
 const DOUBLE_TAP_MS = 300;
 
@@ -49,7 +59,8 @@ export function ClipBlock({
   snap,
   lift,
   lifts,
-  sliding,
+  mode,
+  onStretch,
 }: {
   rowH: number;
   song: Song;
@@ -81,9 +92,12 @@ export function ClipBlock({
   lift: ClipLift;
   /** The clips a hold on this one lifts: this one, or with it all the picked ones. None for one that can't be picked while others are. */
   lifts: readonly string[];
-  /** Slide the sound is on in its panel: a drag moves the recording inside the clip, whose edges stay. */
-  sliding: boolean;
+  /** What dragging does while a button in its panel is on. */
+  mode: ClipMode | null;
+  /** An edge let go of while `mode` is stretch. */
+  onStretch: (to: Stretch) => void;
 }) {
+  const sliding = mode === 'slide';
   const c = useColors();
   const take = song.takes.find((t) => t.id === clip.takeId);
   const [drag, setDrag] = useState(0);
@@ -109,7 +123,11 @@ export function ClipBlock({
   const trimmed = (side: 'start' | 'end', dx: number): Clip =>
     side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, reach === null ? take : { duration: reach }, seconds(clip.start + clip.length, dx)) : clip;
   const slidBy = (dx: number) => (take ? slipClip(clip, take, dx / pps) : clip);
-  const shown = edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : slid ? slidBy(slid) : clip;
+  // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
+  const onEdge = useRef(false);
+  const lifted = useLifted(lift, clip.id);
+  const stretch = useClipStretch({ song, clip, pps, snap, on: mode === 'stretch' && selected && !locked && !lifted, onEdge, onLetGo: dragEnded, onStretch });
+  const shown = stretch.shown ? stretch.shown : edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : slid ? slidBy(slid) : clip;
   const w = Math.max(4, shown.length * pps);
   const lastTap = useRef(0);
   // How far the snapped clip was moved at the last drag event, so a tick is given when it lands on another beat.
@@ -117,13 +135,10 @@ export function ClipBlock({
   const now = { selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, movedBy, slidBy, sliding, clip, snapping: !!snap };
   const latest = useRef(now);
   latest.current = now;
-  const lifted = useLifted(lift, clip.id);
   // Where the finger is, for the lift to carry on from; null for a pointer that isn't one (a mouse in the web preview), which can't carry a clip to another track.
   const finger = useRef<{ x: number; y: number } | null>(null);
   // Gone from the song mid-lift (the other device): nothing is left to carry it.
   useEffect(() => () => void lift.end(clip.id, false), [lift, clip.id]);
-  // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
-  const onEdge = useRef(false);
   // Only a selected clip drags, so a swipe over the timeline still scrolls it.
   const responder = useMemo(
     () =>
@@ -224,7 +239,10 @@ export function ClipBlock({
     holdPage(false);
     if (lift.end(clip.id, drop)) dragEnded();
   };
-  return (
+  const at = { position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? movedBy(drag) * pps : shift * pps)), width: w } as const;
+  // Over the lines along the lane, which are drawn after its clips and would run through the words.
+  const badge = drag ? { side: 'end' as const, inset: 4, lines: [barBeatLabel(Math.max(0, clip.start + movedBy(drag)), song)] } : stretch.badge;
+  const block = (
     <View
       {...responder.panHandlers}
       onTouchStart={(e) => {
@@ -237,7 +255,7 @@ export function ClipBlock({
       }}
       onTouchEnd={(e) => e.nativeEvent.touches.length === 0 && letGo(true)}
       onTouchCancel={() => letGo(false)}
-      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? movedBy(drag) * pps : shift * pps)), width: w }}
+      style={at}
     >
       {sliding ? <RestOfRecording song={song} clip={shown} pps={pps} height={rowH - 9} color={color} storage={storage} /> : null}
       <CutSurface
@@ -245,7 +263,7 @@ export function ClipBlock({
         pps={pps}
         snap={snap}
         grid={song}
-        enabled={selected && !locked && !picking && !sliding && !lifted}
+        enabled={selected && !locked && !picking && !mode && !lifted}
         onCut={onCut}
         onLetGo={dragEnded}
       >
@@ -255,8 +273,8 @@ export function ClipBlock({
             const now = Date.now();
             const double = now - lastTap.current < DOUBLE_TAP_MS;
             lastTap.current = double ? 0 : now;
-            // Sliding, a tap that didn't quite drag would put the clip away. A browser also sends a click after a drag.
-            if (sliding || justDragged()) return;
+            // Sliding or stretching, a tap that didn't quite drag would put the clip away. A browser also sends a click after a drag.
+            if (mode || justDragged()) return;
             if (double && onSettings && !picking) return onSettings();
             onPress();
           }}
@@ -280,7 +298,7 @@ export function ClipBlock({
           accessibilityHint={
             picking
               ? selected ? 'Tap to leave it out, or drag to move the picked clips' : 'Tap to pick it'
-              : selected ? 'Drag to move it, or drag an edge to trim it. Hold it to carry it to another track. Double tap for its settings.' : 'Selects it. Hold to pick it up and move it.'
+              : selected ? `Drag to move it, or drag an edge to ${mode === 'stretch' ? 'stretch' : 'trim'} it. Hold it to carry it to another track. Double tap for its settings.` : 'Selects it. Hold to pick it up and move it.'
           }
           style={{
             flex: 1,
@@ -292,12 +310,7 @@ export function ClipBlock({
             opacity: lifted ? 0.25 : dim ? 0.4 : drag ? 0.8 : 1,
           }}
         >
-          <ClipFace song={song} track={owner} clip={shown} pps={pps} rowH={rowH} storage={storage} />
-          {drag ? (
-            <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: c.accent }}>
-              <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{barBeatLabel(Math.max(0, clip.start + movedBy(drag)), song)}</Text>
-            </View>
-          ) : null}
+          <ClipFace song={song} track={owner} clip={stretch.shown ? clip : shown} pps={stretch.pps} rowH={rowH} storage={storage} label={stretch.making ? 'Stretching…' : undefined} />
           <View
             pointerEvents="none"
             style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: CLIP_CORNER, borderWidth: selected && !lifted ? CLIP_RING : 0, borderColor: c.ink }}
@@ -311,7 +324,8 @@ export function ClipBlock({
           </View>
         </View>
       ) : null}
-      {selected && !picking && !sliding && !lifted ? (
+      {stretch.grips}
+      {selected && !picking && !mode && !stretch.making && !lifted ? (
         <>
           <EdgeHandle side="start" handlers={startHandle.panHandlers} />
           <EdgeHandle side="end" handlers={endHandle.panHandlers} />
@@ -320,6 +334,12 @@ export function ClipBlock({
         </>
       ) : null}
     </View>
+  );
+  return (
+    <>
+      {block}
+      {badge ? <View pointerEvents="none" style={{ ...at, zIndex: 1 }}><ClipBadge {...badge} clip={at} view={lift.props().across.get()} /></View> : null}
+    </>
   );
 }
 
