@@ -5,12 +5,13 @@ import { moveTargets } from '../../core/arrange';
 import { editSection, moveSection, moveSectionEdge, passesOf, passLengthOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
 import { replaceClip } from '../../core/song';
 import { sectionColorIndexes } from '../../core/sectionColor';
+import type { TrackColumn } from '../../core/layout';
 import { formatTenths, songLength } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
-import { Body, Button, Chips, Icon, Label, NudgeRow, PanelBody, PanelHeader } from '../kit';
+import { Body, Button, Chips, Icon, Label, NudgeRow, PanelBody, PanelHeader, pressDim } from '../kit';
 import { NameField } from '../NameField';
 import { useNoteHelp } from '../TermHelp';
-import { sectionColors, space, useColors } from '../theme';
+import { dim, radius, sectionColors, size, space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
 import { SectionArrange } from './SectionArrange';
 import { SectionBlock } from './SectionHandles';
@@ -19,6 +20,77 @@ export const SECTION_H = 30;
 
 const NO_TARGETS: { at: number; title: string }[] = [];
 const NO_NEIGHBORS: number[] = [];
+
+/** The row's buttons: as tall as fits in it, boxed like a track's mute and solo (LaneToggle.tsx). */
+const KEY_H = 24;
+const KEY_W = { wide: 34, narrow: 26, tiles: 34 } as const;
+
+/**
+ * The row's name, beside it, and the button that adds a section at the playhead. `words` is the button that shows and
+ * hides the words and chords row under this one, where nothing else does; null where a menu has it.
+ */
+export function SectionLaneHeader({
+  column,
+  disabled,
+  onAdd,
+  words,
+}: {
+  column: TrackColumn;
+  disabled: boolean;
+  onAdd: () => void;
+  words: { on: boolean; disabled: boolean; onPress: () => void } | null;
+}) {
+  const c = useColors();
+  // The narrow column has room for the name or a second button, and a column of tiles for neither.
+  const named = column === 'wide' || (column === 'narrow' && !words);
+  const key = { width: KEY_W[column], height: KEY_H, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' } as const;
+  // Taller to a finger than the row, mostly below: the playhead's buttons are just above.
+  const slop = { top: 3, bottom: 13, left: 2, right: 2 };
+  return (
+    <View
+      style={{
+        height: SECTION_H,
+        borderBottomWidth: 1,
+        borderBottomColor: c.border,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: named ? 'flex-start' : 'center',
+        gap: space.xs,
+        paddingHorizontal: named ? space.smd : 0,
+      }}
+    >
+      {named ? (
+        <Text numberOfLines={1} style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>
+          Sections
+        </Text>
+      ) : null}
+      {words ? (
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel="Words and chords"
+          accessibilityState={{ checked: words.on, disabled: words.disabled }}
+          disabled={words.disabled}
+          hitSlop={slop}
+          onPress={words.onPress}
+          style={pressDim({ ...key, backgroundColor: words.on ? c.accentSoft : c.key, opacity: words.disabled ? dim.disabled : 1 })}
+        >
+          <Icon name="text.quote" size={14} color={words.on ? c.accent : c.inkSoft} fallback="❝" />
+        </Pressable>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Add a section at the playhead"
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        hitSlop={words ? slop : { ...slop, left: 12, right: space.smd }}
+        onPress={onAdd}
+        style={pressDim({ ...key, backgroundColor: c.key, opacity: disabled ? dim.disabled : 1 })}
+      >
+        <Icon name="plus" size={14} color={c.inkSoft} fallback="+" />
+      </Pressable>
+    </View>
+  );
+}
 
 /**
  * The strip of sections above the tracks: one block per section, where it sits on the timeline.
