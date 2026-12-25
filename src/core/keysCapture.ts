@@ -15,6 +15,9 @@ import { KeysRecording, type Recorded, type SongClock } from './keysRecording';
 /** Seconds of silence, with the song stopped, after which the next key starts a new run. */
 export const PAUSE_SECONDS = 5;
 
+/** What Keep adds, in words: "the 12 notes you just played". */
+export const justPlayed = (n: number): string => (n === 1 ? 'the note you just played' : `the ${n} notes you just played`);
+
 /** When a key was read: the song's clock while the song plays (null while it's stopped), and the wall clock in seconds. */
 export interface KeyMoment {
   song: SongClock | null;

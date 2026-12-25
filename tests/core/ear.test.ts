@@ -11,6 +11,9 @@ import {
   chordTones,
   clampStep,
   compareSound,
+  doneSound,
+  doneText,
+  DONE_EACH,
   degreeOffset,
   earChordNumber,
   firstWrong,
@@ -29,6 +32,8 @@ import {
   questionSound,
   recentScore,
   recordAnswer,
+  rightsInRow,
+  rightText,
   renderSound,
   resolution,
   resolutionSound,
@@ -43,6 +48,7 @@ import {
   tonicMidi,
   voiceChord,
   type EarProgress,
+  type Finished,
   type Question,
 } from '../../src/core/ear';
 import { ANALYSIS_RATE, LOWEST_NOTE, hearTake, seeded } from '../../src/core/synth';
@@ -454,21 +460,22 @@ describe('progress', () => {
   const at = (i: number) => new Date(now.getTime() + i * 1000);
 
   function answered(p: EarProgress, rights: boolean[], step = 0) {
-    let moved = false;
+    let finished: Finished | null = null;
     rights.forEach((r, i) => {
       const out = recordAnswer(p, 'notes', step, r, at(i), `a${i}`);
       p = out.progress;
-      moved = moved || out.movedOn;
+      finished = finished ?? out.finished;
     });
-    return { p, moved };
+    return { p, finished };
   }
 
   it(`moves on after ${TO_MOVE_ON} of the last ${RECENT} right, and not before`, () => {
     const rights = Array.from({ length: RECENT }, (_, i) => i >= RECENT - TO_MOVE_ON);
     const almost = answered(NO_PROGRESS, rights.slice(0, RECENT - 1));
-    expect(almost.moved).toBe(false);
+    expect(almost.finished).toBeNull();
     const done = answered(NO_PROGRESS, rights);
-    expect(done.moved).toBe(true);
+    // The answers that finished it, to show after the count has started over.
+    expect(done.finished).toEqual({ step: 0, rights });
     expect(done.p.steps.notes.step).toBe(1);
     expect(recentScore(done.p, 'notes', 0)).toEqual({ right: TO_MOVE_ON, asked: RECENT });
     expect(recentScore(done.p, 'notes', 1)).toEqual({ right: 0, asked: 0 });
@@ -482,21 +489,62 @@ describe('progress', () => {
     expect(recentScore(back, 'notes', 0)).toEqual({ right: 0, asked: 0 });
     // The answers that passed it the first time don't pass it again at the first answer, right or wrong.
     const wrong = recordAnswer(back, 'notes', 0, false, at(61), 'b1');
-    expect(wrong.movedOn).toBe(false);
+    expect(wrong.finished).toBeNull();
     expect(wrong.progress.steps.notes.step).toBe(0);
     const right = recordAnswer(back, 'notes', 0, true, at(61), 'b2');
-    expect(right.movedOn).toBe(false);
+    expect(right.finished).toBeNull();
     expect(recentScore(right.progress, 'notes', 0)).toEqual({ right: 1, asked: 1 });
     // A step that isn't the one it's on still shows how it went.
     expect(recentScore(passed.p, 'notes', 0)).toEqual({ right: RECENT, asked: RECENT });
   });
 
-  it("doesn't move on from a step that was picked over, or past the last", () => {
+  it("doesn't move on from a step that was picked over", () => {
     const all = Array.from({ length: RECENT }, () => true);
     const picked = setStep(NO_PROGRESS, 'notes', 3, now);
-    expect(answered(picked, all, 1).moved).toBe(false);
-    const last = setStep(NO_PROGRESS, 'notes', NOTE_STEPS.length - 1, now);
-    expect(answered(last, all, NOTE_STEPS.length - 1).moved).toBe(false);
+    expect(answered(picked, all, 1).finished).toBeNull();
+  });
+
+  it('plays a finished step in the key it was just asked in, major or minor', () => {
+    const base = tonicMidi(6);
+    const major = doneSound({ tonic: 6, scale: 'major' });
+    expect(major.tones.slice(0, 4).map((t) => t.midi - base)).toEqual([0, 4, 7, 12]);
+    expect(doneSound({ tonic: 6, scale: 'minor' }).tones.slice(0, 4).map((t) => t.midi - base)).toEqual([0, 3, 7, 12]);
+    // Then the 1 chord with its bass.
+    const chord = major.tones.slice(4);
+    expect(chord.every((t) => t.at === 4 * DONE_EACH)).toBe(true);
+    expect(new Set(chord.map((t) => (t.midi - base + 24) % 12))).toEqual(new Set([0, 4, 7]));
+  });
+
+  it('can finish on a wrong answer, when it is one of the two allowed', () => {
+    const rights = Array.from({ length: RECENT }, (_, i) => i < TO_MOVE_ON);
+    expect(answered(NO_PROGRESS, rights).finished).toEqual({ step: 0, rights });
+  });
+
+  it('finishes the last step once, then starts its count over', () => {
+    const last = NOTE_STEPS.length - 1;
+    const all = Array.from({ length: RECENT }, () => true);
+    const start = setStep(NO_PROGRESS, 'notes', last, now);
+    const done = answered(start, all, last);
+    expect(done.finished).toEqual({ step: last, rights: all });
+    expect(done.p.steps.notes.step).toBe(last);
+    expect(doneText('notes', last)).toBe(`All ${NOTE_STEPS.length} steps done.`);
+    expect(doneText('notes', 0)).toBe('Step 1 done.');
+    // The answer that finished it isn't the first of the new count.
+    expect(recentScore(done.p, 'notes', last)).toEqual({ right: 0, asked: 0 });
+    const next = recordAnswer(done.p, 'notes', last, true, at(60), 'b1');
+    expect(next.finished).toBeNull();
+    expect(recentScore(next.progress, 'notes', last)).toEqual({ right: 1, asked: 1 });
+  });
+
+  it('counts the right answers in a row, across steps but not with the other kind of question', () => {
+    const p = answered(NO_PROGRESS, [true, false, true, true]).p;
+    expect(rightsInRow(p, 'notes')).toBe(2);
+    expect(rightsInRow(p, 'chords')).toBe(0);
+    const on = recordAnswer(recordAnswer(p, 'chords', 0, false, at(30), 'c').progress, 'notes', 1, true, at(31), 'd').progress;
+    expect(rightsInRow(on, 'notes')).toBe(3);
+    expect(rightText(2, 1)).toBe("That's right.");
+    expect(rightText(2, 4)).toBe('4 of 4 right');
+    expect(rightText(3, 4)).toBe("That's 3 in a row.");
   });
 
   it('merges two devices: every answer once, each step as set last', () => {

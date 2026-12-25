@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, Text, View, type PressableProps, type ViewStyle } from 'react-native';
-import Animated from 'react-native-reanimated';
-import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress, type Part } from '../../core/ear';
-import { bassOf } from '../../core/earStairs';
-import { IconButton, pressedRow } from '../kit';
+import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress, type Finished, type Part } from '../../core/ear';
+import { jumpAt, movesTime, RIPPLE_EACH } from '../../core/earCheer';
+import { bassOf, numberOfStep } from '../../core/earStairs';
+import { Icon, IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
-import { appear, disappear } from '../motion';
-import { dim, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
+import { appear, disappear, pop } from '../motion';
+import { dim, numberColors, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
+import { Foot, useCheerClock } from './Block';
 import { fittingSize } from './fittingSize';
 import { useNumberLook } from './numberLook';
 
@@ -18,24 +20,12 @@ export function spoken(label: string): string {
     .join(' over ');
 }
 
-/** Along the bottom of an inversion's tile, the color of the note at the bottom of the chord. Nothing for any other. */
-export function BassStrip({ label, height, corner, faint }: { label: string; height: number; corner: number; /** On a tile that's faint itself. */ faint: boolean }) {
-  const lookOf = useNumberLook();
-  const bass = bassOf(label);
-  if (!bass) return null;
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: corner, overflow: 'hidden', justifyContent: 'flex-end' }}>
-      <View style={{ height, backgroundColor: lookOf(bass).bright, opacity: faint ? dim.disabled : 1 }} />
-    </View>
-  );
-}
-
 /** The big round button that plays the question, and the answer's tile that takes its place. */
 const HEAD = 72;
 /** How far the ring around Play reaches past it. */
 const RING = 9;
-/** An inversion's strip on the answer's tile. */
-const HEAD_STRIP = space.lg;
+/** The strip on an inversion's tile there, in the color of its bass note. */
+const HEAD_FOOT = space.lg;
 /** The same around a step or an answer, inside the gap to the next one. */
 const SMALL_RING = 4;
 
@@ -59,19 +49,28 @@ export function PlayButton({ onPress, label, sounding }: { onPress: () => void; 
   );
 }
 
-/** The right answer, in its number's color, where Play was. */
-function AnswerTile({ label }: { label: string }) {
+/** What stands where Play was: the right answer in its number's color, which pops in when that's what was picked, or a finished step's check in the step's. */
+export type HeadTile = { label: string; right: boolean } | { done: number };
+
+function Tile({ tile }: { tile: HeadTile }) {
   const c = useColors();
-  const look = useNumberLook()(label);
+  const done = 'done' in tile;
+  const lookOf = useNumberLook();
+  const look = lookOf(done ? numberOfStep(tile.done) : tile.label);
+  const bass = done ? null : bassOf(tile.label);
   const side = Math.round(HEAD * useWideScale());
   return (
     <NoTextScale>
-      <View accessible accessibilityLabel={spoken(label)} style={{ width: side, height: side, borderRadius: radius.lg, backgroundColor: look.bright, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs, paddingBottom: bassOf(label) ? HEAD_STRIP : 0 }}>
-        <BassStrip label={label} height={HEAD_STRIP} corner={radius.lg} faint={false} />
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: fittingSize(label, HEAD - 2 * space.xs, [size.display, size.title, size.clock]), fontWeight: weight.bold }}>
-          {label}
-        </Text>
-      </View>
+      <Animated.View entering={done || tile.right ? pop : undefined} accessible={!done} accessibilityLabel={done ? undefined : spoken(tile.label)} style={{ width: side, height: side, borderRadius: radius.lg, backgroundColor: look.bright, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs, paddingBottom: bass ? HEAD_FOOT : 0, overflow: 'hidden' }}>
+        {bass ? <Foot color={lookOf(bass).bright} height={HEAD_FOOT} faint={false} /> : null}
+        {done ? (
+          <Icon name="checkmark" color={c.onTrack} size={size.title} fallback="✓" />
+        ) : (
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: fittingSize(tile.label, HEAD - 2 * space.xs, [size.display, size.title, size.clock]), fontWeight: weight.bold }}>
+            {tile.label}
+          </Text>
+        )}
+      </Animated.View>
     </NoTextScale>
   );
 }
@@ -81,11 +80,11 @@ function AnswerTile({ label }: { label: string }) {
  * The row is as tall for both, so what's under it stays where it is. The gap is measured from Play's ring, for both, so the words
  * don't shift when the answer takes its place.
  */
-export function DrillHead({ play, answer, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; answer?: string; over?: string; title: string; under?: string }) {
+export function DrillHead({ play, tile, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; over?: string; title: string; under?: string }) {
   const c = useColors();
   return (
     <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
-      {play ?? (answer ? <AnswerTile label={answer} /> : null)}
+      {play ?? (tile ? <Tile key={'done' in tile ? 'done' : 'answer'} tile={tile} /> : null)}
       <View style={{ flex: 1, gap: space.xxs }}>
         {over ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : null}
         <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
@@ -113,16 +112,19 @@ const SLOT_H = 56;
 /** The right answer under a missed place, and the gap between them. */
 const WAS_H = 32;
 const WAS_GAP = space.xsm;
+/** How far a place hops when they're all right. */
+const HOP = 9;
 
 /**
  * A run of answers being filled in, each in its number's color. A place always holds what was picked: once it's checked,
  * a missed one is crossed out where it is and the right answer comes in under it. `keepRoom` leaves room for that line all
- * along, so what's under the row doesn't move as it does.
+ * along, so what's under the row doesn't move as it does. When every one is right (`cheer`) they hop one after another.
  *
  * Once they're checked, a tap on a place plays what's in it, and one on the right answer under it plays that (`onHear`).
  * Each lights as it sounds (`lit`).
  */
-export function Slots({ slots, keepRoom, onHear, lit }: { slots: Slot[]; keepRoom: boolean; onHear?: (place: number, label: string) => void; lit: Part | null }) {
+export function Slots({ slots, keepRoom, cheer, onHear, lit }: { slots: Slot[]; keepRoom: boolean; cheer: boolean; onHear?: (place: number, label: string) => void; lit: Part | null }) {
+  const clock = useCheerClock(cheer, movesTime([{ delay: (slots.length - 1) * RIPPLE_EACH, rise: HOP }]));
   const across = Math.ceil(slots.length / Math.ceil(slots.length / SLOTS_ACROSS));
   const rows = Array.from({ length: Math.ceil(slots.length / across) }, (_, r) => slots.slice(r * across, (r + 1) * across));
   return (
@@ -130,7 +132,7 @@ export function Slots({ slots, keepRoom, onHear, lit }: { slots: Slot[]; keepRoo
       {rows.map((row, r) => (
         <View key={r} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, minHeight: keepRoom ? SLOT_H + WAS_GAP + WAS_H : SLOT_H }}>
           {row.map((s, i) => (
-            <SlotBox key={i} slot={s} place={r * across + i} onHear={onHear} lit={onHear && lit?.place === r * across + i ? lit.step.label : null} />
+            <SlotBox key={i} slot={s} place={r * across + i} clock={clock} onHear={onHear} lit={onHear && lit?.place === r * across + i ? lit.step.label : null} />
           ))}
           {Array.from({ length: across - row.length }, (_, i) => (
             <View key={`gap${i}`} style={{ flex: 1 }} />
@@ -141,7 +143,7 @@ export function Slots({ slots, keepRoom, onHear, lit }: { slots: Slot[]; keepRoo
   );
 }
 
-function SlotBox({ slot: s, place, onHear, lit }: { slot: Slot; place: number; onHear?: (place: number, label: string) => void; /** Which of the two is sounding, what was picked or what it was. */ lit: string | null }) {
+function SlotBox({ slot: s, place, clock, onHear, lit }: { slot: Slot; place: number; clock: SharedValue<number>; onHear?: (place: number, label: string) => void; /** Which of the two is sounding, what was picked or what it was. */ lit: string | null }) {
   const c = useColors();
   const lookOf = useNumberLook();
   const look = 'label' in s ? lookOf(s.label) : null;
@@ -149,8 +151,9 @@ function SlotBox({ slot: s, place, onHear, lit }: { slot: Slot; place: number; o
   const sounding = 'label' in s && lit === s.label;
   const pale = wrong && !sounding;
   const said = wrong ? `you picked ${spoken(s.label)}` : 'label' in s ? `${spoken(s.label)}${s.kind === 'right' ? ', right' : ''}` : s.kind === 'next' ? 'next to fill in' : 'empty';
+  const hop = useAnimatedStyle(() => ({ transform: [{ translateY: -jumpAt(clock.value - place * RIPPLE_EACH) * HOP }] }), [place]);
   return (
-    <View style={{ flex: 1, gap: WAS_GAP }}>
+    <Animated.View style={[{ flex: 1, gap: WAS_GAP }, hop]}>
       <NoTextScale>
         <Hearable
           label={`${place + 1}: ${said}`}
@@ -177,7 +180,7 @@ function SlotBox({ slot: s, place, onHear, lit }: { slot: Slot; place: number; o
           </Hearable>
         ) : null}
       </NoTextScale>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -197,32 +200,69 @@ function Hearable({ label, onPress, hitSlop, style, children }: { label: string;
   );
 }
 
-/** Says that the answers play when they're tapped, once they do. */
-export function TapToHear({ what }: { what: 'note' | 'chord' }) {
+/** Says that the answers play when they're tapped, once they do (`shown`). It keeps its line until then, so what's under it doesn't move as it comes in. */
+export function TapToHear({ what, shown }: { what: 'note' | 'chord'; shown: boolean }) {
   const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center' }}>Tap a {what} to hear it.</Text>;
+  return (
+    <Text accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center', opacity: shown ? 1 : 0 }}>
+      Tap a {what} to hear it.
+    </Text>
+  );
 }
 
 const BAR_H = 24;
 const DOT = 8;
 
-/** The latest answers, oldest first: a bar for each one right, a dot for each one wrong, and a faint dot for each still to come. */
-function LastAnswers({ rights }: { rights: readonly boolean[] }) {
+/** Milliseconds a new mark takes to grow, and a finished step's to turn to its color, each starting a little after the one before. */
+const MARK_TIME = 320;
+const MARK_EACH = 35;
+/** How much taller a mark stretches as it turns to its color. */
+const STRETCH = 0.35;
+
+/** One answer's mark. A new right one (`fresh`) grows from a dot, a little past its size and back; `colored` turns it to one of the seven colors. */
+function Mark({ index, right, fresh, colored }: { index: number; right: boolean | undefined; fresh: boolean; colored: boolean }) {
   const c = useColors();
+  const grown = useSharedValue(right ? 1 : 0);
+  const color = useSharedValue(0);
+  useEffect(() => {
+    if (fresh) grown.value = 0;
+    grown.value = !right ? 0 : fresh ? withTiming(1, { duration: MARK_TIME, easing: Easing.out(Easing.back(2)) }) : 1;
+  }, [right, fresh]);
+  useEffect(() => {
+    color.value = colored && right ? withDelay(index * MARK_EACH, withTiming(1, { duration: MARK_TIME, easing: Easing.linear })) : 0;
+  }, [colored, right]);
+  const plain = right === undefined ? c.border : c.ink;
+  const style = useAnimatedStyle(
+    () => ({
+      height: DOT + (BAR_H - DOT) * grown.value,
+      backgroundColor: interpolateColor(color.value * 3, [0, 1], [plain, numberColors.block[index % 7]]),
+      transform: [{ scaleY: 1 + Math.sin(Math.PI * color.value) * STRETCH }],
+    }),
+    [plain, index],
+  );
+  return <Animated.View style={[{ width: DOT, borderRadius: radius.pill }, style]} />;
+}
+
+/** The latest answers, oldest first: a bar for each one right, a dot for each one wrong, and a faint dot for each still to come. */
+function LastAnswers({ rights, fresh, colored }: { rights: readonly boolean[]; fresh: boolean; colored: boolean }) {
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ height: BAR_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       {Array.from({ length: RECENT }, (_, i) => (
-        <View key={i} style={{ width: DOT, height: rights[i] ? BAR_H : DOT, borderRadius: radius.pill, backgroundColor: i < rights.length ? c.ink : c.border }} />
+        <Mark key={i} index={i} right={rights[i]} fresh={fresh && i === rights.length - 1} colored={colored} />
       ))}
     </View>
   );
 }
 
-/** Which step this is and how the latest answers went; opens the list of steps. */
-export function StepCard({ mode, progress, step, onPress }: { mode: EarMode; progress: EarProgress; step: number; onPress: () => void }) {
+/**
+ * Which step this is and how the latest answers went; opens the list of steps. A step just `finished` stays up with all
+ * its answers until the next one starts, though its count has already started over.
+ */
+export function StepCard({ mode, progress, finished, fresh, colored, onPress }: { mode: EarMode; progress: EarProgress; finished: Finished | null; /** The latest answer was just given, and right: its mark grows. */ fresh: boolean; /** The finished step is being celebrated: its marks turn to the seven colors. */ colored: boolean; onPress: () => void }) {
   const c = useColors();
   const steps = stepsOf(mode);
-  const rights = recentRights(progress, mode, step);
+  const step = finished?.step ?? progress.steps[mode].step;
+  const rights = finished?.rights ?? recentRights(progress, mode, step);
   const right = rights.filter(Boolean).length;
   const last = step === steps.length - 1;
   return (
@@ -241,7 +281,7 @@ export function StepCard({ mode, progress, step, onPress }: { mode: EarMode; pro
         <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold }}>Steps</Text>
       </View>
       <Text style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.semibold }}>{steps[step].title}</Text>
-      <LastAnswers rights={rights} />
+      <LastAnswers rights={rights} fresh={fresh} colored={colored} />
       {rights.length > 0 ? (
         <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {rights.length < RECENT ? `${right} of ${rights.length} right so far` : `${right} of your last ${rights.length} right`}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHORD_STEPS, HOME_EACH, NOTE_STEPS, songChoices } from '../../src/core/ear';
-import { ballAt, bassOf, isFlat, numberOf, stairAt, stairsFor, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
+import { ballAt, bassOf, isFlat, numberOf, numberOfStep, stairAt, stairsFor, STEP_BARS_HEIGHT, stepBars, STEPS_SHOWN, stepsShown, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
 
 const WIDTH = 326;
 /** The width the card leaves on the narrowest phone. */
@@ -77,6 +77,41 @@ describe('inversions', () => {
       expect(step(s, label).y + step(s, label).height, label).toBeLessThan(step(s, chord).y);
     }
     expect(step(s, '1/5').y).toBeLessThan(step(s, '1/3').y);
+  });
+});
+
+describe('stepBars', () => {
+  it('takes no more room than the key, a little taller each step, with room over the last for the ball', () => {
+    for (const [mode, steps] of [['notes', NOTE_STEPS], ['chords', CHORD_STEPS]] as const) {
+      for (const x of steps) expect(STEP_BARS_HEIGHT).toBeLessThan(stairsFor(mode, x.scale, x.choices, NARROW, false).height);
+      const count = stepsShown(steps.length, 0).length;
+      const s = stepBars(count, NARROW);
+      expect(s).toHaveLength(count);
+      // Wide enough for the check on a finished one.
+      expect(s[0].width).toBeGreaterThan(14);
+      expect(s[s.length - 1].x + s[s.length - 1].width).toBeCloseTo(NARROW);
+      expect(s.every((x) => Math.abs(x.y + x.height - STEP_BARS_HEIGHT) < 0.01)).toBe(true);
+      for (let i = 1; i < s.length; i++) expect(s[i].height).toBeGreaterThan(s[i - 1].height);
+      expect(s[s.length - 1].y).toBeGreaterThanOrEqual(16);
+    }
+  });
+
+  it('shows the steps around the one just finished, always with the next one', () => {
+    expect(stepsShown(21, 0)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(stepsShown(21, 10)).toEqual([7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(stepsShown(21, 20)).toEqual([13, 14, 15, 16, 17, 18, 19, 20]);
+    expect(stepsShown(3, 1)).toEqual([0, 1, 2]);
+    for (let count = 1; count <= 30; count++)
+      for (let done = 0; done < count; done++) {
+        const shown = stepsShown(count, done);
+        expect(shown).toHaveLength(Math.min(STEPS_SHOWN, count));
+        expect(shown).toContain(done);
+        expect(shown).toContain(Math.min(count - 1, done + 1));
+      }
+  });
+
+  it('colors an eighth step as 1 again', () => {
+    expect([0, 6, 7].map(numberOfStep)).toEqual(['1', '7', '1']);
   });
 });
 
