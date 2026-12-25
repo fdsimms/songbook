@@ -124,7 +124,8 @@ export function SongDrill() {
           title={checked ? `${rights} of ${q.answer.length} right` : 'A line from one of your songs'}
           under={checked ? undefined : `${q.answer.length} chords`}
         />
-        <Slots slots={slotsOf(q.answer, picked, checked)} onHear={checked ? (i) => play('other', placeSound(q, i)) : undefined} lit={checked ? lit?.place : null} />
+        {/* No room kept for the right answers: the staircase under them gives way to the song as they come in. */}
+        <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom={false} onHear={checked ? (i, label) => play('other', placeSound(q, i, label)) : undefined} lit={lit} />
         {checked ? (
           <>
             <TapToHear what="chord" />
@@ -140,12 +141,13 @@ export function SongDrill() {
             {mixUp ? <Body soft style={{ fontSize: size.small }}>{mixUp}</Body> : null}
           </>
         ) : (
-          <Stairs mode="chords" scale={phrase.scale} choices={choices} onPick={pick} ready={heard} />
+          <Stairs mode="chords" scale={phrase.scale} choices={choices} snug={false} onPick={pick} ready={heard} />
         )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
           {checked ? (
             <>
-              <Button title="Hear it again" small onPress={() => play('other', answerSound(q))} />
+              <Button title="Hear it again" small onPress={() => play('other', answerSound(q, false))} />
+              {wrongAt >= 0 ? <Button title="Hear the key, then the chords" small onPress={() => play('other', answerSound(q, true))} /> : null}
               {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
             </>
           ) : (

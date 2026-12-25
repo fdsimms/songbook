@@ -16,7 +16,7 @@ export type StairMark = 'right' | 'wrong';
 export interface Answered {
   marks: Record<string, StairMark>;
   onHear: (step: Stair) => void;
-  lit: Part['step'] | null;
+  lit: Part | null;
 }
 
 /**
@@ -25,9 +25,9 @@ export interface Answered {
  * with a check, and one picked wrong is outlined and crossed out. A tap is for the nearest step, since the bars are narrow:
  * it's the answer while the question is open, and plays that step afterward.
  */
-export function Stairs({ mode, scale, choices, onPick, ready, answered, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; onPick: (label: string) => void; ready: boolean; answered?: Answered; /** The ball that walks home (`HomeBall`), which needs the staircase's width. */ children?: (width: number) => React.ReactNode }) {
+export function Stairs({ mode, scale, choices, snug, onPick, ready, answered, children }: { mode: EarMode; scale: Scale; choices: readonly string[]; /** No empty space over the highest step (`stairsFor`). */ snug: boolean; onPick: (label: string) => void; ready: boolean; answered?: Answered; /** The ball that walks home (`HomeBall`), which needs the staircase's width. */ children?: (width: number) => React.ReactNode }) {
   const [width, setWidth] = useState(0);
-  const stairs = useMemo(() => stairsFor(mode, scale, choices, width), [mode, scale, choices, width]);
+  const stairs = useMemo(() => stairsFor(mode, scale, choices, width, snug), [mode, scale, choices, width, snug]);
   const live = ready && !answered;
   const press = (step: Stair) => {
     // Playing a step doesn't tap back, as no button that only plays something does.
@@ -55,7 +55,7 @@ export function Stairs({ mode, scale, choices, onPick, ready, answered, children
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             />
             {stairs.steps.map((s, i) => (
-              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!answered} mark={answered?.marks[s.label]} lit={answered?.lit?.label === s.label && answered.lit.semitones === s.semitones} onPress={press} />
+              <Step key={`${s.label}-${i}`} step={s} live={live} checked={!!answered} mark={answered?.marks[s.label]} lit={answered?.lit?.step.label === s.label && answered.lit.step.semitones === s.semitones} onPress={press} />
             ))}
             {children?.(width)}
           </>
@@ -124,7 +124,7 @@ const BALL = 14;
 export function HomeBall({ scale, choices, label, width, walk }: { scale: Scale; choices: readonly string[]; label: string; width: number; /** Which time the walk home is sounding; null while it isn't. */ walk: number | null }) {
   const c = useColors();
   const still = useReducedMotion();
-  const way = useMemo(() => wayHome(stairsFor('notes', scale, choices, width), label, scale), [scale, choices, label, width]);
+  const way = useMemo(() => wayHome(stairsFor('notes', scale, choices, width, false), label, scale), [scale, choices, label, width]);
   const at = useSharedValue(0);
   useEffect(() => {
     if (walk === null) return;
