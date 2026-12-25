@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caretPlace, musicFor, sungLines } from '../../src/core/caretPlace';
+import { caretPlace, musicFor, partName, sungLines } from '../../src/core/caretPlace';
 import type { Section } from '../../src/core/types';
 
 const lyrics = ['Before any heading', '[Verse 1]', '[G]Leave the light on', '[G] [Em]', 'Home by one', '', '[Verse 2]', '{key: A}', 'Leave the door too', '', '[Chorus]', 'All the roads'].join('\n');
@@ -38,6 +38,14 @@ describe('caretPlace', () => {
     expect(at(0)).toMatchObject({ block: null, nth: 0 });
     expect(caretPlace(lyrics, 9999)).toMatchObject({ index: 11, block: 2 });
     expect(caretPlace('', 0)).toMatchObject({ index: 0, block: null, nth: 0, words: false, above: '' });
+  });
+});
+
+describe('partName', () => {
+  it('is the name without its number, as written', () => {
+    expect(partName('Verse 2')).toBe('Verse');
+    expect(partName('Chorus')).toBe('Chorus');
+    expect(partName('2')).toBe('2');
   });
 });
 

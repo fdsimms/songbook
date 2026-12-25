@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { untypedSlash, commandWord, gutters, insertWord, lineAbove, slashAt, replaceWord, slashSubmitted, usedIn, wordChoices, withNote, withoutSlash } from '../../src/core/slash';
+import { SLASH_COMMANDS, untypedSlash, commandWord, gutters, insertWord, lineAbove, slashAt, replaceWord, slashSubmitted, usedIn, wordChoices, withNote, withoutSlash } from '../../src/core/slash';
 import type { SongSummary } from '../../src/core/types';
 
 const verse = '[Verse]\nI have tumbled down\nEvery hill in town\n';
@@ -9,7 +9,7 @@ describe('slashAt', () => {
     const lyrics = `${verse}/`;
     const s = slashAt(lyrics, lyrics.length)!;
     expect(s.query).toBe('');
-    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used', 'note', 'sounds', 'deal']);
+    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used', 'note', 'shape', 'sounds', 'deal']);
     expect([s.start, s.end]).toEqual([verse.length, verse.length + 1]);
   });
 
@@ -156,7 +156,7 @@ describe('untypedSlash', () => {
   it('offers every command on the caret line, with nothing typed to take out', () => {
     const lyrics = `${verse}`;
     const m = untypedSlash(lyrics, lyrics.length);
-    expect(m.matches).toHaveLength(8);
+    expect(m.matches).toHaveLength(SLASH_COMMANDS.length);
     expect(m.start).toBe(lyrics.length);
     expect(m.arg).toBe('');
     expect(commandWord(lyrics, m)).toBe('town');

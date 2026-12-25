@@ -367,6 +367,10 @@ synth.
   music of the section you're writing, round and round (a second verse goes round the first one's until
   it has its own). Tools, or a `/` on an empty line, opens the writing tools. None of them writes a word
   for you:
+  - **Shape** shows the line to match (line 2 of the first verse, for line 2 of the second) as a block for
+    each syllable, taller where it's stressed, and fills them in as you type. Once a take's words are
+    written down, the blocks are as long as they were sung, and Play goes round that line with a ball
+    on the syllable being sung. Or tap a rhythm of your own to write to.
   - **Sounds** colors the words of each section that share a vowel, and which of those rhyme.
   - **Deal** picks three lines from Scraps that rhyme with the line you just wrote, or are as long. Hold
     on to one and deal again.

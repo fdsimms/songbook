@@ -57,6 +57,11 @@ export function samePart(a: LyricBlock, b: LyricBlock): boolean {
   return withoutNumber(a.name) === withoutNumber(b.name);
 }
 
+/** The part a section's name is of, as written: "Verse" for "Verse 2". */
+export function partName(name: string): string {
+  return name.replace(/\s*\d+\s*$/, '') || name;
+}
+
 /**
  * The section of the timeline to play while the block of lyrics `block` is written: the one that sings it, or else
  * one that sings another section of the same name, since a second verse is written to the first one's music. Null

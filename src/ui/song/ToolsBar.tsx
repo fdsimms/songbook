@@ -9,6 +9,7 @@ import { CloseTool, ToolBar, ToolHeader } from './ToolParts';
 
 /** Each tool's name, its picture and its color, which its own parts are drawn in too. */
 export const TOOL_LOOK: Record<ToolName, { title: string; icon: SFSymbol; fallback: string; color: string }> = {
+  shape: { title: 'Shape', icon: 'square.grid.3x1.below.line.grid.1x2', fallback: '▂', color: trackColors.block[4] },
   sounds: { title: 'Sounds', icon: 'waveform', fallback: '∿', color: trackColors.block[1] },
   deal: { title: 'Deal', icon: 'rectangle.stack', fallback: '▤', color: trackColors.block[0] },
 };

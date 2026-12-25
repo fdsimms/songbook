@@ -15,8 +15,8 @@ import { lastWord, lineSyllables, lyricWords } from './words';
 /** The commands that show something in place of the bar. */
 export type LookUpName = 'rhymes' | 'count' | 'scheme' | 'stress' | 'used' | 'note';
 
-/** The writing tools: Sounds colors the words that sound alike (soundMarks.ts), and Deal offers lines from Scraps (scrapDeal.ts). */
-export const TOOLS = ['sounds', 'deal'] as const;
+/** The writing tools: Shape shows the line to match as blocks (lineShape.ts), Sounds colors the words that sound alike (soundMarks.ts), and Deal offers lines from Scraps (scrapDeal.ts). */
+export const TOOLS = ['shape', 'sounds', 'deal'] as const;
 export type ToolName = (typeof TOOLS)[number];
 
 export type SlashName = LookUpName | ToolName;
@@ -32,6 +32,7 @@ export const SLASH_COMMANDS: readonly { name: SlashName; hint: string }[] = [
   { name: 'stress', hint: 'Stress pattern of the line above' },
   { name: 'used', hint: 'Where a word shows up in your other songs' },
   { name: 'note', hint: "Add a note to this song's Notes, not the lyrics" },
+  { name: 'shape', hint: 'The syllables of the line to match' },
   { name: 'sounds', hint: 'Colors the words that sound alike' },
   { name: 'deal', hint: 'Lines from Scraps that could go here' },
 ];

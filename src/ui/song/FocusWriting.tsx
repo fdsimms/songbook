@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { InputAccessoryView, KeyboardAvoidingView, Modal, Platform, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { writtenLines } from '../../core/focus';
+import { caretPlace } from '../../core/caretPlace';
+import { shapeFor, type LineShape } from '../../core/lineShape';
 import { putCard, type DealCard } from '../../core/scrapDeal';
 import { commandWord, gutters, isTool, lineAbove, replaceWord, slashAt, slashSubmitted, untypedSlash, withNote, withoutSlash, type Slash, type SlashName, type ToolName } from '../../core/slash';
 import { editSong } from '../../core/song';
@@ -17,6 +19,7 @@ import { LyricsTokens } from './SectionTokens';
 import { useTextEditing } from '../../state/textEditing';
 import { HeaderButton } from '../ScreenHeader';
 import { SlashMenu, SlashResult, type SlashRun } from './SlashBar';
+import { ShapeBar, TapPanel } from './ShapeBar';
 import { SoundsBar } from './SoundsBar';
 import { ToolsBar, ToolsButton } from './ToolsBar';
 import { lyricSize, size, space, useColors, weight } from '../theme';
@@ -24,8 +27,10 @@ import { lyricSize, size, space, useColors, weight } from '../theme';
 const FOCUS_BAR_ID = 'focus-edit-bar';
 const FONT = lyricSize + 2;
 
-/** The tools that are only tapped, which take the keyboard's place (`ToolPanel`); the others sit over it. */
-const PANELS: readonly ToolName[] = ['deal'];
+/** What's in place of the bar: a tool, the list of them, or where Shape's rhythm is tapped. */
+type OpenTool = ToolName | 'menu' | 'tap';
+/** The ones that are only tapped, which take the keyboard's place (`ToolPanel`); the others sit over it. */
+const PANELS: readonly OpenTool[] = ['deal', 'tap'];
 
 /**
  * Focus writing: the lyrics on a bare page, full screen, with the chord and section bar over the keyboard and the line
@@ -92,9 +97,10 @@ export function FocusWriting({
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [scrollY, setScrollY] = useState(0);
   const [ran, setRan] = useState<SlashRun | null>(null);
-  // The tool that's open, or the list of them, in place of the bar.
-  const [tool, setTool] = useState<ToolName | 'menu' | null>(null);
-  const panel = tool !== null && tool !== 'menu' && PANELS.includes(tool) ? tool : null;
+  const [tool, setTool] = useState<OpenTool | null>(null);
+  const panel = tool !== null && PANELS.includes(tool) ? tool : null;
+  // The rhythm tapped in Shape, which every line is matched to until it's let go.
+  const [tapped, setTapped] = useState<LineShape | null>(null);
   // The rhyme last put in the lyrics, so the next one replaces it.
   const [inserted, setInserted] = useState('');
   const slash = slashAt(lyrics, cursor);
@@ -107,16 +113,21 @@ export function FocusWriting({
   const margin = gutters(lyrics, song.rhymeOverrides ?? [], { count: ran?.name === 'count', scheme: ran?.name === 'scheme' });
   const showMargin = ran?.name === 'count' || ran?.name === 'scheme';
 
-  const openTool = (name: ToolName) => {
+  const openTool = (name: Exclude<OpenTool, 'menu'>) => {
     setRan(null);
     setTool(name);
     if (name === 'sounds') void updateSettings({ focusSounds: true });
     // The panel goes where the keyboard was. A Mac has no keyboard to put away, so the caret stays there to type on.
-    if (PANELS.includes(name) && barOnKeyboard) input.current?.blur();
+    if (!PANELS.includes(name)) input.current?.focus();
+    else if (barOnKeyboard) input.current?.blur();
   };
   const closeTool = () => {
     setTool(null);
     setSoundPicked(null);
+    input.current?.focus();
+  };
+  const backToShape = () => {
+    setTool('shape');
     input.current?.focus();
   };
   const putDealt = (card: DealCard) => {
@@ -174,6 +185,8 @@ export function FocusWriting({
     result ??
     (tool === 'menu' ? (
       <ToolsBar on={sounds ? ['sounds'] : []} onPick={(name) => runSlash(untypedSlash(lyrics, cursor), name)} onClose={closeTool} />
+    ) : tool === 'shape' ? (
+      <ShapeBar song={song} found={shapeFor(song, cursor)} raw={caretPlace(lyrics, cursor).raw} tapped={tapped} transport={transport} onTap={() => openTool('tap')} onUntap={() => setTapped(null)} onClose={closeTool} />
     ) : tool === 'sounds' ? (
       <SoundsBar families={families} only={onlySound} onOnly={setSoundPicked} onOff={closeSounds} onClose={closeTool} />
     ) : (
@@ -201,7 +214,8 @@ export function FocusWriting({
               {...editing.input}
               onFocus={() => {
                 editing.input.onFocus();
-                if (panel && barOnKeyboard) setTool(null);
+                // Touching the lyrics brings the keyboard back over a panel, so the panel gives way to it.
+                if (panel && barOnKeyboard) setTool(panel === 'tap' ? 'shape' : null);
               }}
               // The web preview's text box reports no offset with its scrolling, only itself.
               onScroll={(e) => setScrollY(e.nativeEvent.contentOffset?.y ?? (e.currentTarget as unknown as { scrollTop: number }).scrollTop)}
@@ -246,6 +260,15 @@ export function FocusWriting({
           </View>
         )}
         {panel === 'deal' ? <DealPanel song={song} cursor={cursor} onPut={putDealt} onClose={closeTool} /> : null}
+        {panel === 'tap' ? (
+          <TapPanel
+            onDone={(shape) => {
+              setTapped(shape);
+              backToShape();
+            }}
+            onClose={backToShape}
+          />
+        ) : null}
         {barOnKeyboard ? <InputAccessoryView nativeID={FOCUS_BAR_ID}>{bar}</InputAccessoryView> : panel ? null : bar}
       </KeyboardAvoidingView>
     </Modal>

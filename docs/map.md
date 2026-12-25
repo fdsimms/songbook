@@ -158,6 +158,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the word a selection covers while writing, and how it is said (wordLookup.ts)
 - slash commands in Focus writing: which line is one, the word it works on, the margin's counts and letters, /used, /note's text added to Notes, and the names of the writing tools (slash.ts)
 - where the caret is while writing: its section, which of its lines, the line above, and the part of the timeline to loop under it (caretPlace.ts)
+- Shape: the syllables of the line to match as blocks, as they were sung or tapped, how the line being written fills them, the bars to loop and the ball over them (lineShape.ts)
 - Sounds: which words of a section share a vowel or rhyme, and the color each sound gets (soundMarks.ts)
 - Deal: which lines from Scraps fit after the one being written, and dealing three of them (scrapDeal.ts)
 - which shortcut a key goes to (keys.ts)
@@ -293,7 +294,7 @@ Pure TypeScript, tested.
   - RhymePanel
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - WriteButton (Write, floating over the lyrics, which opens FocusWriting) and LoopButton (plays the section being written, at the top of it)
-  - ToolsBar (Tools in FocusWriting: a tile for each writing tool, and the look-ups) with ToolParts (what every tool is built from), SoundsBar and DealPanel
+  - ToolsBar (Tools in FocusWriting: a tile for each writing tool, and the look-ups) with ToolParts (what every tool is built from), ShapeBar (Shape, its ball and the pad a rhythm is tapped on), SoundsBar and DealPanel
   - ScrapsPanel (the Scraps beside the lyrics)
   - ScrapPlay (an open scrap's How it's played: tuning, capo, key, tempo, a note and its chords) with ScrapChordSheet (writing a chord by typing its frets or tapping a fretboard)
   - ChordSheet

@@ -22,7 +22,7 @@ const LONGEST_GUESS = 0.3;
  * something records carried on by the clock from the last position it gave. `position` while nothing runs, or while a
  * finger holds the playhead.
  */
-function useSmoothPosition(transport: Transport, held: number | null): number {
+export function useSmoothPosition(transport: Transport, held: number | null): number {
   const { position, mode, playheadNow } = transport;
   const moving = held === null && mode !== 'stopped';
   const [now, setNow] = useState<number | null>(null);
