@@ -21,8 +21,8 @@ const all: [string, 'notes' | 'chords', 'major' | 'minor', readonly string[]][] 
 
 describe('stairsFor', () => {
   it.each(all)('has one place for every answer, inside the staircase and clear of the others: %s', (_name, mode, scale, choices) => {
-    for (const width of [WIDTH, NARROW, 496]) {
-      const s = stairsFor(mode, scale, choices, width);
+    for (const [width, snug] of [[WIDTH, false], [NARROW, false], [496, false], [WIDTH, true]] as const) {
+      const s = stairsFor(mode, scale, choices, width, snug);
       expect([...new Set(s.steps.filter((x) => x.asked).map((x) => x.label))].sort()).toEqual([...choices].sort());
       for (const x of s.steps) {
         expect(x.x, x.label).toBeGreaterThanOrEqual(0);
@@ -34,7 +34,7 @@ describe('stairsFor', () => {
   });
 
   it('stands taller the higher the note, with 1 at both ends', () => {
-    const s = stairsFor('notes', 'major', ['1', '3', '5'], WIDTH);
+    const s = stairsFor('notes', 'major', ['1', '3', '5'], WIDTH, false);
     expect(bars(s).map((x) => x.label)).toEqual(['1', '2', '3', '4', '5', '6', '7', '1']);
     expect(bars(s).map((x) => x.height)).toEqual([...bars(s).map((x) => x.height)].sort((a, b) => a - b));
     expect(bars(s).every((x) => x.y + x.height === s.height)).toBe(true);
@@ -44,7 +44,7 @@ describe('stairsFor', () => {
   });
 
   it('floats a flat between its neighbors and a second chord over its own number', () => {
-    const s = stairsFor('chords', 'major', ['1', '2m', '3m', '4', '5', '6m', 'b3', '4m', 'b6', 'b7'], WIDTH);
+    const s = stairsFor('chords', 'major', ['1', '2m', '3m', '4', '5', '6m', 'b3', '4m', 'b6', 'b7'], WIDTH, false);
     expect(tiles(s).map((x) => x.label)).toEqual(['b3', '4m', 'b6', 'b7']);
     const middle = (x: Stair) => x.x + x.width / 2;
     expect(middle(step(s, '4m'))).toBeCloseTo(middle(step(s, '4')));
@@ -52,13 +52,23 @@ describe('stairsFor', () => {
     expect(step(s, '4m').y + step(s, '4m').height).toBeLessThan(step(s, '4').y);
   });
 
+  it('drops only the empty space over its highest step when snug', () => {
+    const chords = stairsFor('chords', 'major', ['1', '2m', '3m', '4', '5', '6m'], WIDTH, true);
+    expect(Math.min(...chords.steps.map((x) => x.y))).toBe(0);
+    for (const [, mode, scale, choices] of all) {
+      const [snug, roomy] = [true, false].map((x) => stairsFor(mode, scale, choices, WIDTH, x));
+      expect(snug.height).toBeLessThanOrEqual(roomy.height);
+      expect(snug.steps.map((x) => x.height)).toEqual(roomy.steps.map((x) => x.height));
+    }
+  });
+
   it('is as tall before its width is known', () => {
-    for (const [, mode, scale, choices] of all) expect(stairsFor(mode, scale, choices, 0).height).toBe(stairsFor(mode, scale, choices, WIDTH).height);
+    for (const [, mode, scale, choices] of all) expect(stairsFor(mode, scale, choices, 0, false).height).toBe(stairsFor(mode, scale, choices, WIDTH, false).height);
   });
 });
 
 describe('stairAt', () => {
-  const s = stairsFor('notes', 'major', ['1', '3', '5'], WIDTH);
+  const s = stairsFor('notes', 'major', ['1', '3', '5'], WIDTH, false);
   const at = (label: string, dx = 0) => [step(s, label).x + step(s, label).width / 2 + dx, s.height - 20] as const;
 
   it('gives the step under the finger', () => {
@@ -68,7 +78,7 @@ describe('stairAt', () => {
 
   it('gives the nearer step in a gap and just over a bar', () => {
     const three = step(s, '3');
-    expect(stairAt(stairsFor('notes', 'major', ['2', '3'], WIDTH), three.x - 2, s.height - 20)).toBe('3');
+    expect(stairAt(stairsFor('notes', 'major', ['2', '3'], WIDTH, false), three.x - 2, s.height - 20)).toBe('3');
     expect(stairAt(s, three.x + 10, three.y - 15)).toBe('3');
   });
 
@@ -79,7 +89,7 @@ describe('stairAt', () => {
 });
 
 describe('the way home', () => {
-  const s = stairsFor('notes', 'major', NOTE_STEPS[6].choices, WIDTH);
+  const s = stairsFor('notes', 'major', NOTE_STEPS[6].choices, WIDTH, false);
 
   it('lands on each step a note passes, down to the low 1 or up to the high one', () => {
     const down = wayHome(s, '4', 'major');

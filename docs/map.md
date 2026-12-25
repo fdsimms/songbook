@@ -410,6 +410,7 @@ Pure TypeScript, tested.
   - SendDrag (holding a track's name in the mixer to drag it onto the song reverb or song echo, and the hint above the strips)
   - LaneToggle (mute and solo as M and S, and record as a red dot)
   - TrackHeader (a track beside the timeline: its tile, name, buttons, pan and fader, or on a phone held upright only its tile) and TrackDock (that phone's picked track, its controls above the transport)
+  - ColumnDrag (the column of those beside the timeline, dragged sideways to show more or less of them, and the grip on each row)
   - trackColor.ts (a track's color, on every screen that shows one), TrackTile (its picture on that color) and TrackAccent (its settings in that color)
   - TrackFader (a track's volume as an upright and a lying fader) and Knob (left and right, and the sends), both dragged by useFaderTouch.ts
   - MadeClip (a Drums or Keys clip's beats or notes) and LaneLine (a track's line over its clips)

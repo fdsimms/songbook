@@ -50,7 +50,9 @@ synth.
   volume (drag the fader along the bottom of the track's header, double tap for 0 dB) and left/right (the yellow knob beside its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip until it lifts, then drag it along its track, to another one, or onto New track for one of its own; a dashed outline shows where it lands, and it takes that track's volume and effects), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on). A volume or effect line moves and copies with the clip it's over (Lines move with clips in the Snap menu turns that off). Snap snaps trims, drawn cuts, the loop range, the playhead and comp picks to bars, beats, eighths, sixteenths or eighth-note triplets, picked beside the Snap button and kept on this device; a clip moved with it on goes by whole steps, so one that starts just before the beat still does. Split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. A clip moved, duplicated, pasted or trimmed over others on its track plays in place of them: they're trimmed or split around it, with a short crossfade at each edge, and one Undo puts them back. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume. On a phone held upright each track is only its picture: tap one for
-  its volume, mute, solo and record above the transport, and Sound for the rest.
+  its volume, mute, solo and record above the transport, and Sound for the rest. Drag the column of tracks sideways, from anywhere
+  on it but a fader or knob, to show more or less of it: each track's name with mute, solo and record, or all its controls (on a
+  phone held upright the pictures alone too). The size is kept on this device.
 - **Words over the tracks**: a row along the top of the timeline shows each lyric line, with its chords, where the take on
   the timeline sings it (from the words Tinpan heard in it), and a ball that bounces along them while the song plays. A line
   Tinpan hasn't heard is in gray, since where it goes is a guess, and has no ball. The quotation marks beside Section
@@ -442,7 +444,7 @@ synth.
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. You answer on a staircase of the key, where each step has its own
   color, and a ball hops back to 1 as the note walks home. You move on after 18 of the last 20 right, and can
-  hear the right answer against yours. Your songs plays a line from one of your own
+  hear the right answer against yours, or after the key again when you got it wrong. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
