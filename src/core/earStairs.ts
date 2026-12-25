@@ -52,8 +52,12 @@ function semitonesOf(label: string): number {
 
 const barTop = (semitones: number, height: number) => height - FIRST - semitones * HALF_STEP;
 
-/** The staircase for `choices`, `width` points across. Its height doesn't depend on the width, so nothing moves when that's measured. */
-export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[], width: number): Stairs {
+/**
+ * The staircase for `choices`, `width` points across. Its height doesn't depend on the width, so nothing moves when that's
+ * measured. `snug` leaves out the empty space over the highest step, for a run of chords, whose own row over the stairs
+ * keeps room for the ones missed (`Slots`, src/ui/ear/parts.tsx). Notes keep it: the ball hops there.
+ */
+export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[], width: number, snug: boolean): Stairs {
   const bars = COLUMNS[mode][scale].map((label) => ({ label, semitones: semitonesOf(label), asked: choices.includes(label) }));
   // Notes have the 1 at the top too, where a tune going up comes home. Either one answers "1".
   if (mode === 'notes') bars.push({ label: '1', semitones: 12, asked: choices.includes('1') });
@@ -80,7 +84,7 @@ export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[
     tiles.push({ label, semitones, at, bottom });
   }
   const tallest = Math.max(FIRST + bars[bars.length - 1].semitones * HALF_STEP, ...tiles.map((t) => t.bottom + TILE.height));
-  const height = Math.max(LEAST, tallest + (mode === 'notes' ? BALL_ROOM : 0));
+  const height = Math.max(snug ? 0 : LEAST, tallest + (mode === 'notes' ? BALL_ROOM : 0));
   return {
     height,
     steps: [
