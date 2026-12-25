@@ -1,5 +1,6 @@
 import type { SFSymbol } from 'expo-symbols';
-import { useNavigation, usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
 import React from 'react';
 import { Modal, Pressable, Text, View, type TextStyle } from 'react-native';
 import type { Song } from '../core/types';
@@ -103,15 +104,16 @@ function useBackShown(): boolean {
   const pathname = usePathname();
   const canGoBack = router.canGoBack();
   const sidebar = useSidebarShown();
-  const state = useNavigation().getState();
+  // Not `navigation.getState()`: read while drawing it can be out of date, so a tab opened straight to its address kept a back button.
+  const state = useNavigationState((s) => s);
   // A tab (src/app/(tabs)): the tab bar, or the sidebar, is the way to the others.
-  if (state?.type === 'tab') return false;
+  if (state.type === 'tab') return false;
   // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
   // no screen but the list itself is ever one there's no way out of.
   if (!canGoBack && pathname === '/') return false;
   // A section beside the sidebar, with only the tabs under it: the sidebar is the way back. Opened over a
   // song (Activity from a job's bar), Back still returns to the song.
-  const below = state && state.index > 0 ? state.routes[state.index - 1] : null;
+  const below = state.index > 0 ? state.routes[state.index - 1] : null;
   return !(sidebar && (!below || below.name === '(tabs)'));
 }
 
@@ -142,7 +144,7 @@ export function BigTitle({ children, fit }: { children: string; /** One line, sh
  * The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. A
  * section's own screen (a tab, or one beside the sidebar) has its large title; `small` is for a page opened from
  * another (Settings' pages), whose title sits in the button row, as iOS draws a page pushed onto another. With no
- * back button and no buttons of its own, search sits beside the large title rather than on a row of its own.
+ * back button, the buttons sit beside the large title: on a row of their own they'd leave its left side empty.
  */
 export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; small?: boolean; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
@@ -168,14 +170,15 @@ export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { 
       </View>
     );
   }
-  if (title && !back && !actions) {
+  if (title && !back) {
     return (
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, maxWidth, width: '100%', alignSelf: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
           <View style={{ flex: 1 }}>
             <BigTitle>{title}</BigTitle>
           </View>
           {search}
+          {actions}
         </View>
       </View>
     );
