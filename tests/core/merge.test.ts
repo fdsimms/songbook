@@ -8,7 +8,7 @@ import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addSection } from '../../src/core/loop';
 import { saveMixVersion, updateMixVersion } from '../../src/core/mixVersions';
-import { wholeMixOf } from '../../src/core/wholeMix';
+import { DEFAULT_WHOLE_MIX, wholeMixOf } from '../../src/core/wholeMix';
 import type { DrumBeat, Drums, Song, Take, TrackPlugin, TrackTune } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 11, 12);
@@ -464,6 +464,59 @@ describe('mergeConflict', () => {
     const b = base();
     const earlier = { ...b, updatedAt: T1.toISOString(), tracks: b.tracks.map((t) => ({ ...t, tab: { notes: [{ id: 'n1', string: 0, fret: 3, start: 0 }] } })) } as unknown as Song;
     expect(mergeConflict(earlier, editSong(b, { title: 'Renamed' }, T2)).tracks[0].tab?.notes.map((n) => n.id)).toEqual(['n1']);
+  });
+
+  it('keeps plugins, pitch correction, effects and lines only the earlier version has', () => {
+    const b = base();
+    const id = b.tracks[0].id;
+    const plugin = (pid: string) => ({ id: pid, name: pid, maker: 'm', type: 'aufx', code: pid, on: true });
+    const line = (v: number) => ({ on: true, points: [{ at: 0, v }] });
+    const own = {
+      plugins: [plugin('phone')], tune: { on: true, notes: { a: { edits: [] } } }, volumeLine: line(-3), panLine: line(1), songReverbSend: 0.4, duck: { by: 'x', amount: 6 },
+      effects: { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, on: true } }, effectLines: { reverb: line(0.5) },
+    };
+    const withTrack = (on: object, at: Date): Song => ({ ...b, tracks: b.tracks.map((t) => (t.id === id ? { ...t, ...on } : t)), updatedAt: at.toISOString() }) as unknown as Song;
+    // Nothing of the kind on the later version: all of it stays.
+    expect(mergeConflict(withTrack(own, T1), withTrack({ name: 'Voice' }, T2)).tracks[0]).toMatchObject({ ...own, name: 'Voice' });
+    // Some on both: each plugin, effect, line and take's notes is kept, and the later version wins where both have one.
+    const mac = {
+      plugins: [plugin('mac')], tune: { on: false, notes: { b: { edits: [] } } }, volumeLine: line(-6),
+      effects: { ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, on: true } }, effectLines: { echo: line(0.2) },
+    };
+    const merged = mergeConflict(withTrack(own, T1), withTrack(mac, T2)).tracks[0];
+    expect(merged.plugins!.map((p) => p.id).sort()).toEqual(['mac', 'phone']);
+    expect(merged.tune).toEqual({ on: false, notes: { a: { edits: [] }, b: { edits: [] } } });
+    expect(merged.volumeLine).toEqual(line(-6));
+    expect([merged.effects!.reverb.on, merged.effects!.eq.on]).toEqual([true, true]);
+    expect(Object.keys(merged.effectLines!).sort()).toEqual(['echo', 'reverb']);
+  });
+
+  it("keeps the song's own reverb and echo, and each part of the whole mix, from the earlier version", () => {
+    const b = base();
+    const reverb = { on: true, size: 0.5 };
+    const glued = { ...DEFAULT_WHOLE_MIX, glue: { on: true, amount: 0.7 }, plugins: [{ id: 'phone' }] };
+    const earlier = { ...b, songReverb: reverb, songEcho: { on: true, beats: 1 }, wholeMix: glued, updatedAt: T1.toISOString() } as unknown as Song;
+    expect(mergeConflict(earlier, editSong(b, { title: 'Renamed' }, T2))).toMatchObject({ title: 'Renamed', songReverb: reverb, songEcho: { on: true, beats: 1 }, wholeMix: glued });
+    const later = { ...b, songReverb: { on: false, size: 0.2 }, wholeMix: { ...DEFAULT_WHOLE_MIX, width: { on: true, amount: 0.9 }, plugins: [{ id: 'mac' }] }, updatedAt: T2.toISOString() } as unknown as Song;
+    const merged = mergeConflict(earlier, later);
+    expect(merged.songReverb).toEqual({ on: false, size: 0.2 });
+    expect(merged.wholeMix).toMatchObject({ glue: { on: true, amount: 0.7 }, width: { on: true, amount: 0.9 } });
+    expect(merged.wholeMix!.plugins!.map((p) => p.id).sort()).toEqual(['mac', 'phone']);
+  });
+
+  it("keeps a take's words and level from the earlier version, and its note from the later", () => {
+    const b = base();
+    const withTake = (on: object, at: Date): Song => ({ ...b, takes: b.takes.map((t) => ({ ...t, ...on })), updatedAt: at.toISOString() });
+    expect(mergeConflict(withTake({ words: [], db: -3, note: 'old' }, T1), withTake({ note: 'new' }, T2)).takes[0]).toMatchObject({ words: [], db: -3, note: 'new' });
+  });
+
+  it('keeps a clip moved to another track on one track, where the later version has it', () => {
+    const b = takeToNewTrack(addTake(base(), take('b'), T0), 'b', T0);
+    const id = b.tracks[0].clips[0].id;
+    const moved = (at: Date) => clipsToTrack(b, [id], b.tracks[1].id, 30, true, () => 'x', at);
+    const where = (s: Song) => s.tracks.filter((t) => t.clips.some((c) => c.id === id)).map((t) => t.id);
+    expect(where(mergeConflict(editSong(b, { title: 'Renamed' }, T1), moved(T2)))).toEqual([b.tracks[1].id]);
+    expect(where(mergeConflict(moved(T1), editSong(b, { title: 'Renamed' }, T2)))).toEqual([b.tracks[0].id]);
   });
 
   it('keeps the earlier lyrics in the notes when both versions changed them', () => {
