@@ -7,7 +7,9 @@ import {
   TO_MOVE_ON,
   answerSound,
   askedSound,
+  asksInversions,
   bassSound,
+  chordNumberLabel,
   chordTones,
   clampStep,
   compareSound,
@@ -21,6 +23,7 @@ import {
   keyName,
   keyScale,
   keySound,
+  listedTitle,
   makeQuestion,
   mergeProgress,
   mixUpText,
@@ -40,8 +43,10 @@ import {
   resolutionText,
   serializeProgress,
   setStep,
+  stepsOf,
   stepSound,
   songChoices,
+  stepGroups,
   songPhrases,
   toFrames,
   tonicMidi,
@@ -64,30 +69,57 @@ describe('numbers', () => {
     expect(degreeOffset('b3')).toBe(3);
     expect(degreeOffset('7')).toBe(11);
     expect(degreeOffset('x')).toBeNull();
-    expect(parseChordNumber('6m')).toEqual({ root: 9, quality: 'minor' });
-    expect(parseChordNumber('b7')).toEqual({ root: 10, quality: 'major' });
-    expect(parseChordNumber('7dim')).toEqual({ root: 11, quality: 'dim' });
+    expect(parseChordNumber('6m')).toEqual({ root: 9, quality: 'minor', bass: 9 });
+    expect(parseChordNumber('b7')).toEqual({ root: 10, quality: 'major', bass: 10 });
+    expect(parseChordNumber('7dim')).toEqual({ root: 11, quality: 'dim', bass: 11 });
+    expect(parseChordNumber('1/3')).toEqual({ root: 0, quality: 'major', bass: 4 });
+    expect(parseChordNumber('4m/b6')).toEqual({ root: 5, quality: 'minor', bass: 8 });
     expect(parseChordNumber('Em')).toBeNull();
+    expect(parseChordNumber('1/x')).toBeNull();
   });
 
   it('turns a written chord into its root and kind, leaving out sevenths, sus and the bass', () => {
     const G = 7;
-    expect(earChordNumber('Em7', G)).toBe('6m');
-    expect(earChordNumber('D/F#', G)).toBe('5');
-    expect(earChordNumber('Cmaj7', G)).toBe('4');
-    expect(earChordNumber('Dsus4', G)).toBe('5');
-    expect(earChordNumber('Cma7', G)).toBe('4');
-    expect(earChordNumber('ami7', G)).toBe('2m');
-    expect(earChordNumber('N.C.', G)).toBeNull();
-    expect(earChordNumber('F', G)).toBe('b7');
-    expect(earChordNumber('Bbm', G)).toBe('b3m');
+    expect(earChordNumber('Em7', G, false)).toBe('6m');
+    expect(earChordNumber('D/F#', G, false)).toBe('5');
+    expect(earChordNumber('Cmaj7', G, false)).toBe('4');
+    expect(earChordNumber('Dsus4', G, false)).toBe('5');
+    expect(earChordNumber('Cma7', G, false)).toBe('4');
+    expect(earChordNumber('ami7', G, false)).toBe('2m');
+    expect(earChordNumber('N.C.', G, false)).toBeNull();
+    expect(earChordNumber('F', G, false)).toBe('b7');
+    expect(earChordNumber('Bbm', G, false)).toBe('b3m');
     // The real flat sign, and a key written out, read like the plain ones.
-    expect(earChordNumber('B♭m', G)).toBe('b3m');
+    expect(earChordNumber('B♭m', G, false)).toBe('b3m');
     expect(keyScale('A minor')).toBe('minor');
     expect(keyScale('G major')).toBe('major');
-    expect(earChordNumber('F#dim', G)).toBe('7dim');
-    expect(earChordNumber('F#m7b5', G)).toBe('7dim');
-    expect(earChordNumber('Verse', G)).toBeNull();
+    expect(earChordNumber('F#dim', G, false)).toBe('7dim');
+    expect(earChordNumber('F#m7b5', G, false)).toBe('7dim');
+    expect(earChordNumber('Verse', G, false)).toBeNull();
+  });
+
+  it('keeps a bass note only when inversions count and it is in the chord', () => {
+    const G = 7;
+    expect(earChordNumber('D/F#', G, true)).toBe('5/7');
+    expect(earChordNumber('G/B', G, true)).toBe('1/3');
+    expect(earChordNumber('C/G', G, true)).toBe('4/1');
+    expect(earChordNumber('Am7/C', G, true)).toBe('2m/4');
+    expect(earChordNumber('F#dim/A', G, true)).toBe('7dim/2');
+    expect(earChordNumber('D/D', G, true)).toBe('5');
+    // On a note that isn't in it, as a chord moving over a held bass is.
+    expect(earChordNumber('C/D', G, true)).toBe('4');
+    expect(earChordNumber('Em/D', G, true)).toBe('6m');
+    // What it gives is a number the drill can play.
+    expect(parseChordNumber(earChordNumber('F#dim/A', G, true)!)).toEqual({ root: 11, quality: 'dim', bass: 2 });
+  });
+
+  it('reads a 7th and a sus chord, and never a plain "57"', () => {
+    expect(parseChordNumber('5⁷')).toEqual({ root: 7, quality: 'seven', bass: 7 });
+    expect(parseChordNumber('4maj7')).toEqual({ root: 5, quality: 'maj7', bass: 5 });
+    expect(parseChordNumber('2m7')).toEqual({ root: 2, quality: 'm7', bass: 2 });
+    expect(parseChordNumber('1sus2')).toEqual({ root: 0, quality: 'sus2', bass: 0 });
+    expect(parseChordNumber('57')).toBeNull();
+    for (const s of CHORD_STEPS) for (const c of s.choices) expect(chordNumberLabel(parseChordNumber(c)!)).toBe(c);
   });
 
   it('knows a minor key and names keys as people say them', () => {
@@ -101,10 +133,38 @@ describe('numbers', () => {
   });
 });
 
+const noteStep = (id: string) => NOTE_STEPS.findIndex((s) => s.id === id);
+const chordStep = (id: string) => CHORD_STEPS.findIndex((s) => s.id === id);
+
 describe('steps', () => {
   it('only asks about answers each step offers, and every answer is one it can read', () => {
     for (const s of NOTE_STEPS) for (const c of s.choices) expect(degreeOffset(c)).not.toBeNull();
     for (const s of CHORD_STEPS) for (const c of s.choices) expect(parseChordNumber(c)).not.toBeNull();
+  });
+
+  it('never adds more than one new thing at a time once the first few are known', () => {
+    for (const mode of ['notes', 'chords'] as const) {
+      const known: Record<string, Set<string>> = {};
+      for (const s of stepsOf(mode)) {
+        const before = known[s.scale];
+        // The first step in a kind of key starts from a few: 1, 3 and 5, or the 1 chord's own three. A minor key's 1, 2, 4 and 5 are the major key's.
+        const added = s.choices.filter((c) => !(before ?? new Set(mode === 'notes' ? known.major : [])).has(c));
+        if (s.adds) expect(added, s.title).toEqual([s.adds]);
+        else expect(added.length, s.title).toBe(before ? 0 : 3);
+        known[s.scale] = new Set([...(before ?? []), ...s.choices]);
+      }
+    }
+  });
+
+  it('names each step once, in the order an older version knows them', () => {
+    for (const mode of ['notes', 'chords'] as const) {
+      const steps = stepsOf(mode);
+      expect(new Set(steps.map((s) => s.id)).size).toBe(steps.length);
+      expect(new Set(steps.map((s) => s.title)).size).toBe(steps.length);
+      const was = steps.map((s) => s.was);
+      expect(was).toEqual([...was].sort((a, b) => a - b));
+      expect([...new Set(was)]).toEqual(Array.from({ length: mode === 'notes' ? 8 : 7 }, (_, i) => i));
+    }
   });
 
   it('keeps a step within the list', () => {
@@ -131,7 +191,7 @@ describe('questions', () => {
   it('puts each note on its step above the tonic, in some octave', () => {
     const rand = seeded(9);
     for (let n = 0; n < 50; n++) {
-      const q = makeQuestion('notes', 6, 9, rand, [], []);
+      const q = makeQuestion('notes', noteStep('b2'), 9, rand, [], []);
       const offset = (((q.midis[0] - tonicMidi(9)) % 12) + 12) % 12;
       expect(offset).toBe(degreeOffset(q.answer[0]));
     }
@@ -142,20 +202,70 @@ describe('questions', () => {
     for (let n = 0; n < 50; n++) expect(makeQuestion('chords', 0, 0, rand, ['4'], []).answer[0]).not.toBe('4');
   });
 
-  it('asks every note of a step within a few questions, never leaving one out of a run', () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const rand = seeded(seed);
-      const recent: string[] = [];
-      let previous: string[] = [];
-      const asked = new Set<string>();
-      for (let n = 0; n < 14; n++) {
-        const q = makeQuestion('notes', 2, 0, rand, previous, recent);
-        recent.push(...q.answer);
-        previous = q.answer;
-        asked.add(q.answer[0]);
-      }
-      expect([...asked].sort()).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  /** What a run of questions on one step asks, as the drill does it. */
+  function asks(mode: 'notes' | 'chords', step: number, count: number, seed: number): string[] {
+    const rand = seeded(seed);
+    let recent: string[] = [];
+    let previous: string[] = [];
+    for (let n = 0; n < count; n++) {
+      const q = makeQuestion(mode, step, 0, rand, previous, recent);
+      previous = q.answer;
+      recent = [...recent, ...q.answer];
     }
+    return recent;
+  }
+  const everyStep = (['notes', 'chords'] as const).flatMap((mode) => stepsOf(mode).map((s, i) => [`${mode}: ${s.title}`, mode, i] as const));
+
+  /** A step's new answer and the chords already known with the same bass. */
+  const newOnes = (mode: 'notes' | 'chords', step: number) => {
+    const { adds, choices } = stepsOf(mode)[step];
+    return adds ? choices.filter((c) => parseChordNumber(c)!.bass === parseChordNumber(adds)!.bass) : [];
+  };
+
+  it.each(everyStep)('asks everything on the step within a run or two of questions, whatever the luck: %s', (_name, mode, step) => {
+    // What's new takes a third of the questions or more, so the rest take longer to come round.
+    const within = newOnes(mode, step).length ? 2 * RECENT : RECENT;
+    for (let seed = 1; seed <= 60; seed++) expect(new Set(asks(mode, step, within, seed)).size).toBe(stepsOf(mode)[step].choices.length);
+  });
+
+  it.each(everyStep)("doesn't go round in the same order: %s", (_name, mode, step) => {
+    const run = asks(mode, step, 300, 3);
+    for (const label of stepsOf(mode)[step].choices) {
+      const after = new Set(run.flatMap((a, i) => (a === label && i + 1 < run.length ? [run[i + 1]] : [])));
+      expect(after.size, label).toBeGreaterThan(1);
+    }
+  });
+
+  it('asks what a step is for often enough that always missing it never moves you on', () => {
+    for (const [name, mode, step] of everyStep) {
+      const run = asks(mode, step, 1000, 8);
+      for (const label of newOnes(mode, step)) {
+        for (let i = 0; i + RECENT <= run.length; i++) {
+          expect(run.slice(i, i + RECENT).filter((a) => a === label).length, `${name}: ${label}`).toBeGreaterThan(RECENT - TO_MOVE_ON);
+        }
+        // But not so often that it's a safe guess.
+        expect(run.filter((a) => a === label).length / run.length, `${name}: ${label}`).toBeLessThan(0.4);
+      }
+    }
+  });
+
+  it("doesn't let the bass alone name an inversion, a 7th or a sus chord: another chord on the step has the same one", () => {
+    const steps = CHORD_STEPS.flatMap((s, i) => (/[/⁷7s]/.test(s.adds ?? '') && s.adds !== 'b7' && s.adds !== '7dim' ? [i] : []));
+    expect(steps).toHaveLength(12);
+    for (const step of steps) expect(newOnes('chords', step).length, CHORD_STEPS[step].title).toBeGreaterThan(1);
+  });
+
+  it('lists every step once, in order, under a heading that says what its title leaves out', () => {
+    for (const mode of ['notes', 'chords'] as const) {
+      const groups = stepGroups(mode);
+      expect(groups.flatMap((g) => g.steps.map((s) => s.index))).toEqual(stepsOf(mode).map((_, i) => i));
+      // One heading for each kind, never the same one twice.
+      expect(new Set(groups.map((g) => g.name)).size).toBe(groups.length);
+      for (const g of groups) expect(new Set(g.steps.map((s) => listedTitle(s.step))).size).toBe(g.steps.length);
+    }
+    expect(stepGroups('chords').map((g) => g.name)).toEqual(['In the key', 'In a row', 'Outside the key', 'Inversions', '7ths', 'Sus chords', 'Minor keys', 'No key given']);
+    const listed = (id: string) => listedTitle(CHORD_STEPS[chordStep(id)]);
+    expect(['b7', 'minor-b7', 'minor-1-4-5', 'two', '1/3', 'find'].map(listed)).toEqual(['Adds b7', 'Adds b7', '1m, 4m and 5', 'Two chords', 'Adds 1/3', 'Find the key yourself']);
   });
 
   it('uses chords like a song’s to set the key only where the step says', () => {
@@ -172,13 +282,28 @@ describe('questions', () => {
 
 describe('sounds', () => {
   it('voices chords smoothly above a lower bass on the root', () => {
-    const c = voiceChord(60, 'major', null);
+    const c = voiceChord(60, 'major', 60, null);
     expect(c.notes.map((m) => m % 12).sort()).toEqual([0, 4, 7]);
     expect(c.bass % 12).toBe(0);
     expect(c.bass).toBeLessThan(c.notes[0]);
-    const f = voiceChord(65, 'major', c.notes);
+    const f = voiceChord(65, 'major', 65, c.notes);
     // F after C: no note jumps more than a few semitones.
     expect(Math.max(...f.notes.map((m, i) => Math.abs(m - c.notes[i])))).toBeLessThanOrEqual(5);
+  });
+
+  it('plays an inversion as the same chord over another of its notes', () => {
+    const asked = (answer: string) => askedSound({ mode: 'chords', step: 0, tonic: 0, scale: 'major', answer: [answer], midis: [], context: -1 }).tones.map((t) => t.midi);
+    const [root, inverted] = [asked('1'), asked('1/3')];
+    expect(inverted.slice(0, 3)).toEqual(root.slice(0, 3));
+    expect(root[3] % 12).toBe(0);
+    expect(inverted[3] % 12).toBe(4);
+    // The bass is the lowest note in every key, or it wouldn't be an inversion.
+    for (const s of CHORD_STEPS)
+      for (const answer of s.choices)
+        for (let tonic = 0; tonic < 12; tonic++) {
+          const tones = askedSound({ mode: 'chords', step: 0, tonic, scale: s.scale, answer: [answer], midis: [], context: -1 }).tones;
+          expect(Math.min(...tones.map((t) => t.midi)), answer).toBe(tones[tones.length - 1].midi);
+        }
   });
 
   it('plays the key, then what is asked', () => {
@@ -195,7 +320,7 @@ describe('sounds', () => {
   it('can play the bass alone', () => {
     const q = phraseQuestion({ songId: 's', title: 'T', section: null, tonic: 7, scale: 'major', numbers: ['1', '4', '5'], lines: [] });
     expect(bassSound(q).tones).toHaveLength(3);
-    expect(chordTones(tonicMidi(7), [{ root: 0, quality: 'major' }], 0, 1).tones).toHaveLength(4);
+    expect(chordTones(tonicMidi(7), [{ root: 0, quality: 'major', bass: 0 }], 0, 1).tones).toHaveLength(4);
   });
 
   it('comes out of the synth as the notes it was written as', () => {
@@ -313,6 +438,23 @@ describe('checking', () => {
     expect(mixUpText('1', '6m')).not.toBeNull();
     expect(mixUpText('1', '2m')).toBeNull();
   });
+
+  it('says to listen to the bass only when the bass is different', () => {
+    expect(mixUpText('1/3', '1')).toBe('1/3 and 1 have the same three notes. Listen to the bass: 1/3 has 3 at the bottom.');
+    expect(mixUpText('1/3', '3m')).toBe('1/3 and 3m both have 3 at the bottom. Listen to the notes over it: 1/3 has 1 where 3m has 7.');
+    expect(mixUpText('5', '1/5')).toBe('5 and 1/5 both have 5 at the bottom. Listen to the notes over it: 5 has 7 and 2 where 1/5 has 1 and 3.');
+    expect(mixUpText('4m', '4')).toBe('4m and 4 both have 4 at the bottom. Listen to the notes over it: 4m has b6 where 4 has 6.');
+    expect(mixUpText('5/7', '4/6')).toBeNull();
+    expect(mixUpText('1sus4', '1sus2')).toBe('1sus4 and 1sus2 both have 1 at the bottom. Listen to the notes over it: 1sus4 has 4 where 1sus2 has 2.');
+    expect(mixUpText('5sus4', '1sus2')).toBe('5sus4 and 1sus2 have the same three notes. Listen to the bass: 5sus4 has 5 at the bottom.');
+  });
+
+  it('says which note a 7th adds, whichever of the two it was', () => {
+    expect(mixUpText('5⁷', '5')).toBe('5⁷ is 5 with a 4 added. Listen for the extra note.');
+    expect(mixUpText('1', '1maj7')).toBe('1maj7 is 1 with a 7 added. Listen for the extra note.');
+    expect(mixUpText('4maj7', '6m')).toBe("4maj7 and 6m share three notes, so they're easy to mix up. Listen to the bass: 4maj7 has 4 at the bottom.");
+    expect(mixUpText('6m', '4maj7')).toBe("6m and 4maj7 share three notes, so they're easy to mix up. Listen to the bass: 6m has 6 at the bottom.");
+  });
 });
 
 describe('songPhrases', () => {
@@ -335,7 +477,7 @@ describe('songPhrases', () => {
   };
 
   it('joins short lines in a section into runs of chords, and leaves out a run already given', () => {
-    const ps = songPhrases(song);
+    const ps = songPhrases(song, false);
     expect(ps.map((p) => p.numbers)).toEqual([
       ['1', '6m', '4', '5'],
       ['4', '1', '2m', '5'],
@@ -345,21 +487,46 @@ describe('songPhrases', () => {
   });
 
   it('has none without a key, and counts a minor key from its own tonic', () => {
-    expect(songPhrases({ ...song, key: '' })).toEqual([]);
-    const minor = songPhrases({ id: 'm', title: 'M', key: 'Em', lyrics: '[Em]One [C]two [D]three [B7]four' });
+    expect(songPhrases({ ...song, key: '' }, false)).toEqual([]);
+    const minor = songPhrases({ id: 'm', title: 'M', key: 'Em', lyrics: '[Em]One [C]two [D]three [B7]four' }, false);
     expect(minor[0].numbers).toEqual(['1m', 'b6', 'b7', '5']);
     expect(minor[0].scale).toBe('minor');
   });
 
   it('keeps a long line to one question', () => {
-    const ps = songPhrases({ id: 'l', title: 'L', key: 'C', lyrics: '[C]a [F]b [G]c [Am]d [Dm]e [Em]f [F]g [G]h [C]i' });
+    const ps = songPhrases({ id: 'l', title: 'L', key: 'C', lyrics: '[C]a [F]b [G]c [Am]d [Dm]e [Em]f [F]g [G]h [C]i' }, false);
     expect(ps).toHaveLength(1);
     expect(ps[0].numbers).toHaveLength(9);
   });
 
   it('offers the key’s chords, the usual ones outside it, and any other the line uses', () => {
-    expect(songChoices({ scale: 'major', numbers: ['1', '2', 'b7'] })).toEqual({ inKey: ['1', '2m', '3m', '4', '5', '6m'], outside: ['2', 'b3', '4m', 'b6', 'b7'] });
-    expect(songChoices({ scale: 'minor', numbers: ['1m'] }).inKey).toContain('b3');
+    expect(songChoices({ scale: 'major', numbers: ['1', '2', 'b7'] }, false)).toEqual({ inKey: ['1', '2m', '3m', '4', '5', '6m'], outside: ['2', 'b3', '4m', 'b6', 'b7'] });
+    expect(songChoices({ scale: 'minor', numbers: ['1m'] }, false).inKey).toContain('b3');
+  });
+
+  it('asks for the inversions a line has when they count, and offers the usual ones either way', () => {
+    const slash = { id: 's', title: 'S', key: 'G', lyrics: '[G]a [D/F#]b [Em]c [C/D]d' };
+    expect(songPhrases(slash, false)[0].numbers).toEqual(['1', '5', '6m', '4']);
+    expect(songPhrases(slash, true)[0].numbers).toEqual(['1', '5/7', '6m', '4']);
+    const plain = songChoices({ scale: 'major', numbers: ['1', '4', '5'] }, true);
+    expect(plain.outside).toEqual(['1/3', '1/5', 'b3', '4/6', '4m', '5/7', 'b6', 'b7']);
+    // So the staircase never gives away that this line has one.
+    expect(songChoices({ scale: 'major', numbers: ['1', '5/7', '6m'] }, true)).toEqual(plain);
+    expect(songChoices({ scale: 'minor', numbers: ['1m'] }, true).outside).toEqual(['4', '5', '5/7', 'b3/5', 'b6/1', 'b7/2'].sort((a, b) => parseChordNumber(a)!.root - parseChordNumber(b)!.root));
+    expect(songChoices({ scale: 'major', numbers: ['6m/1'] }, true).outside).toContain('6m/1');
+  });
+
+  it('counts inversions once their first step has been reached, even when an earlier one is practiced again', () => {
+    const now = new Date(2026, 11, 11, 12);
+    const first = chordStep('1/3');
+    expect(asksInversions(NO_PROGRESS)).toBe(false);
+    expect(asksInversions(setStep(NO_PROGRESS, 'chords', first - 1, now))).toBe(false);
+    const there = setStep(NO_PROGRESS, 'chords', first, now);
+    expect(asksInversions(there)).toBe(true);
+    const back = setStep(recordAnswer(there, 'chords', first, true, now, 'a').progress, 'chords', 0, now);
+    expect(asksInversions(back)).toBe(true);
+    // Notes have steps of their own.
+    expect(asksInversions(setStep(NO_PROGRESS, 'notes', NOTE_STEPS.length - 1, now))).toBe(false);
   });
 });
 
@@ -435,7 +602,7 @@ describe('progress', () => {
     const done = answered(start, all, last);
     expect(done.finished).toEqual({ step: last, rights: all });
     expect(done.p.steps.notes.step).toBe(last);
-    expect(doneText('notes', last)).toBe('All 8 steps done.');
+    expect(doneText('notes', last)).toBe(`All ${NOTE_STEPS.length} steps done.`);
     expect(doneText('notes', 0)).toBe('Step 1 done.');
     // The answer that finished it isn't the first of the new count.
     expect(recentScore(done.p, 'notes', last)).toEqual({ right: 0, asked: 0 });
@@ -472,6 +639,39 @@ describe('progress', () => {
     expect(parseProgress('{"steps":{"notes":{"step":99,"at":"x"}},"answers":[{"id":1}]}')).toEqual({
       ...NO_PROGRESS,
       steps: { ...NO_PROGRESS.steps, notes: { step: NOTE_STEPS.length - 1, at: 'x' } },
+    });
+  });
+
+  describe('a file from before there were steps between', () => {
+    const old = (steps: { notes: number; chords: number }, answers: object[] = []) =>
+      JSON.stringify({ version: 1, steps: { notes: { step: steps.notes, at: 't' }, chords: { step: steps.chords, at: 't' } }, answers });
+
+    it('goes on from the first of the steps that one became, with its answers', () => {
+      const outside = parseProgress(old({ notes: 1, chords: 4 }, [{ id: 'a', mode: 'chords', step: 4, right: true, at: 'u' }]));
+      expect(outside.steps.notes.step).toBe(noteStep('2'));
+      expect(outside.steps.chords.step).toBe(chordStep('b7'));
+      expect(recentScore(outside, 'chords', chordStep('b7'))).toEqual({ right: 1, asked: 1 });
+      const later = parseProgress(old({ notes: 7, chords: 3 }));
+      expect(later.steps.notes.step).toBe(noteStep('find'));
+      expect(later.steps.chords.step).toBe(chordStep('four'));
+    });
+
+    it('is still written in a way that version reads', () => {
+      const file = JSON.parse(serializeProgress(recordAnswer(setStep(NO_PROGRESS, 'chords', chordStep('b6'), now), 'chords', chordStep('b6'), true, now, 'a').progress));
+      expect(file.steps.chords).toEqual({ step: 4, stepId: 'b6', at: now.toISOString() });
+      expect(file.answers[0]).toMatchObject({ mode: 'chords', step: 4, stepId: 'b6' });
+    });
+
+    it('takes the step that version moved to, over the name it left beside it', () => {
+      const file = JSON.parse(serializeProgress(setStep(NO_PROGRESS, 'chords', chordStep('b6'), now)));
+      file.steps.chords.step = 5;
+      expect(parseProgress(JSON.stringify(file)).steps.chords.step).toBe(chordStep('minor-1-4-5'));
+    });
+
+    it('takes a step from a newer version as the nearest one here', () => {
+      const file = JSON.parse(old({ notes: 0, chords: 3 }));
+      file.steps.chords.stepId = 'not here yet';
+      expect(parseProgress(JSON.stringify(file)).steps.chords.step).toBe(chordStep('four'));
     });
   });
 });

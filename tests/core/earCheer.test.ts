@@ -35,7 +35,7 @@ describe('rippleOf', () => {
   });
 
   it('takes in the flats floating over the stairs, and keeps still before the width is known', () => {
-    const s = stairsFor('notes', 'major', NOTE_STEPS[6].choices, WIDTH, false);
+    const s = stairsFor('notes', 'major', NOTE_STEPS.find((x) => x.id === 'b2')!.choices, WIDTH, false);
     const flat = s.steps.findIndex((x) => x.label === 'b3');
     expect(rippleOf(s, 'b3')[flat]).toEqual({ delay: 0, rise: RISE });
     expect(rippleOf(s, '3')[flat].delay).toBeCloseTo(RIPPLE_EACH / 2);

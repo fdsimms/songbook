@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { stepsOf, type EarMode } from '../../core/ear';
 import { burstPieces, doneMoves, doneTime, hopAt, LAND, pieceAt, type Piece } from '../../core/earCheer';
-import { numberOfStep, STEP_BARS_HEIGHT, stepBars } from '../../core/earStairs';
+import { numberOfStep, STEP_BARS_HEIGHT, stepBars, stepsShown } from '../../core/earStairs';
 import { NoTextScale } from '../AppFont';
 import { Icon } from '../kit';
 import { appear } from '../motion';
@@ -16,7 +16,7 @@ import { BALL } from './Stairs';
 const PIECES = 26;
 
 /**
- * A step just finished, in the staircase's place: the steps of ear training as a staircase of their own, the ones done
+ * A step just finished, in the staircase's place: the steps around it (`stepsShown`) as a staircase of their own, the ones done
  * in their colors with a check, and a ball that drops onto the one just finished and hops up to the next, which lights
  * as it lands (src/core/earCheer.ts). After the last there's no next, so the ball bounces and the whole staircase ripples.
  */
@@ -24,12 +24,15 @@ export function StepDoneStairs({ mode, done }: { mode: EarMode; done: number }) 
   const c = useColors();
   const lookOf = useNumberLook();
   const [width, setWidth] = useState(0);
-  const count = stepsOf(mode).length;
+  const shown = useMemo(() => stepsShown(stepsOf(mode).length, done), [mode, done]);
+  const count = shown.length;
+  /** Where it is among those shown. The last shown is only ever it when it's the last step there is. */
+  const at = shown.indexOf(done);
   const bars = useMemo(() => stepBars(count, width), [count, width]);
-  const moves = useMemo(() => doneMoves(count, done), [count, done]);
+  const moves = useMemo(() => doneMoves(count, at), [count, at]);
   const clock = useCheerClock(width > 0, doneTime(count));
   const top = (i: number) => ({ x: bars[i].x + bars[i].width / 2, y: bars[i].y });
-  const to = Math.min(count - 1, done + 1);
+  const to = Math.min(count - 1, at + 1);
   return (
     <NoTextScale>
       {/* Over what's under it in the card, for the blocks that fall past its floor. */}
@@ -37,9 +40,9 @@ export function StepDoneStairs({ mode, done }: { mode: EarMode; done: number }) 
         {width > 0 ? (
           <>
             {bars.map((b, i) => {
-              const bright = lookOf(numberOfStep(i)).bright;
-              const label = (color: string) => <BlockLabel text={String(i + 1)} width={b.width} color={color} />;
-              const finished = i <= done;
+              const bright = lookOf(numberOfStep(shown[i])).bright;
+              const label = (color: string) => <BlockLabel text={String(shown[i] + 1)} width={b.width} color={color} />;
+              const finished = i <= at;
               return (
                 <View key={i} style={{ position: 'absolute', left: b.x, top: b.y, width: b.width, height: b.height }}>
                   <Block
@@ -60,13 +63,13 @@ export function StepDoneStairs({ mode, done }: { mode: EarMode; done: number }) 
                         label(c.inkFaint)
                       ),
                     }}
-                    lit={i === done + 1 ? { back: bright, children: label(c.onTrack) } : null}
+                    lit={i === at + 1 ? { back: bright, children: label(c.onTrack) } : null}
                     stays
                   />
                 </View>
               );
             })}
-            <Ball clock={clock} from={top(done)} to={top(to)} />
+            <Ball clock={clock} from={top(at)} to={top(to)} />
             <Burst clock={clock} at={top(to)} />
           </>
         ) : null}

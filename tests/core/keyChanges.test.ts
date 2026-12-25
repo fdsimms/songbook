@@ -102,9 +102,9 @@ describe('moving the song', () => {
 describe('what reads the lyrics', () => {
   it('counts the ear drill from the key each phrase is in', () => {
     const lyrics = ['[Verse]', '[G]la [C]la [D]la', '', '{key: A}', '[A]la [D]la [E]la'].join('\n');
-    const phrases = songPhrases({ id: 's', title: 'T', key: 'G', lyrics });
+    const phrases = songPhrases({ id: 's', title: 'T', key: 'G', lyrics }, false);
     expect(phrases.map((p) => p.numbers.join(' '))).toEqual(['1 4 5']);
-    expect(songPhrases({ id: 's', title: 'T', key: 'G', lyrics: `[Verse]\n[G]la [C]la [D]la\n\n[A]la [D]la [E]la` }).map((p) => p.numbers.join(' '))).toEqual(['1 4 5', '2 5 6']);
+    expect(songPhrases({ id: 's', title: 'T', key: 'G', lyrics: `[Verse]\n[G]la [C]la [D]la\n\n[A]la [D]la [E]la` }, false).map((p) => p.numbers.join(' '))).toEqual(['1 4 5', '2 5 6']);
   });
 
   it('prints a key change as a heading line and the chords in its key', () => {

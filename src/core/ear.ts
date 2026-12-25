@@ -9,56 +9,158 @@ import type { Song } from './types';
  *
  * Steps are written the way the chord sheet's numbers view writes them (src/core/chords.ts `DEGREES`):
  * "1" to "7" with "b" for a flat step, and a chord as its root's step with "m" for minor, "6m" in a major
- * key. A minor key counts from its own tonic, so its 3 is "b3", as the numbers view does for a song in Em.
+ * key. A minor key counts from its own tonic, so its 3 is "b3", as the numbers view does for a song in Em. A chord with
+ * another of its notes at the bottom has that after a slash, "1/3", and a 7th or a sus chord its kind after the number,
+ * "4maj7", "2m7", "5sus4". The 7 of a major chord is raised, "5⁷", since "57" reads as fifty-seven.
  */
 
 export type EarMode = 'notes' | 'chords';
 export type Scale = 'major' | 'minor';
-export type Quality = 'major' | 'minor' | 'dim';
+export type Quality = 'major' | 'minor' | 'dim' | 'seven' | 'maj7' | 'm7' | 'sus4' | 'sus2';
 
 /** What sets the key before a question: the usual 1 4 5 1 pattern, or chords like a song's. */
 export type Context = 'cadence' | 'song';
 
+/** Steps that go together, under one heading in the list. */
+export interface StepGroup {
+  name: string;
+  /** What their titles end with to stand on their own, which the heading says already (`listedTitle`). */
+  after: string;
+}
+
 export interface EarStep {
+  /** What the progress file calls it, so steps can be added between others. Never changed once it's out. */
+  id: string;
+  /**
+   * Where it was among the eight steps for notes and seven for chords there were at first, or which of those it's
+   * closest to. An older Tinpan sharing the file knows only those (`parseProgress`). Never goes down from one step to the next.
+   */
+  was: number;
   title: string;
   detail: string;
+  group: StepGroup;
   scale: Scale;
-  /** The answers this step asks about, in the order the buttons show them. */
+  /** The answers this step asks about. */
   choices: readonly string[];
+  /** The one of `choices` that's new here, asked more than the rest (`makeQuestion`). */
+  adds?: string;
   /** Notes or chords in each question. */
   length: number;
   context: Context;
 }
 
-const MAJOR_STEPS = ['1', '2', '3', '4', '5', '6', '7'];
-const MINOR_STEPS = ['1', '2', 'b3', '4', '5', 'b6', 'b7'];
+type StepWords = Pick<EarStep, 'id' | 'was' | 'title' | 'detail'>;
+
+const ONE_ANSWER = { length: 1, context: 'cadence' } as const;
+
+const GROUPS = {
+  key: { name: 'In the key', after: '' },
+  row: { name: 'In a row', after: ' in a row' },
+  outside: { name: 'Outside the key', after: ' from outside the key' },
+  inversions: { name: 'Inversions', after: '' },
+  sevenths: { name: '7ths', after: '' },
+  sus: { name: 'Sus chords', after: '' },
+  minor: { name: 'Minor keys', after: ' in minor keys' },
+  find: { name: 'No key given', after: '' },
+} satisfies Record<string, StepGroup>;
+
+/** One step for each of `adds`, on top of `known` and of those before it, so only one thing is ever new at a time. */
+function addingOne(group: StepGroup, scale: Scale, known: readonly string[], adds: readonly (StepWords & { adds: string })[]): EarStep[] {
+  return adds.map((s, i) => ({ ...s, ...ONE_ANSWER, group, scale, choices: [...known, ...adds.slice(0, i + 1).map((a) => a.adds)] }));
+}
+
+const MAJOR_NOTES = ['1', '2', '3', '4', '5', '6', '7'];
 
 export const NOTE_STEPS: readonly EarStep[] = [
-  { title: '1, 3 and 5', detail: 'The notes of the 1 chord', scale: 'major', choices: ['1', '3', '5'], length: 1, context: 'cadence' },
-  { title: '1 to 5', detail: 'Adds 2 and 4', scale: 'major', choices: ['1', '2', '3', '4', '5'], length: 1, context: 'cadence' },
-  { title: 'All seven notes', detail: 'The whole major scale', scale: 'major', choices: MAJOR_STEPS, length: 1, context: 'cadence' },
-  { title: 'Two notes in a row', detail: 'Name both', scale: 'major', choices: MAJOR_STEPS, length: 2, context: 'cadence' },
-  { title: 'Three notes in a row', detail: 'A short tune to name', scale: 'major', choices: MAJOR_STEPS, length: 3, context: 'cadence' },
-  { title: 'Minor keys', detail: 'b3, b6 and b7 in place of 3, 6 and 7', scale: 'minor', choices: MINOR_STEPS, length: 1, context: 'cadence' },
-  { title: 'Notes outside the key', detail: 'All twelve', scale: 'major', choices: DEGREES, length: 1, context: 'cadence' },
-  { title: 'Find 1 yourself', detail: 'The chords are like a song’s, so you work out the key yourself', scale: 'major', choices: MAJOR_STEPS, length: 1, context: 'song' },
+  { id: '1-3-5', was: 0, title: '1, 3 and 5', detail: 'The notes of the 1 chord', group: GROUPS.key, scale: 'major', choices: ['1', '3', '5'], ...ONE_ANSWER },
+  ...addingOne(GROUPS.key, 'major', ['1', '3', '5'], [
+    { id: '2', was: 1, adds: '2', title: 'Adds 2', detail: 'Between 1 and 3' },
+    { id: '4', was: 1, adds: '4', title: 'Adds 4', detail: 'A half step above 3' },
+    { id: '6', was: 2, adds: '6', title: 'Adds 6', detail: 'A whole step above 5' },
+    { id: '7', was: 2, adds: '7', title: 'Adds 7', detail: 'A half step below 1. Now it’s the whole major scale' },
+  ]),
+  { id: 'two', was: 3, title: 'Two notes in a row', detail: 'Name both', group: GROUPS.row, scale: 'major', choices: MAJOR_NOTES, length: 2, context: 'cadence' },
+  { id: 'three', was: 4, title: 'Three notes in a row', detail: 'A short tune to name', group: GROUPS.row, scale: 'major', choices: MAJOR_NOTES, length: 3, context: 'cadence' },
+  ...addingOne(GROUPS.minor, 'minor', ['1', '2', '4', '5'], [
+    { id: 'minor-b3', was: 5, adds: 'b3', title: 'Adds b3 in minor keys', detail: 'The first five notes of a minor key' },
+    { id: 'minor-b6', was: 5, adds: 'b6', title: 'Adds b6 in minor keys', detail: 'A half step above 5' },
+    { id: 'minor-b7', was: 5, adds: 'b7', title: 'Adds b7 in minor keys', detail: 'A whole step below 1. Now it’s the whole minor scale' },
+  ]),
+  ...addingOne(GROUPS.outside, 'major', MAJOR_NOTES, [
+    { id: 'b7', was: 6, adds: 'b7', title: 'Adds b7 from outside the key', detail: 'Back in major keys. Between 6 and 7' },
+    { id: 'b3', was: 6, adds: 'b3', title: 'Adds b3 from outside the key', detail: 'Between 2 and 3' },
+    { id: 'b6', was: 6, adds: 'b6', title: 'Adds b6 from outside the key', detail: 'Between 5 and 6' },
+    { id: 'b5', was: 6, adds: 'b5', title: 'Adds b5 from outside the key', detail: 'Between 4 and 5' },
+    { id: 'b2', was: 6, adds: 'b2', title: 'Adds b2 from outside the key', detail: 'Between 1 and 2. Now it’s all twelve' },
+  ]),
+  { id: 'find', was: 7, title: 'Find 1 yourself', detail: 'The chords are like a song’s, so you work out the key yourself', group: GROUPS.find, scale: 'major', choices: MAJOR_NOTES, length: 1, context: 'song' },
 ];
 
 const MAJOR_CHORDS = ['1', '2m', '3m', '4', '5', '6m'];
-const MINOR_CHORDS = ['1m', 'b3', '4m', '5m', '5', 'b6', 'b7'];
 
 export const CHORD_STEPS: readonly EarStep[] = [
-  { title: '1, 4 and 5', detail: 'The three main chords', scale: 'major', choices: ['1', '4', '5'], length: 1, context: 'cadence' },
-  { title: 'Adds 6m', detail: 'The minor chord most songs use', scale: 'major', choices: ['1', '4', '5', '6m'], length: 1, context: 'cadence' },
-  { title: 'All six chords in the key', detail: 'Adds 2m and 3m', scale: 'major', choices: MAJOR_CHORDS, length: 1, context: 'cadence' },
-  { title: 'Four chords in a row', detail: 'Name each one', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'cadence' },
-  { title: 'Chords outside the key', detail: 'Adds b3, 4m, b6 and b7', scale: 'major', choices: [...MAJOR_CHORDS, 'b3', '4m', 'b6', 'b7'], length: 1, context: 'cadence' },
-  { title: 'Minor keys', detail: 'Counted from the minor chord', scale: 'minor', choices: MINOR_CHORDS, length: 1, context: 'cadence' },
-  { title: 'Find the key yourself', detail: 'The chords are like a song’s. Find the key, then name four', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'song' },
+  { id: '1-4-5', was: 0, title: '1, 4 and 5', detail: 'The three main chords', group: GROUPS.key, scale: 'major', choices: ['1', '4', '5'], ...ONE_ANSWER },
+  ...addingOne(GROUPS.key, 'major', ['1', '4', '5'], [
+    { id: '6m', was: 1, adds: '6m', title: 'Adds 6m', detail: 'The minor chord most songs use' },
+    { id: '2m', was: 2, adds: '2m', title: 'Adds 2m', detail: 'Shares two notes with 4' },
+    { id: '3m', was: 2, adds: '3m', title: 'Adds 3m', detail: 'Now it’s all six chords in the key' },
+  ]),
+  { id: 'two', was: 2, title: 'Two chords in a row', detail: 'Name both', group: GROUPS.row, scale: 'major', choices: MAJOR_CHORDS, length: 2, context: 'cadence' },
+  { id: 'four', was: 3, title: 'Four chords in a row', detail: 'Name each one', group: GROUPS.row, scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'cadence' },
+  ...addingOne(GROUPS.outside, 'major', MAJOR_CHORDS, [
+    { id: 'b7', was: 4, adds: 'b7', title: 'Adds b7 from outside the key', detail: 'A major chord a whole step below 1' },
+    { id: '4m', was: 4, adds: '4m', title: 'Adds 4m from outside the key', detail: 'The 4 chord made minor' },
+    { id: 'b6', was: 4, adds: 'b6', title: 'Adds b6 from outside the key', detail: 'A major chord a half step above 5' },
+    { id: 'b3', was: 4, adds: 'b3', title: 'Adds b3 from outside the key', detail: 'A major chord between 2m and 3m' },
+  ]),
+  // Each has the same note at the bottom as another chord in the key, so the bass alone never says which it is. 7dim is here for 5/7.
+  ...addingOne(GROUPS.inversions, 'major', MAJOR_CHORDS, [
+    { id: '1/3', was: 4, adds: '1/3', title: 'Adds 1/3', detail: '1 with 3 at the bottom, like 3m' },
+    { id: '7dim', was: 4, adds: '7dim', title: 'Adds 7dim', detail: 'The last chord in the key, a diminished one' },
+    { id: '5/7', was: 4, adds: '5/7', title: 'Adds 5/7', detail: '5 with 7 at the bottom, like 7dim' },
+    { id: '4/6', was: 4, adds: '4/6', title: 'Adds 4/6', detail: '4 with 6 at the bottom, like 6m' },
+    { id: '1/5', was: 4, adds: '1/5', title: 'Adds 1/5', detail: '1 with 5 at the bottom, like 5' },
+  ]),
+  ...addingOne(GROUPS.sevenths, 'major', MAJOR_CHORDS, [
+    { id: '5-7', was: 4, adds: '5⁷', title: 'Adds 5⁷', detail: '5 with a 4 added' },
+    { id: '4maj7', was: 4, adds: '4maj7', title: 'Adds 4maj7', detail: '4 with a 3 added' },
+    { id: '1maj7', was: 4, adds: '1maj7', title: 'Adds 1maj7', detail: '1 with a 7 added' },
+    { id: '2m7', was: 4, adds: '2m7', title: 'Adds 2m7', detail: '2m with a 1 added' },
+    { id: '6m7', was: 4, adds: '6m7', title: 'Adds 6m7', detail: '6m with a 5 added' },
+  ]),
+  ...addingOne(GROUPS.sus, 'major', MAJOR_CHORDS, [
+    { id: '5sus4', was: 4, adds: '5sus4', title: 'Adds 5sus4', detail: '5 with 1 in place of 7' },
+    { id: '1sus4', was: 4, adds: '1sus4', title: 'Adds 1sus4', detail: '1 with 4 in place of 3' },
+    { id: '1sus2', was: 4, adds: '1sus2', title: 'Adds 1sus2', detail: '1 with 2 in place of 3' },
+  ]),
+  { id: 'minor-1-4-5', was: 5, title: '1m, 4m and 5 in minor keys', detail: 'Counted from the minor chord', group: GROUPS.minor, scale: 'minor', choices: ['1m', '4m', '5'], ...ONE_ANSWER },
+  ...addingOne(GROUPS.minor, 'minor', ['1m', '4m', '5'], [
+    { id: 'minor-b6', was: 5, adds: 'b6', title: 'Adds b6 in minor keys', detail: 'Shares two notes with 1m' },
+    { id: 'minor-b7', was: 5, adds: 'b7', title: 'Adds b7 in minor keys', detail: 'A major chord a whole step below 1m' },
+    { id: 'minor-b3', was: 5, adds: 'b3', title: 'Adds b3 in minor keys', detail: 'Shares two notes with 1m, too' },
+    { id: 'minor-5m', was: 5, adds: '5m', title: 'Adds 5m in minor keys', detail: 'The 5 chord made minor' },
+  ]),
+  { id: 'find', was: 6, title: 'Find the key yourself', detail: 'The chords are like a song’s. Find the key, then name four', group: GROUPS.find, scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'song' },
 ];
 
 export function stepsOf(mode: EarMode): readonly EarStep[] {
   return mode === 'notes' ? NOTE_STEPS : CHORD_STEPS;
+}
+
+/** The steps under their headings, in order, each with its index. */
+export function stepGroups(mode: EarMode): { name: string; steps: { index: number; step: EarStep }[] }[] {
+  const out: { name: string; steps: { index: number; step: EarStep }[] }[] = [];
+  stepsOf(mode).forEach((step, index) => {
+    if (out[out.length - 1]?.name !== step.group.name) out.push({ name: step.group.name, steps: [] });
+    out[out.length - 1].steps.push({ index, step });
+  });
+  return out;
+}
+
+/** The step's title under its heading, without what the heading says already: "Adds b7", not "Adds b7 from outside the key". */
+export function listedTitle(step: EarStep): string {
+  const { after } = step.group;
+  return after && step.title.endsWith(after) ? step.title.slice(0, -after.length) : step.title;
 }
 
 /** The step's index kept within the steps there are. */
@@ -75,13 +177,35 @@ export function degreeOffset(label: string): number | null {
   return i < 0 ? null : i;
 }
 
-/** "6m" is a minor chord on 6; "b7" a major one on b7; "7dim" a diminished one. Null when it isn't a chord number. */
-export function parseChordNumber(label: string): { root: number; quality: Quality } | null {
-  const m = /^(b?\d)(m|dim)?$/.exec(label);
+/** A chord by number: its root and its lowest note as semitones above the tonic (the same one, unless it's an inversion), and its kind. */
+export interface EarChord {
+  root: number;
+  quality: Quality;
+  bass: number;
+}
+
+/** Each kind of chord: what's written after its root's step, and its notes as semitones above the root. */
+const KINDS: Record<Quality, { written: string; notes: readonly number[] }> = {
+  major: { written: '', notes: [0, 4, 7] },
+  minor: { written: 'm', notes: [0, 3, 7] },
+  dim: { written: 'dim', notes: [0, 3, 6] },
+  seven: { written: '⁷', notes: [0, 4, 7, 10] },
+  maj7: { written: 'maj7', notes: [0, 4, 7, 11] },
+  m7: { written: 'm7', notes: [0, 3, 7, 10] },
+  sus4: { written: 'sus4', notes: [0, 5, 7] },
+  sus2: { written: 'sus2', notes: [0, 2, 7] },
+};
+const QUALITIES = Object.keys(KINDS) as Quality[];
+
+/** "6m" is a minor chord on 6; "b7" a major one on b7; "5⁷" a 5 with a 7th; "1/3" the 1 chord with 3 at the bottom. Null when it isn't a chord number. */
+export function parseChordNumber(label: string): EarChord | null {
+  const m = /^(b?\d)([^/]*)(?:\/(b?\d))?$/.exec(label);
   if (!m) return null;
   const root = degreeOffset(m[1]);
-  if (root === null) return null;
-  return { root, quality: m[2] === 'm' ? 'minor' : m[2] === 'dim' ? 'dim' : 'major' };
+  const quality = QUALITIES.find((q) => KINDS[q].written === m[2]);
+  const bass = m[3] ? degreeOffset(m[3]) : root;
+  if (root === null || bass === null || !quality) return null;
+  return { root, quality, bass };
 }
 
 /** How far above the lower 1 a note's step or a chord's root is. */
@@ -89,22 +213,28 @@ export function semitonesOf(label: string): number {
   return degreeOffset(label) ?? parseChordNumber(label)?.root ?? 0;
 }
 
-export function chordNumberLabel(root: number, quality: Quality): string {
-  return DEGREES[((root % 12) + 12) % 12] + (quality === 'minor' ? 'm' : quality === 'dim' ? 'dim' : '');
+const pitchClass = (n: number) => ((n % 12) + 12) % 12;
+
+/** The chord as its number (`parseChordNumber` the other way). */
+export function chordNumberLabel(c: EarChord): string {
+  const [root, bass] = [pitchClass(c.root), pitchClass(c.bass)];
+  return DEGREES[root] + KINDS[c.quality].written + (bass === root ? '' : `/${DEGREES[bass]}`);
 }
 
 /**
  * A chord as written ("Em7", "D/F#", "Bbmaj7") as the number ear training asks for: its root's step in
- * the key and whether it's major, minor or diminished. A 7, a sus, an add and a bass note are left out,
- * since what's asked is the root and the kind. Null when it isn't a chord.
+ * the key and whether it's major, minor or diminished, and with `inversions` its bass note when that's another note of
+ * the chord ("5/7"). A 7, a sus, an add and any other bass note are left out. Null when it isn't a chord.
  */
-export function earChordNumber(chord: string, tonic: number): string | null {
+export function earChordNumber(chord: string, tonic: number, inversions: boolean): string | null {
   const parts = chordParts(chord);
   const root = parts ? keyTonic(parts.root) : null;
   if (!parts || root === null) return null;
   const rest = parts.suffix;
   const quality: Quality = /^(dim|°|ø|m7b5|m7-5)/.test(rest) ? 'dim' : minorSuffix(rest) ? 'minor' : 'major';
-  return chordNumberLabel(root - tonic, quality);
+  const low = inversions && parts.bass ? keyTonic(parts.bass) : null;
+  const bass = low !== null && shapeOf(quality).includes(pitchClass(low - root)) ? low : root;
+  return chordNumberLabel({ root: root - tonic, quality, bass: bass - tonic });
 }
 
 /** Whether a song's key ("Em", "F#m", "Bbmin", "A minor") is a minor one, as `isMinorKey` reads it. */
@@ -124,8 +254,8 @@ export function keyName(tonic: number, scale: Scale): string {
 const SCALE: Record<Scale, readonly number[]> = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
 
 /** The notes of a chord as semitones above its root. */
-function shapeOf(quality: Quality): number[] {
-  return quality === 'minor' ? [0, 3, 7] : quality === 'dim' ? [0, 3, 6] : [0, 4, 7];
+function shapeOf(quality: Quality): readonly number[] {
+  return KINDS[quality].notes;
 }
 
 // ==== Sounds ====
@@ -174,10 +304,11 @@ const GAP = 0.07;
 const TAIL = 0.5;
 
 /**
- * A triad on `root` (a pitch class) voiced close to `previous` so the chords move smoothly, as a
- * keyboard player would; the first one sits around middle C. The bass plays the root, lower down.
+ * A chord on `root` (a pitch class) voiced close to `previous` so the chords move smoothly, as a
+ * keyboard player would; the first one sits around middle C. The bass plays `low` (a pitch class: the root, unless
+ * it's an inversion), lower down.
  */
-export function voiceChord(root: number, quality: Quality, previous: readonly number[] | null): { notes: number[]; bass: number } {
+export function voiceChord(root: number, quality: Quality, low: number, previous: readonly number[] | null): { notes: number[]; bass: number } {
   const pcs = shapeOf(quality).map((s) => (((root + s) % 12) + 12) % 12);
   const anchor = previous && previous.length ? previous.reduce((a, b) => a + b, 0) / previous.length : 64;
   const notes = pcs
@@ -187,19 +318,19 @@ export function voiceChord(root: number, quality: Quality, previous: readonly nu
       return best;
     })
     .sort((a, b) => a - b);
-  const pc = (((root % 12) + 12) % 12);
+  const pc = ((low % 12) + 12) % 12;
   let bass = BASS_LOW + ((pc - (BASS_LOW % 12) + 12) % 12);
   if (bass >= notes[0]) bass -= 12;
   return { notes, bass };
 }
 
-/** Chords (each a root above the tonic and a kind) one after another from `at`, `each` seconds apart. */
-export function chordTones(tonic: number, chords: readonly { root: number; quality: Quality }[], at: number, each: number, opts: { bassOnly?: boolean } = {}): { tones: Tone[]; end: number; last: number[] | null } {
+/** Chords one after another from `at`, `each` seconds apart. */
+export function chordTones(tonic: number, chords: readonly EarChord[], at: number, each: number, opts: { bassOnly?: boolean } = {}): { tones: Tone[]; end: number; last: number[] | null } {
   const tones: Tone[] = [];
   let previous: number[] | null = null;
   let t = at;
   for (const ch of chords) {
-    const v = voiceChord(tonic + ch.root, ch.quality, previous);
+    const v = voiceChord(tonic + ch.root, ch.quality, tonic + ch.bass, previous);
     if (!opts.bassOnly) for (const midi of v.notes) tones.push({ midi, at: t, length: each - GAP, level: 0.45 });
     tones.push({ midi: v.bass, at: t, length: each - GAP, level: 0.6 });
     previous = v.notes;
@@ -227,8 +358,8 @@ export const SONG_CONTEXTS: Record<Scale, readonly (readonly string[])[]> = {
   ],
 };
 
-function numbers(labels: readonly string[]): { root: number; quality: Quality }[] {
-  return labels.map((l) => parseChordNumber(l)).filter((c): c is { root: number; quality: Quality } => !!c);
+function numbers(labels: readonly string[]): EarChord[] {
+  return labels.map((l) => parseChordNumber(l)).filter((c): c is EarChord => !!c);
 }
 
 /** `tones` as something to play, with room for the last to fall away. */
@@ -265,21 +396,51 @@ export function nextKey(rand: Random, previous: number | null): number {
 }
 
 /**
+ * How often a question is about what the step is for: its new answer (`EarStep.adds`), or a chord already known with the
+ * same note at the bottom (3m for 1/3), since telling those two apart is the only way to know the new one by more than
+ * its bass. Picked as often as the rest, the new one would come up twice in twenty on the longer steps, and someone who
+ * never got it right would still move on.
+ */
+const ASK_NEW = 0.5;
+/**
+ * Each of those is asked next once this many questions have gone by without it. That puts at least three of each in any
+ * `RECENT`, one more than can be wrong for `TO_MOVE_ON`, so always missing one of them never moves anyone on.
+ */
+const NEW_WITHIN = 4;
+
+/** How many of the last answers `makeQuestion` looks back over on the longest step. */
+export const RECENT_ASKED = 40;
+
+/**
  * A question for `step` of `mode` in the key of `tonic`. No note or chord follows itself, and a
  * one-answer question doesn't ask the same as `previous` (the last question's answer) when it can help it.
- * `recent` is what the last questions asked, newest last: a note or chord not among the last few
- * comes up before one that was, so a step's buttons all get played within a few questions and
- * pure luck can't leave one out of a whole run.
+ * `recent` is what the last questions asked, newest last, at least `RECENT_ASKED` of them: one left out for
+ * a while comes up next, so pure luck can't leave one out of a whole run. Otherwise it's any but the last
+ * few, half of the step's at most: leaving out all but the oldest made the questions the same order over and
+ * over, which could be learned instead of the sounds. What the step is for comes up more than the rest (`ASK_NEW`).
  */
 export function makeQuestion(mode: EarMode, step: number, tonic: number, rand: Random, previous: readonly string[], recent: readonly string[]): Question {
   const s = stepsOf(mode)[clampStep(mode, step)];
+  const low = s.adds ? parseChordNumber(s.adds)?.bass : undefined;
+  // A note's number reads as the major chord on it, so no two of a step's notes have the same bass and this is only the new one.
+  const newOnes = low === undefined ? [] : s.choices.filter((c) => parseChordNumber(c)?.bass === low);
+  const known = s.choices.filter((c) => !newOnes.includes(c));
   const answer: string[] = [];
   for (let i = 0; i < s.length; i++) {
     const before = i > 0 ? answer[i - 1] : s.length === 1 ? previous[previous.length - 1] : undefined;
-    const options = s.choices.filter((c) => c !== before);
-    const heard = new Set([...recent, ...answer].slice(-(s.choices.length - 1)));
-    const fresh = options.filter((c) => !heard.has(c));
-    answer.push(pick(fresh.length ? fresh : options.length ? options : s.choices, rand));
+    const lately = [...recent, ...answer].slice(-NEW_WITHIN);
+    const due = newOnes.filter((c) => !lately.includes(c));
+    const next = due.length ? due : rand() < ASK_NEW ? newOnes.filter((c) => c !== before) : [];
+    if (next.length) {
+      answer.push(pick(next, rand));
+      continue;
+    }
+    const options = known.filter((c) => c !== before);
+    const asked = [...recent, ...answer].filter((c) => !newOnes.includes(c));
+    const notInLast = (n: number) => options.filter((c) => !asked.slice(-n).includes(c));
+    const overdue = notInLast(Math.round(known.length * 1.5));
+    const fresh = overdue.length ? overdue : notInLast(Math.max(1, Math.floor(known.length / 2)));
+    answer.push(pick(fresh.length ? fresh : options, rand));
   }
   const base = tonicMidi(tonic);
   const midis: number[] = [];
@@ -420,7 +581,7 @@ export function doneSound(q: Pick<Question, 'tonic' | 'scale'>): Sound {
   const base = tonicMidi(q.tonic);
   const quality: Quality = q.scale === 'minor' ? 'minor' : 'major';
   const run = [...shapeOf(quality), 12].map((s, i) => ({ midi: base + s, at: i * DONE_EACH, length: DONE_EACH, level: 0.9 }));
-  return sound([...run, ...chordTones(base, [{ root: 0, quality }], run.length * DONE_EACH, 1.4).tones]);
+  return sound([...run, ...chordTones(base, [{ root: 0, quality, bass: 0 }], run.length * DONE_EACH, 1.4).tones]);
 }
 
 /** "6 goes up to 7, then 1." Empty for 1 itself. */
@@ -466,18 +627,30 @@ export function compareSound(q: Pick<Question, 'mode' | 'tonic' | 'midis' | 'ans
 }
 
 /**
- * A line to say why two chords are easy to mix up, when they are: they share two notes, and the bass
- * is what tells them apart. Null when they share less.
+ * A line to say why two chords are easy to mix up, when they are, and what to listen to: the bass when it's what tells
+ * them apart, or when both have the same one, the note one adds or the notes over it. Null when they share neither the
+ * bass nor two notes.
  */
 export function mixUpText(right: string, picked: string): string | null {
   const a = parseChordNumber(right);
   const b = parseChordNumber(picked);
   if (!a || !b) return null;
-  const notes = (c: { root: number; quality: Quality }) => new Set(shapeOf(c.quality).map((s) => (c.root + s) % 12));
-  const bs = notes(b);
-  const shared = [...notes(a)].filter((n) => bs.has(n)).length;
+  const notes = (c: EarChord) => shapeOf(c.quality).map((s) => (c.root + s) % 12);
+  /** The notes `c` has that `other` doesn't. */
+  const only = (c: EarChord, other: EarChord) => notes(c).filter((n) => !notes(other).includes(n)).map((n) => DEGREES[n]);
+  const bottom = DEGREES[a.bass];
+  const own = only(a, b);
+  const theirs = only(b, a);
+  if (a.bass === b.bass) {
+    if (own.length && theirs.length) return `${right} and ${picked} both have ${bottom} at the bottom. Listen to the notes over it: ${right} has ${own.join(' and ')} where ${picked} has ${theirs.join(' and ')}.`;
+    if (own.length) return `${right} is ${picked} with a ${own.join(' and ')} added. Listen for the extra note.`;
+    if (theirs.length) return `${picked} is ${right} with a ${theirs.join(' and ')} added. Listen for the extra note.`;
+    return null;
+  }
+  const shared = notes(a).length - own.length;
   if (shared < 2) return null;
-  return `${right} and ${picked} share two notes, so they're easy to mix up. Listen to the bass: ${right} has ${DEGREES[a.root]} at the bottom.`;
+  const alike = own.length || theirs.length ? `share ${shared > 2 ? 'three' : 'two'} notes, so they're easy to mix up` : 'have the same three notes';
+  return `${right} and ${picked} ${alike}. Listen to the bass: ${right} has ${bottom} at the bottom.`;
 }
 
 // ==== Lines from the songs ====
@@ -499,13 +672,22 @@ export interface SongPhrase {
 const PHRASE_MIN = 3;
 const PHRASE_MAX = 8;
 
+/** The inversions there are steps for. */
+const INVERSIONS = CHORD_STEPS.flatMap((s) => (s.adds?.includes('/') ? [s.adds] : []));
+
+/** Whether lines from the songs ask for the inversions written in them: once the steps that teach them have been reached, even if an earlier one is being practiced again. */
+export function asksInversions(p: EarProgress): boolean {
+  const first = CHORD_STEPS.findIndex((s) => s.adds === INVERSIONS[0]);
+  return p.steps.chords.step >= first || p.answers.some((a) => a.mode === 'chords' && a.step >= first);
+}
+
 /**
  * Every run of chords in the song's lyrics to name by ear: a line with its chords, joined with the
  * lines after it in the same section until there are at least three, so a line with one or two chords
  * isn't a question on its own. A run the song has already given (a second chorus) is left out. None
- * when the song has no key, since the numbers count from it.
+ * when the song has no key, since the numbers count from it. `inversions` says whether a bass note counts (`earChordNumber`).
  */
-export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>): SongPhrase[] {
+export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>, inversions: boolean): SongPhrase[] {
   const first = keyTonic(song.key);
   if (first === null) return [];
   let tonic: number = first;
@@ -542,7 +724,7 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>)
       finish();
       continue;
     }
-    const chords = line.segments.map((s) => (s.chord === null ? null : earChordNumber(s.chord, tonic))).filter((n): n is string => !!n);
+    const chords = line.segments.map((s) => (s.chord === null ? null : earChordNumber(s.chord, tonic, inversions))).filter((n): n is string => !!n);
     if (!chords.length) continue;
     if (open.phrase && open.phrase.numbers.length + chords.length > PHRASE_MAX) finish();
     const p: SongPhrase = open.phrase ?? { songId: song.id, title: song.title, section, tonic, scale, numbers: [], lines: [] };
@@ -555,12 +737,21 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>)
   return out;
 }
 
-/** The buttons for naming a song's chords: the chords of its key, then the usual ones from outside it, then any others `phrase` uses. */
-export function songChoices(phrase: Pick<SongPhrase, 'scale' | 'numbers'>): { inKey: string[]; outside: string[] } {
+/**
+ * The answers for naming a song's chords: the chords of its key, and the rest, which are the usual ones from outside it, with
+ * `inversions` the usual inversions, and any others `phrase` uses. The usual ones are there whether or not this line has
+ * any, so what's offered doesn't give that away.
+ */
+export function songChoices(phrase: Pick<SongPhrase, 'scale' | 'numbers'>, inversions: boolean): { inKey: string[]; outside: string[] } {
   const inKey = phrase.scale === 'minor' ? ['1m', '2dim', 'b3', '4m', '5m', 'b6', 'b7'] : MAJOR_CHORDS;
   const usual = phrase.scale === 'minor' ? ['5', '4'] : ['b3', '4m', 'b6', 'b7'];
+  if (inversions) usual.push(...(phrase.scale === 'minor' ? ['b3/5', '5/7', 'b6/1', 'b7/2'] : INVERSIONS));
   const extra = [...new Set(phrase.numbers)].filter((n) => !inKey.includes(n) && !usual.includes(n));
-  const order = (n: string) => (parseChordNumber(n)?.root ?? 0) * 3 + ['major', 'minor', 'dim'].indexOf(parseChordNumber(n)?.quality ?? 'major');
+  /** Up from 1, and on the same number by its kind, then by how far up its bass note is in the chord. */
+  const order = (n: string) => {
+    const ch = parseChordNumber(n);
+    return ch ? (ch.root * QUALITIES.length + QUALITIES.indexOf(ch.quality)) * 12 + pitchClass(ch.bass - ch.root) : 0;
+  };
   return { inKey: [...inKey], outside: [...usual, ...extra].sort((a, b) => order(a) - order(b)) };
 }
 
@@ -569,7 +760,7 @@ export function phraseQuestion(phrase: SongPhrase): Question {
   return { mode: 'chords', step: -1, tonic: phrase.tonic, scale: phrase.scale, answer: [...phrase.numbers], midis: [], context: -1 };
 }
 
-/** The phrase's bass notes alone, for hearing where the roots go. */
+/** The phrase's bass notes alone, for hearing where they go. */
 export function bassSound(q: Question): Sound {
   const each = q.answer.length > 1 ? 1 : 1.4;
   return sound(chordTones(tonicMidi(q.tonic), numbers(q.answer), 0, each, { bassOnly: true }).tones);
@@ -614,7 +805,7 @@ export interface EarAnswer {
 
 /**
  * Which step each kind of question is on and the latest answers, in the songs folder so the iPhone and
- * the Mac share it. Two devices' copies merge by putting their answers together and taking the step
+ * the Mac share it. A `step` here is its place in `stepsOf`; the file names it (`stepInFile`), so adding steps moves nobody. Two devices' copies merge by putting their answers together and taking the step
  * set most recently (`mergeProgress`), so neither loses the other's.
  */
 export interface EarProgress {
@@ -716,22 +907,44 @@ export function mergeProgress(a: EarProgress, b: EarProgress): EarProgress {
 export const EAR_FOLDER = 'Ear training';
 export const EAR_FILE = 'progress.json';
 
+/**
+ * Which step the file means by `step`, one of the steps there were at first (`EarStep.was`), and `stepId`. An older
+ * Tinpan writes only `step`: that's the first of the steps it became. It can also leave a `stepId` it doesn't know
+ * beside a `step` it changed (`keepUnknown`), so the id only counts when the two agree.
+ */
+function stepInFile(mode: EarMode, step: number, stepId: unknown): number {
+  const steps = stepsOf(mode);
+  const named = steps.findIndex((s) => s.id === stepId && s.was === step);
+  const first = named >= 0 ? named : steps.findIndex((s) => s.was >= step);
+  return first < 0 ? steps.length - 1 : first;
+}
+
+/** A step as the file has it (`stepInFile`). */
+function stepForFile(mode: EarMode, step: number): { step: number; stepId: string } {
+  const s = stepsOf(mode)[clampStep(mode, step)];
+  return { step: s.was, stepId: s.id };
+}
+
 /** The file's progress; anything missing or unreadable in it is left at the start. */
 export function parseProgress(text: string): EarProgress {
-  const raw = JSON.parse(text) as Partial<EarProgress> | null;
+  const raw = JSON.parse(text) as { steps?: Partial<Record<EarMode, { step?: unknown; stepId?: unknown; at?: unknown }>>; answers?: unknown } | null;
   const stepOf = (m: EarMode) => {
     const s = raw?.steps?.[m];
-    return s && typeof s.at === 'string' && typeof s.step === 'number' ? { step: clampStep(m, s.step), at: s.at } : NO_PROGRESS.steps[m];
+    return s && typeof s.at === 'string' && typeof s.step === 'number' ? { step: stepInFile(m, s.step, s.stepId), at: s.at } : NO_PROGRESS.steps[m];
   };
   const answers = Array.isArray(raw?.answers)
-    ? raw.answers.filter(
-        (a): a is EarAnswer =>
-          !!a && typeof a.id === 'string' && (a.mode === 'notes' || a.mode === 'chords') && typeof a.step === 'number' && typeof a.right === 'boolean' && typeof a.at === 'string',
-      )
+    ? raw.answers
+        .filter(
+          (a): a is EarAnswer & { stepId?: unknown } =>
+            !!a && typeof a.id === 'string' && (a.mode === 'notes' || a.mode === 'chords') && typeof a.step === 'number' && typeof a.right === 'boolean' && typeof a.at === 'string',
+        )
+        .map((a) => ({ id: a.id, mode: a.mode, step: stepInFile(a.mode, a.step, a.stepId), right: a.right, at: a.at }))
     : [];
   return { version: 1, steps: { notes: stepOf('notes'), chords: stepOf('chords') }, answers };
 }
 
 export function serializeProgress(p: EarProgress): string {
-  return JSON.stringify(p, null, 2) + '\n';
+  const steps = { notes: { ...p.steps.notes, ...stepForFile('notes', p.steps.notes.step) }, chords: { ...p.steps.chords, ...stepForFile('chords', p.steps.chords.step) } };
+  const answers = p.answers.map((a) => ({ ...a, ...stepForFile(a.mode, a.step) }));
+  return JSON.stringify({ ...p, steps, answers }, null, 2) + '\n';
 }

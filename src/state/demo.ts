@@ -491,7 +491,7 @@ export function demoInstrumental(now: Date): Song {
     beatUnit: 8,
     dottedClick: true,
     // A bar with no chord at the verse's end, as a stop (src/core/chords.ts `isNoChord`).
-    lyrics: ['[Intro]', '[D] [A] [Bm] [G]', '[Verse]', '[D] [A] [G] [A] [N.C.]'].join('\n'),
+    lyrics: ['[Intro]', '[D] [A/C#] [Bm] [G]', '[Verse]', '[D] [A] [G] [A] [N.C.]'].join('\n'),
   };
 }
 
