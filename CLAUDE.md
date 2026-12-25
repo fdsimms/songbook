@@ -33,8 +33,8 @@ yourself. Open a PR only once the work is finished, and while a question is open
 PR rather than in its body.
 
 - **A change to Swift, `targets/`, `plugins/`, `app.json` or a native dependency opens as a normal PR**
-  (the owner's choice, 16 December 2026: no drafts). `ios.yml`'s `build` and `own-units` are the only
-  place the Swift compiles and runs, and they finish long after `test`, so the PR says that they hadn't
+  (the owner's choice, 16 December 2026: no drafts). `ios.yml`'s `build` is the only
+  place the Swift compiles and its sound is checked, and it finishes long after `test`, so the PR says that it hadn't
   finished when it opened and that it's untested on a device.
 - **A native audio bug is reproduced in `modules/song-audio/check` before it's fixed**, and the PR
   says it failed before and passes after. An Apple symbol is checked in the SDK's headers. A cause
