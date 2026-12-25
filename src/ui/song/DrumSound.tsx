@@ -1,12 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 import { STANDARD_NOTE, noteOf } from '../../core/drumRows';
 import { hasOwnSamples, withoutSamples } from '../../core/drumKits';
 import { movedBassLine, separate808, setDrumInstrument, setTinpanKit, strandedBass } from '../../core/drumTracks';
 import { newId } from '../../core/id';
-import { asInstrument, instrumentOf, KIT_NAME, soundNameOf } from '../../core/instruments';
-import { COLUMN } from '../../core/layout';
+import { asInstrument, instrumentOf, KIT_NAME, pickedNow, soundNameOf } from '../../core/instruments';
 import { samePlugin } from '../../core/plugins';
 import type { Song, Track, TrackPlugin } from '../../core/types';
 import { playDrum } from '../../state/drumAudio';
@@ -20,8 +18,10 @@ import { SheetHeader } from '../SheetHeader';
 import { SheetModal } from '../SheetModal';
 import { DrumKitList } from './DrumKitList';
 import { InstrumentControls } from './InstrumentControls';
+import { SoundScroll } from './SoundScroll';
+import { usePresetHeard } from './usePresetHeard';
 import { InstrumentList, SoundChoice, SoundList } from './VoicePicker';
-import { size, space, useColors, useContentMax } from '../theme';
+import { size, space } from '../theme';
 
 /** How hard and how long the snare is played when a sound is tapped. */
 const TRY_VELOCITY = 110;
@@ -30,7 +30,7 @@ const TRY_MS = 300;
 /**
  * What a Drums track's beats play on: Tinpan's own kit, or drums from another app, from the list a Keys track's
  * sound is picked from (VoicePicker.tsx). `pill` says which and opens the list, `more` is the app's own presets and
- * controls and what became of the 808 (null on Tinpan's kit). Picking an app moves the 808 to a track of its own
+ * controls (in the list too, under the app) and what became of the 808 (null on Tinpan's kit). Picking an app moves the 808 to a track of its own
  * (src/core/drumTracks.ts `setDrumInstrument`), which it says.
  */
 export function useDrumKit({ song, storage, track, change, disabled }: { song: Song; storage: Storage | null; track: Track; change: Change; disabled: boolean }): { pill: React.ReactNode; more: React.ReactNode } {
@@ -90,13 +90,12 @@ export function useDrumKit({ song, storage, track, change, disabled }: { song: S
 
 /** The list. Tapping a sound picks it and plays a snare on it. */
 function DrumSoundSheet({ song, storage, track, quiet, change, onKit, onBackToKit, onApp, onClose }: { song: Song; storage: Storage | null; track: Track; quiet: boolean; change: Change; onKit: () => void; onBackToKit: () => void; onApp: (instrument: TrackPlugin) => void; onClose: () => void }) {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  const contentWidth = useContentMax(COLUMN.list);
-  const [picked, setPicked] = useState<TrackPlugin | null>(instrumentOf(track));
+  const [chosen, setChosen] = useState<TrackPlugin | null>(instrumentOf(track));
+  const picked = pickedNow(chosen, instrumentOf(track));
   // Counted, so tapping the sound already picked plays it again.
   const [taps, setTaps] = useState(0);
   usePlayKeys(song, storage, track.id, { voice: null, instrument: picked }, 'asMixed');
+  usePresetHeard(picked, () => setTaps((n) => n + 1));
   const note = track.drums ? noteOf(track.drums, 'snare') : STANDARD_NOTE.snare;
   const now = useRef({ quiet, picked });
   now.current = { quiet, picked };
@@ -127,7 +126,7 @@ function DrumSoundSheet({ song, storage, track, quiet, change, onKit, onBackToKi
   return (
     <>
       <SheetHeader title="Sound" onDone={onClose} />
-      <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+      <SoundScroll>
         <View style={{ gap: space.sm }}>
           <Label>Tinpan</Label>
           <SoundList>
@@ -138,7 +137,7 @@ function DrumSoundSheet({ song, storage, track, quiet, change, onKit, onBackToKi
               last
               onPress={() => {
                 tap();
-                setPicked(null);
+                setChosen(null);
                 setTaps((n) => n + 1);
                 if (picked || (track.drums && hasOwnSamples(track.drums))) onKit();
               }}
@@ -153,25 +152,24 @@ function DrumSoundSheet({ song, storage, track, quiet, change, onKit, onBackToKi
           quiet={quiet}
           onPicked={() => {
             if (!picked) return;
-            setPicked(null);
+            setChosen(null);
             onBackToKit();
           }}
         />
         <InstrumentList
-          trackId={track.id}
           picked={picked}
-          plays="beats"
+          controls={(instrument) => <InstrumentControls key={instrument.id} song={song} storage={storage} track={track} instrument={instrument} change={change} disabled={quiet} />}
           onPick={(info) => {
             tap();
             const again = picked && samePlugin(picked, info);
             const instrument = again ? picked : asInstrument(info, track.drums?.instrument, newId());
-            setPicked(instrument);
+            setChosen(instrument);
             setTaps((n) => n + 1);
             if (!again) onApp(instrument);
           }}
         />
         <Body soft>Pick an app with drum sounds. Its drums play each row's usual note, and you can change a row's note by tapping its name.</Body>
-      </ScrollView>
+      </SoundScroll>
     </>
   );
 }
