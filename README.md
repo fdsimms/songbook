@@ -442,7 +442,8 @@ synth.
   brought back. The other song's lyrics from before the merge can be restored from History, in its Lyrics tab's View.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
-  key and finding 1 yourself. Each step adds one new note or chord, which comes up more often than the others. You answer on a staircase of the key, where each step has its own
+  key and finding 1 yourself. Each step adds one new note or chord, which comes up more often than the others. Inversions (1/3, 5/7, 4/6 and 1/5) come
+  after the chords from outside the key, each asked against the chord with the same bass note, so the bass alone doesn't give it away. You answer on a staircase of the key, where each step has its own
   color, and a ball hops back to 1 as the note walks home. You move on after 18 of the last 20 right, and can
   hear the right answer against yours, or after the key again when you got it wrong. Once you've answered, tap any chord
   or note to hear it. Your songs plays a line from one of your own

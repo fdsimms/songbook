@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHORD_STEPS, HOME_EACH, NOTE_STEPS, songChoices } from '../../src/core/ear';
-import { ballAt, isFlat, numberOf, stairAt, stairsFor, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
+import { ballAt, bassOf, isFlat, numberOf, stairAt, stairsFor, wayHome, wayHomeTime, type Stair, type Stairs } from '../../src/core/earStairs';
 
 const WIDTH = 326;
 /** The width the card leaves on the narrowest phone. */
@@ -67,6 +67,19 @@ describe('stairsFor', () => {
   });
 });
 
+describe('inversions', () => {
+  it('stand over their own chord, one over the other', () => {
+    const s = stairsFor('chords', 'major', CHORD_STEPS.find((x) => x.id === '1/5')!.choices, WIDTH, false);
+    const middle = (label: string) => step(s, label).x + step(s, label).width / 2;
+    for (const [label, chord] of [['1/3', '1'], ['1/5', '1'], ['4/6', '4'], ['5/7', '5']]) {
+      expect(step(s, label).floating).toBe(true);
+      expect(Math.abs(middle(label) - middle(chord)), label).toBeLessThan(1.5);
+      expect(step(s, label).y + step(s, label).height, label).toBeLessThan(step(s, chord).y);
+    }
+    expect(step(s, '1/5').y).toBeLessThan(step(s, '1/3').y);
+  });
+});
+
 describe('stairAt', () => {
   const s = stairsFor('notes', 'major', ['1', '3', '5'], WIDTH, false);
   const at = (label: string, dx = 0) => [step(s, label).x + step(s, label).width / 2 + dx, s.height - 20] as const;
@@ -118,7 +131,8 @@ describe('the way home', () => {
 
 describe('numbers', () => {
   it("are a chord's root's, flat or not", () => {
-    expect(['1', 'b3', '6m', '2dim', 'b7'].map(numberOf)).toEqual([1, 3, 6, 2, 7]);
+    expect(['1', 'b3', '6m', '2dim', 'b7', '5/7'].map(numberOf)).toEqual([1, 3, 6, 2, 7, 5]);
+    expect(['1', '5/7', '4m/b6'].map(bassOf)).toEqual([null, '7', 'b6']);
     expect(['1', 'b3', '6m'].map(isFlat)).toEqual([false, true, false]);
   });
 });

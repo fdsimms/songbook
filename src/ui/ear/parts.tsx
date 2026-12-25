@@ -2,21 +2,40 @@ import React from 'react';
 import { Pressable, Text, View, type PressableProps, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress, type Part } from '../../core/ear';
+import { bassOf } from '../../core/earStairs';
 import { IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { appear, disappear } from '../motion';
 import { dim, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
+import { fittingSize } from './fittingSize';
 import { useNumberLook } from './numberLook';
 
-/** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor". */
+/** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor", "1/3" is "1 over 3". */
 export function spoken(label: string): string {
-  return label.replace(/^b/, 'flat ').replace(/dim$/, ' diminished').replace(/m$/, ' minor');
+  return label
+    .split('/')
+    .map((n) => n.replace(/^b/, 'flat ').replace(/dim$/, ' diminished').replace(/m$/, ' minor'))
+    .join(' over ');
+}
+
+/** Along the bottom of an inversion's tile, the color of the note at the bottom of the chord. Nothing for any other. */
+export function BassStrip({ label, height, corner, faint }: { label: string; height: number; corner: number; /** On a tile that's faint itself. */ faint: boolean }) {
+  const lookOf = useNumberLook();
+  const bass = bassOf(label);
+  if (!bass) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: corner, overflow: 'hidden', justifyContent: 'flex-end' }}>
+      <View style={{ height, backgroundColor: lookOf(bass).bright, opacity: faint ? dim.disabled : 1 }} />
+    </View>
+  );
 }
 
 /** The big round button that plays the question, and the answer's tile that takes its place. */
 const HEAD = 72;
 /** How far the ring around Play reaches past it. */
 const RING = 9;
+/** An inversion's strip on the answer's tile. */
+const HEAD_STRIP = space.lg;
 /** The same around a step or an answer, inside the gap to the next one. */
 const SMALL_RING = 4;
 
@@ -47,8 +66,9 @@ function AnswerTile({ label }: { label: string }) {
   const side = Math.round(HEAD * useWideScale());
   return (
     <NoTextScale>
-      <View accessible accessibilityLabel={spoken(label)} style={{ width: side, height: side, borderRadius: radius.lg, backgroundColor: look.bright, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: size.display, fontWeight: weight.bold }}>
+      <View accessible accessibilityLabel={spoken(label)} style={{ width: side, height: side, borderRadius: radius.lg, backgroundColor: look.bright, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs, paddingBottom: bassOf(label) ? HEAD_STRIP : 0 }}>
+        <BassStrip label={label} height={HEAD_STRIP} corner={radius.lg} faint={false} />
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ color: c.onTrack, fontSize: fittingSize(label, HEAD - 2 * space.xs, [size.display, size.title, size.clock]), fontWeight: weight.bold }}>
           {label}
         </Text>
       </View>

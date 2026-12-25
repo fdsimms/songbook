@@ -139,6 +139,11 @@ export function numberOf(label: string): number {
   return Number(/[1-7]/.exec(label)?.[0] ?? 1);
 }
 
+/** The note at the bottom of an inversion: "3" for "1/3". Null for a chord on its own root, and for a note. */
+export function bassOf(label: string): string | null {
+  return label.split('/')[1] ?? null;
+}
+
 /** Whether a note or a chord's root is flat, drawn as an outline in its number's color, so it's never taken for the plain one. */
 export function isFlat(label: string): boolean {
   return label.startsWith('b');

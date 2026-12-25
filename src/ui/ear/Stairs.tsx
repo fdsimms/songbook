@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { EarMode, Part, Scale } from '../../core/ear';
-import { ballAt, stairAt, stairsFor, wayHome, wayHomeTime, type Stair } from '../../core/earStairs';
+import { ballAt, bassOf, stairAt, stairsFor, wayHome, wayHomeTime, type Stair } from '../../core/earStairs';
 import { NoTextScale } from '../AppFont';
 import { Icon, pressPosition, tap } from '../kit';
 import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
+import { fittingSize } from './fittingSize';
 import { useNumberLook } from './numberLook';
-import { SoundingRing, spoken } from './parts';
+import { BassStrip, SoundingRing, spoken } from './parts';
 
 /** How a step shows once the answer is checked: the right one, the one picked wrong, or neither. */
 export type StairMark = 'right' | 'wrong';
@@ -65,6 +66,9 @@ export function Stairs({ mode, scale, choices, snug, onPick, ready, answered, ch
   );
 }
 
+/** An inversion's strip on its tile. */
+const STRIP = space.sm;
+
 function Step({ step: s, live, checked, mark, lit, onPress }: { step: Stair; live: boolean; checked: boolean; mark?: StairMark; lit: boolean; onPress: (step: Stair) => void }) {
   const c = useColors();
   const look = useNumberLook()(s.label);
@@ -89,9 +93,10 @@ function Step({ step: s, live, checked, mark, lit, onPress }: { step: Stair; liv
       accessibilityState={{ disabled: !usable }}
       disabled={!usable}
       onPress={() => onPress(s)}
-      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, borderRadius: corner, backgroundColor: filled ? look.bright : look.pale, alignItems: 'center', justifyContent: s.floating ? 'center' : 'flex-start', paddingTop: s.floating ? 0 : space.sm, cursor: usable ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
+      style={({ pressed }) => ({ position: 'absolute', left: s.x, top: s.y, width: s.width, height: s.height, borderRadius: corner, backgroundColor: filled ? look.bright : look.pale, alignItems: 'center', justifyContent: s.floating ? 'center' : 'flex-start', paddingTop: s.floating ? 0 : space.sm, paddingBottom: bassOf(s.label) ? STRIP : 0, cursor: usable ? 'pointer' : 'auto', opacity: pressed ? dim.pressed : 1, transform: [{ scale: pressed ? dim.squeeze : 1 }] })}
     >
       {lit ? <SoundingRing color={look.bright} corner={corner} /> : null}
+      <BassStrip label={s.label} height={STRIP} corner={corner} faint={!filled} />
       <Label text={s.label} width={s.width} color={ink} struck={mark === 'wrong'} />
       {mark === 'right' ? <Icon name="checkmark" color={ink} size={s.floating ? 10 : 14} fallback="✓" /> : null}
       {/* Over the contents rather than a border around them, so nothing in the step moves as it comes and goes. */}
@@ -100,14 +105,11 @@ function Step({ step: s, live, checked, mark, lit, onPress }: { step: Stair; liv
   );
 }
 
-/** About how wide each character is, in ems, in the app's own font: enough to choose a size that fits. */
-const EMS: Record<string, number> = { m: 0.95, i: 0.3 };
 const SIZES = [size.clock, size.heading, size.body, size.caption, size.micro];
 
 /** A step's number, as large as fits across it. */
 function Label({ text, width, color, struck }: { text: string; width: number; color: string; struck?: boolean }) {
-  const ems = [...text].reduce((w, ch) => w + (EMS[ch] ?? 0.62), 0);
-  const fontSize = SIZES.find((s) => s * ems <= width - space.xsm) ?? size.micro;
+  const fontSize = fittingSize(text, width - space.xsm, SIZES);
   return (
     <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color, fontSize, fontWeight: weight.bold, textDecorationLine: struck ? 'line-through' : 'none' }}>
       {text}
