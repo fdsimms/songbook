@@ -1,60 +1,64 @@
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, View, type HostInstance } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
-import { LyricsFont } from '../AppFont';
-import React, { useContext, useEffect, useState } from 'react';
-import { InputAccessoryView, Keyboard, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
-import { tuningOf } from '../../core/tuning';
-import { capoOf, chordViews, transposeKey, transposeLyrics, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView } from '../../core/chords';
-import { insertKeyChange, keyAtCursor } from '../../core/keyChanges';
+import { capoOf, chordViews, lyricsHaveChords, showChord, transposeKey, transposeLyrics, usableView } from '../../core/chords';
+import { draftView, fromDraftView } from '../../core/drafts';
 import { blockSections, lyricBlocks } from '../../core/follow';
-import { transposeSong } from '../../core/memorize';
 import { moveUnit, unitAt } from '../../core/lineMove';
+import { caretAtTap } from '../../core/lineRows';
+import { lineParts } from '../../core/lineTyping';
+import { transposeSong } from '../../core/memorize';
+import { insertScrap } from '../../core/scraps';
 import { editSong, isUntouched } from '../../core/song';
-import { isSung, setSureness, surenessFor } from '../../core/sureness';
+import { songFontTitle } from '../../core/songSearch';
+import { tuningOf } from '../../core/tuning';
 import { type Settings, type Song } from '../../core/types';
 import { lastWord } from '../../core/words';
+import { letteredSections } from '../../core/chords';
 import { useApp } from '../../state/AppState';
+import type { Arrived, Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Button, Stepper } from '../kit';
 import { SongHint } from '../HintNote';
+import { Button, Stepper } from '../kit';
+import { space, useSongLayout } from '../theme';
 import { useLyricsDrag } from './ChordDrag';
+import { ChordDiagramCard } from './ChordDiagramCard';
 import { ChordSheet } from './ChordSheet';
 import { KeySwipe } from './KeySwipe';
-import { useLineReorder } from './LineReorder';
-import { EditBar } from './EditBar';
 import { Learn } from './Learn';
-import { ChordDiagramCard } from './ChordDiagramCard';
-import { hasHistory, LyricsHistory } from './LyricsHistory';
-import { LyricsDrafts } from './LyricsDrafts';
-import { LineCount } from './LineCount';
-import { LyricsPill } from './LyricsPill';
-import { LyricsView, lyricsViewCount, type LyricsViewPage } from './LyricsView';
-import { useLyricsVersions } from './useLyricsVersions';
-import { useCaretKept, useTypedOver } from './useMergedWords';
-import { draftView, fromDraftView } from '../../core/drafts';
+import { TypedArea, useSlot } from './LineField';
+import { useLineReorder } from './LineReorder';
 import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
+import { FIRST_LINE } from './LyricBlock';
+import { LyricsDrafts } from './LyricsDrafts';
+import { hasHistory, LyricsHistory } from './LyricsHistory';
+import { LyricsPill } from './LyricsPill';
+import { LyricsText } from './LyricsText';
+import { LyricsView, lyricsViewCount, type LyricsViewPage } from './LyricsView';
+import { QuietBlock, QuietField } from './QuietBlock';
 import { RhymeOverride } from './RhymeOverride';
-import { selectedWord } from '../../core/wordLookup';
 import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongDetailsContext, SongSummary } from './SongDetails';
-import { FocusWriting } from './FocusWriting';
-import { TokenLyricsInput } from './SectionTokens';
-import { songFontTitle } from '../../core/songSearch';
-import { QuietBlock, QuietField } from './QuietBlock';
+import { useLineInView } from './useLineInView';
+import { useLineTyping, type TypingHeld } from './useLineTyping';
+import { useLyricsVersions } from './useLyricsVersions';
+import { useTypedOver } from './useMergedWords';
+import { useWritingTools, WRITING_BAR_ID } from './useWritingTools';
 import { WorkOnBlock } from './WorkOn';
-import { lyricSize, radius, size, space, useColors, useSongLayout } from '../theme';
 
-const EDIT_BAR_ID = 'lyrics-edit-bar';
-import type { Arrived, Change } from '../../state/useSong';
+/** The bar only goes over an on-screen keyboard: a Mac has none, so it sits under the lyrics there. */
+const barOnKeyboard = Platform.OS === 'ios' && !SongAudio?.onMac();
+/** A pointer can be put between two letters, which a finger can't. */
+const finePointer = !barOnKeyboard;
 
 /**
  * The song's lyrics, a block for each section with its chords over the words, then what goes with them (Transpose, Notes, To work
- * on). The row at the top picks a draft and opens View (LyricsView.tsx) and Write, the full-screen page they're written on
- * (FocusWriting.tsx). They're typed in place too: in a song with none yet, and with Edit in a roomy window, where they sit beside the
- * tracks. While writing, the line being typed shows its syllable count, and Rhymes looks up its last word (src/core/words.ts).
+ * on). They're read and typed on the same page: tapping a line puts the cursor in it (LineField.tsx, useLineTyping.ts), with a bar of what can
+ * be added over the keyboard (useWritingTools.tsx), until Done. The row at the top picks a draft and opens View (LyricsView.tsx).
  * While reading, the block that's playing is the bright one and kept in view (src/core/follow.ts links a [Chorus] heading to the
  * Chorus section on Layers), and a linked block plays from its section, also while the song is playing.
  */
@@ -72,8 +76,7 @@ export function LyricsPane({
   fontAt,
   onFontShown,
   showClip,
-  writing,
-  setWriting,
+  held,
 }: {
   song: Song;
   change: Change;
@@ -92,13 +95,11 @@ export function LyricsPane({
   /** Set when Lyrics font is picked in Spotlight, which opens View at it; `onFontShown` clears it once it has, so the tab opened again doesn't. */
   fontAt?: number;
   onFontShown?: () => void;
-  /** Opens the Tracks tab on a clip, with the playhead at `at` (a tapped line's Show on Tracks). */
+  /** Opens the Tracks tab on a clip, with the playhead at `at` (a line's Show on Tracks). */
   showClip?: (clipId: string, at: number) => void;
-  /** Whether Focus writing is open. The screen holds it, so turning the phone, which moves this pane, doesn't close it. */
-  writing: boolean;
-  setWriting: (open: boolean) => void;
+  /** Whether the lyrics are being typed on, and where (`useTypingHeld`). */
+  held: TypingHeld;
 }) {
-  const c = useColors();
   const { split, slimBand } = useSongLayout();
   const { songs } = useApp();
   // Everything below shows and edits the open draft's view of the song (src/core/drafts.ts), if one is open.
@@ -109,74 +110,63 @@ export function LyricsPane({
   // Opened as New song made it: the page is empty with the cursor in it, and its details wait behind one link.
   const [starting] = useState(() => isUntouched(own));
   const openDetails = useContext(SongDetailsContext);
-  const [mode, setMode] = useState<'edit' | 'read' | 'learn'>(song.lyrics.trim() ? 'read' : 'edit');
-  // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
-  const [cursor, setCursor] = useState(song.lyrics.length);
+  // Read and typed on; as text with the chords in brackets; or learned.
+  const [mode, setMode] = useState<'page' | 'text' | 'learn'>('page');
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
-  // The one word selected in the lyrics while writing, if any (src/core/wordLookup.ts).
-  const [picked, setPicked] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [viewPage, setViewPage] = useState<LyricsViewPage>('main');
-  // Set after a section heading goes in, so the caret moves below it; cleared by the next selection change.
-  const [forcedSelection, setForcedSelection] = useState<{ start: number; end: number } | undefined>(undefined);
-  const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
-  const lineEnd = song.lyrics.indexOf('\n', lineStart);
-  const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
-  const currentIndex = song.lyrics.slice(0, lineStart).split('\n').length - 1;
-  const currentKind = parseLine(currentLine, letteredSections(song.lyrics)).kind;
-  const countedLine = currentKind === 'lyric' ? currentLine : '';
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
-  // Worked out on the lyrics as they are when the change lands, not as they were rendered.
-  const place = (insert: (lyrics: string, at: number) => { lyrics: string; cursor: number }) => {
-    let placed = cursor;
-    change((s) => {
-      const r = insert(s.lyrics, cursor);
-      placed = r.cursor;
-      return editSong(s, { lyrics: r.lyrics }, new Date());
-    }, { now: true });
-    setCursor(placed);
-    setForcedSelection({ start: placed, end: placed });
-  };
-  const moveCaret = (at: number) => {
-    setCursor(at);
-    if (mode === 'edit' || writing) setForcedSelection({ start: at, end: at });
-  };
-  // Focus writing starts where the caret was left here, or at the end.
-  useEffect(() => {
-    if (writing) moveCaret(Math.min(cursor, song.lyrics.length));
-  }, [writing]);
-  useCaretKept(arrived, (s) => (drafted && draftId ? draftView(s, draftId) : s)?.lyrics ?? null, cursor, moveCaret);
-  const lyricsTyped = useTypedOver(song.lyrics);
   const notesTyped = useTypedOver(song.notes);
-  const typeLyrics = (typed: string) => {
-    let caret: number | null = null;
-    change((s) => {
-      const r = lyricsTyped(typed, s.lyrics);
-      caret = r.caret;
-      return editSong(s, { lyrics: r.text }, new Date());
-    });
-    if (caret !== null) moveCaret(caret);
-  };
-  // The keyboard's bar only exists for the on-screen keyboard: a Mac has none, so the bar sits under the editor there.
-  const barOnKeyboard = Platform.OS === 'ios' && !SongAudio?.onMac();
-  const editBar = (
-    <EditBar
-      songKey={keyAtCursor(song.lyrics, song.key, cursor)}
-      mainKey={song.key}
-      onKeyChange={(key) => place((l, at) => insertKeyChange(l, at, key))}
-      lyrics={song.lyrics}
-      onSection={(name) => place((l, at) => insertSection(l, at, name))}
-      onChord={(chord) => place((l, at) => insertChord(l, at, chord))}
-      sure={{
-        markable: isSung(song.lyrics.split('\n'), letteredSections(song.lyrics), currentIndex),
-        level: surenessFor(song, currentLine),
-        onPick: (level) => change((s) => setSureness(s, currentIndex, level, new Date()), { now: true }),
-      }}
-    />
-  );
-  // The line whose other versions are open under it, by its line number.
+  const written = !!song.lyrics.trim();
+  const recording = transport.mode === 'recording';
+  // The line whose other versions, and where it's sung, are open under it, by its line number.
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
+  // The line last typed on, which versions that lost their line can be kept with.
+  const [lastTyped, setLastTyped] = useState<number | null>(null);
+  const slot = useSlot();
+  const drag = useLyricsDrag();
+  const tools = useRef<{ submit: () => boolean; focused: () => void; holding: () => boolean } | null>(null);
+  const typing = useLineTyping({
+    song,
+    change,
+    held,
+    onReturn: () => !!tools.current?.submit(),
+    onFocus: () => tools.current?.focused(),
+    // Putting the keyboard away is being done, unless a tool took its place. With no on-screen keyboard there's nothing to put away: a click on the bar isn't one.
+    onBlur: () => barOnKeyboard && !tools.current?.holding() && typing.stop(),
+    barId: barOnKeyboard ? WRITING_BAR_ID : undefined,
+  });
+  const writing = useWritingTools({
+    song,
+    change,
+    transport,
+    settings,
+    updateSettings,
+    songs,
+    typing,
+    barOnKeyboard,
+    onVersions: () => {
+      typing.stop();
+      setVersionsOf(typing.caret.line);
+    },
+    done: split,
+  });
+  tools.current = writing;
+  useLineInView(slot, typing, drag);
+  /** A tap on a line puts the cursor where it was, or at the line's end when it wasn't by a finger or a pointer (VoiceOver, a keyboard). */
+  const typeOn = (line: number, at?: { x: number; y: number }) => {
+    const { words } = lineParts(song.lyrics.split('\n')[line] ?? '', letteredSections(song.lyrics));
+    setVersionsOf(null);
+    setChordOf(null);
+    setRhymeOf(null);
+    setLastTyped(line);
+    typing.start({ line, at: at && drag ? caretAtTap(words, drag.wordsOf(line), at.x, at.y, finePointer) : words.length });
+  };
+  // A song just made opens with the cursor in its first line.
+  useEffect(() => {
+    if (starting) typeOn(0);
+  }, []);
   // Half steps the Key pill is swiped to right now, shown on the chords until the finger lifts (KeySwipe).
   const [swiped, setSwiped] = useState(0);
   // The line whose rhyme letter is being corrected, by its line number.
@@ -192,8 +182,8 @@ export function LyricsPane({
   // A line or a section lifted by touch and hold moves where it is dropped: one undo step, worked out on the lyrics as they are by then.
   const reorder = useLineReorder({
     lyrics: song.lyrics,
-    enabled: transport.mode !== 'recording',
-    drag: useLyricsDrag(),
+    enabled: !recording && !typing.on,
+    drag,
     onMove: (unit, slot) =>
       change(
         (s) => {
@@ -218,8 +208,9 @@ export function LyricsPane({
   const uncover = (opened: boolean) => {
     if (opened && !split) setViewOpen(false);
   };
-  const written = !!song.lyrics.trim();
-  const reading = mode === 'read' && written;
+  // The lyrics are there to look at, not being changed: what's drawn on them and what goes with them show.
+  const reading = mode === 'page' && written && !typing.on;
+  const firstLine = song.instrumental ? 'Add a section or a chord' : FIRST_LINE;
   const playing = transport.mode === 'playing' && !transport.playingTakeId && !transport.clicking;
 
   return (
@@ -238,92 +229,27 @@ export function LyricsPane({
           onDraft={(id) => {
             setDraftId(id);
             // Learn learns the main lyrics only.
-            if (id && mode === 'learn') setMode('read');
+            if (id && mode === 'learn') setMode('page');
           }}
           beside={
             mode === 'learn' ? (
-              <LyricsPill main title="Done" icon="checkmark" fallback="✓" hint="Shows the lyrics again" onPress={() => setMode('read')} />
+              <LyricsPill main title="Done" hint="Shows the lyrics again" onPress={() => setMode('page')} />
             ) : (
               <>
                 <LyricsPill
                   title="View"
                   menu
                   open={viewOpen}
-                  count={lyricsViewCount({ marks: reading, settings, rhymes: rhymeWord !== null, scraps: scrapsOpen })}
+                  count={lyricsViewCount({ marks: mode === 'page' && written, settings, rhymes: rhymeWord !== null, scraps: scrapsOpen })}
                   onPress={() => (viewOpen ? setViewOpen(false) : openView('main'))}
                 />
-                {split && mode === 'read' ? <LyricsPill title="Edit" hint="Types in the lyrics here, beside the tracks" onPress={() => setMode('edit')} /> : null}
-                {mode === 'edit' && written ? (
-                  <LyricsPill main title="Done" icon="checkmark" fallback="✓" hint="Shows the lyrics with their chords over the words" onPress={() => setMode('read')} />
-                ) : (
-                  <LyricsPill main title="Write" icon="pencil" fallback="✎" hint="Opens the lyrics full screen" onPress={() => setWriting(true)} />
-                )}
+                {mode === 'text' ? <LyricsPill main title="Done" hint="Shows the lyrics with their chords over the words" onPress={() => setMode('page')} /> : null}
               </>
             )
           }
         />
-        {mode === 'edit' ? (
-          <>
-            <LyricsFont>
-              <TokenLyricsInput
-                value={song.lyrics}
-                cursor={cursor}
-                onChangeText={typeLyrics}
-                onSelectionChange={(e) => {
-                  const { start, end } = e.nativeEvent.selection;
-                  setCursor(start);
-                  setForcedSelection(undefined);
-                  // A word selected while writing: Rhymes looks it up, and an open panel follows it.
-                  const word = selectedWord(song.lyrics, start, end);
-                  setPicked(word);
-                  if (word && rhymeWord !== null) setRhymeWord(word);
-                }}
-                selection={forcedSelection}
-                inputAccessoryViewID={barOnKeyboard ? EDIT_BAR_ID : undefined}
-                multiline
-                autoFocus={starting}
-                placeholder={starting ? 'Write the first line' : song.instrumental ? 'e.g.\n[Intro]\n[G] [Em] [C] [D]' : 'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
-                placeholderTextColor={c.inkFaint}
-                accessibilityLabel="Lyrics"
-                autoCapitalize="sentences"
-                // The text is drawn by a copy over the input, so the system's inline prediction would show a line that isn't in the lyrics.
-                autoCorrect={false}
-                style={{
-                  minHeight: 320,
-                  color: c.ink,
-                  fontSize: lyricSize,
-                  lineHeight: lyricSize * 1.5,
-                  backgroundColor: c.surface,
-                  borderColor: c.border,
-                  borderWidth: 1,
-                  borderRadius: radius.sm,
-                  padding: space.md,
-                  textAlignVertical: 'top',
-                }}
-              />
-            </LyricsFont>
-            {starting ? <Button title="Add key, tempo and more" kind="ghost" onPress={() => openDetails?.()} style={{ alignSelf: 'flex-start' }} /> : null}
-            {barOnKeyboard ? <InputAccessoryView nativeID={EDIT_BAR_ID}>{editBar}</InputAccessoryView> : editBar}
-            <LineCount line={countedLine} explain />
-            {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
-            {scrapsOpen ? (
-              <ScrapsPanel
-                song={song}
-                change={change}
-                transport={transport}
-                editing
-                cursor={cursor}
-                currentLine={currentLine}
-                onInserted={setCursor}
-                onClose={() => setScrapsOpen(false)}
-              />
-            ) : null}
-            <Text style={{ color: c.inkFaint, fontSize: size.small }}>
-              {song.instrumental
-                ? 'Tap a chord or a section name in the bar to add it. A chord goes in brackets, like [G].'
-                : 'Tap a chord or a section name in the bar to add it. A chord goes in brackets just before the word it falls on, like [G].'}
-            </Text>
-          </>
+        {mode === 'text' ? (
+          <LyricsText song={song} change={change} draftId={drafted ? draftId : null} arrived={arrived} barOnKeyboard={barOnKeyboard} />
         ) : mode === 'learn' ? (
           <Learn song={song} change={change} chordText={(chord) => showChord(chord, view, song)} />
         ) : (
@@ -334,30 +260,43 @@ export function LyricsPane({
                 song={song}
                 change={change}
                 transport={transport}
-                editing={false}
-                cursor={cursor}
-                currentLine={''}
-                onInserted={setCursor}
+                editing={typing.on}
+                currentLine={typing.on && typing.parts.kind === 'lyric' ? typing.raw : ''}
+                onPut={(text) => (typing.on ? typing.place((l, at) => insertScrap(l, at, text)) : change((s) => editSong(s, { lyrics: insertScrap(s.lyrics, s.lyrics.length, text).lyrics }, new Date()), { now: true }))}
                 onClose={() => setScrapsOpen(false)}
               />
             ) : null}
+            <TypedArea slot={slot} field={typing.field ? { ...typing.field, placeholder: written ? undefined : firstLine } : null} inputRef={typing.input}>
             <ChordSheet
               droppable
               reorder={reorder}
               lyrics={swiped ? transposeLyrics(song.lyrics, swiped, transposeKey(song.key, swiped)) : song.lyrics}
-              syllables={settings.syllables}
+              syllables={settings.syllables || writing.count}
               stresses={settings.stresses}
-              scheme={settings.rhymeScheme}
+              scheme={settings.rhymeScheme || writing.scheme}
               overrides={song.rhymeOverrides}
-              onScheme={(i) => reorder.justDropped() || setRhymeOf(rhymeOf === i ? null : i)}
-              onChord={(chord, line) => reorder.justDropped() || setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
+              // While typing, a tap on a letter or a chord is a tap on its line.
+              onScheme={typing.on ? undefined : (i) => reorder.justDropped() || setRhymeOf(rhymeOf === i ? null : i)}
+              onChord={typing.on ? undefined : (chord, line) => reorder.justDropped() || setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
               songKey={swiped ? transposeKey(song.key, swiped) : song.key}
               chordText={(chord, key) => showChord(chord, view, { ...song, key })}
-              onLine={(i) => reorder.justDropped() || setVersionsOf(versionsOf === i ? null : i)}
+              onLine={recording ? undefined : (i, e) => reorder.justDropped() || typeOn(i, e?.nativeEvent.pageX ? { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY } : undefined)}
+              empty={firstLine}
+              typing={typing.on ? { slot, line: typing.caret.line, text: typing.text, spotlight: settings.spotlight } : null}
+              sounds={writing.sounds}
               lineNote={(raw) => {
                 const n = alternatesFor(song, raw)?.options.length ?? 0;
                 return n > 0 ? `${n} more` : null;
               }}
+              onNote={
+                recording
+                  ? undefined
+                  : (i) => {
+                      if (reorder.justDropped()) return;
+                      typeOn(i);
+                      writing.setTab('versions');
+                    }
+              }
               after={(i) => (
                 <>
                   {i === versionsOf && showClip ? <LineSung song={song} lineIndex={i} transport={transport} onShow={showClip} /> : null}
@@ -380,15 +319,19 @@ export function LyricsPane({
                   void transport.playSong(section.start).finally(() => setStartingPart((now) => (now === section.id ? null : now)));
                 },
                 onStop: playing ? () => void transport.stop() : null,
-                reveal,
+                // The page stays put under what's being typed.
+                reveal: typing.on ? undefined : reveal,
               }}
             />
-            {orphans.length > 0 ? <OrphanVersions orphans={orphans} song={song} change={change} attachTo={versionsOf} /> : null}
+            </TypedArea>
+            {writing.view}
+            {starting && typing.on ? <Button title="Add key, tempo and more" kind="ghost" onPress={() => openDetails?.()} style={{ alignSelf: 'flex-start' }} /> : null}
+            {orphans.length > 0 && !typing.on ? <OrphanVersions orphans={orphans} song={song} change={change} attachTo={lastTyped} /> : null}
           </>
         )}
       </View>
 
-      <View style={{ gap: space.xsm }}>
+      {typing.on ? null : <View style={{ gap: space.xsm }}>
         {reading && hasChords && !drafted ? (
           <QuietBlock title="Transpose" beside={<KeySwipe song={song} onPreview={setSwiped} onCommit={(by) => change((s) => transposeSong(s, by, new Date()), { now: true })} />}>
             <Stepper
@@ -410,7 +353,7 @@ export function LyricsPane({
           placeholder="e.g. Try the chorus a step higher"
         />
         <WorkOnBlock song={song} change={change} />
-      </View>
+      </View>}
 
       <LyricsView
         open={viewOpen}
@@ -419,12 +362,12 @@ export function LyricsPane({
         onPage={setViewPage}
         settings={settings}
         updateSettings={updateSettings}
-        marks={reading}
+        marks={mode === 'page' && written}
         views={hasChords ? views : []}
         view={view}
         rhymes={rhymeWord !== null}
         onRhymes={() => {
-          setRhymeWord(rhymeWord === null ? (mode === 'edit' ? (picked ?? lastWord(currentLine)) : '') : null);
+          setRhymeWord(rhymeWord === null ? (typing.on ? (typing.picked ?? lastWord(typing.raw)) : '') : null);
           uncover(rhymeWord === null);
         }}
         scraps={scrapsOpen}
@@ -440,12 +383,22 @@ export function LyricsPane({
                 setViewOpen(false);
               }
         }
+        onText={
+          mode === 'page' && !recording
+            ? () => {
+                typing.stop();
+                setMode('text');
+                setViewOpen(false);
+              }
+            : null
+        }
         history={!drafted && hasHistory(own, versions) ? <LyricsHistory song={own} versions={versions} /> : null}
         font={{ title: songFontTitle(song), value: song.lyricsFont, onChange: (lyricsFont) => edit({ lyricsFont }) }}
         taps={
           reading
             ? [
-                'Tap a line to keep other versions of it.',
+                'Tap a line to type on it.',
+                (song.alternates ?? []).length > orphans.length ? 'Tap "1 more" beside a line to see its other versions.' : '',
                 settings.rhymeScheme ? 'Tap a rhyme letter to change what it rhymes with.' : '',
                 hasChords ? 'Tap a chord to see how to play it.' : '',
                 blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? 'Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.' : '',
@@ -455,34 +408,6 @@ export function LyricsPane({
         over={viewOpen ? versions.sheet : null}
       />
       {viewOpen ? null : versions.sheet}
-      {mode === 'learn' ? null : (
-        <FocusWriting
-          open={writing}
-          onClose={() => {
-            setWriting(false);
-            // Back to reading what was written. A roomy window goes back to what it was opened from, Edit included.
-            if (!split && written) setMode('read');
-          }}
-          song={song}
-          change={change}
-          transport={transport}
-          settings={settings}
-          updateSettings={updateSettings}
-          onChange={typeLyrics}
-          place={place}
-          songs={songs}
-          onSelectionChange={(start) => {
-            setCursor(start);
-            setForcedSelection(undefined);
-          }}
-          selection={forcedSelection}
-          cursor={cursor}
-          line={countedLine}
-          editBar={editBar}
-          barOnKeyboard={barOnKeyboard}
-          placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
-        />
-      )}
     </View>
   );
 }

@@ -9,3 +9,13 @@ export function edgeScrollStep(finger: number, top: number, bottom: number, edge
   if (finger > bottom - edge) return maxStep * Math.min(1, (finger - (bottom - edge)) / edge);
   return 0;
 }
+
+/**
+ * How far to scroll a list so what's between `top` and `bottom` is inside `from` to `to`, `room` clear of both: up is negative, and
+ * 0 when it's there already. What's too tall for that has its bottom in view, which is the end being typed at.
+ */
+export function scrollToShow(top: number, bottom: number, from: number, to: number, room: number): number {
+  if (bottom > to - room) return bottom - (to - room);
+  if (top < from + room) return Math.max(top - (from + room), bottom - (to - room));
+  return 0;
+}

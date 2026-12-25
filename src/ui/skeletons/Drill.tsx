@@ -1,14 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { RECENT, songChoices, stepsOf, TO_MOVE_ON, type EarMode } from '../../core/ear';
+import { headRoom, type HeadWords } from '../../core/earNumbers';
 import { stairsFor } from '../../core/earStairs';
 import { BAR_H, DOT, DrillHead, lineRule, PlayButton, SLOT_H, TapToHear } from '../ear/parts';
 import { Body, Button } from '../kit';
 import { GhostBlock, GhostPara, GhostText, NotYet, Skeleton } from '../Skeleton';
+import { TermHelpButton } from '../TermHelp';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 const nothing = () => undefined;
 const NONE: readonly string[] = [];
+/** The key the words are measured in, one of the longest to write. */
+const A_FLAT = 8;
 /** What a line in a major key offers, inside it and out. */
 const lineChoices = (inversions: boolean) => Object.values(songChoices({ scale: 'major', numbers: [] }, inversions)).flat();
 const LINE_CHOICES = { plain: lineChoices(false), inverted: lineChoices(true) };
@@ -17,10 +21,11 @@ const LINE_CHOICES = { plain: lineChoices(false), inverted: lineChoices(true) };
 export function DrillSkeleton({ mode }: { mode: EarMode }) {
   const c = useColors();
   const what = mode === 'notes' ? 'note' : 'chord';
+  const room = useMemo(() => headRoom({ mode, tonic: A_FLAT, scale: 'major' }, stepsOf(mode)[1].choices), [mode]);
   return (
     <Skeleton label="Loading your progress" style={{ gap: space.lg }}>
       <DrillCard>
-        <Head over="In the key of A flat major" title={mode === 'notes' ? 'Which step of the scale is this note?' : 'Which chord is this?'} />
+        <Head over="In the key of A flat major" title={mode === 'notes' ? 'Which step of the scale is this note?' : 'Which chord is this?'} room={room} />
         <GhostStairs mode={mode} />
         <TapToHear what={what} shown={false} />
         <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
@@ -83,7 +88,7 @@ function DrillCard({ children }: { children: React.ReactNode }) {
 }
 
 /** The real head: Play can't be pressed yet, and the key, `over` the question, isn't chosen. */
-function Head({ over, title, under }: { over: string; title: string; under?: string }) {
+function Head({ over, title, under, room }: { over: string; title: string; under?: string; room?: HeadWords }) {
   return (
     <DrillHead
       play={
@@ -92,8 +97,14 @@ function Head({ over, title, under }: { over: string; title: string; under?: str
         </View>
       }
       over={<GhostText style={{ fontSize: size.small }}>{over}</GhostText>}
+      mark={
+        <NotYet>
+          <TermHelpButton name="the numbers" open={false} onPress={nothing} />
+        </NotYet>
+      }
       title={title}
       under={under ? <GhostText style={{ fontSize: size.small }}>{under}</GhostText> : undefined}
+      room={room}
     />
   );
 }

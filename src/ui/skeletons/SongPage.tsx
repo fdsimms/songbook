@@ -51,7 +51,7 @@ export function SongPageSkeleton({ id, tab, onTab, transport }: { id: string; ta
   if (nothingComing) return <NothingComing why={nothingComing} />;
 
   const title = !known ? '' : needsName(song) ? NAME_THIS_SONG : known.title.trim() || UNTITLED;
-  const lyrics = <LyricsSkeleton known={known} fresh={fresh} desk={split} facts={(split || slimBand) && !empty} />;
+  const lyrics = <LyricsSkeleton known={known} fresh={fresh} facts={(split || slimBand) && !empty} />;
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? <TakesSkeleton known={known} fresh={empty} transport={transport} /> : <TracksSkeleton song={song} known={known} fresh={empty} transport={transport} />;
 

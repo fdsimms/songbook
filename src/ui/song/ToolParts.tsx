@@ -5,8 +5,8 @@ import { Button } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 /**
- * What the writing tools in Focus writing are built from. A tool used while typing is a `ToolBar` over the keyboard,
- * in place of the chord and section bar. One that's only tapped is a `ToolPanel` where the keyboard was, so the page
+ * What the bar over the keyboard (WritingBar.tsx) and the writing tools are built from. A tool used while typing is a `ToolBar`
+ * in the bar's place. One that's only tapped is a `ToolPanel` where the keyboard was, so the page
  * keeps its height.
  */
 
@@ -50,6 +50,7 @@ export function ToolBar({ children }: { children: React.ReactNode }) {
     </View>
   );
 }
+
 
 /** The share of the window a panel takes at most; the rest scrolls inside it. */
 const PANEL_MOST = 0.6;

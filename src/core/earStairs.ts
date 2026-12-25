@@ -40,7 +40,8 @@ const BALL_ROOM = 20;
 /** How far outside a step a tap still counts as on it: the bars are narrow, and the gaps between them aren't misses. */
 const REACH = 22;
 
-const COLUMNS: Record<EarMode, Record<Scale, readonly string[]>> = {
+/** The key's own notes and chords, which have a bar each. */
+export const COLUMNS: Record<EarMode, Record<Scale, readonly string[]>> = {
   notes: { major: ['1', '2', '3', '4', '5', '6', '7'], minor: ['1', '2', 'b3', '4', '5', 'b6', 'b7'] },
   chords: { major: ['1', '2m', '3m', '4', '5', '6m', '7dim'], minor: ['1m', '2dim', 'b3', '4m', '5m', 'b6', 'b7'] },
 };

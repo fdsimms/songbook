@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showChord, usableView } from '../core/chords';
 import { sheetFacts } from '../core/chordSheetText';
@@ -12,6 +12,7 @@ import { useApp } from '../state/AppState';
 import { pickTextFile } from '../state/textFiles';
 import { Body, Button, Card, Field, Group, Label, Notice, Row, Switch } from './kit';
 import { SheetHeader } from './SheetHeader';
+import { SettledScrollView } from './SettledScrollView';
 import { SheetModal } from './SheetModal';
 import { ChordSheet } from './song/ChordSheet';
 import { VIEW_LABEL } from './song/LyricsView';
@@ -95,7 +96,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
 
   const empty = !text.trim();
   return (
-    <ScrollView
+    <SettledScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
@@ -163,6 +164,6 @@ function ImportForm({ onClose }: { onClose: () => void }) {
           </View>
         </>
       )}
-    </ScrollView>
+    </SettledScrollView>
   );
 }

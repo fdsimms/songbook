@@ -3,10 +3,9 @@ import { StyleSheet, Text, View, type StyleProp, type TextInputProps, type TextS
 import { focusSpans } from '../../core/focus';
 import { repeatHint, repeatsIn } from '../../core/repeats';
 import { endOf, pieces, startOf, type Range } from '../../core/textEdit';
-import { soundPieces, type SoundMark } from '../../core/soundMarks';
 import { useTextEditing } from '../../state/textEditing';
 import { TapToFocusInput } from '../kit';
-import { radius, selectionWash, size, space, trackColors, useColors, useIsDark, type Colors } from '../theme';
+import { radius, selectionWash, size, space, useColors } from '../theme';
 
 /** Around a heading's name in the copy, so its pill has room. Non-breaking, so the name stays on one line with them. */
 const PAD = '  ';
@@ -19,45 +18,34 @@ type Pill = { x: number; y: number; width: number; height: number; line: number 
 /**
  * The lyrics drawn over their own input, with each section heading ("[Verse]") as a pill holding just its name.
  * The input draws its own text transparent under this copy, which has the input's font, size and padding so the
- * two wrap alike (the way Focus writing's Spotlight does). The heading the caret is on is left as written, brackets
- * and all, so it can be edited; `caret` null (the input isn't focused) makes every heading a pill. The file still
- * holds plain "[Verse]". `dim` fades every line but the caret's (Spotlight). `scrollY` is the input's own scroll.
+ * two wrap alike. The heading the caret is on is left as written, brackets and all, so it can be edited; `caret` null
+ * (the input isn't focused) makes every heading a pill. The file still holds plain "[Verse]".
  * A heading that repeats a section (src/core/repeats.ts) says so beside its pill ("Repeats the Chorus above").
  * `marks` are the selections the input doesn't show (⌘D's other matches, src/state/textEditing.ts), drawn here: a line
- * with one is shown as written and not faded, like the caret's.
- * `sounds` colors the words that sound alike (src/core/soundMarks.ts): on a solid color where they rhyme, underlined
- * where they share only the vowel. Neither changes how wide a word is, so the copy still wraps as the input does.
+ * with one is shown as written, like the caret's.
  */
 export function LyricsTokens({
   lyrics,
   caret,
-  dim = false,
-  scrollY = 0,
   pad,
   text,
   marks = [],
-  sounds,
 }: {
   lyrics: string;
   caret: number | null;
   marks?: readonly Range[];
-  /** The marks on each line, and the one sound to show, or null for all. */
-  sounds?: { lines: ReadonlyMap<number, SoundMark[]>; only: string | null };
-  dim?: boolean;
-  scrollY?: number;
   /** The input's padding, with its border: where its text starts. */
   pad: { left: number; right: number; top: number };
   /** The input's font size and line height. */
   text: { fontSize: number; lineHeight: number };
 }) {
   const c = useColors();
-  const isDark = useIsDark();
   const [pills, setPills] = useState<Pill[]>([]);
   const spans = focusSpans(lyrics, caret);
   const repeats = repeatsIn(lyrics);
   return (
     <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-      <View style={{ paddingLeft: pad.left, paddingRight: pad.right, paddingTop: pad.top, transform: [{ translateY: -scrollY }] }}>
+      <View style={{ paddingLeft: pad.left, paddingRight: pad.right, paddingTop: pad.top }}>
         <View>
           {pills.map((p, i) => {
             const repeat = repeats.get(p.line);
@@ -128,19 +116,7 @@ export function LyricsTokens({
                     {PAD + s.section + PAD + (s.text.endsWith('\n') ? '\n' : '')}
                   </Text>
                 ) : (
-                  <Text key={i} style={{ color: dim && !s.current ? c.inkFaint : c.ink }}>
-                    {sounds?.lines.has(i)
-                      ? soundPieces(s.text, sounds.lines.get(i)!, sounds.only).map((p, j) =>
-                          p.mark ? (
-                            <Text key={j} style={soundStyle(p.mark, c, isDark)}>
-                              {p.text}
-                            </Text>
-                          ) : (
-                            p.text
-                          ),
-                        )
-                      : s.text}
-                  </Text>
+                  <Text key={i}>{s.text}</Text>
                 );
               });
             })()}
@@ -149,11 +125,6 @@ export function LyricsTokens({
       </View>
     </View>
   );
-}
-
-function soundStyle(mark: SoundMark, c: Colors, isDark: boolean): TextStyle {
-  if (mark.rhymes) return { backgroundColor: trackColors.block[mark.color], color: c.onTrack };
-  return { textDecorationLine: 'underline', textDecorationColor: trackColors.line[isDark ? 'dark' : 'light'][mark.color] };
 }
 
 /**

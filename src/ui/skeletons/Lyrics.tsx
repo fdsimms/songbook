@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import type { SongSummary } from '../../core/types';
 import { Icon } from '../kit';
 import { GhostPill, GhostText, NotYet, Skeleton } from '../Skeleton';
-import { HEAD, HEAD_PLAY, LyricBlock, useLyricLooks } from '../song/LyricBlock';
+import { FIRST_LINE, HEAD, HEAD_PLAY, LyricBlock, useLyricLooks } from '../song/LyricBlock';
 import { GAP } from '../song/LineReorder';
 import { LyricsPill } from '../song/LyricsPill';
 import { lyricSize, radius, size, space, useColors, weight } from '../theme';
@@ -65,10 +65,10 @@ export function GhostFacts({ gap = space.lg }: { gap?: number }) {
 
 /**
  * The Lyrics tab (src/ui/song/LyricsPane.tsx) while the song is read, and the lyrics beside the takes and tracks in a roomy
- * window (`desk`). `facts` where the key, tempo and time are at the top of it. `fresh` is a song with no words yet, which
- * opens on the empty box to write them in.
+ * window. `facts` where the key, tempo and time are at the top of it. `fresh` is a song with no words yet, which
+ * opens on the place for its first line.
  */
-export function LyricsSkeleton({ known, fresh, desk, facts }: { known: SongSummary | undefined; fresh: boolean; desk: boolean; facts: boolean }) {
+export function LyricsSkeleton({ known, fresh, facts }: { known: SongSummary | undefined; fresh: boolean; facts: boolean }) {
   const c = useColors();
   const { pale } = useLyricLooks();
   return (
@@ -80,13 +80,13 @@ export function LyricsSkeleton({ known, fresh, desk, facts }: { known: SongSumma
             <View style={{ marginRight: 'auto', flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36 }}>{fresh ? null : <MainLyrics />}</View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, maxWidth: '100%' }}>
               <LyricsPill title="View" menu onPress={() => undefined} />
-              {desk && !fresh ? <LyricsPill title="Edit" onPress={() => undefined} /> : null}
-              <LyricsPill main title="Write" icon="pencil" fallback="✎" onPress={() => undefined} />
             </View>
           </NotYet>
           {fresh ? (
             <Skeleton label="Loading the lyrics">
-              <View style={{ minHeight: 320, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.sm }} />
+              <LyricBlock look={pale} lines={{ from: 0, to: 0 }} heading={null} current={null}>
+                <Text style={{ color: c.inkFaint, fontSize: lyricSize, lineHeight: lyricSize * 1.4 }}>{FIRST_LINE}</Text>
+              </LyricBlock>
             </Skeleton>
           ) : (
             <Skeleton label="Loading the lyrics" style={{ gap: GAP.section }}>

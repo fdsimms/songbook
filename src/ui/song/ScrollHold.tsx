@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { Animated, ScrollView, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
+import { Animated, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
+import { SettledScrollView } from '../SettledScrollView';
 
 /**
  * Holds a scroll view still while something inside it is dragged. iOS hands a touch to the scroll
@@ -79,7 +80,7 @@ export function useHoldFlag(): HoldFlag {
 /** A scroll view that stops scrolling while `flag` is held, and while `enabled` is false. */
 export function HeldScrollView({ flag, enabled = true, ref, ...props }: Omit<ScrollViewProps, 'scrollEnabled'> & { flag: HoldFlag; enabled?: boolean; ref?: React.Ref<ScrollViewInstance> }) {
   const held = useSyncExternalStore(flag.subscribe, flag.get);
-  return <ScrollView ref={ref} {...props} scrollEnabled={enabled && !held} />;
+  return <SettledScrollView ref={ref} {...props} scrollEnabled={enabled && !held} />;
 }
 
 /** A scroll view on its own round knobs or sliders, which hold it still while they're turned. */

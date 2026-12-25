@@ -3,7 +3,6 @@ import { keyLineKey, lyricTextLines, parseLine, stripChords, transposeLyrics, ly
 import { repeatsIn } from '../../src/core/repeats';
 import { chordUnder, hasKeyChanges, insertKeyChange, sectionKey, isKeyLine, keyAtCursor, keyAtLine, keyAtTime, keyChangeLine, keyChanges, lineKeys } from '../../src/core/keyChanges';
 import { songPhrases } from '../../src/core/ear';
-import { writtenLines } from '../../src/core/focus';
 import { chordSheetHtml } from '../../src/core/printSheet';
 import type { Section } from '../../src/core/types';
 
@@ -23,11 +22,10 @@ describe('a key change line', () => {
     expect(parseLine('sing {key: A}', false).kind).toBe('lyric');
   });
 
-  it('is not a lyric, a chord or a written line', () => {
+  it('is not a lyric or a chord', () => {
     expect(lyricTextLines(LYRICS)).toEqual(['Leave the porch light on', 'Leave the porch light on']);
     expect(lyricsHaveChords('{key: A}')).toBe(false);
     expect(stripChords(LYRICS)).toContain('{key: A}');
-    expect(writtenLines('la\n{key: A}\n\nla')).toBe(2);
     expect(isKeyLine('{key: A}')).toBe(true);
   });
 });

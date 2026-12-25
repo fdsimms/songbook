@@ -3,10 +3,12 @@ import { Pressable, Text, View, type PressableProps, type ViewStyle } from 'reac
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress, type Finished, type Part } from '../../core/ear';
 import { jumpAt, movesTime, RIPPLE_EACH } from '../../core/earCheer';
+import type { HeadWords } from '../../core/earNumbers';
 import { bassOf, numberOfStep } from '../../core/earStairs';
 import { Icon, IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { appear, disappear, pop } from '../motion';
+import { MARK_SIZE } from '../TermHelp';
 import { dim, numberColors, radius, size, space, stroke, useColors, useWideScale, weight } from '../theme';
 import { BlockLabel, Foot, FOOT, useCheerClock } from './Block';
 import { fittingSize } from './fittingSize';
@@ -75,19 +77,36 @@ function Tile({ tile }: { tile: HeadTile }) {
 
 /**
  * The top of a drill's card: Play beside the question, then once it's answered the right answer beside how it went.
- * The row is as tall for both, so what's under it stays where it is. The gap is measured from Play's ring, for both, so the words
+ * The row is as tall for both, so what's under it stays where it is: `room` holds the longest words it could answer with,
+ * drawn unseen in the same place, since on a narrow phone or in larger text they're taller than Play. The gap is measured from Play's ring, for both, so the words
  * don't shift when the answer takes its place.
  */
-export function DrillHead({ play, tile, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; /** Over and under the title: words, or what stands for them while they're read. */ over?: React.ReactNode; title: string; under?: React.ReactNode }) {
-  const c = useColors();
+export function DrillHead({ play, tile, over, mark, title, under, room }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; /** Over and under the title: words, or what stands for them while they're read. */ over: React.ReactNode; /** Beside `over`: what the numbers mean (NumbersHelp.tsx). Its room is kept without it. */ mark: React.ReactNode; title: string; under?: React.ReactNode; room?: HeadWords }) {
   return (
     <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
       {play ?? (tile ? <Tile key={'done' in tile ? 'done' : 'answer'} tile={tile} /> : null)}
-      <View style={{ flex: 1, gap: space.xxs }}>
-        {typeof over === 'string' ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : over}
-        <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
-        {typeof under === 'string' ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : under}
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+        <HeadLines over={over} mark={mark} title={title} under={under} />
+        {room ? (
+          <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: '100%', marginLeft: '-100%', opacity: 0 }}>
+            <HeadLines {...room} mark={<View style={{ width: MARK_SIZE }} />} />
+          </View>
+        ) : null}
       </View>
+    </View>
+  );
+}
+
+function HeadLines({ over, mark, title, under }: { over: React.ReactNode; mark: React.ReactNode; title: string; under?: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ width: '100%', gap: space.xxs }}>
+      <View style={{ minHeight: MARK_SIZE, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {typeof over === 'string' ? <Text style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>{over}</Text> : over}
+        {mark}
+      </View>
+      <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
+      {!under ? null : typeof under === 'string' ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : under}
     </View>
   );
 }

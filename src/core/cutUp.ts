@@ -2,7 +2,7 @@ import { caretPlace, sungLines } from './caretPlace';
 import { stripChords } from './chords';
 
 /**
- * Cut up, in Focus writing: two lines taken apart into their words, to put back together another way
+ * Cut up, one of the writing tools (src/core/slash.ts): two lines taken apart into their words, to put back together another way
  * (src/ui/song/CutUpPanel.tsx). What's made is kept as another version of the line it started from
  * (src/core/alternates.ts), so the line itself never changes. Every word is one the writer wrote.
  */

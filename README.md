@@ -384,8 +384,9 @@ synth.
   a take. GarageBand projects themselves can't be opened.
 - **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read as a block for each section with the chords over
-  the words. The Lyrics tab's View holds the rest: Learn, History, the song's lyrics font, syllables, the rhyme scheme,
-  stresses, the chord tray, Rhymes and Scraps. In a roomy window Edit types in the lyrics beside the tracks. The chords are transposed a half step at a time (the drafts with them), spelled for the key, or for
+  the words. Tap a line to type on it, right there on the page: the chords stay over their words, and move with them.
+  The Lyrics tab's View holds the rest: Learn, History, the song's lyrics font, syllables, the rhyme scheme,
+  stresses, the chord tray, Rhymes, Scraps, and Edit as text, which has all the lyrics in one box with the chords in brackets. The chords are transposed a half step at a time (the drafts with them), spelled for the key, or for
   the key the chords are in when the song has none. A chord can be written the usual other ways too
   (`[Cmi7]`, `[CΔ7]`, `[C7alt]`, `[am]`), and `[N.C.]` marks a bar with no chord. A key can be a
   mode (`D dorian`, `G mixolydian`). With a capo, or tuned down, chords can show as the shapes played;
@@ -393,12 +394,15 @@ synth.
   each string set by hand), and a tapped chord's diagram is fingered for it;
   they can also show as numbers in the key. The line being written shows its syllable count and
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
-  the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
-  other versions of it and switch between them.
-- **Write**, at the top of the Lyrics tab, opens them full screen on a bare page. Loop at the top plays the
-  music of the section you're writing, round and round (a second verse goes round the first one's until
-  it has its own). Tools, or a `/` on an empty line, opens the writing tools. None of them writes a word
-  for you:
+  the dictionary doesn't have is rhymed from a known word that ends the same way. A line can have
+  other versions, to switch between: tap "1 more" beside it, or Versions while typing on it.
+- **While you type**, the header folds away and a bar over the keyboard (under the lyrics in a roomy window) shows the line's
+  syllables and stresses, with Sections, Chords, Versions and Tools. Done, or closing the keyboard, goes back to reading.
+  Sections adds a heading after the one you're in, or repeats one. Chords puts a chord over the word the cursor is on, or takes it off.
+  Tools, or a `/` on an empty line, has the writing tools. None of them writes a word for you:
+  - **Loop** plays the music of the section you're writing, round and round (a second verse goes round the
+    first one's until it has its own).
+  - **Spotlight** fades the lines you aren't typing on.
   - **Shape** shows the line to match (line 2 of the first verse, for line 2 of the second) as a block for
     each syllable, taller where it's stressed, and fills them in as you type. Once a take's words are
     written down, the blocks are as long as they were sung, and Play goes round that line with a ball
@@ -450,7 +454,9 @@ synth.
   color, and a ball hops back to 1 as the note walks home. A right answer ripples along the stairs and
   counts how many you've had in a row. You move on after 18 of the last 20 right, when the stairs turn into the
   steps around the one you finished and the ball hops up to the next. You can hear the right answer against yours, or after the
-  key again when you got it wrong, and once you've answered, tap any chord or note to hear it. Your songs plays a line from one of your own
+  key again when you got it wrong, and once you've answered, tap any chord or note to hear it. It also
+  says which chord or note the number is in that key (in A, b3 is C major), and the ⓘ beside the key explains the
+  numbers and plays each of them in that key. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords, with
   the inversions you wrote (D/F#) once you've reached those steps. Progress is kept with the songs, so
   the iPhone and the Mac share it.

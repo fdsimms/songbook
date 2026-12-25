@@ -1,9 +1,9 @@
-import { keyLineKey, letteredSections, parseLine } from './chords';
+import { letteredSections, parseLine } from './chords';
 
 /**
- * Focus writing (src/ui/song/FocusWriting.tsx): the lyrics on a bare page, with every line but the one
- * being written faded back when Spotlight is on. The input draws its own text transparent over a copy
- * of the lyrics, and this says which part of the copy is the line the caret is in.
+ * The lyrics edited as text (src/ui/song/LyricsText.tsx): the input draws its own text transparent over a copy of it
+ * with the headings as pills (src/ui/song/SectionTokens.tsx), and this says which part of the copy is the line the
+ * caret is in, which is shown as written.
  */
 
 export type FocusSpan = {
@@ -36,9 +36,4 @@ export function focusSpans(lyrics: string, cursor: number | null): FocusSpan[] {
     if (brk < 0) return spans;
     start = brk + 1;
   }
-}
-
-/** How many lines have words on them: the count the page shows. */
-export function writtenLines(lyrics: string): number {
-  return lyrics.split('\n').filter((l) => l.trim() && keyLineKey(l) === null).length;
 }

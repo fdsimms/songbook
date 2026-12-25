@@ -8,7 +8,7 @@ import { space } from '../theme';
 import { useBusy } from '../useBusy';
 
 /**
- * Under a tapped lyric line: which take on the tracks sang it and where (src/core/sungLine.ts), with
+ * Under a lyric line, from Where it's sung in the bar while typing: which take on the tracks sang it and where (src/core/sungLine.ts), with
  * playing from there and showing its clip on the Tracks tab. Nothing when no written-down take sings it.
  */
 export function LineSung({ song, lineIndex, transport, onShow }: { song: Song; lineIndex: number; transport: Transport; onShow: (clipId: string, at: number) => void }) {

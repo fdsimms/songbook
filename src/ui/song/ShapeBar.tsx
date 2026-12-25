@@ -10,7 +10,7 @@ import { Button, Notice, tap } from '../kit';
 import { radius, size, space, stroke, useColors, weight } from '../theme';
 import { useSmoothPosition } from './Playhead';
 import { CloseTool, ToolBar, ToolHeader, ToolNote, ToolPanel } from './ToolParts';
-import { TOOL_LOOK } from './ToolsBar';
+import { TOOL_LOOK } from './toolLooks';
 
 /** How tall a block is by its stress, so a line's rhythm shows before it's played. */
 const TALL = { strong: 34, weak: 20, unknown: 26 } as const;
