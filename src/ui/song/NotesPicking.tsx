@@ -9,7 +9,7 @@ import type { NoteEntry } from './useNoteEntry';
 
 /**
  * Several notes picked in the piano roll's Select (src/core/notePicking.ts), as picking several clips is
- * (ClipPicking.tsx). On a phone the bar over the roll takes the place of the switch between views, and the picked
+ * (ClipPicking.tsx). On a phone the bar over the roll takes the place of the track's sound, and the picked
  * notes' loudness and octaves are in the row under it; a wide window has all of it in the card beside the roll.
  */
 
@@ -26,12 +26,12 @@ function PickActions({ entry: e }: { entry: NoteEntry }) {
   );
 }
 
-/** The bar in the view switch's place while notes are picked on a phone: how many, what can be done with them, and Done. */
+/** The bar in the sound's place while notes are picked on a phone: how many, what can be done with them, and Done. */
 export function NotesStrip({ entry: e }: { entry: NoteEntry }) {
   const c = useColors();
   return (
     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-      <Text numberOfLines={1} accessibilityLiveRegion="polite" style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityLiveRegion="polite" style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
         {e.picks.length === 0 ? 'Pick notes' : noteCount(e.picks.length)}
       </Text>
       <PickActions entry={e} />

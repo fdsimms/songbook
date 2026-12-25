@@ -179,7 +179,8 @@ synth.
   Play, the switch's third choice, is a keyboard to play the track live, in its sound and through its
   effects, while the song plays or not; Play the keys on the track opens it too. It fits as many keys as the window is wide (three octaves or more on a phone turned
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
-  even muted or with another track soloed. Record on the keyboard plays the song from the playhead after
+  even muted or with another track soloed. Record (on a phone the big red button, which goes back to the microphone when the
+  keyboard is closed; in a wide window the one over the keys) plays the song from the playhead after
   the count-in (or records at once while it plays), and Stop adds what you played to the track's notes,
   exactly where you played them; one Undo takes them back off. With Record off, what you play is remembered
   all the same, and Keep adds the last run of it as if Record had been on: everything since the
