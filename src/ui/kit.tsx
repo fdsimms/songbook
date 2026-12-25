@@ -45,6 +45,11 @@ export function tap(): void {
   if (Platform.OS === 'ios') void Haptics.selectionAsync();
 }
 
+/** The phone's own "done" tap, two quick knocks: a right answer or a finished step in ear training. */
+export function success(): void {
+  if (Platform.OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+}
+
 /** An SF Symbol; on the web preview, `fallback` (a plain character) stands in, or nothing. */
 /**
  * Where in the pressed view a press landed. The web's click carries no locationX/Y, only the mouse

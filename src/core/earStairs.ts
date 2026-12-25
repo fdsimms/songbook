@@ -89,6 +89,23 @@ export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[
   };
 }
 
+/** How tall the staircase of steps is: its last bar, with the ball standing on it. Less than the key's ever is, which leaves room for the words under it. */
+export const STEP_BARS_HEIGHT = FIRST + 12 * HALF_STEP + 16;
+
+/** The steps of ear training itself as a staircase, for when one is finished: `count` bars rising evenly, as wide and about as tall as the key's (`stairsFor`), whose place they take. */
+export function stepBars(count: number, width: number): { x: number; y: number; width: number; height: number }[] {
+  const pitch = (width + GAP) / count;
+  return Array.from({ length: count }, (_, i) => {
+    const tall = FIRST + (count > 1 ? i / (count - 1) : 0) * 12 * HALF_STEP;
+    return { x: i * pitch, y: STEP_BARS_HEIGHT - tall, width: Math.max(0, pitch - GAP), height: tall };
+  });
+}
+
+/** The number, 1 to 7, whose color a step of ear training has (`index` from 0): an eighth is 1 again, as it is in the scale. */
+export function numberOfStep(index: number): string {
+  return String((index % 7) + 1);
+}
+
 /** The step a tap at `x`, `y` means: the nearest, within `REACH`. Null when that one isn't an answer now, or none is near. */
 export function stairAt(stairs: Stairs, x: number, y: number): Stair | null {
   let best: Stair | null = null;
