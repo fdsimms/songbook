@@ -30,7 +30,7 @@ const PER_KEY = 10;
 /**
  * Notes or chords by ear (src/core/ear.ts): the key is set, then a note or chord (or a few) plays, and
  * the answer is picked on a staircase of the key (Stairs.tsx). After it's checked, the right one can be heard
- * against the one picked, and a note walking home to 1 with a ball hopping down (or up) the stairs.
+ * after the key and against the one picked, and a note walking home to 1 with a ball hopping down (or up) the stairs.
  */
 export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode; progress: EarProgress; onAnswer: (mode: EarMode, step: number, right: boolean) => boolean; onSteps: () => void }) {
   const c = useColors();
@@ -122,7 +122,9 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
           {!checked ? <Button title="Hear the key again" small onPress={() => play('other', keySound(q))} disabled={!heard} /> : null}
-          {checked && (many || mode === 'chords') ? <Button title="Hear it again" small onPress={() => play('other', askedSound(q))} /> : null}
+          {/* One chord got wrong is heard on its own in the comparison, so hearing it after the key takes this one's place. */}
+          {checked && (many || (mode === 'chords' && wrongAt < 0)) ? <Button title="Hear it again" small onPress={() => play('other', askedSound(q))} /> : null}
+          {wrongAt >= 0 ? <Button title={`Hear the key, then ${many ? `the ${what}` : q.answer[0]}`} small onPress={() => play('other', questionSound(q))} /> : null}
           {checked && mode === 'notes' && lastNote !== '1' ? <Button title={`Hear ${lastNote} go home`} small onPress={() => play('home', resolutionSound(q))} /> : null}
           {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
         </View>
