@@ -21,6 +21,8 @@ export interface Follow {
   at: number | null;
   sections: Section[];
   canPlay: boolean;
+  /** The id of the section whose Play was tapped and isn't heard yet. */
+  starting: string | null;
   onPlay: (section: Section) => void;
   /** Stops what's playing; null while that isn't the song (a recording, a take on its own). */
   onStop: (() => void) | null;
@@ -173,7 +175,7 @@ export function ChordSheet({
         color={colors[n]}
         look={look}
         repeat={repeats.has(blocks[n].heading)}
-        play={section ? { from: section.name, playing: !!stop, onPress: stop ?? (follow?.canPlay ? () => follow.onPlay(section) : null) } : null}
+        play={section ? { from: section.name, playing: !!stop, starting: follow?.starting === section.id, onPress: stop ?? (follow?.canPlay ? () => follow.onPlay(section) : null) } : null}
       />
     );
   }

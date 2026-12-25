@@ -102,7 +102,7 @@ export function DetectKey({ detect }: { detect: Detect }) {
 }
 
 /** "Work out tempo", and what it heard, to go under the Tempo field. */
-export function DetectTempo({ detect, transport }: { detect: Detect; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
+export function DetectTempo({ detect, transport }: { detect: Detect; transport: Pick<Transport, 'clicking' | 'starting' | 'mode' | 'stop' | 'playClick'> }) {
   const c = useColors();
   const { heard, song, use } = detect;
   // What's heard is the pulse the song is felt in, so in 6/8 it's dotted quarters, stored as eighths (`storedTempo`).
@@ -169,13 +169,14 @@ function OtherTempo({ label, used, onUse }: { label: string; used: boolean; onUs
 }
 
 /** Plays the heard tempo on the metronome before it's used, so it can be checked by ear. */
-function ClickButton({ bpm, label, transport }: { bpm: number; label: string; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
+function ClickButton({ bpm, label, transport }: { bpm: number; label: string; transport: Pick<Transport, 'clicking' | 'starting' | 'mode' | 'stop' | 'playClick'> }) {
   return (
     <Button
       title={transport.clicking ? 'Stop click' : 'Play click'}
       icon={transport.clicking ? 'stop.fill' : 'metronome'}
       small
       accessibilityLabel={transport.clicking ? 'Stop the click' : `Play a click at ${label} to check it by ear`}
+      busy={!transport.clicking && transport.starting === 'click'}
       disabled={!transport.clicking && transport.mode === 'recording'}
       onPress={() => void (transport.clicking ? transport.stop() : transport.playClick(bpm))}
     />

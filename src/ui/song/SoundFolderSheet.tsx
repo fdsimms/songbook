@@ -12,6 +12,7 @@ import type { Storage } from '../../state/storage';
 import { Body, Button, Icon, IconButton, Notice, pressDim, tap } from '../kit';
 import { SheetHeader } from '../SheetHeader';
 import { size, space, useColors, useContentMax } from '../theme';
+import { useBusy } from '../useBusy';
 import type { Beat } from './useBeat';
 import { SoundChoice, SoundList } from './VoicePicker';
 
@@ -36,6 +37,8 @@ export function SoundFolderSheet({ beat: b, storage, folder, onClose }: { beat: 
       return { contents: null, error: failureText("Couldn't read the folder.", e) };
     }
   }, [shown.uri]);
+  // The sounds being copied to play, by where they are.
+  const hearing = useBusy();
   const missing = read.contents ? notDownloadedLine(read.contents.notDownloaded) : null;
 
   async function hear(sound: FolderEntry) {
@@ -105,7 +108,7 @@ export function SoundFolderSheet({ beat: b, storage, folder, onClose }: { beat: 
               const on = picked.some((p) => p.uri === s.uri);
               return (
                 <View key={s.uri} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, borderBottomWidth: i < read.contents!.sounds.length - 1 ? 1 : 0, borderBottomColor: c.border }}>
-                  <IconButton icon="play.fill" label={`Play ${s.name}`} color={c.ink} diameter={40} fallback="▶" onPress={() => void hear(s)} />
+                  <IconButton icon="play.fill" label={`Play ${s.name}`} color={c.ink} diameter={40} fallback="▶" busy={hearing.busy.has(s.uri)} onPress={() => void hearing.run(s.uri, () => hear(s))} />
                   <Pressable
                     accessibilityRole="checkbox"
                     accessibilityLabel={s.name}
@@ -129,7 +132,7 @@ export function SoundFolderSheet({ beat: b, storage, folder, onClose }: { beat: 
         {missing ? <Body soft>{missing}</Body> : null}
       </ScrollView>
       <View style={{ padding: space.lg, paddingBottom: space.lg + insets.bottom, backgroundColor: c.bg, width: '100%', maxWidth: contentWidth, alignSelf: 'center' }}>
-        <Button title={addSoundsTitle(picked.length)} kind="primary" disabled={picked.length === 0 || adding || b.disabled} onPress={() => void add()} />
+        <Button title={addSoundsTitle(picked.length)} kind="primary" busy={adding} disabled={picked.length === 0 || b.disabled} onPress={() => void add()} />
       </View>
     </>
   );

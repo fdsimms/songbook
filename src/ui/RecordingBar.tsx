@@ -20,6 +20,8 @@ export const RECORDING_BAR_H = BUTTON_H + 2 * space.md;
  */
 export function RecordingBar({
   recording,
+  starting,
+  saving,
   position,
   level,
   tooLoud,
@@ -32,6 +34,10 @@ export function RecordingBar({
   mark,
 }: {
   recording: boolean;
+  /** Record was tapped and it hasn't begun yet. */
+  starting: boolean;
+  /** The recording that just stopped is still being saved. Another can be started meanwhile. */
+  saving: boolean;
   /** Seconds into the recording. */
   position: number;
   level: number;
@@ -63,7 +69,7 @@ export function RecordingBar({
         ) : null}
         <View style={{ flexDirection: sideways ? 'row' : 'column', gap: sideways ? space.sm : space.md }}>
           {recording ? mark : null}
-          <Button title={recording ? stopTitle : title} icon={recording ? 'stop.fill' : 'circle.fill'} kind="record" disabled={disabled} onPress={onPress} style={sideways ? { flex: 1 } : { minHeight: BUTTON_H }} />
+          <Button title={recording ? stopTitle : title} icon={recording ? 'stop.fill' : 'circle.fill'} kind="record" busy={starting && !recording} waiting={saving && !recording} disabled={disabled} onPress={onPress} style={sideways ? { flex: 1 } : { minHeight: BUTTON_H }} />
         </View>
         {!available ? (
           <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center', justifyContent: 'center' }}>

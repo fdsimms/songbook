@@ -3,12 +3,13 @@ import { Pressable, Text, View } from 'react-native';
 import { dayDate } from '../../core/dates';
 import { lineChanges } from '../../core/lyricsHistory';
 import type { Song } from '../../core/types';
-import { Body, Button, Field, Label } from '../kit';
+import { Body, Button, Field, Label, Waiting } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 import { ChordSheet } from './ChordSheet';
 import { keptDay, type LyricsVersions } from './useLyricsVersions';
 import Animated from 'react-native-reanimated';
 import { appear } from '../motion';
+import { useBusy } from '../useBusy';
 
 /** "1 line" or "3 lines". */
 function lines(n: number): string {
@@ -31,7 +32,8 @@ function summary(lyrics: string, current: string): string {
 export function LyricsHistory({ song, versions }: { song: Song; versions: LyricsVersions }) {
   const [reading, setReading] = useState<string | null>(null);
   const [name, setName] = useState('');
-  const { saved, busy, note, available } = versions;
+  const { saved, note, available } = versions;
+  const { busy, run } = useBusy();
 
   const earlier = earlierOf(song, versions);
 
@@ -44,11 +46,12 @@ export function LyricsHistory({ song, versions }: { song: Song; versions: Lyrics
       lyrics={lyrics}
       reading={reading === key}
       onRead={() => setReading(reading === key ? null : key)}
-      busy={busy}
+      busy={versions.busy}
+      restoring={busy.has(key)}
       onCompare={() => versions.compare(key, 'main')}
       onRestore={() => {
         setReading(null);
-        void versions.restore(lyrics);
+        void run(key, () => versions.restore(lyrics));
       }}
       extra={extra}
     />
@@ -63,9 +66,10 @@ export function LyricsHistory({ song, versions }: { song: Song; versions: Lyrics
           <Button
             title="Save"
             kind="primary"
-            disabled={busy}
+            busy={busy.has('save')}
+            disabled={versions.busy && !busy.has('save')}
             style={{ alignSelf: 'flex-start' }}
-            onPress={() => void versions.saveVersion(name).then((ok) => ok && setName(''))}
+            onPress={() => void run('save', () => versions.saveVersion(name).then((ok) => ok && setName('')))}
           />
         </View>
       ) : null}
@@ -83,7 +87,7 @@ export function LyricsHistory({ song, versions }: { song: Song; versions: Lyrics
           {earlier.map((v) => row(`kept:${v.id}`, `As of ${keptDay(v)}`, "Before that day's first edit", v.lyrics))}
         </View>
       ) : null}
-      {available && earlier === null ? <Body soft>Looking for earlier lyrics.</Body> : null}
+      {available && earlier === null ? <Waiting text="Looking for earlier lyrics." /> : null}
       {available ? null : <Body soft>Earlier lyrics aren't available here.</Body>}
     </View>
   );
@@ -112,6 +116,7 @@ function VersionRow({
   reading,
   onRead,
   busy,
+  restoring,
   onCompare,
   onRestore,
   extra,
@@ -122,7 +127,10 @@ function VersionRow({
   lyrics: string;
   reading: boolean;
   onRead: () => void;
+  /** Something is being saved or restored, here or on another row. */
   busy: boolean;
+  /** This one is what's being restored. */
+  restoring: boolean;
   onCompare: () => void;
   onRestore: () => void;
   /** Under the lyrics while they're being read (a saved version's Delete). */
@@ -139,7 +147,7 @@ function VersionRow({
         </Pressable>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button title="Compare" small onPress={onCompare} accessibilityLabel={`Compare ${title} with the lyrics now`} />
-          <Button title="Restore" small disabled={busy} onPress={onRestore} accessibilityLabel={`Restore ${title}`} />
+          <Button title="Restore" small busy={restoring} disabled={busy && !restoring} onPress={onRestore} accessibilityLabel={`Restore ${title}`} />
         </View>
       </View>
       {reading ? (

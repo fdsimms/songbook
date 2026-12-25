@@ -11,6 +11,7 @@ import { DeletedScrapRow } from '../DeletedScrapRow';
 import { Body, Button, Empty, Group, Notice, Row, usePageEnd } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { space, useContentMax } from '../theme';
+import { useBusy } from '../useBusy';
 
 /** Songs and scraps that were deleted, to bring back or delete for good. */
 export function Deleted() {
@@ -19,6 +20,7 @@ export function Deleted() {
   const { storage, refresh } = useApp();
   const [deleted, setDeleted] = useState<{ songs: DeletedSong[]; scraps: DeletedScrap[]; unreadSongs: number; unreadScraps: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { busy, run } = useBusy();
 
   const load = useCallback(async () => {
     if (!storage) return;
@@ -62,11 +64,11 @@ export function Deleted() {
       }
       await load();
     };
-    if (Platform.OS === 'web') return void go();
+    if (Platform.OS === 'web') return void run('all', go);
     const { title, body } = deleteForGood(songs.length, scraps.length);
     Alert.alert(title, body, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete for good', style: 'destructive', onPress: () => void go() },
+      { text: 'Delete for good', style: 'destructive', onPress: () => void run('all', go) },
     ]);
   }
 
@@ -93,7 +95,7 @@ export function Deleted() {
               <Group title="Songs" footer={deleted.scraps.length === 0 ? DELETED_WAIT : undefined}>
                 {deleted.songs.map((s) => (
                   <Row key={s.folder} title={s.title}>
-                    <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore('song', s.folder)} />
+                    <Button title="Bring back" icon="arrow.uturn.backward" busy={busy.has(s.folder)} onPress={() => void run(s.folder, () => restore('song', s.folder))} />
                   </Row>
                 ))}
               </Group>
@@ -101,11 +103,11 @@ export function Deleted() {
             {deleted.scraps.length > 0 ? (
               <Group title="Scraps" footer={DELETED_WAIT}>
                 {deleted.scraps.map((s) => (
-                  <DeletedScrapRow key={s.name} scrap={s} now={now} onRestore={() => void restore('scrap', s.name)} />
+                  <DeletedScrapRow key={s.name} scrap={s} now={now} busy={busy.has(s.name)} onRestore={() => void run(s.name, () => restore('scrap', s.name))} />
                 ))}
               </Group>
             ) : null}
-            {deleted.songs.length + deleted.scraps.length > 0 ? <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} /> : null}
+            {deleted.songs.length + deleted.scraps.length > 0 ? <Button title="Delete all for good" kind="danger" icon="trash" busy={busy.has('all')} onPress={emptyAll} /> : null}
           </>
         ) : null}
       </ScrollView>

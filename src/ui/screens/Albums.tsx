@@ -1,6 +1,6 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { albumProgress, albumSongs, KIND_LABEL, newAlbum, releaseLabel } from '../../core/album';
@@ -13,6 +13,7 @@ import { SongsAway } from '../SongsAway';
 import { initialOf, SongTile } from '../SongTile';
 import { Badge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { useBusy } from '../useBusy';
 
 /** Every album and EP, newest change first, each with its cover and its songs' colors, and a button to start one, under `top` (the Albums and Setlists tabs). */
 export function AlbumList({ top }: { top: React.ReactNode }) {
@@ -24,7 +25,7 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
   const { albums, unreadable, reload } = useAlbums();
   const focused = useIsFocused();
   const [failed, setFailed] = useState<string | null>(null);
-  const adding = useRef(false);
+  const { busy, run } = useBusy();
 
   // Coming back from an album shows its changes.
   useEffect(() => {
@@ -33,17 +34,12 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
 
   async function add() {
     if (!storage) return;
-    // One at a time: a second tap while the first is being made made a second album.
-    if (adding.current) return;
-    adding.current = true;
     setFailed(null);
     try {
       const made = await storage.library.saveAlbum(newAlbum(new Date()), null);
       router.push({ pathname: '/album/[id]', params: { id: made.id } });
     } catch (e) {
       setFailed(failureText("Couldn't make the album.", e));
-    } finally {
-      adding.current = false;
     }
   }
 
@@ -57,7 +53,7 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
           {top}
           <View style={{ flexDirection: 'row' }}>
-            <Button title="New album" icon="plus" kind="primary" disabled={!storage || !albums} onPress={() => void add()} />
+            <Button title="New album" icon="plus" kind="primary" disabled={!storage || !albums} busy={busy.has('new')} onPress={() => void run('new', add)} />
           </View>
           {failed ? <Notice text={failed} /> : null}
           <SongsAway />

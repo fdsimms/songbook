@@ -6,7 +6,7 @@ import { Modal, Pressable, Text, View, type TextStyle } from 'react-native';
 import type { Song } from '../core/types';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, IconButton, Segmented } from './kit';
+import { BusyMark, Icon, IconButton, Segmented } from './kit';
 import { useHover } from './useHover';
 import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
@@ -33,7 +33,7 @@ function useHeaderDiameter(): number {
 }
 
 /** A round button at the top of a screen. */
-export function HeaderButton({ icon, label, text, onPress, disabled, fallback, badge, badgeWord = 'new' }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** What the count is of, for VoiceOver: "2 new", "2 left". */ badgeWord?: string; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string }) {
+export function HeaderButton({ icon, label, text, onPress, disabled, busy, fallback, badge, badgeWord = 'new' }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** What the count is of, for VoiceOver: "2 new", "2 left". */ badgeWord?: string; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; /** What it started is still going on: a spinner in its icon's place. */ busy?: boolean; fallback?: string }) {
   const c = useColors();
   const diameter = useHeaderDiameter();
   const dot = badge ? (
@@ -44,7 +44,7 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, b
   if (text) {
     return (
       <View>
-        <LabeledButton icon={icon} label={badge ? `${label}, ${badge} ${badgeWord}` : label} text={text} fallback={fallback} onPress={onPress} disabled={disabled} />
+        <LabeledButton icon={icon} label={badge ? `${label}, ${badge} ${badgeWord}` : label} text={text} fallback={fallback} onPress={onPress} disabled={disabled} busy={busy} />
         {dot}
       </View>
     );
@@ -56,6 +56,7 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, b
         label={badge ? `${label}, ${badge} ${badgeWord}` : label}
         onPress={onPress}
         disabled={disabled}
+        busy={busy}
         fallback={fallback}
         diameter={diameter}
         color={c.ink}
@@ -68,34 +69,36 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, b
 }
 
 /** The icon and a word in a pill, the shape of a `HeaderButton` that has `text`. */
-function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { icon: SFSymbol; label: string; text: string; fallback?: string; onPress: () => void; disabled?: boolean }) {
+function LabeledButton({ icon, label, text, fallback, onPress, disabled, busy }: { icon: SFSymbol; label: string; text: string; fallback?: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
   const c = useColors();
   const wide = useWideScale();
   const hover = useHover();
+  const mark = <Icon name={icon} color={c.ink} size={Math.round(18 * wide)} fallback={fallback} />;
   return (
     <Pressable
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={label}
-      disabled={disabled}
+      accessibilityState={{ disabled: !!(disabled || busy), busy }}
+      disabled={disabled || busy}
       hitSlop={6}
       onPress={() => {
         onPress();
       }}
-      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: hover.hovered && !disabled ? c.hover : c.fill, cursor: 'pointer', opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
+      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: hover.hovered && !disabled && !busy ? c.hover : c.fill, cursor: 'pointer', opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
     >
-      <Icon name={icon} color={c.ink} size={Math.round(18 * wide)} fallback={fallback} />
+      {busy ? <BusyMark color={c.ink}>{mark}</BusyMark> : mark}
       <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>
     </Pressable>
   );
 }
 
 /** A round button at the top of a screen that opens a short list of actions; with `text`, an icon and a word. */
-export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '⋯' }: { items: MenuItem[]; label: string; text?: string; icon?: SFSymbol; fallback?: string }) {
+export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '⋯', busy }: { items: MenuItem[]; label: string; text?: string; icon?: SFSymbol; fallback?: string; /** What an item started is still going on: a spinner in the button's place. */ busy?: boolean }) {
   const c = useColors();
   const diameter = useHeaderDiameter();
-  if (text) return <MoreMenu items={items} label={label} trigger={(open) => <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={open} />} />;
-  return <MoreMenu items={items} label={label} icon={icon} fallback={fallback} diameter={diameter} color={c.ink} background={c.fill} />;
+  if (text) return <MoreMenu items={items} label={label} trigger={(open) => <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={open} busy={busy} />} />;
+  return <MoreMenu items={items} label={label} icon={icon} fallback={fallback} diameter={diameter} color={c.ink} background={c.fill} busy={busy} />;
 }
 
 /** Whether this screen has a back button: not on a tab, nor beside the sidebar that is the way back. */

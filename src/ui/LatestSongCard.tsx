@@ -6,7 +6,7 @@ import { formatTime } from '../core/timeline';
 import type { SongSummary } from '../core/types';
 import { useSongPeaks, PEAK_BUCKET } from '../state/peaks';
 import type { Storage } from '../state/storage';
-import { Icon } from './kit';
+import { BusyMark, Icon } from './kit';
 import { MatchText } from './MatchText';
 import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
@@ -35,6 +35,7 @@ export function LatestSongCard({
   query,
   storage,
   playing,
+  starting,
   paused,
   position,
   onPlay,
@@ -52,6 +53,8 @@ export function LatestSongCard({
   query: string;
   storage: Storage | null;
   playing: boolean;
+  /** Play was tapped and nothing is heard yet: its file may be coming from iCloud. */
+  starting: boolean;
   /** Paused partway through: the playhead stays where it was, and Play goes on from there. */
   paused: boolean;
   position: number;
@@ -82,6 +85,8 @@ export function LatestSongCard({
   const label = isSampleSong(song) ? SAMPLE_BADGE : STATUS_LABEL[song.status];
   const c = useColors();
   const ink = c.onTrack;
+  const waiting = starting && !playing;
+  const mark = <Icon name={playing ? 'pause.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '❚❚' : '▶'} />;
   return (
     // The play button is laid over the card rather than inside it: a button inside the card's would be a
     // button in a button on the web, and VoiceOver reads an accessible card as one element, so it couldn't
@@ -140,12 +145,13 @@ export function LatestSongCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={playing ? `Pause ${song.title}` : `Play ${song.title}`}
-          disabled={!storage || selecting}
+          accessibilityState={{ disabled: !storage || !!selecting || waiting, busy: waiting }}
+          disabled={!storage || selecting || waiting}
           hitSlop={6}
           onPress={() => (playing ? onPause() : onPlay())}
           style={({ pressed }) => ({ position: 'absolute', left: CARD_SIDE_PADDING, top: playTop, width: PLAY_SIDE, height: PLAY_SIDE, borderRadius: PLAY_SIDE / 2, backgroundColor: ink, alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: !storage || selecting ? 0.5 : pressed ? dim.pressed : 1 })}
         >
-          <Icon name={playing ? 'pause.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '❚❚' : '▶'} />
+          {waiting ? <BusyMark color={songTileColor(song.color)}>{mark}</BusyMark> : mark}
         </Pressable>
       ) : null}
     </View>

@@ -13,7 +13,7 @@ import { fitUnavailable, makeFittedVersion } from '../../state/fit';
 import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Notice, NudgeRow } from '../kit';
+import { Body, Button, Notice, NudgeRow, Waiting } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 type State =
@@ -84,7 +84,7 @@ export function FitClip({ song, clip, take, storage, change, disabled }: { song:
   if (running) {
     return (
       <View style={{ gap: space.sm }}>
-        <Button title={jobTitle(running)} busy disabled onPress={() => undefined} />
+        <Button title={jobTitle(running)} icon="metronome" busy disabled onPress={() => undefined} />
         <Button title="Stop" kind="ghost" onPress={() => stopJob(running.id)} />
       </View>
     );
@@ -114,7 +114,7 @@ export function FitClip({ song, clip, take, storage, change, disabled }: { song:
         ) : (
           <Body soft>Set the song's tempo in Song details to fit this clip to it.</Body>
         )}
-        {listening ? <Small>Listening to the clip for its tempo and key.</Small> : null}
+        {listening ? <Waiting small text="Listening to the clip for its tempo and key." /> : null}
         {bpm !== null && heard?.ok ? <Small>{heardTempoLine(heard.tempo, song)}</Small> : null}
         {heard && !heard.ok ? <Small>{heard.reason}</Small> : null}
         <NudgeRow

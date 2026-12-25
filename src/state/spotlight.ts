@@ -10,11 +10,12 @@ const EMPTY: Stored = { scraps: [], setlists: [], albums: [] };
 /**
  * What Spotlight searches besides songs and settings: the scraps, setlists and albums, read once
  * `active` turns on (something is typed) and again each time it turns on after that. Only read: unlike
- * `useScraps`, nothing found here is saved, so a search never writes to the songs folder.
+ * `useScraps`, nothing found here is saved, so a search never writes to the songs folder. `reading` until the
+ * first read is done, the songs' too, when a search with no results yet can't say nothing matches.
  */
-export function useSpotlightSources(active: boolean): Stored {
-  const { storage } = useApp();
-  const [sources, setSources] = useState<Stored>(EMPTY);
+export function useSpotlightSources(active: boolean): { sources: Stored; reading: boolean } {
+  const { storage, listed } = useApp();
+  const [sources, setSources] = useState<Stored | null>(null);
   useEffect(() => {
     if (!active || !storage) return;
     let current = true;
@@ -31,7 +32,7 @@ export function useSpotlightSources(active: boolean): Stored {
       current = false;
     };
   }, [active, storage]);
-  return sources;
+  return { sources: sources ?? EMPTY, reading: active && !!storage && (!sources || !listed) };
 }
 
 /** Keeps a search that led somewhere, to offer again while Spotlight's field is empty. */

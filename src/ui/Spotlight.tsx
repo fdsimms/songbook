@@ -19,7 +19,7 @@ import { useAppCommands } from '../state/appCommands';
 import { useLiveCommands, type SongValues } from '../state/commands';
 import { liveShortcutTitle, useKeyCommands } from '../state/keyCommands';
 import { useRememberSearch, useSpotlightSources } from '../state/spotlight';
-import { Button, Empty, Icon, Label, SearchField, Segmented, Switch } from './kit';
+import { Button, Empty, Icon, Label, Loading, SearchField, Segmented, Switch } from './kit';
 import { ListenSwitch } from './ListenSwitch';
 import { MatchText } from './MatchText';
 import { initialOf, SongTile } from './SongTile';
@@ -244,8 +244,8 @@ export function useSpotlightHits(
   limit: number,
   active = true,
   scoped = true,
-): { hits: SpotlightHit[]; pinned: SpotlightHit[]; values: SongValues | null; headings: Headings; act: (h: SpotlightHit) => Act | null } {
-  const stored = useSpotlightSources(active && query.trim() !== '');
+): { hits: SpotlightHit[]; pinned: SpotlightHit[]; values: SongValues | null; headings: Headings; act: (h: SpotlightHit) => Act | null; /** What it searches is still being read, so no results yet isn't none. */ reading: boolean } {
+  const { sources: stored, reading } = useSpotlightSources(active && query.trim() !== '');
   const { settings } = useApp();
   const live = useLiveCommands();
   const { values } = live;
@@ -264,7 +264,7 @@ export function useSpotlightHits(
     return [...commands.filter((c) => c.context).map((command): SpotlightHit => ({ kind: 'command', command })), ...recent];
   }, [commands, values, track, settings.recentControls]);
   const headings = { song: values ? values.song.title.trim() || UNTITLED : null, track: track ? track.name.trim() || 'Track' : null };
-  return { hits, pinned, values, headings, act: (h) => hitAct(h, query, commands, values) };
+  return { hits, pinned, values, headings, act: (h) => hitAct(h, query, commands, values), reading };
 }
 
 /** A change that has run: what the row says now, and how to put it back. */
@@ -480,7 +480,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
     setReceipt(null);
   }, [query, scoped]);
 
-  const { hits, pinned, values, headings, act } = useSpotlightHits(query, SHEET_LIMIT, visible, scoped);
+  const { hits, pinned, values, headings, act, reading } = useSpotlightHits(query, SHEET_LIMIT, visible, scoped);
   const ordered = useMemo(() => sortSongs(songs, settings.songSort), [songs, settings.songSort]);
   const found = useMemo(() => sheetSongs(ordered, query), [ordered, query]);
   const targets = keyboardTargets(hits, found.shown, act, receipt, headings);
@@ -609,6 +609,8 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
                 </View>
               ) : null}
             </>
+          ) : nothing && reading ? (
+            <Loading label="Searching" />
           ) : nothing ? (
             <Empty icon="magnifyingglass" fallback="⌕" title="Nothing matches" body={`Try other words. Search looks through ${values ? "this song's sections, takes and tracks, " : ''}song titles and lyrics, commands, scraps, setlists, albums, screens and settings.`} />
           ) : (

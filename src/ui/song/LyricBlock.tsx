@@ -74,7 +74,7 @@ const HEAD = 40;
  * A block's first row: the section's name in its color over the timeline (`color`, src/core/sectionColor.ts), whether it
  * repeats one written elsewhere, and Play, which plays from its section and is Stop while that's what's playing.
  */
-export function LyricBlockHead({ name, color, look, repeat, play }: { name: string; color: number; look: LyricLook; repeat: boolean; /** Left out for a heading with no section on the timeline. */ play: { from: string; playing: boolean; onPress: (() => void) | null } | null }) {
+export function LyricBlockHead({ name, color, look, repeat, play }: { name: string; color: number; look: LyricLook; repeat: boolean; /** Left out for a heading with no section on the timeline. */ play: { from: string; playing: boolean; starting: boolean; onPress: (() => void) | null } | null }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: HEAD }}>
@@ -89,6 +89,7 @@ export function LyricBlockHead({ name, color, look, repeat, play }: { name: stri
           icon={play.playing ? 'stop.fill' : 'play.fill'}
           label={play.playing ? `Stop ${play.from}` : `Play from ${play.from}`}
           disabled={!play.onPress}
+          busy={play.starting && !play.playing}
           onPress={() => play.onPress?.()}
           diameter={36}
           background={look.play.back}

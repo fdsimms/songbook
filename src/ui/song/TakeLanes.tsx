@@ -84,6 +84,7 @@ export function LaneHeaders({ song, track, color, transport, bare }: { song: Son
               background={c.fill}
               diameter={28}
               disabled={running || !take}
+              busy={!!take && transport.startingTakeId === take.id}
               onPress={() => take && void transport.playTake(take, from)}
               fallback="▶"
             />

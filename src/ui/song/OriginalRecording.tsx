@@ -14,6 +14,7 @@ import { OriginalArt } from '../OriginalArt';
 import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 import { SheetHeader } from '../SheetHeader';
+import { useBusy } from '../useBusy';
 
 /**
  * A cover's original recording on Apple Music, in Song details (src/core/original.ts): find it, play it
@@ -25,6 +26,7 @@ export function OriginalRecordingRow({ song, change }: { song: Song; change: Cha
   const playback = useOriginalPlayback();
   const [finding, setFinding] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const { busy, run } = useBusy();
   const original = song.original;
   const mine = !!original && playback?.original.id === original.id && playback.songId === song.id;
   const playing = mine && !!playback?.playing;
@@ -90,7 +92,7 @@ export function OriginalRecordingRow({ song, change }: { song: Song; change: Cha
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {canPlayOriginal ? (
-              <Button title={playing ? 'Pause' : 'Play'} icon={playing ? 'pause.fill' : 'play.fill'} kind="primary" onPress={() => withAppleMusic(() => void play())} />
+              <Button title={playing ? 'Pause' : 'Play'} icon={playing ? 'pause.fill' : 'play.fill'} kind="primary" busy={busy.has('play') && !playing} onPress={() => withAppleMusic(() => void run('play', play))} />
             ) : original.url ? (
               <Button title="Open in Apple Music" icon="arrow.up.right" kind="primary" onPress={() => void Linking.openURL(original.url!)} />
             ) : null}

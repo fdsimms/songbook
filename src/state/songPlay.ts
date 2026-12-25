@@ -34,6 +34,7 @@ export function useSongPreviews(songs: readonly SongSummary[], active: boolean) 
     of: (song: SongSummary) => ({
       playable: !!storage && player.available && !!playKeyOf(song),
       playing: player.playingKey !== null && player.playingKey === playKeyOf(song),
+      starting: player.startingKey !== null && player.startingKey === playKeyOf(song),
       onPlay: () => {
         const file = storage && playFileOf(song, storage);
         if (file) void player.play(file);

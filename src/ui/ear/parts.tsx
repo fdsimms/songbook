@@ -18,8 +18,8 @@ const HEAD = 72;
 /** How far the ring around Play reaches past it. */
 const RING = 9;
 
-/** The green round button that plays the question, with a soft ring around it while that's sounding. */
-export function PlayButton({ onPress, label, sounding }: { onPress: () => void; label: string; sounding: boolean }) {
+/** The green round button that plays the question, with a soft ring around it while that's sounding. `making`: it was asked for and can't be heard yet. */
+export function PlayButton({ onPress, label, sounding, making }: { onPress: () => void; label: string; sounding: boolean; making: boolean }) {
   const c = useColors();
   const side = Math.round(HEAD * useWideScale());
   return (
@@ -29,7 +29,7 @@ export function PlayButton({ onPress, label, sounding }: { onPress: () => void; 
           <View style={{ flex: 1, borderRadius: radius.pill, backgroundColor: c.play, opacity: 0.3 }} />
         </Animated.View>
       ) : null}
-      <IconButton icon="play.fill" fallback="▶" label={label} diameter={HEAD} color={c.onPlay} background={c.play} onPress={onPress} />
+      <IconButton icon="play.fill" fallback="▶" label={label} diameter={HEAD} color={c.onPlay} background={c.play} busy={making} onPress={onPress} />
     </View>
   );
 }

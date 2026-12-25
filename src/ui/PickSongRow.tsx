@@ -22,6 +22,7 @@ export function PickSongRow({
   disabled,
   playable,
   playing,
+  starting,
   onPlay,
   onPause,
   onAdd,
@@ -36,6 +37,8 @@ export function PickSongRow({
   /** Whether the song has something to play, and somewhere to play it. */
   playable: boolean;
   playing: boolean;
+  /** Play was tapped and nothing is heard yet. */
+  starting: boolean;
   onPlay: () => void;
   onPause: () => void;
   onAdd: () => void;
@@ -77,7 +80,7 @@ export function PickSongRow({
           {note ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{note}</Text> : null}
         </View>
       </Pressable>
-      {playable ? <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}
+      {playable ? <SongPlayButton song={song} playing={playing} starting={starting} onPlay={onPlay} onPause={onPause} /> : null}
       <IconButton icon="plus.circle.fill" fallback="+" label={`Add ${title}`} color={c.accent} disabled={disabled} onPress={onAdd} />
     </View>
   );

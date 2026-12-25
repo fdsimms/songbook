@@ -72,6 +72,8 @@ export interface Listening {
   offer: Offer | null;
   /** Onto a track, or a new one for null, as if it had been recorded there. */
   keep(trackId: string | null): Promise<void>;
+  /** Whether what was kept is still being saved. */
+  keeping: boolean;
   dismiss(): void;
   /** What became of it once it's kept; a new one each time. */
   kept: Kept | null;
@@ -218,12 +220,14 @@ export function useListening(args: {
     };
   }, [drop, engine, listens]);
 
-  const keeping = useRef(false);
+  const keepingNow = useRef(false);
+  const [keeping, setKeeping] = useState(false);
   const keep = async (trackId: string | null) => {
     const it = held.current;
     const { storage, settings } = given.current.latest.current;
-    if (!engine || !it || !storage || keeping.current) return;
-    keeping.current = true;
+    if (!engine || !it || !storage || keepingNow.current) return;
+    keepingNow.current = true;
+    setKeeping(true);
     const { recording, listen, part } = it;
     const made: string[] = [];
     const cut = async (path: string) => {
@@ -249,7 +253,8 @@ export function useListening(args: {
       for (const file of made) void storage.files.remove(file).catch(() => {});
       given.current.say(failureText("Couldn't keep what you played.", e));
     } finally {
-      keeping.current = false;
+      keepingNow.current = false;
+      setKeeping(false);
     }
   };
 
@@ -261,6 +266,7 @@ export function useListening(args: {
     },
     offer,
     keep,
+    keeping,
     dismiss: () => hold(null),
     kept,
     clearKept: () => setKept(null),

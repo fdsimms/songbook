@@ -14,7 +14,8 @@ export function ImportPicker({ itemId }: { itemId: string }) {
   const { songs } = useApp();
   const { items, loaded, toSong } = useInbox();
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [into, setInto] = useState<string | null>(null);
+  const busy = into !== null;
   const [as, setAs] = useState<InboxAs>('take');
   const item = items.find((i) => i.id === itemId);
   const open = useRef(true);
@@ -25,7 +26,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
 
   async function pick(songId: string) {
     if (!item || busy) return;
-    setBusy(true);
+    setInto(songId);
     setError(null);
     try {
       await toSong(item, songId, as);
@@ -35,7 +36,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
       router.push({ pathname: '/song/[id]', params: { id: songId, tab: as === 'track' ? 'layers' : 'takes' } });
     } catch (e) {
       setError(failureText("Couldn't add it.", e));
-      setBusy(false);
+      setInto(null);
     }
   }
 
@@ -73,6 +74,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
       }
       error={error}
       disabled={busy}
+      busyId={into}
       emptyTitle="No songs yet"
       labelFor={(s) => `Add to ${s.title.trim() || UNTITLED}`}
       onPick={(s) => void pick(s.id)}

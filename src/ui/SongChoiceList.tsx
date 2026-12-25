@@ -18,6 +18,7 @@ export function SongChoiceList({
   header,
   error,
   disabled,
+  busyId,
   emptyTitle,
   labelFor,
   onPick,
@@ -28,6 +29,8 @@ export function SongChoiceList({
   header: React.ReactNode;
   error: string | null;
   disabled: boolean;
+  /** The song picked, while what was picked for it is done; null when nothing is. */
+  busyId: string | null;
   /** Said when there are no songs to pick at all. */
   emptyTitle: string;
   labelFor: (title: SongSummary) => string;
@@ -69,6 +72,7 @@ export function SongChoiceList({
           query={query}
           label={labelFor(song)}
           disabled={disabled}
+          busy={busyId === song.id}
           {...previews.of(song)}
           onPick={() => void previews.stop().then(() => onPick(song))}
         />

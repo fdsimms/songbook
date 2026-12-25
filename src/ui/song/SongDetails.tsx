@@ -163,6 +163,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
           <Button
             title={transport.clicking ? 'Stop click' : 'Play click'}
             icon={transport.clicking ? 'stop.fill' : 'metronome'}
+            busy={!transport.clicking && transport.starting === 'click'}
             // Stop stays available while clicking, even with the tempo cleared to type a new one.
             disabled={!transport.clicking && ((!song.bpm && typedTempo(tempo.text, song) === null) || transport.mode === 'recording')}
             // A tempo typed or tapped and not saved yet is saved first, and clicked at.

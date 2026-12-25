@@ -273,7 +273,7 @@ export function SoundChoice({
   name: string;
   detail: string;
   on?: boolean;
-  /** It's being opened, which an instrument from another app can take a few seconds over. */
+  /** It's being opened, which an instrument from another app can take a few seconds over, or a file picked from it is being copied in. */
   busy?: boolean;
   /** Opens more under it rather than being a sound to pick. */
   opens?: boolean;
@@ -289,7 +289,7 @@ export function SoundChoice({
       accessibilityRole={opens ? 'button' : 'radio'}
       accessibilityLabel={name}
       accessibilityHint={detail}
-      accessibilityState={opens ? undefined : { checked: on, disabled: !!disabled, busy: !!busy }}
+      accessibilityState={{ checked: opens ? undefined : on, disabled: !!disabled, busy: !!busy }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -309,7 +309,7 @@ export function SoundChoice({
       </View>
       {/* Always there, so picking a sound moves nothing. */}
       <View style={{ width: 18, height: 18, alignItems: 'center', justifyContent: 'center' }}>
-        {opens ? <Icon name="chevron.right" color={c.inkFaint} size={13} fallback="›" /> : busy ? <ActivityIndicator size="small" color={c.accent} /> : on ? <Icon name="checkmark" color={c.accent} size={16} fallback="✓" /> : null}
+        {busy ? <ActivityIndicator size="small" color={c.accent} /> : opens ? <Icon name="chevron.right" color={c.inkFaint} size={13} fallback="›" /> : on ? <Icon name="checkmark" color={c.accent} size={16} fallback="✓" /> : null}
       </View>
     </Pressable>
   );

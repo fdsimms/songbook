@@ -83,7 +83,7 @@ function ShareRows({ song, storage, settings, stop, print }: { song: Song; stora
         <Offer title="Text" what="Chords above the words" refused={offer.words} making={making === 'text'} onPress={() => void send('text', "Couldn't share the lyrics.", () => shareText(text(), song.title))} />
         <Offer title="ChordPro file" what="For other chord sheet apps" refused={offer.words} making={making === 'chordPro'} onPress={() => void send('chordPro', "Couldn't share the ChordPro file.", () => shareTextFile(chordProText(song), song.title, 'cho'))} />
         {/* The web preview's print would print the page itself. */}
-        {Platform.OS === 'web' ? null : <Offer title="Print or save as PDF" refused={offer.words} making={false} onPress={() => void print()} />}
+        {Platform.OS === 'web' ? null : <Offer title="Print or save as PDF" refused={offer.words} making={making === 'print'} onPress={() => void send('print', "Couldn't print the song.", print)} />}
       </Group>
       <Group title="Recordings">
         <Offer title="The mix" what={making === 'mix' ? 'Making the mix' : 'Every track in one audio file'} refused={offer.mix} making={making === 'mix'} onPress={() => void sendMix()} />

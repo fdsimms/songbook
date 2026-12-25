@@ -16,6 +16,7 @@ import { SheetModal } from './SheetModal';
 import { ChordSheet } from './song/ChordSheet';
 import { VIEW_LABEL } from './song/LyricsView';
 import { size, space, useColors, useContentMax } from './theme';
+import { useBusy } from './useBusy';
 
 /**
  * Import lyrics and chords, from the song list's + (Songs.tsx): a song written somewhere else, pasted or opened
@@ -45,6 +46,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
   const [cover, setCover] = useState(true);
   const [shapes, setShapes] = useState(true);
   const [busy, setBusy] = useState(false);
+  const reading = useBusy();
   const [failed, setFailed] = useState<string | null>(null);
 
   const read = useMemo(() => readSongText(text, fileName), [text, fileName]);
@@ -100,8 +102,8 @@ function ImportForm({ onClose }: { onClose: () => void }) {
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
     >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        <Button title="Paste" icon="doc.on.clipboard" onPress={() => void paste()} />
-        <Button title="Open a file" icon="folder" onPress={() => void openFile()} />
+        <Button title="Paste" icon="doc.on.clipboard" busy={reading.busy.has('paste')} onPress={() => void reading.run('paste', paste)} />
+        <Button title="Open a file" icon="folder" busy={reading.busy.has('file')} onPress={() => void reading.run('file', openFile)} />
       </View>
       {failed ? <Notice text={failed} onDismiss={() => setFailed(null)} /> : null}
       <Field

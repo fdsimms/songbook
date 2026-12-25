@@ -8,6 +8,7 @@ import { pauseOriginal, resumeOriginal, seekOriginal, stopOriginal, useOriginalP
 import { IconButton, Slider } from './kit';
 import { OriginalArt } from './OriginalArt';
 import { dim, radius, size, space, tabular, useColors, weight } from './theme';
+import { useBusy } from './useBusy';
 
 /**
  * A cover's original playing from Apple Music (src/state/appleMusic.ts), under every screen like a song
@@ -22,6 +23,7 @@ export function OriginalPlayerBar() {
   // Where the slider is while it's being dragged, so the position coming in twice a second doesn't fight it.
   const [dragging, setDragging] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const { busy, run } = useBusy();
   if (!playback) return null;
   const { original, playing, position, duration } = playback;
   return (
@@ -51,9 +53,10 @@ export function OriginalPlayerBar() {
           label={playing ? 'Pause the original' : 'Play the original'}
           color={c.onAccent}
           background={c.accent}
+          busy={busy.has('play') && !playing}
           onPress={() => {
             if (playing) pauseOriginal();
-            else resumeOriginal().catch((e) => setProblem(failureText("Couldn't play the song.", e)));
+            else void run('play', () => resumeOriginal().catch((e) => setProblem(failureText("Couldn't play the song.", e))));
           }}
           fallback={playing ? '❚❚' : '▶'}
         />

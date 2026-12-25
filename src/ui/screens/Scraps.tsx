@@ -23,6 +23,7 @@ import { PaintList, SelectBar, SwipeToSelect, useRowSelection } from '../RowSele
 import { announce } from '../announce';
 import { HeaderButton, ScreenHeader } from '../ScreenHeader';
 import { space, useContentMax } from '../theme';
+import { useBusy } from '../useBusy';
 
 /**
  * The rummage bin: loose lines, titles and hummed ideas that aren't a song yet (src/core/scraps.ts).
@@ -156,6 +157,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
     }
   }
 
+  const adding = useBusy();
   async function add() {
     // Nothing typed: the box to type in, rather than a button that looks broken until there is.
     if (!text.trim()) {
@@ -180,7 +182,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
       <ScreenHeader
         title="Scraps"
         column={COLUMN.form}
-        actions={canPickAudioFiles ? <HeaderButton icon="square.and.arrow.down" label="Add audio files" onPress={() => void addFromFiles()} disabled={!storage || importing} fallback="+" /> : undefined}
+        actions={canPickAudioFiles ? <HeaderButton icon="square.and.arrow.down" label="Add audio files" onPress={() => void addFromFiles()} disabled={!storage} busy={importing} fallback="+" /> : undefined}
       />
       <ScrollView
         scrollEnabled={!selection.painting}
@@ -196,9 +198,12 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
           tags={tagsText}
           onTags={setTagsText}
           recording={recording}
+          starting={audio.starting}
+          saving={audio.saving}
+          adding={adding.busy.has('scrap')}
           canRecord={audio.available}
           onRecord={recordOrStop}
-          onAdd={() => void add()}
+          onAdd={() => void adding.run('scrap', add)}
         />
         <View style={{ flexDirection: 'row' }}>
           <Button title="Write without stopping" icon="timer" small disabled={recording} onPress={() => setNonstop(true)} />
@@ -237,6 +242,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
                         open={open === s.id}
                         onToggle={() => setOpen(open === s.id ? null : s.id)}
                         playing={audio.playingId === s.id}
+                        starting={audio.startingId === s.id}
                         playhead={audio.playingId === s.id ? audio.position : null}
                         onPlay={() => void (audio.playingId === s.id ? audio.pause() : audio.play(s))}
                         canPlay={audio.available && !recording}
@@ -271,6 +277,8 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
       ) : (
         <RecordingBar
           recording={recording}
+          starting={audio.starting}
+          saving={audio.saving}
           position={audio.position}
           level={audio.level}
           tooLoud={audio.tooLoud}

@@ -7,6 +7,7 @@ import { pickMidiFile, shareMidiFile } from '../../state/midiFiles';
 import type { Change } from '../../state/useSong';
 import { Body, Button } from '../kit';
 import { size, space } from '../theme';
+import { useBusy } from '../useBusy';
 
 /**
  * A Keys track's notes brought in from a MIDI file and shared as one (src/core/midiFile.ts), in its Notes card
@@ -17,6 +18,7 @@ import { size, space } from '../theme';
  */
 export function MidiFileButtons({ song, track, change, disabled }: { song: Song; track: Track; change: Change; disabled: boolean }) {
   const [told, setTold] = useState<{ lines: string[]; failed: boolean } | null>(null);
+  const { busy, run } = useBusy();
   const notes = track.notes?.notes ?? [];
 
   const bringIn = async () => {
@@ -62,8 +64,8 @@ export function MidiFileButtons({ song, track, change, disabled }: { song: Song;
   return (
     <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        <Button title="Bring in a MIDI file" icon="square.and.arrow.down" disabled={disabled} onPress={() => void bringIn()} />
-        <Button title="Share as a MIDI file" icon="square.and.arrow.up" disabled={notes.length === 0} accessibilityLabel={notes.length === 0 ? 'Share as a MIDI file. There are no notes to share yet.' : undefined} onPress={() => void share()} />
+        <Button title="Bring in a MIDI file" icon="square.and.arrow.down" busy={busy.has('bring in')} disabled={disabled} onPress={() => void run('bring in', bringIn)} />
+        <Button title="Share as a MIDI file" icon="square.and.arrow.up" busy={busy.has('share')} disabled={notes.length === 0} accessibilityLabel={notes.length === 0 ? 'Share as a MIDI file. There are no notes to share yet.' : undefined} onPress={() => void run('share', share)} />
       </View>
       {told
         ? told.lines.map((line) => (

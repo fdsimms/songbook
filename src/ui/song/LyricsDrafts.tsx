@@ -115,7 +115,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
           {versions.note ? <Body soft>{versions.note}</Body> : null}
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Compare with main" small onPress={() => versions.compare('main', `draft:${draft.id}`)} />
-            <Button title="Use this draft" small kind="primary" disabled={versions.busy || !versions.available} onPress={() => void versions.adopt(draft.id)} />
+            <Button title="Use this draft" small kind="primary" busy={versions.busy} disabled={!versions.available} onPress={() => void versions.adopt(draft.id)} />
           </View>
         </Card>
       ) : null}

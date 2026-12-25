@@ -69,7 +69,7 @@ export function SongDrill() {
   const [picked, setPicked] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
   const [heard, setHeard] = useState(false);
-  const { play, sounding, error } = useEarSound<'question' | 'other'>();
+  const { play, sounding, making, error } = useEarSound<'question' | 'key' | 'bass' | 'again' | 'compare'>();
   const lookOf = useNumberLook();
   const phrase = phrases?.length ? phrases[index % phrases.length] : null;
   // The same list from one render to the next, so the staircase isn't laid out again as sounds start and stop.
@@ -117,7 +117,7 @@ export function SongDrill() {
     <View style={{ gap: space.lg }}>
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.lg, gap: space.md }}>
         <DrillHead
-          play={checked ? undefined : <PlayButton sounding={sounding?.name === 'question'} label={heard ? 'Hear the chords again' : 'Hear the key, then the chords'} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
+          play={checked ? undefined : <PlayButton sounding={sounding?.name === 'question'} making={making === 'question'} label={heard ? 'Hear the chords again' : 'Hear the key, then the chords'} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
           over={`In the key of ${keyName(phrase.tonic, phrase.scale)}`}
           title={checked ? `${rights} of ${q.answer.length} right` : 'A line from one of your songs'}
           under={checked ? undefined : `${q.answer.length} chords`}
@@ -142,13 +142,13 @@ export function SongDrill() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
           {checked ? (
             <>
-              <Button title="Hear it again" small onPress={() => play('other', askedSound(q))} />
-              {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
+              <Button title="Hear it again" small busy={making === 'again'} onPress={() => play('again', askedSound(q))} />
+              {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small busy={making === 'compare'} onPress={() => play('compare', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
             </>
           ) : (
             <>
-              <Button title="Hear the key again" small disabled={!heard} onPress={() => play('other', keySound(q))} />
-              <Button title="Bass only" small disabled={!heard} onPress={() => play('other', bassSound(q))} />
+              <Button title="Hear the key again" small busy={making === 'key'} disabled={!heard} onPress={() => play('key', keySound(q))} />
+              <Button title="Bass only" small busy={making === 'bass'} disabled={!heard} onPress={() => play('bass', bassSound(q))} />
             </>
           )}
         </View>

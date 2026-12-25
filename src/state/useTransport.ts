@@ -14,7 +14,6 @@ import { landed, newTracksFor, type Landing } from '../core/landing';
 import { addTake, nextTakeName } from '../core/song';
 import type { PlayedUnder } from '../core/speakerTakes';
 import { carriesOn, isSongsPlayback, latestTakeFile, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
-import { startGate } from '../core/starting';
 import { takeForEmptySong } from '../core/takeGroups';
 import { countInBarsOf, takeCountInCut } from '../core/countIn';
 import { listensTo } from '../core/listening';
@@ -53,6 +52,7 @@ import { keptUnder, takeSongOut, type RecordedTake } from './songRemoval';
 import { useInputMeters } from './useInputMeters';
 import { useListening, type Listening } from './useListening';
 import { useKeysTrack } from './usePlayKeys';
+import { useStartGate } from './useStartGate';
 import type { SongClock } from '../core/keysRecording';
 import type { Change } from './useSong';
 
@@ -67,6 +67,9 @@ import type { Change } from './useSong';
  */
 
 export type Mode = 'stopped' | 'playing' | 'recording';
+
+/** What a Play or a Record was tapped for: a take or a scrap by its id, the song, the click alone, or a recording. */
+type Starting = { kind: 'take'; id: string } | { kind: 'song' | 'click' | 'recording' };
 
 /**
  * What is being recorded: a take on its own, a layer on a track (null makes a new track), pass after
@@ -128,6 +131,15 @@ export interface Transport {
    * between looks untouched.
    */
   busy: boolean;
+  /** Whether a recording that just stopped is still being saved. */
+  saving: boolean;
+  /**
+   * What was tapped and hasn't started yet, null when nothing is waiting: a file can be coming from iCloud, a whole song
+   * measured to match loudness, or iOS asking about the microphone, and until it starts `mode` still says stopped.
+   */
+  starting: 'song' | 'click' | 'recording' | null;
+  /** The take (or scrap) that was tapped and isn't heard yet. */
+  startingTakeId: string | null;
   /** The playhead: where playback is now, or where it will start. */
   position: number;
   setPosition(t: number): void;
@@ -325,8 +337,7 @@ export function useTransport(args: {
   /** The stop in flight, if one is: everything that stops waits for the same one. */
   const stopOp = useRef<Promise<void> | null>(null);
   /** One Play or Record starting at a time, which Stop calls off (src/core/starting.ts). */
-  const gate = useRef(startGate()).current;
-  const begin = gate.begin;
+  const { gate, begin, starting } = useStartGate<Starting>();
   // Hearing the song under a finger dragged along the ruler while it plays; nothing unless Scrub to hear is on.
   const scrub = useScrubSound(engine, owner, () => (latest.current.settings.scrubToHear ? setupNow() : null));
   /**
@@ -732,7 +743,7 @@ export function useTransport(args: {
   };
 
   const startSong_ = useCallback(
-    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean) => begin(async (gone) => {
+    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean) => begin({ kind: 'song' }, async (gone) => {
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       const wanted = loop && loopLength(loop) > 0 ? loop : null;
       try {
@@ -799,7 +810,7 @@ export function useTransport(args: {
 
   /** Plays one recording on its own: a take (in the song's folder), or a scrap (at its own `path`). */
   const playOne = useCallback(
-    (what: OneRecording, from: number) => begin(async (gone) => {
+    (what: OneRecording, from: number) => begin({ kind: 'take', id: what.id }, async (gone) => {
       const { storage: st, practice: pr } = latest.current;
       if (!engine) return setMessage(NO_ENGINE);
       try {
@@ -848,7 +859,7 @@ export function useTransport(args: {
     [playOne],
   );
 
-  const playClick = useCallback((tempo?: number) => begin(async (gone) => {
+  const playClick = useCallback((tempo?: number) => begin({ kind: 'click' }, async (gone) => {
     const { song: s, settings: set } = latest.current;
     if (!engine || !s) return setMessage(NO_ENGINE);
     const bpm = tempo ?? s.bpm;
@@ -940,7 +951,7 @@ export function useTransport(args: {
 
   /** One recording starting at a time (`begin`); what goes wrong is said, and nothing is left headed anywhere. */
   const startRecording = (start: (gone: () => boolean) => Promise<void>): Promise<void> =>
-    begin(async (gone) => {
+    begin({ kind: 'recording' }, async (gone) => {
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
         await start(gone);
@@ -1380,6 +1391,9 @@ export function useTransport(args: {
   return {
     mode,
     busy: mode !== 'stopped' || saving,
+    saving,
+    starting: starting && starting.kind !== 'take' ? starting.kind : null,
+    startingTakeId: starting?.kind === 'take' ? starting.id : null,
     position,
     setPosition: (t: number) => {
       // A tap whose position couldn't be read (NaN) leaves the playhead where it was.

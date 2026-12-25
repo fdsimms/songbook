@@ -878,6 +878,7 @@ export function LayersPane({
               onPoint={setPoint}
               playback={playback}
               onHear={(take) => void transport.playTake(take)}
+              startingTakeId={transport.startingTakeId}
               section={settings.trackPanel}
               onSection={(trackPanel) => void updateSettings({ trackPanel })}
               onEffects={() => openEffects(showTrack.id)}

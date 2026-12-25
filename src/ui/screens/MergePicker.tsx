@@ -20,7 +20,8 @@ export function MergePicker({ fromId }: { fromId: string }) {
   const router = useRouter();
   const { songs, storage, refresh } = useApp();
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [into, setInto] = useState<string | null>(null);
+  const busy = into !== null;
   const from = songs.find((s) => s.id === fromId);
   const open = useRef(true);
   useEffect(() => {
@@ -30,33 +31,33 @@ export function MergePicker({ fromId }: { fromId: string }) {
   const fromTitle = from?.title.trim() || UNTITLED;
   const others = useMemo(() => songs.filter((s) => s.id !== fromId), [songs, fromId]);
 
-  async function merge(into: SongSummary) {
+  async function merge(target: SongSummary) {
     if (!storage || busy) return;
-    setBusy(true);
+    setInto(target.id);
     setError(null);
     try {
-      await mergeSongInto(storage.library, fromId, into.id, new Date());
+      await mergeSongInto(storage.library, fromId, target.id, new Date());
     } catch (e) {
       setError(failureText("Couldn't merge the songs.", e));
-      setBusy(false);
+      setInto(null);
       return;
     }
     await refresh();
     // Close this sheet, then open the song merged into in place of the one that's gone.
     // It may have been closed while the merge ran, and a second dismiss would take the screen under it.
     if (open.current) router.dismiss();
-    router.replace({ pathname: '/song/[id]', params: { id: into.id, merged: fromTitle } });
+    router.replace({ pathname: '/song/[id]', params: { id: target.id, merged: fromTitle } });
   }
 
-  function confirm(into: SongSummary) {
-    if (Platform.OS === 'web') return void merge(into);
-    const intoTitle = into.title.trim() || UNTITLED;
+  function confirm(target: SongSummary) {
+    if (Platform.OS === 'web') return void merge(target);
+    const intoTitle = target.title.trim() || UNTITLED;
     Alert.alert(
       `Merge "${fromTitle}" into "${intoTitle}"?`,
       `Its lyrics go after the lyrics of "${intoTitle}", and its takes and tracks are added there. "${fromTitle}" then moves to Recently Deleted in Settings, where you can bring it back.`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Merge', onPress: () => void merge(into) },
+        { text: 'Merge', onPress: () => void merge(target) },
       ],
     );
   }
@@ -75,6 +76,7 @@ export function MergePicker({ fromId }: { fromId: string }) {
       }
       error={error}
       disabled={busy}
+      busyId={into}
       emptyTitle="No other songs yet"
       labelFor={(s) => `Merge into ${s.title.trim() || UNTITLED}`}
       onPick={confirm}

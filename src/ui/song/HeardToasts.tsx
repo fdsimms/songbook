@@ -62,7 +62,7 @@ export function HeardToasts({ songId, transport, inLane, bottom, step, undoTop, 
   return (
     <Toast bottom={bottom} onDismiss={listening.dismiss}>
       <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{playedAlongText(offered.seconds)}</Text>
-      <KeepButton disabled={transport.busy} onPress={onKeep} />
+      <KeepButton busy={listening.keeping} disabled={transport.busy && !listening.keeping} onPress={onKeep} />
       <IconButton icon="xmark" label="Dismiss what you just played" color={c.inkSoft} diameter={32} disabled={transport.busy} onPress={listening.dismiss} fallback="×" />
     </Toast>
   );

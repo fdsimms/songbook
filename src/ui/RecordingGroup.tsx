@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { clampGain, gainOffered, inputGainOf } from '../core/recordingInput';
 import { useApp } from '../state/AppState';
 import { useInputs } from '../state/useInputs';
@@ -32,18 +32,25 @@ export function RecordingGroup() {
   return (
     <Group
       title="Recording"
+      // Nothing about the microphone's level until it's known which one it is.
       footer={
-        gainShown
-          ? 'Set Input level so the meter stays out of the red on your loudest part.'
-          : inUse?.kind === 'usb'
-            ? "This interface's level can't be set from the phone. Set it on the interface so the meter stays out of the red on your loudest part."
-            : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red."
+        inputs === null
+          ? undefined
+          : gainShown
+            ? 'Set Input level so the meter stays out of the red on your loudest part.'
+            : inUse?.kind === 'usb'
+              ? "This interface's level can't be set from the phone. Set it on the interface so the meter stays out of the red on your loudest part."
+              : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red."
       }
     >
       <Row title="Microphone" onPress={() => router.push('/microphone')}>
-        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.body, flexShrink: 1, maxWidth: '55%' }}>
-          {inUse?.name ?? (inputs.length === 0 ? 'None found' : '')}
-        </Text>
+        {inputs === null ? (
+          <ActivityIndicator size="small" color={c.inkSoft} accessibilityLabel="Looking for microphones" />
+        ) : (
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.body, flexShrink: 1, maxWidth: '55%' }}>
+            {inUse?.name ?? (inputs.length === 0 ? 'None found' : '')}
+          </Text>
+        )}
       </Row>
       {gainShown && inUse ? (
         <View style={inset}>

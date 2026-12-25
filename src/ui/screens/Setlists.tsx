@@ -1,6 +1,6 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newSetlist, nextSetlistName, setlistSongs, setlistTime } from '../../core/setlist';
@@ -10,6 +10,7 @@ import { Body, Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
 import { SongsAway } from '../SongsAway';
 import { initialOf, SongTile } from '../SongTile';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { useBusy } from '../useBusy';
 import { failureText, unreadFilesText } from '../../core/failure';
 
 /** Every setlist, newest change first, each with its songs' colors, and a button to start one, under `top` (the Albums and Setlists tabs). */
@@ -22,7 +23,7 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
   const { setlists, unreadable, reload } = useSetlists();
   const focused = useIsFocused();
   const [failed, setFailed] = useState<string | null>(null);
-  const adding = useRef(false);
+  const { busy, run } = useBusy();
 
   // Coming back from a setlist shows its changes.
   useEffect(() => {
@@ -31,17 +32,12 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
 
   async function add() {
     if (!storage || !setlists) return;
-    // One at a time: a second tap while the first is being made made a second setlist.
-    if (adding.current) return;
-    adding.current = true;
     setFailed(null);
     try {
       const made = await storage.library.saveSetlist(newSetlist(nextSetlistName(setlists), new Date()), null);
       router.push({ pathname: '/setlist/[id]', params: { id: made.id } });
     } catch (e) {
       setFailed(failureText("Couldn't make the setlist.", e));
-    } finally {
-      adding.current = false;
     }
   }
 
@@ -54,7 +50,7 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
           {top}
           <View style={{ flexDirection: 'row' }}>
-            <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} onPress={() => void add()} />
+            <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} busy={busy.has('new')} onPress={() => void run('new', add)} />
           </View>
           {failed ? <Notice text={failed} /> : null}
           <SongsAway />

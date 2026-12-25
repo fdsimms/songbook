@@ -220,6 +220,7 @@ export function LayerTransport({
         />
         <PlayStopButton
           playing={(running && !recording) || transport.stream.playing}
+          starting={transport.starting === 'song'}
           label={(running && !recording) || transport.stream.playing ? 'Stop' : 'Play'}
           diameter={big}
           disabled={recording}
@@ -227,6 +228,8 @@ export function LayerTransport({
         />
         <RecordButton
           recording={recording}
+          starting={transport.starting === 'recording'}
+          saving={transport.saving}
           label={recording ? 'Stop recording' : `Record on ${armedName}`}
           diameter={big}
           onPress={() => (recording ? void transport.stop() : onRecord())}

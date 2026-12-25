@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { HIT_VELOCITY, isOwnSound, soundLabel } from '../../core/drumRows';
 import { panLabel, trimOf } from '../../core/drumSamples';
@@ -15,6 +15,7 @@ import { DropZone } from '../DropZone';
 import { Body, Button, Label } from '../kit';
 import { SheetModal } from '../SheetModal';
 import { radius, size, space, useColors, weight } from '../theme';
+import { useBusy } from '../useBusy';
 import { Waveform } from '../Waveform';
 import { Amount, DrumSampleSheet } from './DrumSampleSheet';
 import { useDrumDrop } from './useDrumDrop';
@@ -29,7 +30,7 @@ const WAVE_H = 40;
 export function DrumRowSound({ song, storage, track, sound, change, playing, disabled }: { song: Song; storage: Storage | null; track: Track; sound: DrumSound; change: Change; playing: DrumPlaying; disabled: boolean }) {
   const c = useColors();
   const [editing, setEditing] = useState(false);
-  const busy = useRef(false);
+  const { busy, run } = useBusy();
   const drop = useDrumDrop({ song, storage, track, change, disabled });
   const drums = track.drums;
   if (!drums) return null;
@@ -38,8 +39,7 @@ export function DrumRowSound({ song, storage, track, sound, change, playing, dis
   const name = soundLabel(drums, sound);
 
   async function choose() {
-    if (!storage || busy.current) return;
-    busy.current = true;
+    if (!storage) return;
     try {
       const { added, refused } = await pickDrumSounds(storage, song.id, new Date(), true);
       const picked = added[0];
@@ -52,8 +52,6 @@ export function DrumRowSound({ song, storage, track, sound, change, playing, dis
       if (refused.length > 0) Alert.alert(picked ? 'Only one file was used' : "Couldn't add the sound", refused.join('\n'));
     } catch (e) {
       Alert.alert("Couldn't add the sound", errorDetail(e));
-    } finally {
-      busy.current = false;
     }
   }
 
@@ -67,7 +65,7 @@ export function DrumRowSound({ song, storage, track, sound, change, playing, dis
             {sample && storage ? <SmallWave path={storage.library.path(song.id, sample.file)} ensureDownloaded={storage.ensureDownloaded} offset={trimOf(sample).start} length={trimOf(sample).end - trimOf(sample).start} /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               {sample && storage ? <Button title="Edit sound" small disabled={disabled} onPress={() => setEditing(true)} /> : null}
-              {canPickAudioFiles && storage ? <Button title={sample ? 'Change' : 'Use your own file'} small disabled={disabled} accessibilityLabel={sample ? `Change the file for ${name}` : `Use your own file for ${name}`} onPress={() => void choose()} /> : null}
+              {canPickAudioFiles && storage ? <Button title={sample ? 'Change' : 'Use your own file'} small busy={busy.has('choose')} disabled={disabled} accessibilityLabel={sample ? `Change the file for ${name}` : `Use your own file for ${name}`} onPress={() => void run('choose', choose)} /> : null}
               {sample && !isOwnSound(sound) ? <Button title="Use kit sound" small disabled={disabled} onPress={() => change((s) => setRowSample(s, track.id, sound, null, new Date()), { now: true })} /> : null}
             </View>
             {!canPickAudioFiles && !sample ? <Body soft style={{ fontSize: size.small }}>Add your own files in the iPhone and Mac app.</Body> : null}

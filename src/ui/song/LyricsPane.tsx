@@ -183,6 +183,8 @@ export function LyricsPane({
   const [rhymeOf, setRhymeOf] = useState<number | null>(null);
   // The chord whose fingering is open under its line, by line number.
   const [chordOf, setChordOf] = useState<{ line: number; chord: string } | null>(null);
+  // The section whose Play was tapped, until it's heard.
+  const [startingPart, setStartingPart] = useState<string | null>(null);
   const orphans = orphanAlternates(song);
   const views = chordViews(song);
   const view = usableView(settings.chordView, song);
@@ -371,7 +373,12 @@ export function LyricsPane({
                 // Also while the song plays: playSong stops first, so a tap jumps. Not over a recording, a take or the click.
                 canPlay: transport.mode === 'stopped' || playing,
                 // Lifting a block by its Play button isn't a tap on it.
-                onPlay: (section) => void (reorder.justDropped() || transport.playSong(section.start)),
+                starting: startingPart,
+                onPlay: (section) => {
+                  if (reorder.justDropped()) return;
+                  setStartingPart(section.id);
+                  void transport.playSong(section.start).finally(() => setStartingPart((now) => (now === section.id ? null : now)));
+                },
                 onStop: playing ? () => void transport.stop() : null,
                 reveal,
               }}

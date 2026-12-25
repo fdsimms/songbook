@@ -253,6 +253,7 @@ export function DeskToolbar({
           <PlayStopButton
             wide
             playing={(running && !recording) || transport.stream.playing}
+            starting={transport.starting === 'song'}
             diameter={BUTTON}
             label={(running && !recording) || transport.stream.playing ? 'Stop' : loop ? `Play ${loop.name} on a loop` : 'Play'}
             disabled={recording}
@@ -260,6 +261,8 @@ export function DeskToolbar({
           />
           <RecordButton
             recording={recording}
+            starting={transport.starting === 'recording'}
+            saving={transport.saving}
             diameter={BUTTON}
             label={recording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
             disabled={!transport.available}

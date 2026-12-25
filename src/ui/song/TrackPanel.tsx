@@ -82,6 +82,7 @@ export function TrackPanel({
   onPoint,
   playback,
   onHear,
+  startingTakeId,
   section,
   onSection,
   onEffects,
@@ -110,6 +111,8 @@ export function TrackPanel({
   playback: PluginPlayback;
   /** Plays one of the track's takes alone, from its start (the picker's play buttons). */
   onHear?: (take: Take) => void;
+  /** The take whose Play was tapped and isn't heard yet. */
+  startingTakeId?: string | null;
   /** The section that's open, or null when all are shut. */
   section: TrackPanelSection | null;
   onSection: (section: TrackPanelSection | null) => void;
@@ -158,7 +161,7 @@ export function TrackPanel({
       {/* A reference never goes into a mix, so it sends nothing to the song reverb or echo. */}
       {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" busOn={songReverbOf(song).on} />}
       {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" busOn={songEchoOf(song).on} />}
-      <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} storage={storage} />
+      <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} startingId={startingTakeId} storage={storage} />
 
       <Fold title="Routing" summary={routingSummary(song, track)} {...fold('routing')}>
         <View style={{ gap: space.md }}>

@@ -48,7 +48,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const answered = useRef<unknown>(null);
   const [heard, setHeard] = useState(false);
   const [movedTo, setMovedTo] = useState<number | null>(null);
-  const { play, sounding, error } = useEarSound<'question' | 'home' | 'other'>();
+  const { play, sounding, making, error } = useEarSound<'question' | 'home' | 'key' | 'again' | 'compare'>();
 
   function next() {
     const k = key.current;
@@ -98,7 +98,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.lg, gap: space.md }}>
         {!checked ? (
           <DrillHead
-            play={<PlayButton sounding={sounding?.name === 'question'} label={heard ? `Hear the ${what} again` : `Hear the key, then the ${what}`} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
+            play={<PlayButton sounding={sounding?.name === 'question'} making={making === 'question'} label={heard ? `Hear the ${what} again` : `Hear the key, then the ${what}`} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
             over={keyLine}
             title={ask}
           />
@@ -121,10 +121,10 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
           </Body>
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
-          {!checked ? <Button title="Hear the key again" small onPress={() => play('other', keySound(q))} disabled={!heard} /> : null}
-          {checked && (many || mode === 'chords') ? <Button title="Hear it again" small onPress={() => play('other', askedSound(q))} /> : null}
-          {checked && mode === 'notes' && lastNote !== '1' ? <Button title={`Hear ${lastNote} go home`} small onPress={() => play('home', resolutionSound(q))} /> : null}
-          {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
+          {!checked ? <Button title="Hear the key again" small busy={making === 'key'} onPress={() => play('key', keySound(q))} disabled={!heard} /> : null}
+          {checked && (many || mode === 'chords') ? <Button title="Hear it again" small busy={making === 'again'} onPress={() => play('again', askedSound(q))} /> : null}
+          {checked && mode === 'notes' && lastNote !== '1' ? <Button title={`Hear ${lastNote} go home`} small busy={making === 'home'} onPress={() => play('home', resolutionSound(q))} /> : null}
+          {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small busy={making === 'compare'} onPress={() => play('compare', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
         </View>
       </View>
       {many && !checked ? (

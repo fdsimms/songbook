@@ -13,6 +13,8 @@ export function RecordBar({ transport, bottom }: { transport: Transport; bottom:
   return (
     <RecordingBar
       recording={recording}
+      starting={transport.starting === 'recording'}
+      saving={transport.saving}
       position={transport.position}
       level={transport.level}
       tooLoud={transport.tooLoud}
