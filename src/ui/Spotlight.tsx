@@ -20,6 +20,7 @@ import { useLiveCommands, type SongValues } from '../state/commands';
 import { liveShortcutTitle, useKeyCommands } from '../state/keyCommands';
 import { useRememberSearch, useSpotlightSources } from '../state/spotlight';
 import { Button, Empty, Icon, Label, SearchField, Segmented, Switch } from './kit';
+import { ListenSwitch } from './ListenSwitch';
 import { MatchText } from './MatchText';
 import { initialOf, SongTile } from './SongTile';
 import { radius, size, space, useColors, useContentMax, useRoomy } from './theme';
@@ -220,6 +221,8 @@ function SettingControl({ hit }: { hit: Extract<SpotlightHit, { kind: 'setting' 
       return <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />;
     case 'songOut':
       return <Switch value={settings.songOut} onValueChange={(songOut) => void updateSettings({ songOut })} accessibilityLabel="Take the song out of speaker recordings" />;
+    case 'listen':
+      return <ListenSwitch />;
     case 'appleMusic':
       return <Switch value={settings.appleMusic} onValueChange={(appleMusic) => void updateSettings({ appleMusic })} accessibilityLabel="Find and play originals on Apple Music" />;
     case 'findPlugins':

@@ -42,6 +42,7 @@ import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } fr
 import { PanelLayer, PanelsProvider } from '../FloatingPanel';
 import { DeskReportsProvider, useDeskReports } from '../song/DeskReports';
 import { SongUndoContext } from '../song/SongUndo';
+import { HeardToasts } from '../song/HeardToasts';
 import { TakenOutToast } from '../song/TakenOutToast';
 import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
@@ -138,6 +139,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const layerControls = useRef<LayerControls | null>(null);
   // Whether the Tracks timeline is scrolled to its start, for the desk toolbar's Back to the start (LayersPane reports it).
   const [timelineAtStart, setTimelineAtStart] = useState(true);
+  // Whether what was just played can be seen in its lane on Tracks (LayersPane reports it); a message offers it otherwise.
+  const [heardLane, setHeardLane] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
@@ -283,6 +286,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const toastBottom = insets.bottom + songToastLift(split);
   const toasts = (
     <>
+      <HeardToasts songId={song.id} transport={transport} inLane={tab === 'layers' && heardLane} bottom={toastBottom} step={lastStep?.n} undoTop={next.top} disabled={locked} onKeep={() => void transport.listening.keep(armedTrack?.id ?? null)} onUndo={undo} />
       <UndoToast step={lastStep} bottom={toastBottom} disabled={locked} onUndo={undo} onRedo={redo} />
       <TakenOutToast songId={song.id} step={lastStep?.n} bottom={toastBottom} disabled={locked} recording={transport.mode === 'recording'} change={change} />
     </>
@@ -331,7 +335,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} onShowClip={(id) => openPart({ tab: 'layers', open: { kind: 'clip', id, at: 0 } })} />
     ) : (
       <SongUndoContext.Provider value={locked || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onHeardLane={setHeardLane} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
       </SongUndoContext.Provider>
     );
 

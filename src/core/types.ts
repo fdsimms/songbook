@@ -986,6 +986,8 @@ export interface Settings {
   monitor: boolean;
   /** After recording over the speaker, take the song the microphone heard out of the recording (src/core/speakerTakes.ts). */
   songOut: boolean;
+  /** Listen to the microphone while the song plays, so what was just played can be kept without having pressed Record (src/core/listening.ts). */
+  listen: boolean;
   /** The microphone to record from (iOS's id for it), or null for the phone's own choice (src/core/recordingInput.ts). */
   input: string | null;
   /** Record in stereo where the microphone can (the iPhone's own). */

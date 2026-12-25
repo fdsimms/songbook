@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { LISTEN_STEP, playedAlong } from '../../src/core/listening';
 import * as removal from '../../src/core/songRemoval';
 import { removeSong } from '../../src/core/songRemoval';
 
@@ -83,6 +84,22 @@ describe('removeSong', () => {
 
   it("finds no song in a recording that hasn't got it", () => {
     expect(take(sung).found).toBe(false);
+  });
+});
+
+describe('telling whether anyone played along over the speaker', () => {
+  const steps = (x: Float32Array) => {
+    const size = Math.round(RATE * LISTEN_STEP);
+    return Array.from({ length: Math.floor(x.length / size) }, (_, i) => x.subarray(i * size, (i + 1) * size).reduce((most, v) => Math.max(most, Math.abs(v)), 0));
+  };
+  const along = (heard: Float32Array) => {
+    const made = take(heard);
+    return made.found ? playedAlong(steps(made.channels[0]), steps(heard)) : null;
+  };
+  it('is what is left without the song', () => {
+    const bleed = inTheRoom(played);
+    expect(along(bleed)).toBe(false);
+    expect(along(bleed.map((x, n) => x + sung[n]))).toBe(true);
   });
 });
 

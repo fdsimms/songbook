@@ -12,6 +12,7 @@ import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
 import type { Change } from '../../state/useSong';
 import { MeterBar, OverNotice } from './LayerMeters';
+import { ListeningMark } from './HeardClip';
 import { MarkPad } from './MarkPad';
 import { Scrubber } from './Scrubber';
 import { Meter } from './Meter';
@@ -194,12 +195,13 @@ export function LayerTransport({
             {time}
           </Text>
           {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
-          <View style={{ minHeight: BAR_SUBLINE }}>
+          <View style={{ minHeight: BAR_SUBLINE, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             {transport.looping && transport.pass > 0 ? (
               <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny * textScale, ...tabular }}>Loop {transport.pass}</Text>
             ) : beat ? (
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: c.inkSoft, fontSize: fitDigits(clockW, beat.length, (tight ? size.micro : size.tiny) * textScale), ...tabular }}>{beat}</Text>
             ) : null}
+            <ListeningMark transport={transport} scale={textScale} />
           </View>
           </NoTextScale>
         </View>

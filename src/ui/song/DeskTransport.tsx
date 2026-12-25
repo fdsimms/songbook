@@ -12,6 +12,7 @@ import type { Section, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
 import { Icon, IconButton, Segmented, tap } from '../kit';
+import { ListeningMark } from './HeardClip';
 import { SongDetailsContext } from './SongDetails';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
@@ -69,7 +70,7 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
 
 
 /** One cell of the readout: a value over what it is. */
-function Readout({ value, caption, wide, color }: { value: string; caption: string; wide?: boolean; color?: string }) {
+function Readout({ value, caption, wide, color, mark }: { value: string; caption: string; wide?: boolean; color?: string; /** Beside the caption, which stays where it is as this comes and goes. */ mark?: React.ReactNode }) {
   const c = useColors();
   const scale = useWideScale();
   // The toolbar's height follows the window and not the text size, so these do too: two larger lines were cut off in it.
@@ -79,9 +80,12 @@ function Readout({ value, caption, wide, color }: { value: string; caption: stri
         <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: (wide ? size.lead : size.small) * scale, fontWeight: weight.semibold, ...tabular }}>
           {value}
         </Text>
-        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro * scale, ...tabular }}>
-          {caption}
-        </Text>
+        <View>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro * scale, ...tabular }}>
+            {caption}
+          </Text>
+          {mark ? <View style={{ position: 'absolute', left: '100%', top: 0, bottom: 0, paddingLeft: space.xs, justifyContent: 'center' }}>{mark}</View> : null}
+        </View>
       </NoTextScale>
     </View>
   );
@@ -270,7 +274,7 @@ export function DeskToolbar({
           />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'stretch', height: Math.round(BUTTON * wide) + 6, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
-          <Readout wide value={counting ? 'Count-in' : formatTenths(Math.max(0, position))} caption={counting ? ' ' : sub} color={recording ? c.record : undefined} />
+          <Readout wide value={counting ? 'Count-in' : formatTenths(Math.max(0, position))} caption={counting ? ' ' : sub} color={recording ? c.record : undefined} mark={<ListeningMark transport={transport} scale={wide} />} />
           {songReadout ? (
             <View onLayout={(e) => setSongReadoutW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'stretch' }}>
               {song.bpm ? (
