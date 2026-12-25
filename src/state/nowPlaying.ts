@@ -45,8 +45,8 @@ export interface NowPlaying {
   color: SongColorKey;
   /** What the lock screen shows, `at` and `playing` included. */
   info: NowPlayingInfo;
-  /** Whether it goes on after its song screen was closed, which is when the bar shows. */
-  carried: boolean;
+  /** Whether the bar shows it: it goes on after its screen was closed, and hasn't played to its end (the lock screen can still play that again). */
+  bar: boolean;
 }
 
 let current: { owner: object; controls: PlaybackControls; state: NowPlaying } | null = null;
@@ -81,13 +81,13 @@ function listen(): void {
 }
 
 /** `source` playing `what` (`length` long, at `speed`), as the lock screen and the bar show it. */
-export function nowPlayingOf(args: { source: NowPlayingSource; what: Playing; label?: string; at: number; length: number; speed: number; playing: boolean; carried: boolean }): NowPlaying {
+export function nowPlayingOf(args: { source: NowPlayingSource; what: Playing; label?: string; at: number; length: number; speed: number; playing: boolean; bar: boolean }): NowPlaying {
   const { source } = args;
   return {
     key: source.key,
     open: source.open,
     color: source.color,
-    carried: args.carried,
+    bar: args.bar,
     info: nowPlayingInfo({
       title: source.title,
       color: (SONG_COLORS.find((c) => c.key === source.color) ?? SONG_COLORS[0]).light,
