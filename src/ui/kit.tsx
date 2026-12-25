@@ -58,6 +58,15 @@ export function pressPosition(e: GestureResponderEvent): { x: number; y: number 
   };
 }
 
+/**
+ * When the finger (or the mouse) made a press, in milliseconds, to tell a double tap by. Not when the press is
+ * handled: what the first tap draws can hold the second one up until it reads as a tap of its own.
+ */
+export function pressTime(e: GestureResponderEvent): number {
+  const n = e.nativeEvent as { timestamp?: number; timeStamp?: number };
+  return n.timestamp ?? n.timeStamp ?? Date.now();
+}
+
 export function Icon({ name, color, size: s = 20, fallback }: { name: SFSymbol; color?: string; size?: number; fallback?: string }) {
   const c = useColors();
   return (

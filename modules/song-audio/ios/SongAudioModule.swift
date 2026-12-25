@@ -1502,7 +1502,8 @@ public class SongAudioModule: Module {
     /// or a recording ran out of space; call `stop()` to collect any recording it ended. A "route" one also
     /// carries `from` and `to`, the kind of output before and after (`outputKind`), for src/core/output.ts.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
-    /// `tunerWindow` samples of the microphone at `rate`.
+    /// `tunerWindow` samples of the microphone at `rate`. `onTunerStopped` when a change of microphone or output
+    /// (headphones in or out) stopped it: JS starts it again.
     /// `onPlugin` { trackId, pluginId, reason } when a loaded track's plugin couldn't be opened (`reason`)
     /// or opened (`reason` null): the track plays without it, or with it.
     /// `onPluginSheet` { action: "play" | "stop" | "on" | "off" } when the Play/Stop or the power button in a plugin's controls sheet
@@ -1513,7 +1514,7 @@ public class SongAudioModule: Module {
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
     /// `onListening` { id, on, level } about 20 times a second while it listens (`listen`), and once with `on` false when it ends.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval", "onListening")
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onTunerStopped", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval", "onListening")
 
     OnCreate {
       PlayedTap.removeLeftovers([PlayedTap.prefix, Listening.prefix])
@@ -1554,6 +1555,11 @@ public class SongAudioModule: Module {
         var change: [String: Any] = ["to": to]
         if let from = from { change["from"] = from }
         self.endByItself("route", change)
+        // The tuner isn't the transport, so nothing above speaks for it. Its tap goes too: it's in the old microphone's format.
+        if self.tuning {
+          self.stopTuner()
+          self.sendEvent("onTunerStopped")
+        }
         // With nothing playing, an open keyboard goes on sounding on the new output.
         self.resumeLive()
       })

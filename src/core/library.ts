@@ -29,7 +29,7 @@ import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type Saved
 import { cleanedFile } from './clean';
 import { versionTrackMixes, versionTunes, wholeMixesOf } from './mixVersions';
 import { drumFile } from './drums';
-import { pluginStateFiles } from './plugins';
+import { pluginStateFiles, pluginStateTime } from './plugins';
 import { KEEP_ROOM_DAYS, roomFile, roomFiles, roomIdOf } from './realRoom';
 import { stretchedFile, stretchedFiles } from './stretchedTakes';
 import { tunedFile } from './tune';
@@ -746,10 +746,14 @@ export class Library {
     return file;
   }
 
-  /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanMadeTakes`. */
-  async cleanPluginStates(song: Song): Promise<void> {
+  /**
+   * Removes plugin settings no track uses, since changed or the plugin removed, `KEEP_ROOM_DAYS` after they were saved:
+   * nothing can make them again, and the other device's song file, which names them, may still be on its way. Only when
+   * a song is opened.
+   */
+  async cleanPluginStates(song: Song, now: Date): Promise<void> {
     // Settings a mix version still holds are kept too, for switching back to it.
-    await this.cleanMade(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song), ...wholeMixesOf(song)]));
+    await this.clearOld(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song), ...wholeMixesOf(song)]), pluginStateTime, now);
   }
 
   private async findMade(songId: string, fileOf: (ext: string) => string): Promise<string | null> {

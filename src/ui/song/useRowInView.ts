@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import type { ScrollViewInstance } from 'react-native';
+import { DOUBLE_TAP_MS } from './useFaderTouch';
 
 /** How long after a pick the page is still settling: a panel growing in, the clip's strip taking the toolbar's place. */
 const SETTLING_MS = 800;
@@ -13,16 +14,23 @@ const STILL_MS = 60;
  * near the bottom would end up under the panel: once the page has stopped changing size it scrolls there again. After
  * that the page is left alone, so dragging the panel's handle or scrolling away isn't undone.
  * `rowTop` says where the row is when it's asked, or null for nothing to show.
+ * With `mayDoubleTap`, what was picked can be tapped again to open it, so the page waits until it's too late for that:
+ * scrolled at once, the second tap lands on whatever has moved under the finger.
  */
-export function useRowInView(page: RefObject<ScrollViewInstance | null>, picked: string, opened: boolean, rowTop: () => number | null): { onLayout: () => void; onScrollBeginDrag: () => void } {
+export function useRowInView(page: RefObject<ScrollViewInstance | null>, picked: string, opened: boolean, mayDoubleTap: boolean, rowTop: () => number | null): { onLayout: () => void; onScrollBeginDrag: () => void } {
   const latest = useRef(rowTop);
   latest.current = rowTop;
   const until = useRef(0);
   const still = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const second = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waits = useRef(mayDoubleTap);
+  waits.current = mayDoubleTap;
   const cancel = useCallback(() => {
     until.current = 0;
     if (still.current) clearTimeout(still.current);
     still.current = null;
+    if (second.current) clearTimeout(second.current);
+    second.current = null;
   }, []);
   const show = useCallback(() => {
     const y = latest.current();
@@ -33,7 +41,12 @@ export function useRowInView(page: RefObject<ScrollViewInstance | null>, picked:
     cancel();
     if (show()) until.current = Date.now() + SETTLING_MS;
   }, [show, cancel]);
-  useEffect(start, [picked, start]);
+  useEffect(() => {
+    if (!waits.current) return start();
+    cancel();
+    // Asked now, since a clip picked by lifting it leaves the page alone and may be down again by then.
+    if (latest.current() !== null) second.current = setTimeout(start, DOUBLE_TAP_MS);
+  }, [picked, start, cancel]);
   useEffect(() => {
     if (opened) start();
   }, [opened, start]);

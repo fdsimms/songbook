@@ -185,7 +185,7 @@ describe('plugin settings', () => {
     s = saveMixVersion(s, 'First mix', T1);
     s = editTrack(s, 'gtr', { plugins: plugin('plugins/p1-new.aupreset') }, T1);
     for (const f of ['p1-old', 'p1-new', 'p1-stale']) await files.writeText(lib.path(s.id, `plugins/${f}.aupreset`), 'x');
-    await lib.cleanPluginStates(s);
+    await lib.cleanPluginStates(s, new Date(T1.getTime() + 31 * 86_400_000));
     expect(await files.exists(lib.path(s.id, 'plugins/p1-old.aupreset'))).toBe(true);
     expect(await files.exists(lib.path(s.id, 'plugins/p1-new.aupreset'))).toBe(true);
     expect(await files.exists(lib.path(s.id, 'plugins/p1-stale.aupreset'))).toBe(false);

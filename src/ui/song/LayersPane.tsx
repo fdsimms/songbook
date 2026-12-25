@@ -780,7 +780,7 @@ export function LayersPane({
     onLift: () => running && setFollowing(false),
     onDrop: (ids, to, by) => dropClips(change, ids, to, by, settings.linesFollowClips),
   });
-  const rowInView = useRowInView(page, panelKey, clipPanel, () => {
+  const rowInView = useRowInView(page, panelKey, clipPanel, selection?.kind === 'clip', () => {
     // A clip opened by lifting it is under the finger, so the page stays where it is.
     if (!selection || mixing || clipLift.get() || selection.kind === 'section' || selection.kind === 'merge') return null;
     const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;

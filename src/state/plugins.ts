@@ -160,12 +160,12 @@ export async function lateForRender<S extends Segment, R extends { from: number 
   return withLeadIn(await lateFor(mix, whole, segments, clips), render);
 }
 
-/** Clears out plugin settings no track uses, once each time a song is opened (`Library.cleanPluginStates`). */
+/** Clears out plugin settings no track has used for a while, once each time a song is opened (`Library.cleanPluginStates`). */
 export function usePluginFiles(song: Song | null, storage: Storage | null): void {
   const cleaned = useRef<string | null>(null);
   useEffect(() => {
     if (!song || !storage || cleaned.current === song.id) return;
     cleaned.current = song.id;
-    void storage.library.cleanPluginStates(song).catch(() => undefined);
+    void storage.library.cleanPluginStates(song, new Date()).catch(() => undefined);
   }, [song, storage]);
 }

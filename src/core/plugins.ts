@@ -113,6 +113,12 @@ export function pluginStateFile(pluginId: string, now: Date): string {
   return `plugins/${pluginId}-${now.getTime().toString(36)}.aupreset`;
 }
 
+/** When a file named by `pluginStateFile` was saved, or null for one named another way. */
+export function pluginStateTime(name: string): Date | null {
+  const ms = parseInt(/-([0-9a-z]+)\.aupreset$/.exec(name)?.[1] ?? '', 36);
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
 /**
  * Every plugin settings file the song's tracks use, for clearing out the rest (`Library.cleanPluginStates`): their
  * effects' and a Keys or Drums track's instrument's (src/core/instruments.ts), whether or not it's the sound picked now.

@@ -7,7 +7,7 @@ import type { Stretch } from '../../core/stretch';
 import { barBeatLabel, fadesOf, formatTenths, setFade, slipClip, snapBy, snapMove, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Song } from '../../core/types';
 import type { Storage } from '../../state/storage';
-import { tap } from '../kit';
+import { tap, pressTime } from '../kit';
 import { SelectionDot } from '../RowSelection';
 import { radius, stroke, useColors } from '../theme';
 import { ClipBadge } from './ClipBadge';
@@ -18,6 +18,7 @@ import { CutSurface } from './DrawCut';
 import { fingerAt } from './fingerAt';
 import { RestOfRecording } from './RestOfRecording';
 import { useScrollHold } from './ScrollHold';
+import { DOUBLE_TAP_MS } from './useFaderTouch';
 
 /**
  * When a clip or one of its edges was last let go of. In a browser, letting go after a drag also
@@ -35,7 +36,6 @@ export const justDragged = () => Date.now() - dragEndedAt < 300;
 export type ClipMode = 'slide' | 'stretch';
 
 /** Two taps on a clip closer together than this open its panel. */
-const DOUBLE_TAP_MS = 300;
 
 /** A clip on its track: tap it to open it, hold it to lift it (ClipLift.tsx), and once it's open drag it along, its edges to trim it and its top corners' dots to fade it. */
 export function ClipBlock({
@@ -268,10 +268,10 @@ export function ClipBlock({
         onLetGo={dragEnded}
       >
         <Pressable
-          onPress={() => {
+          onPress={(e) => {
             tap();
-            const now = Date.now();
-            const double = now - lastTap.current < DOUBLE_TAP_MS;
+            const now = pressTime(e);
+            const double = Math.abs(now - lastTap.current) < DOUBLE_TAP_MS;
             lastTap.current = double ? 0 : now;
             // Sliding or stretching, a tap that didn't quite drag would put the clip away. A browser also sends a click after a drag.
             if (mode || justDragged()) return;
