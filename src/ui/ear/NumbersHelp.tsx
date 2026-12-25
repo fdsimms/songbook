@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyName, type EarMode, type Scale } from '../../core/ear';
 import { earHint, numberName, numberNote, numbersHelp, numberSound, spokenName } from '../../core/earNumbers';
+import { bassOf } from '../../core/earStairs';
 import { COLUMN } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { NoTextScale } from '../AppFont';
@@ -12,6 +13,7 @@ import { SheetHeader } from '../SheetHeader';
 import { SheetModal } from '../SheetModal';
 import { TermHelpButton } from '../TermHelp';
 import { radius, size, space, stroke, useColors, useContentMax, weight } from '../theme';
+import { BlockLabel, Foot, FOOT } from './Block';
 import { useNumberLook } from './numberLook';
 import { spoken } from './parts';
 import { useEarSound } from './useEarSound';
@@ -20,6 +22,8 @@ interface Key {
   mode: EarMode;
   tonic: number;
   scale: Scale;
+  /** What's been asked for so far (`numbersHelp`). */
+  asked: readonly string[];
 }
 
 /** The mark beside the key, and the sheet it opens: what the numbers mean, and each one in this key to hear (src/core/earNumbers.ts). */
@@ -44,12 +48,12 @@ export function EarHint({ mode, step, tonic }: { mode: EarMode; step: number; to
   return now ? <HintNote id={now.id} hint={now.hint} /> : null;
 }
 
-function NumbersSheet({ mode, tonic, scale }: Key) {
+function NumbersSheet({ mode, tonic, scale, asked }: Key) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const contentWidth = useContentMax(COLUMN.drill);
   const { play, sounding, error } = useEarSound<string>();
-  const help = numbersHelp(mode, scale);
+  const help = numbersHelp(mode, scale, asked);
   const rows = Array.from({ length: Math.ceil(help.inKey.length / 2) }, (_, r) => help.inKey.slice(r * 2, r * 2 + 2));
   const hear = (label: string) => ({ label, name: numberName(mode, label, tonic, scale), on: sounding?.name === label, onPress: () => play(label, numberSound(mode, label, tonic, scale)) });
   return (
@@ -80,18 +84,18 @@ function NumbersSheet({ mode, tonic, scale }: Key) {
           ))}
         </Rows>
       </View>
-      {help.outside.length > 0 ? (
-        <View style={{ gap: space.sm }}>
-          <Label>Outside the key</Label>
+      {help.others.map(({ name, labels }) => (
+        <View key={name} style={{ gap: space.sm }}>
+          <Label>{name}</Label>
           <Rows>
-            {help.outside.map((label, i) => (
+            {labels.map((label, i) => (
               <View key={label} style={{ borderTopWidth: i === 0 ? 0 : stroke.line, borderTopColor: c.border }}>
                 <NumberRow {...hear(label)} note={numberNote(mode, scale, label)} />
               </View>
             ))}
           </Rows>
         </View>
-      ) : null}
+      ))}
       {error ? <Notice text={error} /> : null}
       <Body soft style={{ fontSize: size.small }}>
         {help.footer}
@@ -128,16 +132,17 @@ function NumberRow({ label, name, note, on, onPress }: { label: string; name: st
 
 const CHIP = { width: 46, height: 34 };
 
-/** A number in its color, a flat as an outline, as they are on the staircase while a question is open (Stairs.tsx). */
+/** A number in its color, a flat as an outline and an inversion with its bass note's color along the bottom, as they are on the staircase while a question is open (Stairs.tsx). */
 function NumberChip({ label }: { label: string }) {
   const c = useColors();
-  const look = useNumberLook()(label);
+  const lookOf = useNumberLook();
+  const look = lookOf(label);
+  const bass = bassOf(label);
   return (
     <NoTextScale>
-      <View style={{ ...CHIP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: look.flat ? look.pale : look.bright, borderWidth: look.flat ? stroke.ring : 0, borderColor: look.line }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: look.flat ? c.ink : c.onTrack, fontSize: size.body, fontWeight: weight.bold }}>
-          {label}
-        </Text>
+      <View style={{ ...CHIP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: look.flat ? look.pale : look.bright, borderWidth: look.flat ? stroke.ring : 0, borderColor: look.line, overflow: 'hidden', paddingBottom: bass ? FOOT : 0 }}>
+        {bass ? <Foot color={lookOf(bass).bright} height={FOOT} faint={false} /> : null}
+        <BlockLabel text={label} width={CHIP.width} color={look.flat ? c.ink : c.onTrack} />
       </View>
     </NoTextScale>
   );

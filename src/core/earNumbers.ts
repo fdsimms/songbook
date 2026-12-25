@@ -1,5 +1,5 @@
-import { askedSound, keyName, parseChordNumber, semitonesOf, stepsOf, USUAL_OUTSIDE, type EarMode, type Quality, type Scale, type Sound, tonicMidi } from './ear';
-import { COLUMNS, isFlat, numberOf } from './earStairs';
+import { askedSound, chordNumberLabel, keyName, parseChordNumber, semitonesOf, stepsOf, tonicMidi, USUAL_OUTSIDE, type EarMode, type Quality, type Scale, type Sound } from './ear';
+import { bassOf, COLUMNS, isFlat, numberOf } from './earStairs';
 import { DEGREES } from './chords';
 import type { EarHintId, Hint, HintId } from './hints';
 import { spokenChord } from './spoken';
@@ -11,8 +11,8 @@ import { spokenChord } from './spoken';
 
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const NATURALS = [0, 2, 4, 5, 7, 9, 11];
-/** "dim" as it's written, which also fits beside another chord on the narrowest phone. */
-const KIND: Record<Quality, string> = { major: 'major', minor: 'minor', dim: 'dim' };
+/** What's written after a chord's letter. The three plain kinds as a word, since "C" alone doesn't say it's major; "dim" short, which fits beside another chord on the narrowest phone. */
+const KIND: Record<Quality, string> = { major: ' major', minor: ' minor', dim: ' dim', seven: '7', maj7: 'maj7', m7: 'm7', sus4: 'sus4', sus2: 'sus2' };
 
 /**
  * The note `semitones` above the tonic, by the letter its number has in the key: b3 in G is Bb, not A#, though G is
@@ -26,32 +26,56 @@ function noteName(tonic: number, scale: Scale, label: string): string {
   return LETTERS[letter] + ((pc - NATURALS[letter] + 12) % 12 === 1 ? '#' : 'b');
 }
 
-/** A number as the note or chord it is in this key: in A, "b3" is "C" as a note and "C major" as a chord. */
+/** A number as the note or chord it is in this key: in A, "b3" is "C" as a note and "C major" as a chord, "5⁷" is "E7", and "1/3" is "A/C#". */
 export function numberName(mode: EarMode, label: string, tonic: number, scale: Scale): string {
   if (mode === 'notes') return noteName(tonic, scale, label);
   const chord = parseChordNumber(label);
   if (!chord) return label;
-  return `${noteName(tonic, scale, DEGREES[chord.root])} ${KIND[chord.quality]}`;
+  const root = noteName(tonic, scale, DEGREES[chord.root]);
+  if (chord.bass === chord.root) return root + KIND[chord.quality];
+  // As it's written on a chart, where the slash leaves no room for a word.
+  const kind = chord.quality === 'major' ? '' : chord.quality === 'minor' ? 'm' : KIND[chord.quality].trim();
+  return `${root}${kind}/${noteName(tonic, scale, DEGREES[chord.bass])}`;
 }
 
-/** `numberName` as VoiceOver should say it: "C sharp minor". */
+/** `numberName` as VoiceOver should say it: "C sharp minor", "A over C sharp". */
 export function spokenName(name: string): string {
-  const [note, ...kind] = name.split(' ');
-  return [spokenChord(note), ...kind.map((k) => (k === 'dim' ? 'diminished' : k))].join(' ');
+  const [chord, ...kind] = name.split(' ');
+  return [spokenChord(chord), ...kind.map((k) => (k === 'dim' ? 'diminished' : k))].join(' ');
 }
 
-/** What's different about a number that isn't one of the major scale's own: a flat, or a chord on the key's own note of the other kind. Null for the rest. */
+/** What a kind of chord does to the plain one: a note added, or one in place of its middle note, as semitones above the root. */
+const CHANGES: Partial<Record<Quality, { from: Quality; adds: number; insteadOf?: number }>> = {
+  seven: { from: 'major', adds: 10 },
+  maj7: { from: 'major', adds: 11 },
+  m7: { from: 'minor', adds: 10 },
+  sus4: { from: 'major', adds: 5, insteadOf: 4 },
+  sus2: { from: 'major', adds: 2, insteadOf: 4 },
+};
+
+/**
+ * What's different about a number that isn't one of the key's own plain chords or notes, in the words its step says it in
+ * (`EarStep.detail`): which note an inversion has at the bottom, what a 7th or a sus chord changes, how far down a flat is, or
+ * a chord on the key's own note of the other kind. Null for the rest.
+ */
 export function numberNote(mode: EarMode, scale: Scale, label: string): string | null {
+  const chord = mode === 'chords' ? parseChordNumber(label) : null;
+  if (chord && bassOf(label)) return `${chordNumberLabel({ ...chord, bass: chord.root })} with ${bassOf(label)} at the bottom`;
+  const change = chord ? CHANGES[chord.quality] : undefined;
+  if (chord && change) {
+    const degree = (above: number) => DEGREES[(chord.root + above) % 12];
+    const plain = chordNumberLabel({ ...chord, quality: change.from });
+    return change.insteadOf === undefined ? `${plain} with a ${degree(change.adds)} added` : `${plain} with ${degree(change.adds)} in place of ${degree(change.insteadOf)}`;
+  }
   if (isFlat(label)) return `A half step below ${numberOf(label)}`;
-  const chord = mode === 'chords' && !COLUMNS.chords[scale].includes(label) ? parseChordNumber(label) : null;
-  return chord ? `The ${numberOf(label)} chord, but ${KIND[chord.quality]}` : null;
+  return chord && !COLUMNS.chords[scale].includes(label) ? `The ${numberOf(label)} chord, but${KIND[chord.quality]}` : null;
 }
 
 /** The same under a chord just answered, where a flat's "b" is said in words too: "Flat 3: a half step below 3." */
 export function answerNote(scale: Scale, label: string): string | undefined {
   const note = numberNote('chords', scale, label);
   if (!note) return undefined;
-  return isFlat(label) ? `Flat ${numberOf(label)}: a${note.slice(1)}.` : `${note}.`;
+  return note.startsWith('A half step') ? `Flat ${numberOf(label)}: a${note.slice(1)}.` : `${note}.`;
 }
 
 /** One number alone, as a question that asked it would play it. */
@@ -66,28 +90,53 @@ export interface NumbersHelp {
   /** What a mark on a number means, each beside a number that has it. */
   marks: { label: string; text: string }[];
   inKey: readonly string[];
-  /** The usual ones from outside the key. */
-  outside: readonly string[];
+  /** The rest under their headings, each explained by `numberNote`. */
+  others: { name: string; labels: readonly string[] }[];
   /** What else this way of writing them is called, for looking it up. */
   footer: string;
 }
 
 const IN_MINOR = ' A minor key has b3, b6 and b7 in place of 3, 6 and 7.';
+const OUTSIDE = 'Outside the key';
 const EVERY_KEY = ' The numbers work the same way in every key.';
 
-export function numbersHelp(mode: EarMode, scale: Scale): NumbersHelp {
+/** What kind of chord a number is, null for an inversion of any. */
+const kindOf = (label: string) => (bassOf(label) ? null : (parseChordNumber(label)?.quality ?? null));
+
+/** The kinds of chord that come up later, under the headings their steps have, and what's new in how they're written. */
+const LATER: { name: string; has: (label: string) => boolean; mark: { label: string; text: string } }[] = [
+  { name: 'Inversions', has: (l) => !!bassOf(l), mark: { label: '1/3', text: 'The number after / is the note at the bottom.' } },
+  { name: '7ths', has: (l) => ['seven', 'maj7', 'm7'].includes(kindOf(l) ?? ''), mark: { label: '5⁷', text: 'A 7 or maj7 after the number adds a fourth note.' } },
+  { name: 'Sus chords', has: (l) => ['sus4', 'sus2'].includes(kindOf(l) ?? ''), mark: { label: '5sus4', text: 'sus swaps the middle note for another.' } },
+];
+
+/** Every answer the steps have asked for by `step`, in its kind of key. */
+export function answersReached(mode: EarMode, step: number): string[] {
+  const steps = stepsOf(mode);
+  return [...new Set(steps.slice(0, step + 1).flatMap((s) => (s.scale === steps[step].scale ? s.choices : [])))];
+}
+
+/**
+ * What "What the numbers mean" lists. The key's own and the usual ones from outside it are always there; inversions, 7ths, sus
+ * chords and anything else only when they're among `asked`, so someone new to this isn't met with all of it at once.
+ */
+export function numbersHelp(mode: EarMode, scale: Scale, asked: readonly string[]): NumbersHelp {
   const minor = scale === 'minor';
   const inKey = COLUMNS[mode][scale];
   const flat = { label: 'b3', text: 'b means flat: a half step lower.' };
   if (mode === 'notes') {
+    const outside = minor ? [] : DEGREES.filter((d) => !inKey.includes(d));
     return {
       intro: `Each number is a note. 1 is the key's home note, and the others count up the scale from it.${minor ? IN_MINOR : ''}${EVERY_KEY}`,
       marks: [flat],
       inKey,
-      outside: minor ? [] : DEGREES.filter((d) => !inKey.includes(d)),
+      others: outside.length ? [{ name: OUTSIDE, labels: outside }] : [],
       footer: 'Music theory calls these numbers scale degrees.',
     };
   }
+  const usual = USUAL_OUTSIDE[scale];
+  const more = [...new Set(asked)].filter((l) => !inKey.includes(l) && !usual.includes(l));
+  const later = LATER.map((k) => ({ ...k, labels: more.filter(k.has) })).filter((k) => k.labels.length > 0);
   return {
     intro: `Each number is a chord. ${inKey[0]} is the key's home chord, and the others count up the scale from it.${minor ? IN_MINOR : ''}${EVERY_KEY}`,
     marks: [
@@ -95,9 +144,10 @@ export function numbersHelp(mode: EarMode, scale: Scale): NumbersHelp {
       { label: minor ? '4m' : '6m', text: 'm means minor.' },
       flat,
       { label: minor ? '2dim' : '7dim', text: 'dim means diminished.' },
+      ...later.map((k) => k.mark),
     ],
     inKey,
-    outside: USUAL_OUTSIDE[scale],
+    others: [{ name: OUTSIDE, labels: [...usual, ...more.filter((l) => !LATER.some((k) => k.has(l)))] }, ...later.map(({ name, labels }) => ({ name, labels }))],
     footer: 'This is the Nashville Number System, which many session musicians use. Music theory writes the same chords in Roman numerals: 4 is IV, 6m is vi and b3 is ♭III.',
   };
 }

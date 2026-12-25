@@ -15,6 +15,7 @@ import {
   nextKey,
   placeSound,
   questionSound,
+  RECENT_ASKED,
   resolutionSound,
   resolutionText,
   rightsInRow,
@@ -27,7 +28,7 @@ import {
   type Question,
 } from '../../core/ear';
 import { BEFORE_DONE } from '../../core/earCheer';
-import { answerNote, numberName } from '../../core/earNumbers';
+import { answerNote, answersReached, numberName } from '../../core/earNumbers';
 import { prepareSound } from '../../state/earAudio';
 import { useAnnounced } from '../announce';
 import { Body, Button, Notice, SMALL_BUTTON, success } from '../kit';
@@ -83,7 +84,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
       k.asked = 0;
     }
     const made = makeQuestion(mode, progress.steps[mode].step, k.tonic, Math.random, q.answer, recent.current);
-    recent.current = [...recent.current, ...made.answer].slice(-24);
+    recent.current = [...recent.current, ...made.answer].slice(-RECENT_ASKED);
     setQ(made);
     setPicked([]);
     setChecked(false);
@@ -136,7 +137,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const keyHidden = step.context === 'song' && !checked;
   const inKey = keyName(q.tonic, q.scale);
   const keyLine = keyHidden ? 'Find 1 from the chords' : `In the key of ${inKey}`;
-  const help = keyHidden ? null : <NumbersHelp mode={mode} tonic={q.tonic} scale={q.scale} />;
+  const help = keyHidden ? null : <NumbersHelp mode={mode} tonic={q.tonic} scale={q.scale} asked={answersReached(mode, q.step)} />;
 
   const lastNote = q.answer[q.answer.length - 1];
   const cheer = rightText(rightsInRow(progress, mode), q.answer.length);

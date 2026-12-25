@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEGREES, keyTonic } from '../../src/core/chords';
 import { CHORD_STEPS, NOTE_STEPS, stepsOf, type EarMode, type Scale } from '../../src/core/ear';
-import { answerNote, earHint, numberName, numberNote, numbersHelp, numberSound, spokenName } from '../../src/core/earNumbers';
+import { answerNote, answersReached, earHint, numberName, numberNote, numbersHelp, numberSound, spokenName } from '../../src/core/earNumbers';
 import { parseHintsSeen, type HintId } from '../../src/core/hints';
 
 const A = 9;
@@ -15,6 +15,14 @@ describe('numberName', () => {
     expect(names(['1', '2m', '3m', '4', '5', '6m', '7dim'], A)).toEqual(['A major', 'B minor', 'C# minor', 'D major', 'E major', 'F# minor', 'G# dim']);
     expect(names(['b3', '4m', 'b6', 'b7'], A)).toEqual(['C major', 'D minor', 'F major', 'G major']);
     expect(names(['1m', 'b3', '4m', '5', 'b6', 'b7'], 6, 'minor')).toEqual(['F# minor', 'A major', 'B minor', 'C# major', 'D major', 'E major']);
+  });
+
+  it('names an inversion, a 7th and a sus chord as a chart writes them', () => {
+    const names = (labels: string[], tonic: number, scale: Scale = 'major') => labels.map((l) => numberName('chords', l, tonic, scale));
+    expect(names(['1/3', '5/7', '4/6', '1/5'], A)).toEqual(['A/C#', 'E/G#', 'D/F#', 'A/E']);
+    expect(names(['5⁷', '4maj7', '1maj7', '2m7', '6m7'], A)).toEqual(['E7', 'Dmaj7', 'Amaj7', 'Bm7', 'F#m7']);
+    expect(names(['5sus4', '1sus4', '1sus2'], 7)).toEqual(['Dsus4', 'Gsus4', 'Gsus2']);
+    expect(names(['4m/b6', 'b3/5'], 0)).toEqual(['Fm/Ab', 'Eb/G']);
   });
 
   it('names a note without a kind', () => {
@@ -49,6 +57,8 @@ describe('numberName', () => {
     expect(spokenName('C# minor')).toBe('C sharp minor');
     expect(spokenName('Bb major')).toBe('B flat major');
     expect(spokenName('G# dim')).toBe('G sharp diminished');
+    expect(spokenName('A/C#')).toBe('A over C sharp');
+    expect(spokenName('F#m7')).toBe('F sharp minor 7');
     expect(spokenName('E')).toBe('E');
   });
 });
@@ -59,6 +69,14 @@ describe('what is different about a number', () => {
     expect(numberNote('chords', 'major', '4m')).toBe('The 4 chord, but minor');
     expect(numberNote('chords', 'minor', '5')).toBe('The 5 chord, but major');
     expect(numberNote('notes', 'major', 'b2')).toBe('A half step below 2');
+  });
+
+  it('says what an inversion, a 7th or a sus chord changes in the words its step has', () => {
+    const later = CHORD_STEPS.filter((s) => s.adds && /[/⁷]|7$|sus/.test(s.adds) && s.adds !== 'b7');
+    expect(later.length).toBeGreaterThanOrEqual(12);
+    for (const s of later) expect(s.detail.split(', like')[0], s.id).toBe(numberNote('chords', 'major', s.adds!));
+    expect(answerNote('major', '1/3')).toBe('1 with 3 at the bottom.');
+    expect(answerNote('minor', 'b6/1')).toBe('b6 with 1 at the bottom.');
   });
 
   it("says nothing for the key's own", () => {
@@ -75,27 +93,45 @@ describe('what is different about a number', () => {
 });
 
 describe('numbersHelp', () => {
-  it('covers every answer the steps ask for', () => {
+  const names = (h: ReturnType<typeof numbersHelp>) => h.others.map((o) => o.name);
+
+  it('covers every answer asked for by each step', () => {
     for (const mode of MODES)
-      for (const s of stepsOf(mode)) {
-        const { inKey, outside } = numbersHelp(mode, s.scale);
-        for (const c of s.choices) expect([...inKey, ...outside], `${mode}: ${s.title}`).toContain(c);
-      }
+      stepsOf(mode).forEach((s, step) => {
+        const { inKey, others } = numbersHelp(mode, s.scale, answersReached(mode, step));
+        const listed = [...inKey, ...others.flatMap((o) => o.labels)];
+        for (const c of s.choices) expect(listed, `${mode}: ${s.title}`).toContain(c);
+        expect(new Set(listed).size).toBe(listed.length);
+        for (const l of others.flatMap((o) => o.labels)) expect(numberNote(mode, s.scale, l), l).not.toBeNull();
+      });
   });
 
-  it('explains each one from outside the key, and lists nothing twice', () => {
-    for (const mode of MODES)
-      for (const scale of SCALES) {
-        const { inKey, outside } = numbersHelp(mode, scale);
-        for (const l of outside) expect(numberNote(mode, scale, l), l).not.toBeNull();
-        expect(new Set([...inKey, ...outside]).size).toBe(inKey.length + outside.length);
-      }
+  it('leaves out inversions, 7ths and sus chords until their steps, then explains how each is written', () => {
+    const at = (id: string) => numbersHelp('chords', 'major', answersReached('chords', CHORD_STEPS.findIndex((s) => s.id === id)));
+    expect(names(at('1-4-5'))).toEqual(['Outside the key']);
+    expect(at('1-4-5').marks).toHaveLength(4);
+    expect(names(at('1/3'))).toEqual(['Outside the key', 'Inversions']);
+    expect(at('1/3').others[1].labels).toEqual(['1/3']);
+    expect(names(at('5-7'))).toEqual(['Outside the key', 'Inversions', '7ths']);
+    const all = at('1sus2');
+    expect(names(all)).toEqual(['Outside the key', 'Inversions', '7ths', 'Sus chords']);
+    expect(all.marks.map((m) => m.label)).toEqual(['4', '6m', 'b3', '7dim', '1/3', '5⁷', '5sus4']);
+    // The headings its steps are listed under.
+    for (const name of names(all)) expect(CHORD_STEPS.map((s) => s.group.name)).toContain(name);
+  });
+
+  it("puts a song's own chords where they belong", () => {
+    const { others } = numbersHelp('chords', 'major', ['1', 'b3', '2', '5m/b7', '1/3']);
+    expect(others).toEqual([
+      { name: 'Outside the key', labels: ['b3', '4m', 'b6', 'b7', '2'] },
+      { name: 'Inversions', labels: ['5m/b7', '1/3'] },
+    ]);
   });
 
   it("counts from the key's own home", () => {
-    expect(numbersHelp('chords', 'major').intro).toContain("1 is the key's home chord");
-    expect(numbersHelp('chords', 'minor').intro).toContain("1m is the key's home chord");
-    expect(numbersHelp('notes', 'minor').intro).toContain("1 is the key's home note");
+    expect(numbersHelp('chords', 'major', []).intro).toContain("1 is the key's home chord");
+    expect(numbersHelp('chords', 'minor', []).intro).toContain("1m is the key's home chord");
+    expect(numbersHelp('notes', 'minor', []).intro).toContain("1 is the key's home note");
   });
 });
 
@@ -155,7 +191,7 @@ it('follows the copy rules', () => {
   const said: string[] = [];
   for (const mode of MODES) {
     for (const scale of SCALES) {
-      const h = numbersHelp(mode, scale);
+      const h = numbersHelp(mode, scale, ['1/3', '5⁷', '5sus4']);
       said.push(h.intro, h.footer, ...h.marks.map((m) => m.text));
     }
     for (let step = 0; step < (mode === 'notes' ? NOTE_STEPS : CHORD_STEPS).length; step++)

@@ -93,6 +93,16 @@ export function stairsFor(mode: EarMode, scale: Scale, choices: readonly string[
 /** How tall the staircase of steps is: its last bar, with the ball standing on it. Less than the key's ever is, which leaves room for the words under it. */
 export const STEP_BARS_HEIGHT = FIRST + 12 * HALF_STEP + 16;
 
+/** How many of the steps that staircase shows: all of them would be too narrow for their numbers on a phone. */
+export const STEPS_SHOWN = 8;
+
+/** Which steps (from 0) it shows when step `done` of `count` is finished: a few before it, the next one, and what's coming. */
+export function stepsShown(count: number, done: number): number[] {
+  const n = Math.min(STEPS_SHOWN, count);
+  const first = Math.max(0, Math.min(count - n, done - 3));
+  return Array.from({ length: n }, (_, i) => first + i);
+}
+
 /** The steps of ear training itself as a staircase, for when one is finished: `count` bars rising evenly, as wide and about as tall as the key's (`stairsFor`), whose place they take. */
 export function stepBars(count: number, width: number): { x: number; y: number; width: number; height: number }[] {
   const pitch = (width + GAP) / count;
@@ -155,6 +165,20 @@ export function wayHomeTime(way: readonly unknown[]): number {
 /** The step's number, 1 to 7, whose color a note or a chord has: "b3" and "3m" are 3. */
 export function numberOf(label: string): number {
   return Number(/[1-7]/.exec(label)?.[0] ?? 1);
+}
+
+/** The note at the bottom of an inversion: "3" for "1/3". Null for a chord on its own root, and for a note. */
+export function bassOf(label: string): string | null {
+  return label.split('/')[1] ?? null;
+}
+
+/**
+ * How it's written on a tile: its number, then under it the kind of 7th or sus chord it is ("4" and "maj7", "2m" and "7"),
+ * which would be too small to read beside it. Null for the kind of anything else, which goes on one line.
+ */
+export function tileLines(label: string): { number: string; kind: string | null } {
+  const m = /^(b?\d)(⁷|maj7|sus\d)$/.exec(label) ?? /^(b?\dm)(7)$/.exec(label);
+  return m ? { number: m[1], kind: m[2] === '⁷' ? '7' : m[2] } : { number: label, kind: null };
 }
 
 /** Whether a note or a chord's root is flat, drawn as an outline in its number's color, so it's never taken for the plain one. */

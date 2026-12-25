@@ -44,10 +44,10 @@ export function EarTrainingScreen() {
             setSteps(false);
           }}
         />
-        {tab === 'songs' ? (
-          <SongDrill />
-        ) : !progress ? (
+        {!progress ? (
           <Loading />
+        ) : tab === 'songs' ? (
+          <SongDrill progress={progress} />
         ) : steps ? (
           <StepsList
             mode={tab}
