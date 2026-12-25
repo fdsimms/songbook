@@ -20,41 +20,86 @@ export type Quality = 'major' | 'minor' | 'dim';
 export type Context = 'cadence' | 'song';
 
 export interface EarStep {
+  /** What the progress file calls it, so steps can be added between others. Never changed once it's out. */
+  id: string;
+  /**
+   * Where it was among the eight steps for notes and seven for chords there were at first, or which of those it's
+   * closest to. An older Tinpan sharing the file knows only those (`parseProgress`). Never goes down from one step to the next.
+   */
+  was: number;
   title: string;
   detail: string;
   scale: Scale;
-  /** The answers this step asks about, in the order the buttons show them. */
+  /** The answers this step asks about. */
   choices: readonly string[];
+  /** The one of `choices` that's new here, asked more than the rest (`makeQuestion`). */
+  adds?: string;
   /** Notes or chords in each question. */
   length: number;
   context: Context;
 }
 
-const MAJOR_STEPS = ['1', '2', '3', '4', '5', '6', '7'];
-const MINOR_STEPS = ['1', '2', 'b3', '4', '5', 'b6', 'b7'];
+type StepWords = Pick<EarStep, 'id' | 'was' | 'title' | 'detail'>;
+
+const ONE_ANSWER = { length: 1, context: 'cadence' } as const;
+
+/** One step for each of `adds`, on top of `known` and of those before it, so only one thing is ever new at a time. */
+function addingOne(scale: Scale, known: readonly string[], adds: readonly (StepWords & { adds: string })[]): EarStep[] {
+  return adds.map((s, i) => ({ ...s, ...ONE_ANSWER, scale, choices: [...known, ...adds.slice(0, i + 1).map((a) => a.adds)] }));
+}
+
+const MAJOR_NOTES = ['1', '2', '3', '4', '5', '6', '7'];
 
 export const NOTE_STEPS: readonly EarStep[] = [
-  { title: '1, 3 and 5', detail: 'The notes of the 1 chord', scale: 'major', choices: ['1', '3', '5'], length: 1, context: 'cadence' },
-  { title: '1 to 5', detail: 'Adds 2 and 4', scale: 'major', choices: ['1', '2', '3', '4', '5'], length: 1, context: 'cadence' },
-  { title: 'All seven notes', detail: 'The whole major scale', scale: 'major', choices: MAJOR_STEPS, length: 1, context: 'cadence' },
-  { title: 'Two notes in a row', detail: 'Name both', scale: 'major', choices: MAJOR_STEPS, length: 2, context: 'cadence' },
-  { title: 'Three notes in a row', detail: 'A short tune to name', scale: 'major', choices: MAJOR_STEPS, length: 3, context: 'cadence' },
-  { title: 'Minor keys', detail: 'b3, b6 and b7 in place of 3, 6 and 7', scale: 'minor', choices: MINOR_STEPS, length: 1, context: 'cadence' },
-  { title: 'Notes outside the key', detail: 'All twelve', scale: 'major', choices: DEGREES, length: 1, context: 'cadence' },
-  { title: 'Find 1 yourself', detail: 'The chords are like a song’s, so you work out the key yourself', scale: 'major', choices: MAJOR_STEPS, length: 1, context: 'song' },
+  { id: '1-3-5', was: 0, title: '1, 3 and 5', detail: 'The notes of the 1 chord', scale: 'major', choices: ['1', '3', '5'], ...ONE_ANSWER },
+  ...addingOne('major', ['1', '3', '5'], [
+    { id: '2', was: 1, adds: '2', title: 'Adds 2', detail: 'Between 1 and 3' },
+    { id: '4', was: 1, adds: '4', title: 'Adds 4', detail: 'A half step above 3' },
+    { id: '6', was: 2, adds: '6', title: 'Adds 6', detail: 'A whole step above 5' },
+    { id: '7', was: 2, adds: '7', title: 'Adds 7', detail: 'A half step below 1. Now it’s the whole major scale' },
+  ]),
+  { id: 'two', was: 3, title: 'Two notes in a row', detail: 'Name both', scale: 'major', choices: MAJOR_NOTES, length: 2, context: 'cadence' },
+  { id: 'three', was: 4, title: 'Three notes in a row', detail: 'A short tune to name', scale: 'major', choices: MAJOR_NOTES, length: 3, context: 'cadence' },
+  ...addingOne('minor', ['1', '2', '4', '5'], [
+    { id: 'minor-b3', was: 5, adds: 'b3', title: 'Adds b3 in minor keys', detail: 'The first five notes of a minor key' },
+    { id: 'minor-b6', was: 5, adds: 'b6', title: 'Adds b6 in minor keys', detail: 'A half step above 5' },
+    { id: 'minor-b7', was: 5, adds: 'b7', title: 'Adds b7 in minor keys', detail: 'A whole step below 1. Now it’s the whole minor scale' },
+  ]),
+  ...addingOne('major', MAJOR_NOTES, [
+    { id: 'b7', was: 6, adds: 'b7', title: 'Adds b7 from outside the key', detail: 'Back in major keys. Between 6 and 7' },
+    { id: 'b3', was: 6, adds: 'b3', title: 'Adds b3 from outside the key', detail: 'Between 2 and 3' },
+    { id: 'b6', was: 6, adds: 'b6', title: 'Adds b6 from outside the key', detail: 'Between 5 and 6' },
+    { id: 'b5', was: 6, adds: 'b5', title: 'Adds b5 from outside the key', detail: 'Between 4 and 5' },
+    { id: 'b2', was: 6, adds: 'b2', title: 'Adds b2 from outside the key', detail: 'Between 1 and 2. Now it’s all twelve' },
+  ]),
+  { id: 'find', was: 7, title: 'Find 1 yourself', detail: 'The chords are like a song’s, so you work out the key yourself', scale: 'major', choices: MAJOR_NOTES, length: 1, context: 'song' },
 ];
 
 const MAJOR_CHORDS = ['1', '2m', '3m', '4', '5', '6m'];
-const MINOR_CHORDS = ['1m', 'b3', '4m', '5m', '5', 'b6', 'b7'];
 
 export const CHORD_STEPS: readonly EarStep[] = [
-  { title: '1, 4 and 5', detail: 'The three main chords', scale: 'major', choices: ['1', '4', '5'], length: 1, context: 'cadence' },
-  { title: 'Adds 6m', detail: 'The minor chord most songs use', scale: 'major', choices: ['1', '4', '5', '6m'], length: 1, context: 'cadence' },
-  { title: 'All six chords in the key', detail: 'Adds 2m and 3m', scale: 'major', choices: MAJOR_CHORDS, length: 1, context: 'cadence' },
-  { title: 'Four chords in a row', detail: 'Name each one', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'cadence' },
-  { title: 'Chords outside the key', detail: 'Adds b3, 4m, b6 and b7', scale: 'major', choices: [...MAJOR_CHORDS, 'b3', '4m', 'b6', 'b7'], length: 1, context: 'cadence' },
-  { title: 'Minor keys', detail: 'Counted from the minor chord', scale: 'minor', choices: MINOR_CHORDS, length: 1, context: 'cadence' },
-  { title: 'Find the key yourself', detail: 'The chords are like a song’s. Find the key, then name four', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'song' },
+  { id: '1-4-5', was: 0, title: '1, 4 and 5', detail: 'The three main chords', scale: 'major', choices: ['1', '4', '5'], ...ONE_ANSWER },
+  ...addingOne('major', ['1', '4', '5'], [
+    { id: '6m', was: 1, adds: '6m', title: 'Adds 6m', detail: 'The minor chord most songs use' },
+    { id: '2m', was: 2, adds: '2m', title: 'Adds 2m', detail: 'Shares two notes with 4' },
+    { id: '3m', was: 2, adds: '3m', title: 'Adds 3m', detail: 'Now it’s all six chords in the key' },
+  ]),
+  { id: 'two', was: 2, title: 'Two chords in a row', detail: 'Name both', scale: 'major', choices: MAJOR_CHORDS, length: 2, context: 'cadence' },
+  { id: 'four', was: 3, title: 'Four chords in a row', detail: 'Name each one', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'cadence' },
+  ...addingOne('major', MAJOR_CHORDS, [
+    { id: 'b7', was: 4, adds: 'b7', title: 'Adds b7 from outside the key', detail: 'A major chord a whole step below 1' },
+    { id: '4m', was: 4, adds: '4m', title: 'Adds 4m from outside the key', detail: 'The 4 chord made minor' },
+    { id: 'b6', was: 4, adds: 'b6', title: 'Adds b6 from outside the key', detail: 'A major chord a half step above 5' },
+    { id: 'b3', was: 4, adds: 'b3', title: 'Adds b3 from outside the key', detail: 'A major chord between 2m and 3m' },
+  ]),
+  { id: 'minor-1-4-5', was: 5, title: '1m, 4m and 5 in minor keys', detail: 'Counted from the minor chord', scale: 'minor', choices: ['1m', '4m', '5'], ...ONE_ANSWER },
+  ...addingOne('minor', ['1m', '4m', '5'], [
+    { id: 'minor-b6', was: 5, adds: 'b6', title: 'Adds b6 in minor keys', detail: 'Shares two notes with 1m' },
+    { id: 'minor-b7', was: 5, adds: 'b7', title: 'Adds b7 in minor keys', detail: 'A major chord a whole step below 1m' },
+    { id: 'minor-b3', was: 5, adds: 'b3', title: 'Adds b3 in minor keys', detail: 'Shares two notes with 1m, too' },
+    { id: 'minor-5m', was: 5, adds: '5m', title: 'Adds 5m in minor keys', detail: 'The 5 chord made minor' },
+  ]),
+  { id: 'find', was: 6, title: 'Find the key yourself', detail: 'The chords are like a song’s. Find the key, then name four', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'song' },
 ];
 
 export function stepsOf(mode: EarMode): readonly EarStep[] {
@@ -247,21 +292,39 @@ export function nextKey(rand: Random, previous: number | null): number {
 }
 
 /**
+ * How often a step's new answer (`EarStep.adds`) is asked when it wasn't the one just asked, which comes to about a
+ * third of the questions. Picked as often as the rest, it would come up twice in twenty on the longer steps, and
+ * someone who never got it right would still move on.
+ */
+const ASK_NEW = 0.5;
+
+/** How many of the last answers `makeQuestion` looks back over on the longest step. */
+export const RECENT_ASKED = 40;
+
+/**
  * A question for `step` of `mode` in the key of `tonic`. No note or chord follows itself, and a
  * one-answer question doesn't ask the same as `previous` (the last question's answer) when it can help it.
- * `recent` is what the last questions asked, newest last: a note or chord not among the last few
- * comes up before one that was, so a step's buttons all get played within a few questions and
- * pure luck can't leave one out of a whole run.
+ * `recent` is what the last questions asked, newest last, at least `RECENT_ASKED` of them: one left out for
+ * a while comes up next, so pure luck can't leave one out of a whole run. Otherwise it's any but the last
+ * few, half of the step's at most: leaving out all but the oldest made the questions the same order over and
+ * over, which could be learned instead of the sounds. What the step adds comes up more than the rest (`ASK_NEW`).
  */
 export function makeQuestion(mode: EarMode, step: number, tonic: number, rand: Random, previous: readonly string[], recent: readonly string[]): Question {
   const s = stepsOf(mode)[clampStep(mode, step)];
+  const known = s.choices.filter((c) => c !== s.adds);
   const answer: string[] = [];
   for (let i = 0; i < s.length; i++) {
     const before = i > 0 ? answer[i - 1] : s.length === 1 ? previous[previous.length - 1] : undefined;
-    const options = s.choices.filter((c) => c !== before);
-    const heard = new Set([...recent, ...answer].slice(-(s.choices.length - 1)));
-    const fresh = options.filter((c) => !heard.has(c));
-    answer.push(pick(fresh.length ? fresh : options.length ? options : s.choices, rand));
+    if (s.adds && s.adds !== before && rand() < ASK_NEW) {
+      answer.push(s.adds);
+      continue;
+    }
+    const options = known.filter((c) => c !== before);
+    const asked = [...recent, ...answer].filter((c) => c !== s.adds);
+    const notInLast = (n: number) => options.filter((c) => !asked.slice(-n).includes(c));
+    const overdue = notInLast(Math.round(known.length * 1.5));
+    const fresh = overdue.length ? overdue : notInLast(Math.max(1, Math.floor(known.length / 2)));
+    answer.push(pick(fresh.length ? fresh : options, rand));
   }
   const base = tonicMidi(tonic);
   const midis: number[] = [];
@@ -534,7 +597,7 @@ export interface EarAnswer {
 
 /**
  * Which step each kind of question is on and the latest answers, in the songs folder so the iPhone and
- * the Mac share it. Two devices' copies merge by putting their answers together and taking the step
+ * the Mac share it. A `step` here is its place in `stepsOf`; the file names it (`stepInFile`), so adding steps moves nobody. Two devices' copies merge by putting their answers together and taking the step
  * set most recently (`mergeProgress`), so neither loses the other's.
  */
 export interface EarProgress {
@@ -606,22 +669,44 @@ export function mergeProgress(a: EarProgress, b: EarProgress): EarProgress {
 export const EAR_FOLDER = 'Ear training';
 export const EAR_FILE = 'progress.json';
 
+/**
+ * Which step the file means by `step`, one of the steps there were at first (`EarStep.was`), and `stepId`. An older
+ * Tinpan writes only `step`: that's the first of the steps it became. It can also leave a `stepId` it doesn't know
+ * beside a `step` it changed (`keepUnknown`), so the id only counts when the two agree.
+ */
+function stepInFile(mode: EarMode, step: number, stepId: unknown): number {
+  const steps = stepsOf(mode);
+  const named = steps.findIndex((s) => s.id === stepId && s.was === step);
+  const first = named >= 0 ? named : steps.findIndex((s) => s.was >= step);
+  return first < 0 ? steps.length - 1 : first;
+}
+
+/** A step as the file has it (`stepInFile`). */
+function stepForFile(mode: EarMode, step: number): { step: number; stepId: string } {
+  const s = stepsOf(mode)[clampStep(mode, step)];
+  return { step: s.was, stepId: s.id };
+}
+
 /** The file's progress; anything missing or unreadable in it is left at the start. */
 export function parseProgress(text: string): EarProgress {
-  const raw = JSON.parse(text) as Partial<EarProgress> | null;
+  const raw = JSON.parse(text) as { steps?: Partial<Record<EarMode, { step?: unknown; stepId?: unknown; at?: unknown }>>; answers?: unknown } | null;
   const stepOf = (m: EarMode) => {
     const s = raw?.steps?.[m];
-    return s && typeof s.at === 'string' && typeof s.step === 'number' ? { step: clampStep(m, s.step), at: s.at } : NO_PROGRESS.steps[m];
+    return s && typeof s.at === 'string' && typeof s.step === 'number' ? { step: stepInFile(m, s.step, s.stepId), at: s.at } : NO_PROGRESS.steps[m];
   };
   const answers = Array.isArray(raw?.answers)
-    ? raw.answers.filter(
-        (a): a is EarAnswer =>
-          !!a && typeof a.id === 'string' && (a.mode === 'notes' || a.mode === 'chords') && typeof a.step === 'number' && typeof a.right === 'boolean' && typeof a.at === 'string',
-      )
+    ? raw.answers
+        .filter(
+          (a): a is EarAnswer & { stepId?: unknown } =>
+            !!a && typeof a.id === 'string' && (a.mode === 'notes' || a.mode === 'chords') && typeof a.step === 'number' && typeof a.right === 'boolean' && typeof a.at === 'string',
+        )
+        .map((a) => ({ id: a.id, mode: a.mode, step: stepInFile(a.mode, a.step, a.stepId), right: a.right, at: a.at }))
     : [];
   return { version: 1, steps: { notes: stepOf('notes'), chords: stepOf('chords') }, answers };
 }
 
 export function serializeProgress(p: EarProgress): string {
-  return JSON.stringify(p, null, 2) + '\n';
+  const steps = { notes: { ...p.steps.notes, ...stepForFile('notes', p.steps.notes.step) }, chords: { ...p.steps.chords, ...stepForFile('chords', p.steps.chords.step) } };
+  const answers = p.answers.map((a) => ({ ...a, ...stepForFile(a.mode, a.step) }));
+  return JSON.stringify({ ...p, steps, answers }, null, 2) + '\n';
 }

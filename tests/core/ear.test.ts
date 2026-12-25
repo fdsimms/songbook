@@ -33,6 +33,7 @@ import {
   resolutionText,
   serializeProgress,
   setStep,
+  stepsOf,
   songChoices,
   songPhrases,
   toFrames,
@@ -92,10 +93,38 @@ describe('numbers', () => {
   });
 });
 
+const noteStep = (id: string) => NOTE_STEPS.findIndex((s) => s.id === id);
+const chordStep = (id: string) => CHORD_STEPS.findIndex((s) => s.id === id);
+
 describe('steps', () => {
   it('only asks about answers each step offers, and every answer is one it can read', () => {
     for (const s of NOTE_STEPS) for (const c of s.choices) expect(degreeOffset(c)).not.toBeNull();
     for (const s of CHORD_STEPS) for (const c of s.choices) expect(parseChordNumber(c)).not.toBeNull();
+  });
+
+  it('never adds more than one new thing at a time once the first few are known', () => {
+    for (const mode of ['notes', 'chords'] as const) {
+      const known: Record<string, Set<string>> = {};
+      for (const s of stepsOf(mode)) {
+        const before = known[s.scale];
+        // The first step in a kind of key starts from a few: 1, 3 and 5, or the 1 chord's own three. A minor key's 1, 2, 4 and 5 are the major key's.
+        const added = s.choices.filter((c) => !(before ?? new Set(mode === 'notes' ? known.major : [])).has(c));
+        if (s.adds) expect(added, s.title).toEqual([s.adds]);
+        else expect(added.length, s.title).toBe(before ? 0 : 3);
+        known[s.scale] = new Set([...(before ?? []), ...s.choices]);
+      }
+    }
+  });
+
+  it('names each step once, in the order an older version knows them', () => {
+    for (const mode of ['notes', 'chords'] as const) {
+      const steps = stepsOf(mode);
+      expect(new Set(steps.map((s) => s.id)).size).toBe(steps.length);
+      expect(new Set(steps.map((s) => s.title)).size).toBe(steps.length);
+      const was = steps.map((s) => s.was);
+      expect(was).toEqual([...was].sort((a, b) => a - b));
+      expect([...new Set(was)]).toEqual(Array.from({ length: mode === 'notes' ? 8 : 7 }, (_, i) => i));
+    }
   });
 
   it('keeps a step within the list', () => {
@@ -122,7 +151,7 @@ describe('questions', () => {
   it('puts each note on its step above the tonic, in some octave', () => {
     const rand = seeded(9);
     for (let n = 0; n < 50; n++) {
-      const q = makeQuestion('notes', 6, 9, rand, [], []);
+      const q = makeQuestion('notes', noteStep('b2'), 9, rand, [], []);
       const offset = (((q.midis[0] - tonicMidi(9)) % 12) + 12) % 12;
       expect(offset).toBe(degreeOffset(q.answer[0]));
     }
@@ -133,19 +162,39 @@ describe('questions', () => {
     for (let n = 0; n < 50; n++) expect(makeQuestion('chords', 0, 0, rand, ['4'], []).answer[0]).not.toBe('4');
   });
 
-  it('asks every note of a step within a few questions, never leaving one out of a run', () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const rand = seeded(seed);
-      const recent: string[] = [];
-      let previous: string[] = [];
-      const asked = new Set<string>();
-      for (let n = 0; n < 14; n++) {
-        const q = makeQuestion('notes', 2, 0, rand, previous, recent);
-        recent.push(...q.answer);
-        previous = q.answer;
-        asked.add(q.answer[0]);
-      }
-      expect([...asked].sort()).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  /** What a run of questions on one step asks, as the drill does it. */
+  function asks(mode: 'notes' | 'chords', step: number, count: number, seed: number): string[] {
+    const rand = seeded(seed);
+    let recent: string[] = [];
+    let previous: string[] = [];
+    for (let n = 0; n < count; n++) {
+      const q = makeQuestion(mode, step, 0, rand, previous, recent);
+      previous = q.answer;
+      recent = [...recent, ...q.answer];
+    }
+    return recent;
+  }
+  const everyStep = (['notes', 'chords'] as const).flatMap((mode) => stepsOf(mode).map((s, i) => [`${mode}: ${s.title}`, mode, i] as const));
+
+  it.each(everyStep)('asks everything on the step within a run of questions, whatever the luck: %s', (_name, mode, step) => {
+    for (let seed = 1; seed <= 60; seed++) expect(new Set(asks(mode, step, RECENT, seed)).size).toBe(stepsOf(mode)[step].choices.length);
+  });
+
+  it.each(everyStep)("doesn't go round in the same order: %s", (_name, mode, step) => {
+    const run = asks(mode, step, 300, 3);
+    for (const label of stepsOf(mode)[step].choices) {
+      const after = new Set(run.flatMap((a, i) => (a === label && i + 1 < run.length ? [run[i + 1]] : [])));
+      expect(after.size, label).toBeGreaterThan(1);
+    }
+  });
+
+  it('asks what a step adds about a third of the time, so not hearing it keeps you on the step', () => {
+    for (const [, mode, step] of everyStep) {
+      const { adds } = stepsOf(mode)[step];
+      if (!adds) continue;
+      const share = asks(mode, step, 2000, 8).filter((a) => a === adds).length / 2000;
+      expect(share).toBeGreaterThan(0.28);
+      expect(share).toBeLessThan(0.38);
     }
   });
 
@@ -368,6 +417,39 @@ describe('progress', () => {
     expect(parseProgress('{"steps":{"notes":{"step":99,"at":"x"}},"answers":[{"id":1}]}')).toEqual({
       ...NO_PROGRESS,
       steps: { ...NO_PROGRESS.steps, notes: { step: NOTE_STEPS.length - 1, at: 'x' } },
+    });
+  });
+
+  describe('a file from before there were steps between', () => {
+    const old = (steps: { notes: number; chords: number }, answers: object[] = []) =>
+      JSON.stringify({ version: 1, steps: { notes: { step: steps.notes, at: 't' }, chords: { step: steps.chords, at: 't' } }, answers });
+
+    it('goes on from the first of the steps that one became, with its answers', () => {
+      const outside = parseProgress(old({ notes: 1, chords: 4 }, [{ id: 'a', mode: 'chords', step: 4, right: true, at: 'u' }]));
+      expect(outside.steps.notes.step).toBe(noteStep('2'));
+      expect(outside.steps.chords.step).toBe(chordStep('b7'));
+      expect(recentScore(outside, 'chords', chordStep('b7'))).toEqual({ right: 1, asked: 1 });
+      const later = parseProgress(old({ notes: 7, chords: 3 }));
+      expect(later.steps.notes.step).toBe(noteStep('find'));
+      expect(later.steps.chords.step).toBe(chordStep('four'));
+    });
+
+    it('is still written in a way that version reads', () => {
+      const file = JSON.parse(serializeProgress(recordAnswer(setStep(NO_PROGRESS, 'chords', chordStep('b6'), now), 'chords', chordStep('b6'), true, now, 'a').progress));
+      expect(file.steps.chords).toEqual({ step: 4, stepId: 'b6', at: now.toISOString() });
+      expect(file.answers[0]).toMatchObject({ mode: 'chords', step: 4, stepId: 'b6' });
+    });
+
+    it('takes the step that version moved to, over the name it left beside it', () => {
+      const file = JSON.parse(serializeProgress(setStep(NO_PROGRESS, 'chords', chordStep('b6'), now)));
+      file.steps.chords.step = 5;
+      expect(parseProgress(JSON.stringify(file)).steps.chords.step).toBe(chordStep('minor-1-4-5'));
+    });
+
+    it('takes a step from a newer version as the nearest one here', () => {
+      const file = JSON.parse(old({ notes: 0, chords: 3 }));
+      file.steps.chords.stepId = 'not here yet';
+      expect(parseProgress(JSON.stringify(file)).steps.chords.step).toBe(chordStep('four'));
     });
   });
 });

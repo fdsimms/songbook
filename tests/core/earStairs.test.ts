@@ -79,7 +79,7 @@ describe('stairAt', () => {
 });
 
 describe('the way home', () => {
-  const s = stairsFor('notes', 'major', NOTE_STEPS[6].choices, WIDTH);
+  const s = stairsFor('notes', 'major', NOTE_STEPS.find((x) => x.id === 'b2')!.choices, WIDTH);
 
   it('lands on each step a note passes, down to the low 1 or up to the high one', () => {
     const down = wayHome(s, '4', 'major');

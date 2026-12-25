@@ -440,7 +440,7 @@ synth.
   brought back. The other song's lyrics from before the merge can be restored from History, in its Lyrics tab's View.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
-  key and finding 1 yourself. You answer on a staircase of the key, where each step has its own
+  key and finding 1 yourself. Each step adds one new note or chord, which comes up more often than the others. You answer on a staircase of the key, where each step has its own
   color, and a ball hops back to 1 as the note walks home. You move on after 18 of the last 20 right, and can
   hear the right answer against yours. Your songs plays a line from one of your own
   songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
