@@ -71,15 +71,15 @@ function Tile({ tile }: { tile: HeadTile }) {
  * The row is as tall for both, so what's under it stays where it is. The gap is measured from Play's ring, for both, so the words
  * don't shift when the answer takes its place.
  */
-export function DrillHead({ play, tile, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; over?: string; title: string; under?: string }) {
+export function DrillHead({ play, tile, over, title, under }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; /** Over and under the title: words, or what stands for them while they're read. */ over?: React.ReactNode; title: string; under?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
       {play ?? (tile ? <Tile key={'done' in tile ? 'done' : 'answer'} tile={tile} /> : null)}
       <View style={{ flex: 1, gap: space.xxs }}>
-        {over ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : null}
+        {typeof over === 'string' ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{over}</Text> : over}
         <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
-        {under ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : null}
+        {typeof under === 'string' ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : under}
       </View>
     </View>
   );
@@ -99,7 +99,7 @@ export function slotsOf(answer: readonly string[], picked: readonly string[], ch
 /** The most answers side by side before they go on two rows. */
 const SLOTS_ACROSS = 5;
 
-const SLOT_H = 56;
+export const SLOT_H = 56;
 /** The right answer under a missed place, and the gap between them. */
 const WAS_H = 32;
 const WAS_GAP = space.xsm;
@@ -201,8 +201,8 @@ export function TapToHear({ what, shown }: { what: 'note' | 'chord'; shown: bool
   );
 }
 
-const BAR_H = 24;
-const DOT = 8;
+export const BAR_H = 24;
+export const DOT = 8;
 
 /** Milliseconds a new mark takes to grow, and a finished step's to turn to its color, each starting a little after the one before. */
 const MARK_TIME = 320;

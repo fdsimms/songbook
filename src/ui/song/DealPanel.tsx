@@ -5,8 +5,9 @@ import { NO_HAND, cardNote, cardText, deal, dealCards, dealFor, toggleHeld, type
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { noteScrapUsed, useScraps } from '../../state/useScraps';
-import { Button, Chip, Loading, tap } from '../kit';
+import { Button, Chip, tap } from '../kit';
 import { FaceButton, SCRAP_CORNER, useScrapLook } from '../ScrapFace';
+import { DealSkeleton } from '../skeletons/Scraps';
 import { dim, size, space, stroke, useColors, weight } from '../theme';
 import { CloseTool, ToolButtons, ToolHeader, ToolNote, ToolPanel } from './ToolParts';
 
@@ -45,16 +46,16 @@ export function DealPanel({ song, cursor, onPut, onClose }: { song: Pick<Song, '
         </ToolHeader>
       }
       footer={
-        empty || !loaded ? null : (
+        empty ? null : (
           <ToolButtons>
-            <Button title="Deal again" kind="primary" disabled={more === 0} onPress={() => setHand((h) => deal(h, fits, Math.random))} />
+            <Button title="Deal again" kind="primary" disabled={!loaded || more === 0} onPress={() => setHand((h) => deal(h, fits, Math.random))} />
             {to.word ? <Chip title="Rhymes" on={only.rhymes} onPress={() => setOnly({ ...only, rhymes: !only.rhymes })} /> : null}
             {to.syllables > 0 ? <Chip title="Same length" on={only.sameLength} onPress={() => setOnly({ ...only, sameLength: !only.sameLength })} /> : null}
           </ToolButtons>
         )
       }
     >
-      {!loaded ? <Loading label="Reading your scraps" /> : null}
+      {loaded ? null : <DealSkeleton />}
       {cards.length > 0 ? (
         <View style={{ gap: space.sm }}>
           {cards.map((card) => (
@@ -82,7 +83,7 @@ export function DealPanel({ song, cursor, onPut, onClose }: { song: Pick<Song, '
   );
 }
 
-/** One dealt line, in its scrap's color: tap the words to hold on to it, or put it in the lyrics. */
+/** One dealt line (`DealSkeleton` is laid out as this is), in its scrap's color: tap the words to hold on to it, or put it in the lyrics. */
 function Card({ card, to, held, onHold, onPut }: { card: DealCard; to: DealFor; held: boolean; onHold: () => void; onPut: () => void }) {
   const c = useColors();
   const look = useScrapLook(card.scrap);

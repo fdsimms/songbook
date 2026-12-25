@@ -19,9 +19,10 @@ import { useAppCommands } from '../state/appCommands';
 import { useLiveCommands, type SongValues } from '../state/commands';
 import { liveShortcutTitle, useKeyCommands } from '../state/keyCommands';
 import { useRememberSearch, useSpotlightSources } from '../state/spotlight';
-import { Button, Empty, Icon, Label, Loading, SearchField, Segmented, Switch } from './kit';
+import { Button, Empty, Icon, Label, SearchField, Segmented, Switch } from './kit';
 import { ListenSwitch } from './ListenSwitch';
 import { MatchText } from './MatchText';
+import { ResultsSkeleton } from './skeletons/Picks';
 import { initialOf, SongTile } from './SongTile';
 import { radius, size, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
@@ -610,7 +611,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
               ) : null}
             </>
           ) : nothing && reading ? (
-            <Loading label="Searching" />
+            <ResultsSkeleton />
           ) : nothing ? (
             <Empty icon="magnifyingglass" fallback="⌕" title="Nothing matches" body={`Try other words. Search looks through ${values ? "this song's sections, takes and tracks, " : ''}song titles and lyrics, commands, scraps, setlists, albums, screens and settings.`} />
           ) : (

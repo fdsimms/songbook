@@ -66,7 +66,7 @@ export function Sidebar() {
   const c = useColors();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { songs } = useApp();
+  const { songs, reading } = useApp();
   const jobs = useJobs();
   const unread = unreadCount(jobs);
   const go = useGoToSection();
@@ -108,7 +108,7 @@ export function Sidebar() {
   return (
     <View accessibilityRole="tablist" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_W, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.md, paddingLeft: insets.left + space.sm, paddingRight: space.sm, backgroundColor: c.surface, borderRightWidth: 1, borderRightColor: c.border, gap: space.xxs }}>
       {heading('Library')}
-      {item('/', 'Songs', 'music.note', '♪', <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{songs.length}</Text>)}
+      {item('/', 'Songs', 'music.note', '♪', reading ? null : <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{songs.length}</Text>)}
       {item('/scraps', 'Scraps', 'tray.full', '▤')}
       {item('/setlists', 'Albums and setlists', 'music.note.list', '☰')}
       {heading('Practice')}

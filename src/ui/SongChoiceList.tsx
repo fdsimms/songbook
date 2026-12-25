@@ -4,8 +4,10 @@ import { FlatList, TextInput, View } from 'react-native';
 import { COLUMN } from '../core/layout';
 import { searchSongs } from '../core/search';
 import type { SongSummary } from '../core/types';
+import { useApp } from '../state/AppState';
 import { useSongPreviews } from '../state/songPlay';
 import { Empty, Notice } from './kit';
+import { SongChoicesSkeleton } from './skeletons/Picks';
 import { SongChoiceRow } from './SongChoiceRow';
 import { radius, size, space, useColors, useContentMax } from './theme';
 
@@ -39,6 +41,7 @@ export function SongChoiceList({
 }) {
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
+  const { reading } = useApp();
   const [query, setQuery] = useState('');
   const shown = useMemo(() => searchSongs(songs, query), [songs, query]);
   const previews = useSongPreviews(songs, useIsFocused());
@@ -64,7 +67,7 @@ export function SongChoiceList({
           {error || previews.message ? <Notice text={(error ?? previews.message)!} /> : null}
         </View>
       }
-      ListEmptyComponent={<Empty title={songs.length === 0 ? emptyTitle : 'No songs match'} />}
+      ListEmptyComponent={reading ? <SongChoicesSkeleton /> : <Empty title={songs.length === 0 ? emptyTitle : 'No songs match'} />}
       renderItem={({ item: { song, line } }) => (
         <SongChoiceRow
           song={song}

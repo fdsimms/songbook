@@ -3,13 +3,14 @@ import { usePathname, useRouter } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import React from 'react';
 import { Modal, Pressable, Text, View, type TextStyle } from 'react-native';
-import type { Song } from '../core/types';
+import type { Song, SongSummary } from '../core/types';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BusyMark, Icon, IconButton, Segmented } from './kit';
 import { useHover } from './useHover';
 import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
+import { GhostText, Skeleton } from './Skeleton';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
 import { OpenSongTile } from './SongTile';
@@ -132,12 +133,13 @@ function BackButton({ hidden }: { hidden?: boolean }) {
   );
 }
 
+const BIG_TITLE = { fontSize: size.display, lineHeight: size.display * 1.2, fontWeight: weight.bold, letterSpacing: tracking.display } as const;
+
 /** A screen's title, large. Text is cut to its line's height, so the line has room for the tail of a g. */
 export function BigTitle({ children, fit }: { children: string; /** One line, shrunk to fit: a title beside buttons (the song list on a phone). */ fit?: boolean }) {
   const c = useColors();
-  const s = size.display;
   return (
-    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.2, fontWeight: weight.bold, letterSpacing: tracking.display }}>
+    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={[BIG_TITLE, { color: c.ink }]}>
       {children}
     </Text>
   );
@@ -149,7 +151,7 @@ export function BigTitle({ children, fit }: { children: string; /** One line, sh
  * another (Settings' pages), whose title sits in the button row, as iOS draws a page pushed onto another. With no
  * back button, the buttons sit beside the large title: on a row of their own they'd leave its left side empty.
  */
-export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; small?: boolean; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
+export function ScreenHeader({ title, waiting, actions, small, column = COLUMN.list }: { title?: string; /** The title is still being read: a gray bar as long as these words in its place. */ waiting?: string; actions?: React.ReactNode; small?: boolean; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
   const maxWidth = useContentMax(column);
   const c = useColors();
@@ -187,14 +189,20 @@ export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { 
     );
   }
   return (
-    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.smd, maxWidth, width: '100%', alignSelf: 'center' }}>
+    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title || waiting ? space.sm : 0, gap: space.smd, maxWidth, width: '100%', alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
         <BackButton />
         <View style={{ flex: 1 }} />
         {search}
         {actions}
       </View>
-      {title ? <BigTitle>{title}</BigTitle> : null}
+      {title ? (
+        <BigTitle>{title}</BigTitle>
+      ) : waiting ? (
+        <Skeleton>
+          <GhostText style={BIG_TITLE}>{waiting}</GhostText>
+        </Skeleton>
+      ) : null}
     </View>
   );
 }
@@ -209,6 +217,8 @@ export function ScreenHeader({ title, actions, small, column = COLUMN.list }: { 
  */
 export function SongHeader({
   song,
+  known,
+  waiting,
   title,
   onTitle,
   subtitle,
@@ -223,6 +233,10 @@ export function SongHeader({
 }: {
   /** For its tile; null until it's read. */
   song: Song | null;
+  /** The song as the song list has it, for the tile until then. */
+  known?: SongSummary;
+  /** The title isn't known yet either: a gray bar in its place. */
+  waiting?: boolean;
   title: string;
   /** The title is a prompt (Name this song), and this is what tapping it does. */
   onTitle?: () => void;
@@ -283,14 +297,18 @@ export function SongHeader({
         <BackButton hidden={lockBack} />
         {small ? (
           <>
-            <OpenSongTile song={song} side={slim ? 28 : 36} />
-            <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={1} style={[titleStyle(slim ? size.clock : size.title), prompt, { flex: 1 }]}>
-              {title}
-            </Text>
+            <OpenSongTile song={song} known={known} side={slim ? 28 : 36} />
+            {waiting ? (
+              <GhostTitle style={titleStyle(slim ? size.clock : size.title)} />
+            ) : (
+              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={1} style={[titleStyle(slim ? size.clock : size.title), prompt, { flex: 1 }]}>
+                {title}
+              </Text>
+            )}
           </>
         ) : (
           <Animated.View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }, rowTitleStyle]} pointerEvents={folded ? 'auto' : 'none'} accessibilityElementsHidden={!folded} importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}>
-            <OpenSongTile song={song} side={24} />
+            <OpenSongTile song={song} known={known} side={24} />
             <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={onTitle ? undefined : 'Shows the full title'} disabled={!folded || !title} onPress={onTitle ?? (() => setFullTitle(true))} style={{ flex: 1 }}>
               <Text numberOfLines={2} style={[titleStyle(size.body), prompt]}>
                 {title}
@@ -305,11 +323,15 @@ export function SongHeader({
         <Animated.View style={[{ overflow: 'hidden' }, bigStyle]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={!!folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
           {/* Measured folded or not: a title that arrives while the header is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. A 0 is ignored: on a phone, though not in a browser, anything inside a box folded to a height of 0 measures 0 too, and keeping that would leave the title no height to unfold to. */}
           <View onLayout={(e) => { const { height } = e.nativeEvent.layout; if (height > 0) fullHeight.value = height; }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs }}>
-            <OpenSongTile song={song} side={48} />
+            <OpenSongTile song={song} known={known} side={48} />
             <View style={{ flex: 1, gap: space.xxs }}>
-              <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(size.title), prompt]}>
-                {title}
-              </Text>
+              {waiting ? (
+                <GhostTitle style={titleStyle(size.title)} />
+              ) : (
+                <Text accessibilityRole={onTitle ? 'button' : 'header'} onPress={onTitle} numberOfLines={2} style={[titleStyle(size.title), prompt]}>
+                  {title}
+                </Text>
+              )}
               {subtitle ? (
                 <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.lead, fontWeight: weight.medium }}>
                   {subtitle}
@@ -344,6 +366,14 @@ export function SongHeader({
         </Pressable>
       </Modal>
     </View>
+  );
+}
+
+function GhostTitle({ style }: { style: TextStyle }) {
+  return (
+    <Skeleton style={{ flexGrow: 1 }}>
+      <GhostText style={style}>Song title</GhostText>
+    </Skeleton>
   );
 }
 

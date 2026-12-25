@@ -16,6 +16,7 @@ export function trimLabel(db: number): string {
  * One song on the Mastering screen: its track number and title, how loud it was mixed and how loud it
  * will be shared, a bar with both (and the album's loudness as a line), its trim, and a note when the
  * limiter has to hold it down hard to get there. While it's measured, a spinner; when it can't be, why.
+ * `MasteringSkeleton` (src/ui/skeletons/Mastering.tsx) is laid out as this is.
  */
 export function MasteringSongRow({
   n,
@@ -23,6 +24,7 @@ export function MasteringSongRow({
   color,
   outcome,
   failure,
+  waiting,
   target,
   trim,
   onTrim,
@@ -33,6 +35,8 @@ export function MasteringSongRow({
   /** Null while it's measured or when it can't be (`failure`). */
   outcome: SongOutcome | null;
   failure: string | null;
+  /** The song itself is still being read, before it can be measured: its trim can't be changed yet. */
+  waiting?: boolean;
   /** The album's loudness (LUFS), drawn as a line; null as mixed, which has no trims either. */
   target: number | null;
   trim: number;
@@ -77,9 +81,9 @@ export function MasteringSongRow({
       {target !== null ? (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>Trim</Text>
-          <IconButton icon="minus" label={`${title} quieter`} diameter={36} background={c.fill} disabled={trim <= TRIM_MIN} onPress={() => onTrim(trim - TRIM_STEP)} fallback="−" />
+          <IconButton icon="minus" label={`${title} quieter`} diameter={36} background={c.fill} disabled={waiting || trim <= TRIM_MIN} onPress={() => onTrim(trim - TRIM_STEP)} fallback="−" />
           <Text style={{ width: 64, textAlign: 'center', color: c.ink, fontSize: size.small, ...tabular }}>{trimLabel(trim)}</Text>
-          <IconButton icon="plus" label={`${title} louder`} diameter={36} background={c.fill} disabled={trim >= TRIM_MAX} onPress={() => onTrim(trim + TRIM_STEP)} fallback="+" />
+          <IconButton icon="plus" label={`${title} louder`} diameter={36} background={c.fill} disabled={waiting || trim >= TRIM_MAX} onPress={() => onTrim(trim + TRIM_STEP)} fallback="+" />
         </View>
       ) : null}
 

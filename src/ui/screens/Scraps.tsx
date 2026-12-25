@@ -20,6 +20,7 @@ import { SCRAP_CORNER } from '../ScrapFace';
 import { ScrapFilters } from '../ScrapFilters';
 import { RecordingBar } from '../RecordingBar';
 import { PaintList, SelectBar, SwipeToSelect, useRowSelection } from '../RowSelection';
+import { ScrapsSkeleton } from '../skeletons/Scraps';
 import { announce } from '../announce';
 import { HeaderButton, ScreenHeader } from '../ScreenHeader';
 import { space, useContentMax } from '../theme';
@@ -34,7 +35,7 @@ import { useBusy } from '../useBusy';
  */
 export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: string; /** A search to open with (a scrap found by Spotlight, src/ui/Spotlight.tsx). */ startQuery?: string }) {
   const contentWidth = useContentMax(COLUMN.form);
-  const { storage } = useApp();
+  const { storage, error: opening } = useApp();
   const { scraps, unreadable, loaded, save, remove, reload } = useScraps();
   const [importing, setImporting] = useState(false);
   const [text, setText] = useState('');
@@ -84,6 +85,9 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   const tag = filter.tag && tags.includes(filter.tag) ? filter.tag : null;
   const shown = useMemo(() => findScraps(scraps, query, tag, kind, open), [scraps, query, tag, kind, open]);
   const now = new Date();
+  // Nothing is on its way once the songs folder couldn't be opened, which is said instead.
+  const failed = storage ? null : opening;
+  const loading = !loaded && !failed && !storage?.songsAway;
 
   // Picking scraps to delete together. Only scraps in the list count, so one a search took out of it is never deleted unseen.
   const insets = useSafeAreaInsets();
@@ -213,18 +217,20 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
           <NonstopPage onClose={() => setNonstop(false)} />
         </Modal>
 
-        {error || audio.message ? <Notice text={(error ?? audio.message)!} /> : null}
+        {error || failed || audio.message ? <Notice text={(error ?? failed ?? audio.message)!} /> : null}
         <SongsAway />
 
-        {scraps.length > 0 ? (
+        {scraps.length > 0 || loading ? (
           <View style={{ gap: space.md }}>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
-            <ScrapFilters value={{ kind, tag }} tags={tags} onChange={setFilter} bleed={space.lg} />
+            <ScrapFilters value={{ kind, tag }} tags={tags} waiting={loading} onChange={setFilter} bleed={space.lg} />
           </View>
         ) : null}
         {unreadable > 0 ? <Body soft>{unreadFilesText(unreadable, 'scrap')}</Body> : null}
 
-        {!loaded || (storage?.songsAway && scraps.length === 0) ? null : scraps.length === 0 ? (
+        {loading ? (
+          <ScrapsSkeleton />
+        ) : !loaded || (storage?.songsAway && scraps.length === 0) ? null : scraps.length === 0 ? (
           <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
         ) : shown.length === 0 ? (
           <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or choose All.' : 'Choose All to see every scrap.'} />

@@ -10,6 +10,7 @@ import { rereadScraps } from '../../state/useScraps';
 import { DeletedScrapRow } from '../DeletedScrapRow';
 import { Body, Button, Empty, Group, Notice, Row, usePageEnd } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
+import { DeletedSkeleton } from '../skeletons/Deleted';
 import { space, useContentMax } from '../theme';
 import { useBusy } from '../useBusy';
 
@@ -17,7 +18,8 @@ import { useBusy } from '../useBusy';
 export function Deleted() {
   const pageEnd = usePageEnd();
   const contentWidth = useContentMax(COLUMN.form);
-  const { storage, refresh } = useApp();
+  const { storage, refresh, error: opening } = useApp();
+  const appError = storage ? null : opening;
   const [deleted, setDeleted] = useState<{ songs: DeletedSong[]; scraps: DeletedScrap[]; unreadSongs: number; unreadScraps: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { busy, run } = useBusy();
@@ -86,7 +88,7 @@ export function Deleted() {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Recently Deleted" column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: pageEnd, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-        {error ? <Notice text={error} /> : null}
+        {error ?? appError ? <Notice text={(error ?? appError)!} /> : null}
         {deleted ? (
           <>
             {deleted.unreadSongs > 0 ? <Body soft>{unreadFilesText(deleted.unreadSongs, 'song')}</Body> : null}
@@ -109,7 +111,9 @@ export function Deleted() {
             ) : null}
             {deleted.songs.length + deleted.scraps.length > 0 ? <Button title="Delete all for good" kind="danger" icon="trash" busy={busy.has('all')} onPress={emptyAll} /> : null}
           </>
-        ) : null}
+        ) : error ?? appError ? null : (
+          <DeletedSkeleton />
+        )}
       </ScrollView>
     </View>
   );

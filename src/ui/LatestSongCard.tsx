@@ -108,7 +108,7 @@ export function LatestSongCard({
           <View style={{ flex: 1 }} />
           {selecting ? <SelectionDot picked={!!picked} onColor /> : edited ? <Text style={{ color: ink, fontSize: size.caption }}>{edited}</Text> : null}
         </View>
-        <Text numberOfLines={2} style={{ color: ink, fontSize: size.title, lineHeight: 34, fontWeight: weight.bold, letterSpacing: tracking.title, paddingTop: space.xsm }}>
+        <Text numberOfLines={2} style={[CARD_TITLE, { color: ink, paddingTop: space.xsm }]}>
           {song.title}
         </Text>
         {song.artist ? (
@@ -129,8 +129,8 @@ export function LatestSongCard({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: PLAY_ROW_GAP }} onLayout={(e) => setPlayTop(e.nativeEvent.layout.y + PLAY_ROW_GAP)}>
           <View style={{ width: PLAY_SIDE, height: PLAY_SIDE }} />
           {/* In a roomy window the card is wide, so the waveform stops at a scrubber's width and the time sits after it. */}
-          <View style={{ flex: 1, maxWidth: roomy ? SCRUB_MAX : undefined, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-            <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={34} waveColor={`${ink}99`} color={ink} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
+          <View style={{ flex: 1, maxWidth: roomy ? SCRUB_MAX : undefined, height: SCRUB_H }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+            <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={SCRUB_H} waveColor={`${ink}99`} color={ink} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
           </View>
           {roomy && length > 0 ? <Text style={{ color: ink, fontSize: size.small, ...tabular }}>{`${formatTime(playing || paused ? position : 0)} / ${formatTime(length)}`}</Text> : null}
         </View>
@@ -158,9 +158,14 @@ export function LatestSongCard({
   );
 }
 
-const CARD_SIDE_PADDING = space.lg;
-const PLAY_SIDE = 40;
-const PLAY_ROW_GAP = space.smd;
+/** The card's measures, which its loading shape takes too (src/ui/skeletons/Songs.tsx). */
+export const CARD_SIDE_PADDING = space.lg;
+export const PLAY_SIDE = 40;
+export const PLAY_ROW_GAP = space.smd;
+export const SCRUB_H = 34;
 
 /** The longest the card's waveform grows, in a roomy window. */
-const SCRUB_MAX = 480;
+export const SCRUB_MAX = 480;
+
+/** The card's title, whatever its color. */
+export const CARD_TITLE = { fontSize: size.title, lineHeight: 34, fontWeight: weight.bold, letterSpacing: tracking.title } as const;

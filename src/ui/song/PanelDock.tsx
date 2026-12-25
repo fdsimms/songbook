@@ -169,6 +169,13 @@ export function Disclosure({ title, children }: { title: string; children: React
   );
 }
 
+/** What the empty inspector on Tracks says to tap. */
+export const INSPECTOR_SAYS = {
+  noTracks: 'Record a track, and its settings show here when you tap its name.',
+  mixer: "Tap a strip's name or an effect, and its settings show here.",
+  timeline: "Tap a track's name, or a clip to trim, fade, split or copy it. Its settings show here.",
+} as const;
+
 /** The inspector in a roomy window with nothing selected: what to tap to fill it. Tracks and Takes alike. */
 export function EmptyInspector({ width, text }: { width: number; text: string }) {
   const c = useColors();

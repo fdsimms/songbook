@@ -7,9 +7,10 @@ import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { noteScrapUsed, scrapToTake, useScraps } from '../../state/useScraps';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Loading, PanelHeader, SearchField } from '../kit';
+import { Body, Button, Card, PanelHeader, SearchField } from '../kit';
 import { FaceButton, SCRAP_CORNER, ScrapFace, useScrapLook } from '../ScrapFace';
 import { ScrapFilters } from '../ScrapFilters';
+import { ScrapsSkeleton } from '../skeletons/Scraps';
 import { space, useColors } from '../theme';
 import { useBusy } from '../useBusy';
 
@@ -121,14 +122,14 @@ export function ScrapsPanel({
         />
       ) : null}
       {note ? <Body soft>{note}</Body> : null}
-      {scraps.length > 0 ? (
+      {scraps.length > 0 || !loaded ? (
         <>
           <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
-          <ScrapFilters value={{ kind, tag }} tags={tags} onChange={setFilter} bleed={space.lg} />
+          <ScrapFilters value={{ kind, tag }} tags={tags} waiting={!loaded} onChange={setFilter} bleed={space.lg} />
         </>
       ) : null}
       {!loaded ? (
-        <Loading label="Reading your scraps" />
+        <ScrapsSkeleton inPanel />
       ) : scraps.length === 0 ? (
         <Body soft>No scraps yet. Add lines, titles and recordings from Scraps on the song list, or save a line from here while writing.</Body>
       ) : found.length === 0 ? (

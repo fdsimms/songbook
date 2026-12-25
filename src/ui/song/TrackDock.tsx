@@ -8,7 +8,7 @@ import { LaneToggle } from './LaneToggle';
 import { Cap, ReadoutBubble, useReadoutSize, useTrackFader } from './TrackFader';
 import { useFaderTouch } from './useFaderTouch';
 
-const DOCK_H = 40;
+export const DOCK_H = 40;
 const CAP_W = 6;
 
 /**

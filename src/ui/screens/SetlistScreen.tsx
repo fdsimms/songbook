@@ -6,12 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addBreak, addToSetlist, renameSetlist, setlistSongs, setSetlistNotes } from '../../core/setlist';
 import { searchSongs } from '../../core/search';
 import { useApp } from '../../state/AppState';
-import { useSetlist } from '../../state/useSetlists';
+import { lastSetlist, useSetlist } from '../../state/useSetlists';
 import { DragScrollView } from '../DragRows';
 import { Button, Card, Field, Gone, Label, Notice } from '../kit';
 import { NameField } from '../NameField';
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
+import { SetlistPageSkeleton } from '../skeletons/SetlistPage';
 import { useSongPreviews } from '../../state/songPlay';
 import { SetlistGigSheet } from '../SetlistGigSheet';
 import { SetlistRows } from '../SetlistRows';
@@ -23,7 +24,7 @@ export function SetlistScreen({ id }: { id: string }) {
   const contentWidth = useContentMax(COLUMN.list);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { storage, songs } = useApp();
+  const { storage, songs, reading } = useApp();
   const { setlist, missing, saveError, change, flush } = useSetlist(id);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
@@ -38,7 +39,8 @@ export function SetlistScreen({ id }: { id: string }) {
       </View>
     );
   }
-  if (!setlist) return <ScreenHeader />;
+  // The songs too, or a setlist with songs in it would say it has none.
+  if (!setlist || reading) return <SetlistPageSkeleton known={setlist ?? lastSetlist(id)} />;
   const live = setlistSongs(setlist, songs);
   const now = () => new Date();
 

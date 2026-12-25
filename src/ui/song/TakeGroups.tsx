@@ -6,12 +6,13 @@ import { Icon, pressedRow } from '../kit';
 import { dim, radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { Tile, TrackTile } from './TrackTile';
 
-const TILE = 36;
+/** The tile in a group's header. */
+export const GROUP_TILE = 36;
 
 /** A group's tile: its track's, or for the two groups that aren't a track a picture of what they hold. `color` is the group's (TakesPane.tsx `colorOf`). */
 export function GroupTile({ group, track, color }: { /** `TakeGroup.id`. */ group: string; track: Track | null; color: string }) {
   const c = useColors();
-  const side = Math.round(TILE * useWideScale());
+  const side = Math.round(GROUP_TILE * useWideScale());
   if (track) return <TrackTile track={track} color={color} side={side} />;
   if (group === REFERENCE_GROUP) return <TrackTile track={REFERENCE} color={color} side={side} />;
   return <Tile name="tray.fill" fallback="▤" color={color} ink={c.onTrack} side={side} />;

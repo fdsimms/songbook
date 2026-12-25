@@ -10,7 +10,7 @@ import { UNTITLED } from '../../core/song';
 import { songLength } from '../../core/timeline';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
-import { useSetlist } from '../../state/useSetlists';
+import { lastSetlist, useSetlist } from '../../state/useSetlists';
 import { useSong } from '../../state/useSong';
 import { Body, Button, Gone, UnreadSong } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
@@ -18,6 +18,7 @@ import { songColorOf } from '../../core/songColor';
 import { NoTextScale, SongLyricsFont } from '../AppFont';
 import { PerformBar } from '../PerformBar';
 import { SongHeader } from '../ScreenHeader';
+import { PerformLyricsSkeleton } from '../skeletons/Lyrics';
 import { openWorkItems } from '../../core/workOn';
 import { WorkOnSheet } from '../song/WorkOn';
 import { dim, size, SongColorContext, songPalette, space, tabular, useColors, useIsDark, useSongLayout, weight } from '../theme';
@@ -41,11 +42,14 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
   const { settings, updateSettings, songs } = useApp();
   const { song, missing, unread, change, reload } = useSong(id);
   // In the song's color, like its own screen.
-  const songColor = song ? songColorOf(song) : null;
+  const known = songs.find((s) => s.id === id);
+  const colored = song ?? known;
+  const songColor = colored ? songColorOf(colored) : null;
   const base = useColors();
   const dark = useIsDark();
   const c = songColor ? songPalette(base, songColor, dark) : base;
   const { setlist } = useSetlist(setlistId);
+  const order = setlist ?? lastSetlist(setlistId);
   const speed = song?.scrollSpeed ?? startSpeed;
   const setSpeed = (next: number) => change((s) => setScrollSpeed(s, next));
   const [running, setRunning] = useState(false);
@@ -78,13 +82,13 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
     return () => cancelAnimationFrame(frame);
   }, [running, speed, scale]);
 
-  const step = setlist && index !== undefined ? setlistStep(setlist, index, songs) : null;
-  const titleOf = (i: number | null) => (i === null || !setlist ? null : songs.find((s) => s.id === setlist.songIds[i])?.title ?? null);
+  const step = order && index !== undefined ? setlistStep(order, index, songs) : null;
+  const titleOf = (i: number | null) => (i === null || !order ? null : songs.find((s) => s.id === order.songIds[i])?.title ?? null);
   // The next song starts at its top, stopped, until it's started: its intro
   // may be longer, and scrolling shouldn't begin while the last song is still being played out.
   const go = (i: number | null) => {
-    if (i === null || !setlist) return;
-    router.replace({ pathname: '/perform/[id]', params: { id: setlist.songIds[i], setlist: setlist.id, index: String(i), ...(speed > 0 ? { speed: String(speed) } : {}) } });
+    if (i === null || !order) return;
+    router.replace({ pathname: '/perform/[id]', params: { id: order.songIds[i], setlist: order.id, index: String(i), ...(speed > 0 ? { speed: String(speed) } : {}) } });
   };
   const page = (by: 1 | -1) => {
     const now = Date.now();
@@ -130,7 +134,40 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
       </View>
     );
   }
-  if (!song) return <View style={{ flex: 1 }}>{header}</View>;
+  // The songs before and after, once the setlist is here, whether or not this one's words are.
+  const steps = step ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface }}>
+      <SetlistStep title={titleOf(step.previous)} which="previous" onPress={() => go(step.previous)} />
+      <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>
+        {step.place} of {step.count}
+      </Text>
+      <SetlistStep title={titleOf(step.next)} which="next" afterBreak={step.breakBefore} onPress={() => go(step.next)} />
+    </View>
+  ) : null;
+  if (!song) {
+    return (
+      <SongColorContext.Provider value={songColor}>
+        <View style={{ flex: 1 }}>
+          <PerformBar
+            song={null}
+            known={known}
+            title={known ? known.title.trim() || UNTITLED : ''}
+            facts={[]}
+            toWorkOn={0}
+            onWorkOn={() => undefined}
+            oneLine={sideways}
+            controls={{ scale, onScale: () => undefined, speed, onSpeed: () => undefined, running: false, onToggle: () => undefined, length: 0, onFit: () => undefined }}
+          />
+          <View style={{ flex: 1, overflow: 'hidden', padding: space.lg, paddingTop: sideways ? space.sm : space.lg }}>
+            <NoTextScale>
+              <PerformLyricsSkeleton known={known} scale={scale} />
+            </NoTextScale>
+          </View>
+          {steps}
+        </View>
+      </SongColorContext.Provider>
+    );
+  }
   // A setlist can play the song in another key or with another capo; the song itself is as it was.
   const gig = setlist ? gigOf(setlist, id) : {};
   const played = gigSong(song, gig);
@@ -148,6 +185,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
       <View style={{ flex: 1 }} onMagicTap={toggle}>
         <PerformBar
           song={song}
+          known={known}
           title={song.title.trim() || UNTITLED}
           facts={playedFacts(song, gig)}
           toWorkOn={openWorkItems(song).length}
@@ -186,15 +224,7 @@ export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: st
             )}
           </Pressable>
         </ScrollView>
-        {step ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface }}>
-            <SetlistStep title={titleOf(step.previous)} which="previous" onPress={() => go(step.previous)} />
-            <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>
-              {step.place} of {step.count}
-            </Text>
-            <SetlistStep title={titleOf(step.next)} which="next" afterBreak={step.breakBefore} onPress={() => go(step.next)} />
-          </View>
-        ) : null}
+        {steps}
         <WorkOnSheet open={notesOpen} onClose={() => setNotesOpen(false)} song={song} change={change} />
       </View>
     </SongLyricsFont>

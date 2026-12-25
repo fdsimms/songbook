@@ -19,13 +19,14 @@ import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer } from '../../state/useFilePlayer';
 import { playFileOf, playKeyOf } from '../../state/songPlay';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, Label, Notice, Pills, SearchField, tap } from '../kit';
 import { SongsAway } from '../SongsAway';
 import { ImportSong } from '../ImportSong';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
 import { SongFilters } from '../SongFilters';
+import { LatestSongSkeleton, SongListSkeleton, SongRowsSkeleton } from '../skeletons/Songs';
 import { InboxCard } from '../InboxCard';
 import { MatchText } from '../MatchText';
 import { PLAY_BUTTON, SongPlayButton } from '../SongPlayButton';
@@ -79,7 +80,7 @@ export function Songs() {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { storage, songs, listed, unreadable, error, refresh, settings, updateSettings } = useApp();
+  const { storage, songs, reading, unreadable, error, refresh, settings, updateSettings } = useApp();
   const [query, setQuery] = useState('');
   // "Show all" in the search sheet brings its search here (src/ui/Spotlight.tsx).
   const { q } = useLocalSearchParams<{ q?: string }>();
@@ -116,6 +117,9 @@ export function Songs() {
   const [tableWidth, setTableWidth] = useState(0);
   const columns = tableColumns(tableWidth);
   const barWidth = useContentMax(COLUMN.list);
+
+  // iCloud can take a moment at launch.
+  const loading = reading && !storage?.songsAway;
 
   // The choice is offered once there's a cover or an instrumental; with neither, it would only ever show everything.
   // Covers and Instrumentals are listed only while there's one, and a choice with none left falls back to All songs.
@@ -355,10 +359,10 @@ export function Songs() {
                   <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
                   {roomy ? (
                     <>
-                      {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
+                      {songs.length > 0 || loading ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
                       {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
                     </>
-                  ) : songs.length > 0 ? (
+                  ) : songs.length > 0 || loading ? (
                     // A phone: the stages in a row, and one Filter menu for which songs show and the sort.
                     <SongFilters
                       stages={FILTERS}
@@ -384,15 +388,15 @@ export function Songs() {
                   {unreadable > 0 ? (
                     <Body soft>{unreadFilesText(unreadable, 'song')}</Body>
                   ) : null}
-                  {featured ? latestCard(shown[0]) : null}
-                  {roomy && rest.length > 0 ? <TableHeader columns={columns} sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}
+                  {featured ? latestCard(shown[0]) : roomy && loading ? <LatestSongSkeleton /> : null}
+                  {roomy && (rest.length > 0 || loading) ? <TableHeader columns={columns} sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}
                 </View>
               }
               ListEmptyComponent={
-                // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
-                error || featured || (storage?.songsAway && songs.length === 0) ? undefined : !listed ? (
-                  <Loading label="Loading songs" />
-                ) : songs.length === 0 ? (
+                // Not read yet, or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
+                loading ? (
+                  roomy ? <SongRowsSkeleton columns={columns} /> : <SongListSkeleton />
+                ) : error || featured || (storage?.songsAway && songs.length === 0) ? undefined : songs.length === 0 ? (
                   <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
                 ) : (
                   <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
@@ -554,7 +558,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
   );
 }
 
-/** One song: its tile in its color, its title, the start of its lyrics (or the line that matched the search), and where it's at. */
+/** One song (`SongRowsSkeleton`, src/ui/skeletons/Songs.tsx, is laid out as this is): its tile in its color, its title, the start of its lyrics (or the line that matched the search), and where it's at. */
 function SongRow({
   song,
   storage,

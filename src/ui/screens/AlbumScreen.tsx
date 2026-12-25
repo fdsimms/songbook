@@ -8,7 +8,7 @@ import { errorDetail } from '../../core/failure';
 import { searchSongs } from '../../core/search';
 import type { AlbumKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
-import { useAlbum } from '../../state/useAlbums';
+import { lastAlbum, useAlbum } from '../../state/useAlbums';
 import { CoverEditor } from '../album/CoverEditor';
 import { MasteringRow } from '../album/MasteringRow';
 import { ReleaseDate } from '../album/ReleaseDate';
@@ -17,6 +17,7 @@ import { Body, Button, Card, Divider, Field, Gone, IconButton, Label, Notice, Se
 import { ScreenHeader } from '../ScreenHeader';
 import { PickSongRow } from '../PickSongRow';
 import { useSongPreviews } from '../../state/songPlay';
+import { AlbumPageSkeleton } from '../skeletons/AlbumPage';
 import { SongTile } from '../SongTile';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
 import { size, space, useColors, useContentMax, weight } from '../theme';
@@ -29,7 +30,7 @@ export function AlbumScreen({ id }: { id: string }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { storage, songs } = useApp();
+  const { storage, songs, reading } = useApp();
   const { album, missing, saveError, change, flush } = useAlbum(id);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
@@ -48,7 +49,8 @@ export function AlbumScreen({ id }: { id: string }) {
       </View>
     );
   }
-  if (!album) return <ScreenHeader />;
+  // The songs too, or an album with songs on it would say it has none.
+  if (!album || reading) return <AlbumPageSkeleton known={album ?? lastAlbum(id)} />;
   const now = () => new Date();
 
   function confirmDelete() {

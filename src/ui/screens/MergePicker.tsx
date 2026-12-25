@@ -1,14 +1,15 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Text } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { mergeSongInto } from '../../core/mergeSongs';
 import { UNTITLED } from '../../core/song';
 import type { SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { Body, Gone } from '../kit';
+import { GhostText, Skeleton } from '../Skeleton';
 import { SongChoiceList } from '../SongChoiceList';
-import { size, useColors } from '../theme';
+import { size, space, useColors } from '../theme';
 
 /**
  * Picking the song another one is merged into (the song screen's More, Merge into another song;
@@ -18,7 +19,7 @@ import { size, useColors } from '../theme';
 export function MergePicker({ fromId }: { fromId: string }) {
   const c = useColors();
   const router = useRouter();
-  const { songs, storage, refresh } = useApp();
+  const { songs, reading, storage, refresh } = useApp();
   const [error, setError] = useState<string | null>(null);
   const [into, setInto] = useState<string | null>(null);
   const busy = into !== null;
@@ -63,16 +64,26 @@ export function MergePicker({ fromId }: { fromId: string }) {
   }
 
   // Nothing while it's merged and the sheet is closing.
-  if (!from) return busy ? null : <Gone what="song" />;
+  if (!from && !reading) return busy ? null : <Gone what="song" />;
 
   return (
     <SongChoiceList
       songs={others}
       header={
-        <>
-          <Body>Merge "{fromTitle}" into:</Body>
-          <Text style={{ color: c.inkSoft, fontSize: size.small }}>Its lyrics, takes and tracks are added to the song you pick. "{fromTitle}" then moves to Recently Deleted.</Text>
-        </>
+        from ? (
+          <>
+            <Body>Merge "{fromTitle}" into:</Body>
+            <Text style={{ color: c.inkSoft, fontSize: size.small }}>Its lyrics, takes and tracks are added to the song you pick. "{fromTitle}" then moves to Recently Deleted.</Text>
+          </>
+        ) : (
+          <Skeleton label="Loading the song" style={{ gap: space.md }}>
+            <GhostText style={{ fontSize: size.body }}>Merge "Long way home" into:</GhostText>
+            <View>
+              <GhostText style={{ fontSize: size.small }}>Its lyrics, takes and tracks are added to the song</GhostText>
+              <GhostText style={{ fontSize: size.small }}>you pick. Then it moves to Recently Deleted.</GhostText>
+            </View>
+          </Skeleton>
+        )
       }
       error={error}
       disabled={busy}

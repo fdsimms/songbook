@@ -20,7 +20,8 @@ import {
   type SongPhrase,
 } from '../../core/ear';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Empty, Loading, Notice, success } from '../kit';
+import { Body, Button, Empty, Notice, success } from '../kit';
+import { SongDrillSkeleton } from '../skeletons/Drill';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
@@ -30,10 +31,11 @@ import { useEarSound } from './useEarSound';
 
 /** Every line to name from the songs, in a random order. */
 function useSongPhrases(): SongPhrase[] | null {
-  const { storage, songs } = useApp();
+  const { storage, songs, reading } = useApp();
   const [phrases, setPhrases] = useState<SongPhrase[] | null>(null);
   useEffect(() => {
-    if (!storage) return;
+    // Not before the song list is here: with no songs in it there would be no lines to name.
+    if (!storage || reading) return;
     let gone = false;
     void (async () => {
       const out: SongPhrase[] = [];
@@ -56,7 +58,7 @@ function useSongPhrases(): SongPhrase[] | null {
       gone = true;
     };
     // Read once when the tab opens; a song changed meanwhile is read the next time.
-  }, [storage]);
+  }, [storage, reading]);
   return phrases;
 }
 
@@ -81,7 +83,7 @@ export function SongDrill() {
     return [...inKey, ...outside];
   }, [phrase]);
 
-  if (!phrases) return <Loading />;
+  if (!phrases) return <SongDrillSkeleton />;
   if (!phrase) {
     return (
       <Empty

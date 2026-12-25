@@ -8,7 +8,8 @@ import { failureText, unreadFilesText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useAlbums } from '../../state/useAlbums';
 import { CoverArt } from '../album/CoverArt';
-import { Body, Button, Empty, Icon, Loading, Notice, pressedRow } from '../kit';
+import { Body, Button, Empty, Icon, Notice, pressedRow } from '../kit';
+import { AlbumsSkeleton } from '../skeletons/Shelves';
 import { SongsAway } from '../SongsAway';
 import { initialOf, SongTile } from '../SongTile';
 import { Badge } from '../StatusBadge';
@@ -21,11 +22,13 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { storage, songs } = useApp();
+  const { storage, songs, reading, error } = useApp();
   const { albums, unreadable, reload } = useAlbums();
   const focused = useIsFocused();
   const [failed, setFailed] = useState<string | null>(null);
   const { busy, run } = useBusy();
+  // The songs too: without them a card would say it has none. Nothing is on its way once storage couldn't be opened, which is said at the top.
+  const loading = storage ? reading || !albums : !error;
 
   // Coming back from an album shows its changes.
   useEffect(() => {
@@ -46,7 +49,7 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
   const now = new Date();
   return (
     <FlatList
-      data={albums ?? []}
+      data={loading ? [] : albums ?? []}
       keyExtractor={(a) => a.id}
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.sm, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       ListHeaderComponent={
@@ -55,12 +58,12 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
           <View style={{ flexDirection: 'row' }}>
             <Button title="New album" icon="plus" kind="primary" disabled={!storage || !albums} busy={busy.has('new')} onPress={() => void run('new', add)} />
           </View>
-          {failed ? <Notice text={failed} /> : null}
+          {error || failed ? <Notice text={(error ?? failed)!} /> : null}
           <SongsAway />
           {unreadable > 0 ? <Body soft>{unreadFilesText(unreadable, 'album')}</Body> : null}
         </View>
       }
-      ListEmptyComponent={storage?.songsAway || unreadable > 0 ? undefined : albums ? <Empty icon="square.stack" fallback="▤" title="No albums yet" body="An album or EP puts songs in track order, with a release date and cover art." /> : <Loading label="Loading albums" />}
+      ListEmptyComponent={loading ? <AlbumsSkeleton /> : storage?.songsAway || unreadable > 0 || !albums ? undefined : <Empty icon="square.stack" fallback="▤" title="No albums yet" body="An album or EP puts songs in track order, with a release date and cover art." />}
       renderItem={({ item }) => {
         const release = releaseLabel(item.releaseDate, now);
         const live = albumSongs(item, songs);

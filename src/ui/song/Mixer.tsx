@@ -142,8 +142,8 @@ export function useMixerButtons({ song, selected, onOpen, comparing, raw, onRaw 
 }
 
 /** Around each strip, so they read as separate pieces, and inside one. */
-const STRIP_GAP = 3;
-const STRIP_PAD = 7;
+export const STRIP_GAP = 3;
+export const STRIP_PAD = 7;
 /** A strip's tile. */
 const TILE = 20;
 /** What a strip's parts have across. */

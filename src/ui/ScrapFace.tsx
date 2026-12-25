@@ -16,7 +16,7 @@ import { PlayedWaveform } from './Waveform';
 export const SCRAP_CORNER = radius.lg;
 /** How many songs a scrap lists as used in before the rest are counted. */
 const USES_SHOWN = 2;
-const WAVE_H = 36;
+export const WAVE_H = 36;
 /** The used song's tile beside its name. */
 const USED_TILE = 20;
 
@@ -43,6 +43,7 @@ export function useScrapLook(scrap: Scrap): ScrapLook {
  * recording is bright, with Play and its waveform; words are pale and set larger. Under them how it's played, a fact a
  * pill, then its tags and the songs it went into. `right` is what the list puts at the end of the first row, and
  * `children` what goes under it all, still on the color. The words are a button when `onPress` is given.
+ * `ScrapsSkeleton` (src/ui/skeletons/Scraps.tsx) is laid out as this is.
  */
 export function ScrapFace({
   scrap,

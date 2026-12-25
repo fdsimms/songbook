@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editMastering, masteringOf, PREVIEW_SECONDS, songOutcome, trimOf, type AlbumMastering } from '../../core/albumMaster';
-import { editAlbum } from '../../core/album';
+import { albumSongs, editAlbum } from '../../core/album';
 import { failureText } from '../../core/failure';
 import { COLUMN } from '../../core/layout';
 import { loudnessTarget } from '../../core/mixdown';
@@ -11,13 +11,14 @@ import { songColorOf } from '../../core/songColor';
 import type { Song } from '../../core/types';
 import { loadAlbumSongs, previewChanges, useAlbumMeasures } from '../../state/albumMaster';
 import { useApp } from '../../state/AppState';
-import { useAlbum } from '../../state/useAlbums';
+import { lastAlbum, useAlbum } from '../../state/useAlbums';
 import { useFilePlayer } from '../../state/useFilePlayer';
 import { BETWEEN_HINT, BETWEEN_OPTIONS, TRIM_HINT } from '../album/MasteringChoices';
 import { MasteringSongRow } from '../album/MasteringSongRow';
 import { ShareAlbumSheet } from '../album/ShareAlbumSheet';
 import { Body, Button, Card, Divider, Gone, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
+import { MasteringSkeleton } from '../skeletons/Mastering';
 import { LOUDNESS_HINT, LOUDNESS_OPTIONS } from '../song/ShareChoices';
 import { size, space, useColors, useContentMax } from '../theme';
 
@@ -30,7 +31,7 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const { storage, songs } = useApp();
+  const { storage, songs, reading } = useApp();
   const { album, missing, saveError, change } = useAlbum(id);
   const [full, setFull] = useState<Song[] | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -44,7 +45,8 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
   const order = album ? album.songIds.join(',') : '';
   const versions = songs.map((s) => `${s.id}:${s.updatedAt}`).join(',');
   useEffect(() => {
-    if (!album || !storage) return;
+    // Not before the song list is here: with none of its songs, the album would read as empty.
+    if (!album || !storage || reading) return;
     let gone = false;
     void loadAlbumSongs(album, songs, storage).then((loaded) => {
       if (!gone) setFull(loaded);
@@ -54,7 +56,7 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
     };
     // `order` and `versions` stand for the album's songs: an edit to the album's mastering doesn't read them again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, versions, storage]);
+  }, [order, versions, storage, reading]);
 
   if (missing) {
     return (
@@ -64,7 +66,7 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
       </View>
     );
   }
-  if (!album) return <ScreenHeader />;
+  if (!album || reading) return <MasteringSkeleton known={album ?? lastAlbum(id)} />;
   const previewing = player.playingKey === previewKey;
   const mastering = masteringOf(album);
   const target = loudnessTarget(mastering.loudness);
@@ -128,10 +130,11 @@ export function AlbumMasteringScreen({ id }: { id: string }) {
             <Body soft>No songs on this album yet. Add them on the album first.</Body>
           ) : (
             <Card>
-              {(full ?? []).map((song, i) => (
+              {/* Until they're read in full to be measured, the songs as the song list has them. */}
+              {(full ?? albumSongs(album, songs).map(({ song }) => song)).map((song, i) => (
                 <View key={song.id}>
                   {i > 0 ? <Divider inset={space.md} /> : null}
-                  <SongRow n={i + 1} song={song} mastering={mastering} measured={measures[song.id]} target={target} onTrim={(db) => edit({ trim: { songId: song.id, db } })} />
+                  <SongRow n={i + 1} song={song} waiting={!full} mastering={mastering} measured={measures[song.id]} target={target} onTrim={(db) => edit({ trim: { songId: song.id, db } })} />
                 </View>
               ))}
             </Card>
@@ -172,7 +175,7 @@ function ChoiceLabel({ children }: { children: string }) {
   return <Label>{children}</Label>;
 }
 
-function SongRow({ n, song, mastering, measured, target, onTrim }: { n: number; song: Song; mastering: AlbumMastering; measured: ReturnType<typeof useAlbumMeasures>[string] | undefined; target: number | null; onTrim: (db: number) => void }) {
+function SongRow({ n, song, waiting, mastering, measured, target, onTrim }: { n: number; song: Pick<Song, 'id' | 'title' | 'color'>; waiting: boolean; mastering: AlbumMastering; measured: ReturnType<typeof useAlbumMeasures>[string] | undefined; target: number | null; onTrim: (db: number) => void }) {
   return (
     <MasteringSongRow
       n={n}
@@ -180,6 +183,7 @@ function SongRow({ n, song, mastering, measured, target, onTrim }: { n: number; 
       color={songColorOf(song).key}
       outcome={measured?.ok ? songOutcome(mastering, song.id, measured.measure) : null}
       failure={measured && !measured.ok ? measured.reason : null}
+      waiting={waiting}
       target={target}
       trim={trimOf(mastering, song.id)}
       onTrim={onTrim}

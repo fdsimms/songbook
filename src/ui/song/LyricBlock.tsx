@@ -68,7 +68,9 @@ export function LyricBlock({ look, lines, heading, current, reorder, children }:
 const noSubscribe = () => () => undefined;
 
 /** How tall a block's first row is, with or without Play, so a heading with no section to play sits as the others do. */
-const HEAD = 40;
+export const HEAD = 40;
+/** Its Play button. */
+export const HEAD_PLAY = 36;
 
 /**
  * A block's first row: the section's name in its color over the timeline (`color`, src/core/sectionColor.ts), whether it
@@ -91,7 +93,7 @@ export function LyricBlockHead({ name, color, look, repeat, play }: { name: stri
           disabled={!play.onPress}
           busy={play.starting && !play.playing}
           onPress={() => play.onPress?.()}
-          diameter={36}
+          diameter={HEAD_PLAY}
           background={look.play.back}
           color={look.play.ink}
           fallback={play.playing ? '■' : '▶'}

@@ -37,6 +37,7 @@ import { whereDeletedGo } from '../../core/deleted';
 import { errorDetail } from '../../core/failure';
 import { songColorOf } from '../../core/songColor';
 import { HeaderButton, HeaderMenu, SongHeader, SongTabs } from '../ScreenHeader';
+import { SongPageSkeleton } from '../skeletons/SongPage';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { PanelLayer, PanelsProvider } from '../FloatingPanel';
@@ -70,7 +71,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const win = useWindowDimensions();
   const chrome = useTracksChrome();
   const otherLift = useOtherPlayingLift(useContext(OtherPlayingContext));
-  const { storage, settings, updateSettings, refresh } = useApp();
+  const { storage, songs, settings, updateSettings, refresh } = useApp();
+  const known = songs.find((s) => s.id === id);
   const { song, missing, unread, saveError, saves, arrived, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
   // Coming back from the performance view shows what was added to To work on there.
@@ -256,12 +258,11 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   ) : null;
   // Folded on the Tracks tab on a phone, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <SongHeader song={song} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} facts={song ? <SongSummary song={song} /> : undefined} art={song && isCover(song) && settings.appleMusic ? song.original?.artwork : undefined} actions={actions} lockBack={locked}>
+    <SongHeader song={song} known={known} slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={!song ? '' : needsName(song) ? NAME_THIS_SONG : song.title.trim() || UNTITLED} onTitle={song && needsName(song) ? () => openDetails('title') : undefined} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} facts={song ? <SongSummary song={song} /> : undefined} art={song && isCover(song) && settings.appleMusic ? song.original?.artwork : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </SongHeader>
   );
 
-  // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
   const gone = unread ? (
     <UnreadSong why={unread} onRetry={() => void reload()} />
   ) : (
@@ -278,7 +279,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       </View>
     );
   }
-  if (!song) return split ? <DeskFrame top={insets.top} bottom={insets.bottom} /> : <View style={{ flex: 1 }}>{band()}</View>;
+  if (!song) return <SongPageSkeleton id={id} tab={tab} onTab={setTab} transport={transport} />;
 
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = rangeLoop(loopRange);
@@ -362,6 +363,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
           <View style={{ paddingTop: insets.top, backgroundColor: c.surface }}>
             <DeskToolbar
               song={song}
+              known={known}
               transport={transport}
               view={side}
               onView={setTab}

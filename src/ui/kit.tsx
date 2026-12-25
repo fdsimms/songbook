@@ -584,7 +584,8 @@ export function Segmented<T extends string>({
   height,
 }: {
   options: { value: T; label: string }[];
-  value: T;
+  /** The one picked; null while that's still being read, which draws none of them as picked. */
+  value: T | null;
   onChange: (v: T) => void;
   /** The one picked and not in place yet (a song Apple Music is still starting): a spinner over its label. */
   busy?: T | null;
@@ -603,7 +604,7 @@ export function Segmented<T extends string>({
 }) {
   const c = useColors();
   const [boxes, setBoxes] = useState<Partial<Record<T, { x: number; width: number }>>>({});
-  const picked = boxes[value];
+  const picked = value === null ? undefined : boxes[value];
   const x = useSharedValue(0);
   const w = useSharedValue(0);
   const shown = useRef<T | null>(null);
