@@ -251,7 +251,7 @@ export function SongHeader({
   React.useEffect(() => {
     fold.value = withTiming(folded ? 1 : 0, { duration: 200 });
   }, [folded, fold]);
-  // Unfolded, the title is as tall as it is, whatever was measured: a height of 0 kept from a moment it wasn't laid out would hide it for good.
+  // Unfolded, the title is as tall as it is, whatever was measured: a height of 0 kept from when it was folded (see its onLayout) would hide it for good.
   const bigStyle = useAnimatedStyle(() => {
     const p = fold.value;
     if (p === 0 || fullHeight.value <= 0) return { height: 'auto' as const, marginBottom: -space.md * p, opacity: 1 - p };
@@ -300,7 +300,7 @@ export function SongHeader({
       </View>
       {small ? null : (
         <Animated.View style={[{ overflow: 'hidden' }, bigStyle]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={!!folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
-          {/* Measured folded or not: a title that arrives while the header is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. The tile keeps an empty title from measuring 0. */}
+          {/* Measured folded or not: a title that arrives while the header is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. A 0 is ignored: on a phone, though not in a browser, anything inside a box folded to a height of 0 measures 0 too, and keeping that would leave the title no height to unfold to. */}
           <View onLayout={(e) => { const { height } = e.nativeEvent.layout; if (height > 0) fullHeight.value = height; }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs }}>
             <OpenSongTile song={song} side={48} />
             <View style={{ flex: 1, gap: space.xxs }}>
