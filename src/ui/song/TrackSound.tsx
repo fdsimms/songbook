@@ -5,6 +5,7 @@ import { setNoteVoice, voiceOf } from '../../core/noteTrack';
 import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
+import { InstrumentControls } from './InstrumentControls';
 import { VoiceButton, VoiceRow, type PickerProps } from './VoicePicker';
 
 /**
@@ -33,6 +34,7 @@ function pickerProps({ song, storage, track, change, quiet, disabled }: Props): 
       picked: instrumentOf(track),
       make: (info) => asInstrument(info, track.notes?.instrument, newId()),
       onPick: (instrument) => change((s) => setNoteInstrument(s, track.id, instrument, new Date())),
+      controls: (instrument) => <InstrumentControls key={instrument.id} song={song} storage={storage} track={track} instrument={instrument} change={change} disabled={!!(quiet || disabled)} />,
     },
     quiet,
     disabled,

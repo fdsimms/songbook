@@ -1,20 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NO_INSTRUMENTS, instrumentChoices, instrumentNotice, type KeysSound } from '../../core/instruments';
+import { NO_INSTRUMENTS, instrumentChoices, pickedNow, type KeysSound } from '../../core/instruments';
 import { COLUMN } from '../../core/layout';
 import { pluginStatus, samePlugin, type PluginInfo } from '../../core/plugins';
 import { isSweep, LIVE_SWEEP } from '../../core/sweep';
 import { PITCHED_VOICES, SYNTH_VOICES, SYNTH_VOICE_LABEL, type SynthVoice } from '../../core/synth';
 import type { Song, TrackPlugin } from '../../core/types';
 import { keyDown, keyUp } from '../../state/keysSound';
-import { deviceName, pluginsUnavailable, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
+import { deviceName, pluginsUnavailable, useInstalledPlugins, useInstalledPluginsFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import { keysReady, useInstrumentOpening, usePlayKeys } from '../../state/usePlayKeys';
 import { Body, Icon, Label, pressedRow, tap } from '../kit';
 import { PickPill } from '../MenuPill';
 import { FindPlugins } from './FindPlugins';
-import { PluginNotice } from './PluginControls';
+import { usePresetHeard } from './usePresetHeard';
 import { SheetHeader } from '../SheetHeader';
 import { SheetModal } from '../SheetModal';
 import { useHover } from '../useHover';
@@ -48,10 +48,11 @@ export interface PickerProps {
   onPick: (voice: SynthVoice) => void;
   /**
    * For a Keys track: the instruments from other apps, in the same list (src/core/instruments.ts). `picked` is the one
-   * it's on, in place of `voice`; `make` is an installed one as the track's. Absent where only Tinpan's sounds
+   * it's on, in place of `voice`; `make` is an installed one as the track's; `controls` is its presets and controls
+   * (InstrumentControls.tsx), shown under it in the list. Absent where only Tinpan's sounds
    * can be used: a synth version and notes from a take. Those play a tune, so they aren't offered the noise sweeps.
    */
-  instruments?: { picked: TrackPlugin | null; make: (info: PluginInfo) => TrackPlugin; onPick: (instrument: TrackPlugin) => void };
+  instruments?: { picked: TrackPlugin | null; make: (info: PluginInfo) => TrackPlugin; onPick: (instrument: TrackPlugin) => void; controls: (instrument: TrackPlugin) => React.ReactNode };
   /** While recording: a tap picks the sound without playing it, since the microphone would hear it. */
   quiet?: boolean;
   disabled?: boolean;
@@ -135,7 +136,9 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
   const voices = instruments ? SYNTH_VOICES : PITCHED_VOICES;
   // Counted, so tapping the sound already picked plays it again.
   const [taps, setTaps] = useState(0);
-  usePlayKeys(song, storage, trackId ?? '', sound, 'always');
+  const instrument = pickedNow(sound.instrument, instruments?.picked ?? null);
+  usePlayKeys(song, storage, trackId ?? '', { voice: sound.voice, instrument }, 'always');
+  usePresetHeard(instrument, () => setTaps((n) => n + 1));
 
   // After `usePlayKeys`, whose own effect has asked for the new sound by the time this waits for it.
   const muted = useRef(quiet);
@@ -168,6 +171,8 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
       <SheetHeader title="Sound" onDone={onClose} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         <View style={{ gap: space.sm }}>
@@ -192,16 +197,15 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
         </View>
         {instruments && trackId ? (
           <InstrumentList
-            trackId={trackId}
-            picked={sound.instrument}
-            plays="notes"
+            picked={instrument}
+            controls={instruments.controls}
             onPick={(info) => {
               tap();
-              const again = sound.instrument && samePlugin(sound.instrument, info);
-              const instrument = again ? sound.instrument! : instruments.make(info);
-              setSound({ voice: sound.voice, instrument });
+              const again = instrument && samePlugin(instrument, info);
+              const next = again ? instrument : instruments.make(info);
+              setSound({ voice: sound.voice, instrument: next });
               setTaps((n) => n + 1);
-              if (!again) instruments.onPick(instrument);
+              if (!again) instruments.onPick(next);
             }}
           />
         ) : null}
@@ -210,20 +214,21 @@ function VoiceSheet({ song, storage, trackId, voice: first, onPick, instruments,
   );
 }
 
-/** The instruments from other apps on this device, the one picked even when it isn't here, and Find instruments. */
-export function InstrumentList({ trackId, picked, plays, onPick }: { trackId: string; picked: TrackPlugin | null; plays: 'notes' | 'beats'; onPick: (info: PluginInfo) => void }) {
+/**
+ * The instruments from other apps on this device, the one picked even when it isn't here, and Find instruments. The
+ * one picked has its presets and controls open under it, so the rows below it move when another is picked (the owner's
+ * choice over a Settings button in its row, which moves nothing but is one tap more).
+ */
+export function InstrumentList({ picked, controls, onPick }: { picked: TrackPlugin | null; controls: (instrument: TrackPlugin) => React.ReactNode; onPick: (info: PluginInfo) => void }) {
   const c = useColors();
   const installed = useInstalledPlugins();
   const lookupFailure = useInstalledPluginsFailure();
-  const failure = usePluginFailure(trackId, picked?.id ?? '');
   const opening = useInstrumentOpening();
   const [finding, setFinding] = useState(false);
   const unavailable = pluginsUnavailable();
   const choices = installed ? instrumentChoices(installed) : null;
-  const status = picked ? pluginStatus(picked, installed, failure, false) : null;
   // Not on this device, but what the track is on: shown, so the list says what's picked.
-  const missing = picked && status?.kind === 'missing' ? picked : null;
-  const notice = picked && status?.kind === 'failed' ? instrumentNotice(picked, status, deviceName(), plays) : null;
+  const missing = picked && pluginStatus(picked, installed, null, false).kind === 'missing' ? picked : null;
   const rows = (choices?.length ?? 0) + (missing ? 1 : 0);
   return (
     <View style={{ gap: space.sm }}>
@@ -239,11 +244,16 @@ export function InstrumentList({ trackId, picked, plays, onPick }: { trackId: st
           {missing ? <SoundChoice name={missing.name} detail={`Not installed on this ${deviceName()}`} on last={rows === 1} disabled /> : null}
           {choices.map((p, i) => {
             const on = !!picked && samePlugin(picked, p);
-            return <SoundChoice key={`${p.subtype}|${p.manufacturer}`} name={p.name} detail={p.maker} on={on} busy={on && opening} last={i === choices.length - 1} onPress={() => onPick(p)} />;
+            const last = i === choices.length - 1;
+            return (
+              <React.Fragment key={`${p.subtype}|${p.manufacturer}`}>
+                <SoundChoice name={p.name} detail={p.maker} on={on} busy={on && opening} last={last && !on} onPress={() => onPick(p)} />
+                {on ? <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.lg, gap: space.md, borderBottomWidth: last ? 0 : 1, borderBottomColor: c.border }}>{controls(picked)}</View> : null}
+              </React.Fragment>
+            );
           })}
         </SoundList>
       )}
-      {notice ? <PluginNotice text={notice} /> : null}
       {finding ? (
         <FindPlugins installed={installed} instruments onDone={() => setFinding(false)} />
       ) : (
