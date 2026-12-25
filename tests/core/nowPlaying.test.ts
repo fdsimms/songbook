@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriesOn, isSongsPlayback, latestTakeFile, nowPlayingInfo, nowPlayingStatus, placeOf, playbackOver, restartAt, seekTarget, SKIP_SECONDS, type Playing } from '../../src/core/nowPlaying';
+import { carriesOn, heardOn, isSongsPlayback, latestTakeFile, nowPlayingInfo, nowPlayingStatus, placeOf, playbackOver, playingOnPlace, restartAt, seekTarget, SKIP_SECONDS, type Playing } from '../../src/core/nowPlaying';
 import { loopLength, loopPasses } from '../../src/core/loop';
 import type { Section } from '../../src/core/types';
 
@@ -91,6 +91,43 @@ describe('nowPlayingStatus', () => {
   it('says how far in it is, playing or paused', () => {
     expect(nowPlayingStatus(true, 83.4)).toBe('Playing 1:23');
     expect(nowPlayingStatus(false, 83.4)).toBe('Paused at 1:23');
+  });
+});
+
+describe('playingOnPlace', () => {
+  it('is the whole bar on any screen without a player of its own', () => {
+    expect(playingOnPlace(true, false, false)).toBe('bar');
+    expect(playingOnPlace(false, false, false)).toBe('bar');
+  });
+
+  it("is a line over another song's player while it plays", () => {
+    expect(playingOnPlace(true, true, false)).toBe('line');
+  });
+
+  it("doesn't follow into another song when it was already paused", () => {
+    expect(playingOnPlace(false, true, false)).toBeNull();
+  });
+
+  it('keeps the line when it was paused with that song open', () => {
+    expect(playingOnPlace(false, true, true)).toBe('line');
+  });
+});
+
+describe('heardOn', () => {
+  it('is the screen it plays on, kept while that one stays open and paused', () => {
+    const playing = heardOn(null, true, '/song/b');
+    expect(playing).toBe('/song/b');
+    expect(heardOn(playing, false, '/song/b')).toBe('/song/b');
+  });
+
+  it('is forgotten once another screen opens, so going back to the song shows no line', () => {
+    const left = heardOn('/song/b', false, '/');
+    expect(left).toBeNull();
+    expect(heardOn(left, false, '/song/b')).toBeNull();
+  });
+
+  it('is nothing for what was paused before the screen opened', () => {
+    expect(heardOn(null, false, '/song/b')).toBeNull();
   });
 });
 

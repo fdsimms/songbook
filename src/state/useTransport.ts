@@ -317,7 +317,7 @@ export function useTransport(args: {
   /** This screen, as src/state/engineOwner.ts and the lock screen know it. */
   const owner = useRef({}).current;
   /** What was paused from the lock screen, to go on from there. */
-  const paused = useRef<{ what: Extract<Playing, { kind: 'song' | 'take' }>; one: OneRecording | null; at: number } | null>(null);
+  const paused = useRef<{ what: Extract<Playing, { kind: 'song' | 'take' }>; one: OneRecording | null; at: number; /** Played to its end, rather than paused partway. */ ended: boolean } | null>(null);
   /** Set while the lock screen's Pause stops the engine, so stopping leaves the lock screen showing it. */
   const pausing = useRef(false);
   /** Set when playback reached its end by itself, so `halt` holds it paused at the start instead of clearing the lock screen. */
@@ -373,7 +373,7 @@ export function useTransport(args: {
     if (!s) return;
     const length = what.kind === 'song' ? playbackEnd(s) : what.until;
     const speed = playbackSpeed(latest.current.practice, what.kind).rate;
-    showNowPlaying(owner, controls.current, nowPlayingOf({ source: songSource(s), what, label: one?.label, at, length, speed, playing: on, carried: false }));
+    showNowPlaying(owner, controls.current, nowPlayingOf({ source: songSource(s), what, label: one?.label, at, length, speed, playing: on, bar: false }));
   };
 
   /**
@@ -625,7 +625,7 @@ export function useTransport(args: {
         // take, held paused at the start for Play to start it again.
         if (ran && atEnd && !t && what && what.kind !== 'click') {
           const at = restartAt(what);
-          paused.current = { what, one, at };
+          paused.current = { what, one, at, ended: true };
           showPlaying(what, one, at, false);
         } else if (ran && !pausing.current) {
           paused.current = null;
@@ -1232,7 +1232,7 @@ export function useTransport(args: {
       } finally {
         pausing.current = false;
       }
-      paused.current = { what, one, at };
+      paused.current = { what, one, at, ended: false };
       showPlaying(what, one, at, false);
     },
     play: async () => {
@@ -1247,7 +1247,7 @@ export function useTransport(args: {
       if (latest.current.mode === 'playing' && what?.kind === 'take' && playingOne.current) return api.current.playOne(playingOne.current, to);
       const p = paused.current;
       if (!p || latest.current.mode !== 'stopped') return;
-      paused.current = { ...p, at: to };
+      paused.current = { ...p, at: to, ended: false };
       if (p.what.kind === 'song') setPosition(to);
       showPlaying(p.what, p.one, to, false);
     },
@@ -1324,7 +1324,7 @@ export function useTransport(args: {
     setComparing(h.comparing);
     latest.current = { ...latest.current, practice: h.practice, mono: h.mono, comparing: h.comparing };
     if (!h.playing) {
-      paused.current = { what: h.what, one: h.one, at: h.at };
+      paused.current = { what: h.what, one: h.one, at: h.at, ended: h.ended };
       if (h.what.kind === 'song') setPosition(h.at);
       showPlaying(h.what, h.one, h.at, false);
       return;
@@ -1364,12 +1364,12 @@ export function useTransport(args: {
       if (s && what && what.kind !== 'click' && carriesOn(m, what)) {
         const at = placeOf(what, SongAudio?.position() ?? 0);
         clearNowPlaying(owner);
-        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at });
+        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at, ended: false });
         return;
       }
       if (s && held && m === 'stopped') {
         clearNowPlaying(owner);
-        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: held.what, one: held.one, playing: false, at: held.at });
+        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: held.what, one: held.one, playing: false, at: held.at, ended: held.ended });
         return;
       }
       void stopRef.current().then(() => letGoOfEngine(owner));
