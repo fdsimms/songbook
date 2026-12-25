@@ -4,7 +4,6 @@ import { failureText } from '../core/failure';
 import { heardPosition, outputLag } from '../core/heard';
 import { placeOf, restartAt, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
-import { startGate } from '../core/starting';
 import { playbackEnd } from '../core/timeline';
 import type { Settings, Song } from '../core/types';
 import { useApp } from './AppState';
@@ -15,6 +14,7 @@ import { playsOnAfter } from './output';
 import { seekOne, startOne, startSong, type OneRecording } from './playback';
 import { seekSong } from './runs';
 import type { PlaybackSetup } from './songSound';
+import { useStartGate } from './useStartGate';
 
 /** One recording, or one song's mix, to play outside a song screen. */
 export interface FileToPlay {
@@ -50,6 +50,8 @@ export function useFilePlayer(
   available: boolean;
   /** The source key of what is playing, null when nothing is (or it is paused). */
   playingKey: string | null;
+  /** The source key of what was tapped and isn't heard yet (its file coming from iCloud, a song's mix loading), null when nothing is. */
+  startingKey: string | null;
   /** The source key of what is paused partway through, null when nothing is. Playing it again goes on from there. */
   pausedKey: string | null;
   /** Seconds into what is playing or paused. */
@@ -79,7 +81,7 @@ export function useFilePlayer(
   const playing = useRef<FileToPlay | null>(null);
   const paused = useRef<Held | null>(null);
   /** One Play starting at a time, which Stop and leaving the screen call off (src/core/starting.ts). */
-  const gate = useRef(startGate()).current;
+  const { gate, begin, starting: startingKey } = useStartGate<string>();
   const latest = useRef({ storage, settings, active, claims });
   latest.current = { storage, settings, active, claims };
 
@@ -145,7 +147,7 @@ export function useFilePlayer(
 
   const start = useCallback(
     (file: FileToPlay, from: number) =>
-      gate.begin(async (gone) => {
+      begin(file.source.key, async (gone) => {
         const st = latest.current.storage;
         if (!engine || !st) return;
         try {
@@ -181,7 +183,7 @@ export function useFilePlayer(
           if (!(e instanceof EngineTakenError)) setMessage(failureText("Couldn't play the recording.", e));
         }
       }),
-    [engine, gate, listenFrom, owner, show],
+    [begin, engine, listenFrom, owner, show],
   );
 
   /** Plays `file`, from where the lock screen paused it if it is the one paused. */
@@ -336,5 +338,5 @@ export function useFilePlayer(
   const pause = useCallback(() => controls.current.pause(), []);
   const seek = useCallback((to: number) => controls.current.seek(to), []);
 
-  return { available: !!engine, playingKey, pausedKey, position, message, clearMessage: () => setMessage(null), play, seek, pause, stop };
+  return { available: !!engine, playingKey, startingKey, pausedKey, position, message, clearMessage: () => setMessage(null), play, seek, pause, stop };
 }

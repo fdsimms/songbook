@@ -18,7 +18,7 @@ import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pickAudio';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Chip, Divider, Empty, Icon, IconButton, Label, PanelHeader, SearchField } from '../kit';
+import { Body, BusyMark, Button, Card, Chip, Divider, Empty, Icon, IconButton, Label, PanelHeader, SearchField, Waiting } from '../kit';
 import { SettledScrollView } from '../SettledScrollView';
 import { songTileColor } from '../SongTile';
 import { dim, radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from '../theme';
@@ -38,6 +38,7 @@ import { useTrackColor } from './trackColor';
 import type { Change } from '../../state/useSong';
 import Animated from 'react-native-reanimated';
 import { appear } from '../motion';
+import { useBusy } from '../useBusy';
 
 /**
  * Every recording made for the song, under the track it's on (src/core/takeGroups.ts) and newest first, each a block in
@@ -167,6 +168,7 @@ export function TakesPane({
     for (const d of expired) void storage.library.removeTrashed(song.id, d.take.file).catch(() => undefined);
   }, [storage, song, recording, change]);
 
+  const restoring = useBusy();
   async function putBack(d: DeletedTake) {
     if (storage) {
       try {
@@ -316,6 +318,7 @@ export function TakesPane({
           inspector={inspector}
           onToggle={() => setOpen(open === take.id ? null : take.id)}
           playing={playing}
+          starting={transport.startingTakeId === take.id}
           playhead={playing ? transport.takePosition : null}
           disabled={recording}
           onPlay={() => (playing ? void transport.stop() : void transport.playTake(take))}
@@ -431,12 +434,14 @@ export function TakesPane({
         ) : null}
         {takes.length === 0 && searching ? (
           <Body soft>{`No takes match "${query.trim()}".`}</Body>
+        ) : takes.length === 0 && transport.saving ? (
+          <Waiting text="Saving the recording" />
         ) : takes.length === 0 && !recording ? (
           <Empty icon="waveform" fallback="∿" title="No takes yet" body="Tap Record to record an idea. Every recording for this song is kept here." />
         ) : (
           groupItems
         )}
-        {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} onPutBack={(d) => void putBack(d)} /> : null}
+        {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} busy={restoring.busy} onPutBack={(d) => void restoring.run(d.id, () => putBack(d))} /> : null}
       </SettledScrollView>
       <AddedToTrack added={added} onShow={onShowClip} />
       {/* A roomy window has it over the status bar (Song.tsx). */}
@@ -500,11 +505,17 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         {pair.map((t) => {
           const on = playing?.id === t.id;
+          const starting = !on && transport.startingTakeId === t.id;
+          const name = (
+            <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+              {t.name}
+            </Text>
+          );
           return (
             <Pressable
               key={t.id}
               accessibilityRole="button"
-              accessibilityState={{ selected: on }}
+              accessibilityState={{ selected: on, busy: starting }}
               accessibilityLabel={playing && !on ? `Switch to ${t.name} from a few seconds back` : `Play ${t.name}`}
               disabled={recording || on}
               onPress={() => void transport.playTake(t, playing ? switchPosition(transport.takePosition, t) : 0)}
@@ -519,9 +530,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
                 opacity: pressed ? dim.pressed : 1,
               })}
             >
-              <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-                {t.name}
-              </Text>
+              {starting ? <BusyMark color={c.ink}>{name}</BusyMark> : name}
               {on ? <Text style={{ color: c.onAccent, fontSize: size.small, ...tabular }}>{formatTime(transport.takePosition)}</Text> : null}
             </Pressable>
           );
@@ -533,7 +542,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
 }
 
 /** Takes deleted in the last 30 days, folded away until opened, each with Put back. */
-function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTake[]; disabled: boolean; onPutBack: (d: DeletedTake) => void }) {
+function RecentlyDeleted({ deleted, disabled, busy, onPutBack }: { deleted: DeletedTake[]; disabled: boolean; /** The ids of those being put back. */ busy: ReadonlySet<string>; onPutBack: (d: DeletedTake) => void }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const now = new Date();
@@ -564,7 +573,7 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
                     </Text>
                     <Text style={{ color: c.inkFaint, fontSize: size.small }}>{left === 1 ? 'Deleted for good tomorrow' : `Deleted for good in ${left} days`}</Text>
                   </View>
-                  <Button title="Put back" icon="arrow.uturn.backward" disabled={disabled} onPress={() => onPutBack(d)} />
+                  <Button title="Put back" icon="arrow.uturn.backward" busy={busy.has(d.id)} disabled={disabled} onPress={() => onPutBack(d)} />
                 </View>
               </View>
             );

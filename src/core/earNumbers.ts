@@ -1,4 +1,4 @@
-import { askedSound, chordNumberLabel, keyName, parseChordNumber, semitonesOf, stepsOf, tonicMidi, USUAL_OUTSIDE, type EarMode, type Quality, type Scale, type Sound } from './ear';
+import { askedSound, chordNumberLabel, keyName, parseChordNumber, resolutionText, semitonesOf, stepsOf, tonicMidi, USUAL_OUTSIDE, type EarMode, type Quality, type Scale, type Sound } from './ear';
 import { bassOf, COLUMNS, isFlat, numberOf } from './earStairs';
 import { DEGREES } from './chords';
 import type { EarHintId, Hint, HintId } from './hints';
@@ -76,6 +76,36 @@ export function answerNote(scale: Scale, label: string): string | undefined {
   const note = numberNote('chords', scale, label);
   if (!note) return undefined;
   return note.startsWith('A half step') ? `Flat ${numberOf(label)}: a${note.slice(1)}.` : `${note}.`;
+}
+
+/** The lines beside Play or the answer, at the top of a question (`DrillHead`, src/ui/ear/parts.tsx). */
+export interface HeadWords {
+  over: string;
+  title: string;
+  under?: string;
+}
+
+interface InKey {
+  mode: EarMode;
+  tonic: number;
+  scale: Scale;
+}
+
+/** What's said once a question is answered: what `label` is in this key, how it went (`cheer`, or what was picked instead, `wrong`) and more about it. */
+export function answerWords({ mode, tonic, scale }: InKey, label: string, wrong: string | null, cheer: string): HeadWords {
+  return {
+    over: `In ${keyName(tonic, scale)}, ${label} is ${numberName(mode, label, tonic, scale)}`,
+    title: wrong === null ? cheer : `That was ${label}. You picked ${wrong}.`,
+    under: mode === 'notes' ? resolutionText(label, scale) : answerNote(scale, label),
+  };
+}
+
+const longest = (texts: readonly string[]) => texts.reduce((a, b) => (b.length > a.length ? b : a), '');
+
+/** The longest of each line over every answer in `choices`, never the one asked for: a head made to fit the answer would give it away. */
+export function headRoom(key: InKey, choices: readonly string[]): HeadWords {
+  const every = choices.map((label) => answerWords(key, label, longest(choices), ''));
+  return { over: longest(every.map((w) => w.over)), title: longest(every.map((w) => w.title)), under: longest(every.map((w) => w.under ?? '')) };
 }
 
 /** One number alone, as a question that asked it would play it. */

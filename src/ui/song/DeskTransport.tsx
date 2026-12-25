@@ -1,6 +1,6 @@
 import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { NoTextScale } from '../AppFont';
 import { deskShowsSongReadout } from '../../core/layout';
@@ -8,13 +8,14 @@ import { isCover } from '../../core/cover';
 import { NAME_THIS_SONG, needsName, UNTITLED } from '../../core/song';
 import { barBeat, formatTenths, tempoText } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
-import type { Section, Song } from '../../core/types';
+import type { Section, Song, SongSummary } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
 import { Icon, IconButton, Segmented, tap } from '../kit';
 import { ListeningMark } from './HeardClip';
 import { SongDetailsContext } from './SongDetails';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
+import { GhostText, Skeleton } from '../Skeleton';
 import { openSpotlight } from '../Spotlight';
 import { OpenSongTile } from '../SongTile';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
@@ -39,7 +40,7 @@ import { useMetronomeButton } from './useMetronomeButton';
  * `useWideScale()` where it's used, or the larger text fills boxes drawn for the smaller.
  */
 export const DESK_TOOLBAR_H = 52;
-/** The status bar's least height, which `DeskFrame` holds while the song loads: the playhead's steps set it, and they go while recording. */
+/** The status bar's least height, which `DeskFrame` holds: the playhead's steps set it, and they go while recording. */
 const DESK_STATUS_MIN_H = 36;
 const BUTTON = 32;
 /** The song's tile beside its name. */
@@ -69,17 +70,24 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
 }
 
 
-/** One cell of the readout: a value over what it is. */
-function Readout({ value, caption, wide, color, mark }: { value: string; caption: string; wide?: boolean; color?: string; /** Beside the caption, which stays where it is as this comes and goes. */ mark?: React.ReactNode }) {
+/** One cell of the readout: a value over what it is. Gray (`waiting`) while the song that says is read. */
+function Readout({ value, caption, wide, color, mark, waiting }: { value: string; caption: string; waiting?: boolean; wide?: boolean; color?: string; /** Beside the caption, which stays where it is as this comes and goes. */ mark?: React.ReactNode }) {
   const c = useColors();
   const scale = useWideScale();
+  const valueStyle = { fontSize: (wide ? size.lead : size.small) * scale, fontWeight: weight.semibold, ...tabular };
   // The toolbar's height follows the window and not the text size, so these do too: two larger lines were cut off in it.
   return (
     <View style={{ paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minWidth: wide ? Math.round(104 * scale) : undefined }}>
       <NoTextScale>
-        <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: (wide ? size.lead : size.small) * scale, fontWeight: weight.semibold, ...tabular }}>
-          {value}
-        </Text>
+        {waiting ? (
+          <Skeleton>
+            <GhostText style={valueStyle}>{value}</GhostText>
+          </Skeleton>
+        ) : (
+          <Text numberOfLines={1} style={[valueStyle, { color: color ?? c.ink }]}>
+            {value}
+          </Text>
+        )}
         <View>
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro * scale, ...tabular }}>
             {caption}
@@ -91,10 +99,7 @@ function Readout({ value, caption, wide, color, mark }: { value: string; caption
   );
 }
 
-/**
- * What a roomy window shows while the song is still loading, or isn't there: the toolbar's and status bar's
- * frame with only Back in it, so the real toolbar fills in without the panes moving. `children` is the body.
- */
+/** What a roomy window shows when the song isn't there: the toolbar's and status bar's frame with only Back in it. `children` is the body. */
 export function DeskFrame({ top, bottom, children }: { top: number; bottom: number; children?: React.ReactNode }) {
   const c = useColors();
   const router = useRouter();
@@ -114,8 +119,16 @@ export function DeskFrame({ top, bottom, children }: { top: number; bottom: numb
   );
 }
 
+/**
+ * The widths a toolbar was last drawn with (`toolbarW` and the rest in `DeskToolbar`). The next one starts from them, so the
+ * song's takes over from its skeleton's, and the next song's from this one's, with no frame of nothing between them.
+ */
+let lastDrawn = { toolbar: 0, center: 0, actions: 0, songReadout: 0, readoutShown: true };
+
 export function DeskToolbar({
   song,
+  known,
+  waiting,
   transport,
   view,
   onView,
@@ -140,6 +153,10 @@ export function DeskToolbar({
   timelineAtStart,
 }: {
   song: Song;
+  /** The song as the song list has it, for its tile until its own is ready. */
+  known?: SongSummary;
+  /** The song is still being read (src/ui/skeletons/SongPage.tsx), and `song` is only what's known of it: what plays, records or changes it can't be used yet. */
+  waiting?: boolean;
   transport: Transport;
   view: 'takes' | 'layers';
   onView: (v: 'takes' | 'layers') => void;
@@ -175,11 +192,11 @@ export function DeskToolbar({
   const wide = useWideScale();
   const click = useMetronomeButton(song, metronome, onMetronome);
   // Widths as drawn, for what the toolbar has room for (`deskShowsSongReadout`).
-  const [toolbarW, setToolbarW] = useState(0);
-  const [centerW, setCenterW] = useState(0);
-  const [actionsW, setActionsW] = useState(0);
-  const [songReadoutW, setSongReadoutW] = useState(0);
-  const [songReadout, setSongReadout] = useState(true);
+  const [toolbarW, setToolbarW] = useState(lastDrawn.toolbar);
+  const [centerW, setCenterW] = useState(lastDrawn.center);
+  const [actionsW, setActionsW] = useState(lastDrawn.actions);
+  const [songReadoutW, setSongReadoutW] = useState(lastDrawn.songReadout);
+  const [songReadout, setSongReadout] = useState(lastDrawn.readoutShown);
   // Back and the song's tile stay while the readout is whole; the name gives up its room first. Once the readout is
   // cut down, the tile goes too, which leaves room for the A/B button in the narrowest window.
   const songMin = Math.round(BUTTON * wide) + space.sm + Math.round(TILE * wide);
@@ -188,10 +205,14 @@ export function DeskToolbar({
   if (toolbarW > 0 && actionsW > 0 && centerW > 0 && fits !== songReadout) setSongReadout(fits);
   // The first frame is drawn before any of those widths are known, and lays the title and the right-hand buttons out
   // wrongly (the transport lands over Takes and Tracks) until they are. Everything but Back stays invisible until the
-  // widths are in and the readout has settled, once: a later resize adjusts in place.
+  // widths are in and the readout has settled, once: a later resize adjusts in place. The first toolbar since the app opened
+  // is the only one to wait for them (`lastDrawn`).
   const [ready, setReady] = useState(false);
   if (!ready && toolbarW > 0 && actionsW > 0 && centerW > 0 && fits === songReadout) setReady(true);
   const hold = ready ? null : ({ opacity: 0 } as const);
+  useEffect(() => {
+    if (ready) lastDrawn = { toolbar: toolbarW, center: centerW, actions: actionsW, songReadout: songReadoutW, readoutShown: songReadout };
+  }, [ready, toolbarW, centerW, actionsW, songReadoutW, songReadout]);
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
   const counting = transport.countingIn;
@@ -212,13 +233,19 @@ export function DeskToolbar({
         </View>
         {songReadout ? (
           <View style={hold}>
-            <OpenSongTile song={song} side={TILE} />
+            <OpenSongTile song={waiting ? null : song} known={known} side={TILE} />
           </View>
         ) : null}
         <View style={[{ flexShrink: 1, minWidth: 0 }, hold]}>
-          <Text accessibilityRole={naming ? 'button' : 'header'} onPress={naming ? () => openDetails?.('title') : undefined} numberOfLines={1} style={{ color: naming ? c.inkSoft : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-            {title}
-          </Text>
+          {waiting && !known ? (
+            <Skeleton>
+              <GhostText style={{ fontSize: size.body, fontWeight: weight.semibold }}>Song title</GhostText>
+            </Skeleton>
+          ) : (
+            <Text accessibilityRole={naming ? 'button' : 'header'} onPress={naming ? () => openDetails?.('title') : undefined} numberOfLines={1} style={{ color: naming ? c.inkSoft : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+              {title}
+            </Text>
+          )}
           {artist ? (
             <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny }}>
               {artist}
@@ -253,16 +280,19 @@ export function DeskToolbar({
           <PlayStopButton
             wide
             playing={(running && !recording) || transport.stream.playing}
+            starting={transport.starting === 'song'}
             diameter={BUTTON}
             label={(running && !recording) || transport.stream.playing ? 'Stop' : loop ? `Play ${loop.name} on a loop` : 'Play'}
-            disabled={recording}
+            disabled={waiting || recording}
             onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
           />
           <RecordButton
             recording={recording}
+            starting={transport.starting === 'recording'}
+            saving={transport.saving}
             diameter={BUTTON}
             label={recording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
-            disabled={!transport.available}
+            disabled={waiting || !transport.available}
             onPress={() => (recording ? void transport.stop() : onRecord())}
           />
           <ToolButton
@@ -270,6 +300,7 @@ export function DeskToolbar({
             fallback="♩"
             label={click.label}
             on={click.on}
+            disabled={waiting}
             onPress={click.onPress}
           />
         </View>
@@ -277,14 +308,14 @@ export function DeskToolbar({
           <Readout wide value={counting ? 'Count-in' : formatTenths(Math.max(0, position))} caption={counting ? ' ' : sub} color={recording ? c.record : undefined} mark={<ListeningMark transport={transport} scale={wide} />} />
           {songReadout ? (
             <View onLayout={(e) => setSongReadoutW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'stretch' }}>
-              {song.bpm ? (
+              {song.bpm || waiting ? (
                 <>
                   <View style={{ width: 1, backgroundColor: c.border }} />
-                  <Readout value={tempoText(song)} caption="BPM" />
-                  <Readout value={signatureLabel(song)} caption="Time" />
+                  <Readout value={waiting ? '120' : tempoText(song)} caption="BPM" waiting={waiting} />
+                  <Readout value={signatureLabel(song)} caption="Time" waiting={waiting} />
                 </>
               ) : null}
-              {song.key.trim() ? <Readout value={song.key.trim()} caption="Key" /> : null}
+              {song.key.trim() || waiting ? <Readout value={waiting ? 'G' : song.key.trim()} caption="Key" waiting={waiting} /> : null}
             </View>
           ) : null}
         </View>
@@ -313,7 +344,11 @@ export function DeskToolbar({
         <ToolButton icon="magnifyingglass" fallback="⌕" label="Search" disabled={lockBack} onPress={openSpotlight} />
         <ToolButton icon="arrow.uturn.backward" fallback="↶" label="Undo" disabled={!canUndo} onPress={onUndo} />
         <ToolButton icon="arrow.uturn.forward" fallback="↷" label="Redo" disabled={!canRedo} onPress={onRedo} />
-        <MoreMenu items={more} label="More" icon="ellipsis" fallback="⋯" diameter={BUTTON} color={c.inkSoft} />
+        {waiting ? (
+          <ToolButton icon="ellipsis" fallback="⋯" label="More" disabled onPress={() => undefined} />
+        ) : (
+          <MoreMenu items={more} label="More" icon="ellipsis" fallback="⋯" diameter={BUTTON} color={c.inkSoft} />
+        )}
       </View>
       </View>
     </View>

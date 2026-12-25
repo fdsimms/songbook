@@ -9,12 +9,12 @@ import { heardLevel, startLoudWatch } from '../core/levels';
 import { markUsed, newScrap, scrapColor, scrapTakeName, songFromScrap, type Scrap } from '../core/scraps';
 import { addTake } from '../core/song';
 import { randomSongName } from '../core/songNames';
-import { startGate } from '../core/starting';
 import { shouldMonitor } from '../core/timeline';
 import { boostable } from '../core/recordingInput';
 import type { Song, Take } from '../core/types';
 import { useApp } from './AppState';
 import { useFilePlayer } from './useFilePlayer';
+import { useStartGate } from './useStartGate';
 import { engineLoaded } from './engineLoad';
 import { onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { startingFresh } from './playback';
@@ -195,6 +195,8 @@ type Mode = 'stopped' | 'playing' | 'recording';
 
 /** The source key of a scrap played on its own (src/state/useFilePlayer.ts). */
 const scrapKey = (id: string) => `scrap:${id}`;
+/** The scrap a source key is, null for anything else. */
+const scrapIdOf = (key: string | null) => (key?.startsWith('scrap:') ? key.slice('scrap:'.length) : null);
 
 /**
  * Recording a scrap and playing one back, on the rummage bin's own screen. A recording is moved into
@@ -209,7 +211,13 @@ export function useScrapAudio(
 ): {
   available: boolean;
   mode: Mode;
+  /** Whether Record was tapped and the recording hasn't begun yet. */
+  starting: boolean;
+  /** Whether the recording that just stopped is still being saved. */
+  saving: boolean;
   playingId: string | null;
+  /** The scrap whose Play was tapped and isn't heard yet. */
+  startingId: string | null;
   /** Seconds into what is recording or playing. */
   position: number;
   level: number;
@@ -227,6 +235,7 @@ export function useScrapAudio(
   const { storage, settings } = useApp();
   const player = useFilePlayer(active, (key) => key.startsWith('scrap:'));
   const [recording, setRecording] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [position, setPosition] = useState(0);
   const [level, setLevel] = useState(0);
   const [loud, setLoudState] = useState(false);
@@ -245,7 +254,7 @@ export function useScrapAudio(
   /** This screen's recording, as src/state/engineOwner.ts knows it. */
   const owner = useRef({}).current;
   /** One Record starting at a time, which Stop and leaving the screen call off (src/core/starting.ts). */
-  const gate = useRef(startGate()).current;
+  const { gate, begin, starting } = useStartGate<'recording'>();
 
   /** Stops and saves the recording going on. */
   const stopRecording = useCallback(async () => {
@@ -256,6 +265,7 @@ export function useScrapAudio(
       const asked = details.current;
       details.current = null;
       setRecording(false);
+      setSaving(true);
       setLevel(0);
       setPosition(0);
       deactivateKeepAwake('scrap');
@@ -276,6 +286,7 @@ export function useScrapAudio(
       setMessage(failureText("Couldn't save the recording.", e));
     } finally {
       stopping.current = false;
+      setSaving(false);
     }
   }, [engine]);
 
@@ -288,7 +299,7 @@ export function useScrapAudio(
 
   const record = useCallback(
     (ask: () => { text: string; tags: string[] }) =>
-      gate.begin(async (gone) => {
+      begin('recording', async (gone) => {
         if (!engine) return setMessage(NO_ENGINE);
         try {
           await player.stop();
@@ -333,7 +344,7 @@ export function useScrapAudio(
           setMessage(failureText("Couldn't start recording.", e));
         }
       }),
-    [engine, gate, owner, player.stop, stopRecording],
+    [begin, engine, owner, player.stop, stopRecording],
   );
 
   const play = useCallback(
@@ -406,7 +417,10 @@ export function useScrapAudio(
   return {
     available: !!engine,
     mode,
-    playingId: player.playingKey?.startsWith('scrap:') ? player.playingKey.slice('scrap:'.length) : null,
+    starting: starting !== null,
+    saving,
+    playingId: scrapIdOf(player.playingKey),
+    startingId: scrapIdOf(player.startingKey),
     position: recording ? position : player.position,
     level,
     tooLoud: loud,

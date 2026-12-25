@@ -11,6 +11,7 @@ import type { Change } from '../../state/useSong';
 import { Button, Chips, Field, Label } from '../kit';
 import { NameField } from '../NameField';
 import { space, useColors } from '../theme';
+import { useBusy } from '../useBusy';
 import { HelpLabel } from './EffectParts';
 import { TakeMarks } from './TakeMarks';
 import { TakeVersions } from './TakeVersions';
@@ -50,6 +51,7 @@ export function TakeDetails({
   onDelete: () => void;
 }) {
   const c = useColors();
+  const { busy, run } = useBusy();
   const peaks = usePeaks(storage ? storage.library.path(song.id, take.file) : null, storage?.ensureDownloaded ?? noDownload);
   const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
   const others = compareChoices(song.takes, take);
@@ -85,9 +87,10 @@ export function TakeDetails({
               title="Share"
               icon="square.and.arrow.up"
               disabled={!storage}
+              busy={busy.has('share')}
               onPress={() =>
                 storage &&
-                void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, errorDetail(e)))
+                void run('share', () => shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, errorDetail(e))))
               }
             />
           )}

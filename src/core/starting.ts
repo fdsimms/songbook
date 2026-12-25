@@ -10,7 +10,7 @@
  *   it off, or one that's gone.
  *
  * Every hook that starts the engine goes through one of these (`useTransport`, `useScrapAudio`,
- * `useFilePlayer`). A start checks `gone()` after each wait: before the engine runs it just returns,
+ * `useFilePlayer`, each with src/state/useStartGate.ts, which says what's starting). A start checks `gone()` after each wait: before the engine runs it just returns,
  * and once the engine runs it stops it again the way its own stop would.
  */
 export interface StartGate {

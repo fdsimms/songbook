@@ -5,6 +5,7 @@ import { EQ_MOST_BANDS, bandName, pitchLabel, withBandAdded, withBandChanged, wi
 import { CUT_DEEPEST, cutFallsShort, cutFor, cutOffered } from '../../core/spectrum';
 import type { Eq } from '../../core/types';
 import { useSpectrum, type SpectrumSource } from '../../state/spectrum';
+import { Waiting } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 import { radius, size, space, weight } from '../theme';
 import { CardChoiceRow, CardFrame, CardPill, Dials, DIAL, useCardControls, useCardInk, type CardPlace } from './EffectCardParts';
@@ -82,7 +83,7 @@ export function EqCard({ eq, onChange, spectrum, place }: { eq: Eq; onChange: (e
                 onDragEnd: card.release,
               }}
             />
-            {strip && !view.failed ? null : <CardNote text={view.note} />}
+            {strip && !view.failed ? null : <CardNote text={view.note} waiting={view.reading} />}
           </View>
           {strip ? null : (
             <>
@@ -113,9 +114,10 @@ export function EqCard({ eq, onChange, spectrum, place }: { eq: Eq; onChange: (e
   );
 }
 
-/** A line under something on a card. */
-export function CardNote({ text }: { text: string }) {
+/** A line under something on a card. `waiting`: it says what's still going on, so a spinner goes before it. */
+export function CardNote({ text, waiting }: { text: string; waiting?: boolean }) {
   const card = useCardInk();
+  if (waiting) return <Waiting small text={text} color={card.ink} />;
   return <Text style={{ color: card.ink, fontSize: size.small }}>{text}</Text>;
 }
 

@@ -90,6 +90,7 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
               { value: 'reference', label: 'Reference' },
             ]}
             value={stream.playing ? 'reference' : 'mix'}
+            busy={stream.switching}
             onChange={(h) => {
               if ((h === 'reference') !== stream.playing) void stream.flip();
             }}

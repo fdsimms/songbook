@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React from 'react';
 import { View } from 'react-native';
 import { failureText } from '../core/failure';
 import { markUsed, type Scrap } from '../core/scraps';
@@ -8,6 +8,7 @@ import { scrapToNewSong } from '../state/useScraps';
 import { Button, Icon, IconButton } from './kit';
 import type { ScrapLook } from './ScrapFace';
 import { space } from './theme';
+import { useBusy } from './useBusy';
 
 /**
  * Start a song, on a scrap in the rummage bin: a new song with the scrap's words as its lyrics, or
@@ -19,12 +20,12 @@ import { space } from './theme';
 export function StartSongFromScrap({ latest, onSave, disabled, look, onError }: { latest: () => Scrap; onSave: (scrap: Scrap, base: Scrap) => void; disabled?: boolean; look?: ScrapLook; /** Given why it couldn't, for the scrap to show. */ onError: (message: string | null) => void }) {
   const router = useRouter();
   const { storage, refresh } = useApp();
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useBusy();
+  const starting = busy.has('song');
 
   async function start() {
     if (!storage) return;
     const scrap = latest();
-    setBusy(true);
     onError(null);
     try {
       const now = new Date();
@@ -38,15 +39,13 @@ export function StartSongFromScrap({ latest, onSave, disabled, look, onError }: 
       router.push({ pathname: '/song/[id]', params: scrap.audio ? { id: song.id, tab: 'takes' } : { id: song.id } });
     } catch (e) {
       onError(failureText("Couldn't start a song from this scrap.", e));
-    } finally {
-      setBusy(false);
     }
   }
 
   const off = disabled || !storage;
-  if (!look) return <Button title="Start a song" icon="plus" kind="primary" busy={busy} disabled={off} onPress={() => void start()} />;
+  if (!look) return <Button title="Start a song" icon="plus" kind="primary" busy={starting} disabled={off} onPress={() => void run('song', start)} />;
   return (
-    <IconButton label="Start a song from this scrap" background={look.wash} disabled={off || busy} onPress={() => void start()}>
+    <IconButton label="Start a song from this scrap" color={look.ink} background={look.wash} disabled={off} busy={starting} onPress={() => void run('song', start)}>
       {/* A note with a plus at its corner, which no symbol has. */}
       <View style={{ flexDirection: 'row' }}>
         <Icon name="music.note" color={look.ink} size={20} fallback="♪" />

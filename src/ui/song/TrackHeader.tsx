@@ -25,20 +25,23 @@ import { TrackTile } from './TrackTile';
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 /** Dragged narrower (ColumnDrag.tsx) it's a small tile, a short name, mute, solo and record, which fit on a track in a group too, and on a phone held upright narrower still, only a tile (`trackColumns`, src/core/layout.ts). */
-export const HEADER_W: Record<TrackColumn, number> = { wide: 190, narrow: 104, tiles: 76 };
+const HEADER_W: Record<TrackColumn, number> = { wide: 190, narrow: 104, tiles: 76 };
+/** The column's widths at a text size. The column of tiles stays as wide at any. */
+export const headerWidths = (textScale: number): Record<TrackColumn, number> => ({ tiles: HEADER_W.tiles, narrow: Math.round(HEADER_W.narrow * textScale), wide: Math.round(HEADER_W.wide * textScale) });
 /** Mute, solo and record: the full header's, and narrow mode's, a little closer. */
-const TOGGLE = { width: 28, height: 26 };
-const NARROW_TOGGLE = { width: 26, height: 24 };
+export const TOGGLE = { width: 28, height: 26 };
+export const NARROW_TOGGLE = { width: 26, height: 24 };
 /** The New track row, shorter than a track's: it holds only a name and the record button. */
 export const NEW_ROW_H = 48;
 /** The tile's side: a track's, one's in a group (set in, so it has less room), and narrow mode's. */
-const TILE = 40;
+export const TILE = 40;
 const MEMBER_TILE = 32;
-const NARROW_TILE = 20;
+export const NARROW_TILE = 20;
 /** Where the tile is all there is, and in rows too short for that one. */
 const TILE_ONLY = 44;
 const SMALL_TILE = 34;
 const TILE_ROW = 70;
+export const tileOnlySide = (rowH: number) => (rowH < TILE_ROW ? SMALL_TILE : TILE_ONLY);
 
 export function TrackHeader({
   track,
@@ -103,7 +106,7 @@ export function TrackHeader({
   );
   const label = `${track.name}${track.reference ? ', reference' : ''}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`;
   if (column === 'tiles') {
-    const side = rowH < TILE_ROW ? SMALL_TILE : TILE_ONLY;
+    const side = tileOnlySide(rowH);
     const on = [track.muted ? 'muted' : null, track.solo ? 'playing alone' : null, armed ? 'recording goes on it' : null].filter((t) => t !== null);
     return (
       <Pressable accessible={false} onPress={onSelect} style={{ height: rowH, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingLeft: member ? space.md : space.sm, backgroundColor: selected ? c.fill : undefined }}>

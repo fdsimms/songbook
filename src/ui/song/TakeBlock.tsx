@@ -41,6 +41,7 @@ export function TakeBlock({
   inspector,
   onToggle,
   playing,
+  starting,
   playhead,
   disabled,
   onPlay,
@@ -71,6 +72,8 @@ export function TakeBlock({
   inspector: boolean;
   onToggle: () => void;
   playing: boolean;
+  /** Play was tapped and it isn't heard yet: its file may be coming from iCloud. */
+  starting: boolean;
   playhead: number | null;
   disabled: boolean;
   onPlay: () => void;
@@ -114,7 +117,7 @@ export function TakeBlock({
       <View style={{ paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.sm, backgroundColor: bright ? color : paleBlock(color, c, dark) }}>
         {/* The star's button reaches into the block's edge, so the star lines up with the waveform under it and the name gets the room. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginRight: -space.sm }}>
-          <IconButton icon={playing ? 'stop.fill' : 'play.fill'} label={playing ? `Stop ${take.name}` : `Play ${take.name}`} onPress={onPlay} disabled={disabled} color={solid.ink} background={solid.back} fallback={playing ? '■' : '▶'} />
+          <IconButton icon={playing ? 'stop.fill' : 'play.fill'} label={playing ? `Stop ${take.name}` : `Play ${take.name}`} onPress={onPlay} disabled={disabled} busy={starting && !playing} color={solid.ink} background={solid.back} fallback={playing ? '■' : '▶'} />
           <Pressable
             onPress={selecting ? onPick : onToggle}
             onPressIn={() => setPressing(true)}

@@ -8,6 +8,7 @@ import { formatTime } from '../core/timeline';
 import { useInbox } from '../state/useInbox';
 import { Body, Button, Card, Divider, Label, Notice } from './kit';
 import { size, space, tabular, useColors, weight } from './theme';
+import { useBusy } from './useBusy';
 
 /**
  * Recordings shared from Voice Memos or Files, on the song list until each is put in a song or
@@ -17,7 +18,8 @@ export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list ha
   const c = useColors();
   const router = useRouter();
   const { items, toNewSong, toSong, discard, reload } = useInbox();
-  const [busy, setBusy] = useState<string | null>(null);
+  // What's being done with each recording, `<its id>:<what>`, for the button that does it.
+  const { busy, run: during } = useBusy();
   const [error, setError] = useState<string | null>(null);
   // Read again on coming back to the list: a recording added to a song from the picker is gone by then.
   const focused = useIsFocused();
@@ -38,7 +40,7 @@ export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list ha
     tried.current.add(next.id);
     carrying.current = true;
     setError(null);
-    void (async () => {
+    void during(`${next.id}:${plan.kind === 'new' ? 'start' : 'add'}`, async () => {
       try {
         if (plan.kind === 'new') await toNewSong(next);
         else await toSong(next, plan.songId);
@@ -48,21 +50,23 @@ export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list ha
         carrying.current = false;
         setAgain((n) => n + 1); // The next one, if several were shared.
       }
-    })();
-  }, [items, again, toNewSong, toSong]);
+    });
+  }, [items, again, toNewSong, toSong, during]);
   if (items.length === 0) return null;
 
-  async function run(item: InboxItem, failed: string, what: () => Promise<void>) {
-    setBusy(item.id);
-    setError(null);
-    try {
-      await what();
-    } catch (e) {
-      setError(failureText(failed, e));
-    } finally {
-      setBusy(null);
-    }
+  async function run(item: InboxItem, what: 'start' | 'delete', failed: string, work: () => Promise<void>) {
+    await during(`${item.id}:${what}`, async () => {
+      setError(null);
+      try {
+        await work();
+      } catch (e) {
+        setError(failureText(failed, e));
+      }
+    });
   }
+  const doing = (item: InboxItem, what: 'start' | 'add' | 'delete') => busy.has(`${item.id}:${what}`);
+  /** Whether something else is being done with it, so this can't be too. */
+  const taken = (item: InboxItem, what: 'start' | 'add' | 'delete') => (['start', 'add', 'delete'] as const).some((w) => w !== what && doing(item, w));
 
   return (
     <View style={{ gap: space.sm }}>
@@ -83,16 +87,17 @@ export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list ha
                   title="Start a song"
                   icon="plus"
                   kind="primary"
-                  busy={busy === item.id}
+                  busy={doing(item, 'start')}
+                  disabled={taken(item, 'start')}
                   onPress={() =>
-                    void run(item, `Couldn't start a song from ${item.name}.`, async () => {
+                    void run(item, 'start', `Couldn't start a song from ${item.name}.`, async () => {
                       const id = await toNewSong(item);
                       router.push({ pathname: '/song/[id]', params: { id, tab: 'takes' } });
                     })
                   }
                 />
-                <Button title="Add to a song" disabled={busy === item.id} onPress={() => router.push({ pathname: '/import', params: { id: item.id } })} />
-                <Button title="Delete" kind="danger" disabled={busy === item.id} onPress={() => void run(item, `Couldn't delete ${item.name}.`, () => discard(item))} />
+                <Button title="Add to a song" busy={doing(item, 'add')} disabled={taken(item, 'add')} onPress={() => router.push({ pathname: '/import', params: { id: item.id } })} />
+                <Button title="Delete" kind="danger" busy={doing(item, 'delete')} disabled={taken(item, 'delete')} onPress={() => void run(item, 'delete', `Couldn't delete ${item.name}.`, () => discard(item))} />
               </View>
             </View>
           </View>

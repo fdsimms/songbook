@@ -170,7 +170,7 @@ export function NonstopPage({ onClose }: { onClose: (kept: number) => void }) {
           <View style={[column, { gap: space.sm, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.md + insets.bottom }]}>
             {error ? <Notice text={error} /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-              {lines.length > 0 ? <Button title={count > 0 ? `Put ${count} in Scraps` : 'Put in Scraps'} kind="primary" disabled={count === 0 || saving} onPress={() => void put()} /> : null}
+              {lines.length > 0 ? <Button title={count > 0 ? `Put ${count} in Scraps` : 'Put in Scraps'} kind="primary" busy={saving} disabled={count === 0} onPress={() => void put()} /> : null}
               {/* Its own button, not what the other one says with none picked, so neither changes what it does under a finger. */}
               <Button title={lines.length === 0 ? 'Close' : kept.current > 0 ? 'Leave the rest' : 'Keep none'} disabled={saving} onPress={close} />
             </View>

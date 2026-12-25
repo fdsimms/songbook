@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEGREES, keyTonic } from '../../src/core/chords';
 import { CHORD_STEPS, NOTE_STEPS, stepsOf, type EarMode, type Scale } from '../../src/core/ear';
-import { answerNote, answersReached, earHint, numberName, numberNote, numbersHelp, numberSound, spokenName } from '../../src/core/earNumbers';
+import { answerNote, answersReached, answerWords, earHint, headRoom, numberName, numberNote, numbersHelp, numberSound, spokenName } from '../../src/core/earNumbers';
 import { parseHintsSeen, type HintId } from '../../src/core/hints';
 
 const A = 9;
@@ -202,4 +202,31 @@ it('follows the copy rules', () => {
   }
   expect(said.length).toBeGreaterThan(20);
   for (const s of said) expect(s).not.toMatch(/—|–| · /);
+});
+
+describe('answerWords', () => {
+  const inA = { mode: 'notes', tonic: A, scale: 'major' } as const;
+
+  it('says what the answer is in the key, and how it went', () => {
+    expect(answerWords(inA, '3', null, 'Nice!')).toMatchObject({ over: 'In A, 3 is C#', title: 'Nice!' });
+    expect(answerWords(inA, '3', '5', 'Nice!').title).toBe('That was 3. You picked 5.');
+  });
+});
+
+describe('headRoom', () => {
+  it('is as long as every answer the step has, so the head is the same height whichever was asked', () => {
+    for (const mode of MODES)
+      for (const scale of SCALES)
+        for (const { choices } of stepsOf(mode)) {
+          const key = { mode, tonic: 8, scale };
+          const room = headRoom(key, choices);
+          for (const asked of choices)
+            for (const wrong of choices) {
+              const words = answerWords(key, asked, wrong, '');
+              expect(room.over.length).toBeGreaterThanOrEqual(words.over.length);
+              expect(room.title.length).toBeGreaterThanOrEqual(words.title.length);
+              expect((room.under ?? '').length).toBeGreaterThanOrEqual((words.under ?? '').length);
+            }
+        }
+  });
 });

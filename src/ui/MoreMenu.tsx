@@ -14,7 +14,7 @@ const WIDTH = 240;
  * (MoreMenu.ios.tsx); this is the web preview's: a list under the button (over one in the lower half of the window), with the same symbols, checks and
  * lines between groups.
  */
-export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = '⋯', color, background, diameter, title, message, trigger }: MoreMenuProps) {
+export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = '⋯', color, background, diameter, busy, title, message, trigger }: MoreMenuProps) {
   const c = useColors();
   const window = useWindowDimensions();
   const anchor = useRef<HostInstance>(null);
@@ -36,7 +36,7 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = '�
 
   return (
     <View ref={anchor} collapsable={false}>
-      {trigger ? trigger(show) : <IconButton icon={icon} label={label} color={color ?? c.accent} background={background} diameter={diameter} onPress={show} fallback={fallback} />}
+      {trigger ? trigger(show) : <IconButton icon={icon} label={label} color={color ?? c.accent} background={background} diameter={diameter} busy={busy} onPress={show} fallback={fallback} />}
       <Modal visible={at !== null} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close the menu">
           <View

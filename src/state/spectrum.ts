@@ -38,6 +38,8 @@ export interface SpectrumView {
   note: string;
   /** Set when the recordings couldn't be read: the note says why, and is shown even where there's little room. */
   failed?: boolean;
+  /** Set while the recordings are being read, which the note says. */
+  reading?: boolean;
   /** A pitch that rings out in the recordings (only while stopped). */
   ringing: Ringing | null;
 }
@@ -157,7 +159,7 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
   if (!hasClips) return { spectrum: null, ringing: null, note: group ? 'Put a track with recordings in this group to see how loud each pitch is in it.' : 'Record onto this track to see how loud each pitch is in it.' };
   const where = group ? 'in this group' : 'on this track';
   const now = recordings?.key === key ? recordings : null;
-  if (!now) return { spectrum: null, ringing: null, note: `Reading the recordings ${where}…` };
+  if (!now) return { spectrum: null, ringing: null, note: `Reading the recordings ${where}…`, reading: true };
   if (now.error) return { spectrum: null, ringing: null, note: now.error, failed: true };
   if (!now.spectrum) return { spectrum: null, ringing: null, note: `The recordings ${where} are too quiet to show.` };
   return { spectrum: now.spectrum, ringing: now.ringing, note: `The recordings ${where}, over the whole song.` };

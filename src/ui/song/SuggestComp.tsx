@@ -67,7 +67,7 @@ export function SuggestComp({ song, track, change, disabled, storage }: { song: 
   if (running) {
     return (
       <View style={{ gap: space.sm }}>
-        <Button title={jobTitle(running)} busy disabled onPress={() => undefined} />
+        <Button title={jobTitle(running)} icon="wand.and.stars" busy disabled onPress={() => undefined} />
         {running.done !== null ? <Body soft>{Math.round(running.done * 100)}% done</Body> : null}
         <Button title="Stop" kind="ghost" onPress={() => stopJob(running.id)} />
       </View>

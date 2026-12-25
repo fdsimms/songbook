@@ -7,7 +7,7 @@ import { scrapColor, type Scrap } from '../core/scraps';
 import { clipGain, formatTime } from '../core/timeline';
 import { useApp } from '../state/AppState';
 import { PEAK_BUCKET, usePeaks } from '../state/peaks';
-import { Icon, IconButton } from './kit';
+import { BusyMark, Icon, IconButton } from './kit';
 import { SongWaveTile, songTileColor } from './SongTile';
 import { dim, paleBlock, paleWash, radius, size, space, tabular, useColors, useIsDark, useWideScale, weight } from './theme';
 import { PlayedWaveform } from './Waveform';
@@ -16,7 +16,7 @@ import { PlayedWaveform } from './Waveform';
 export const SCRAP_CORNER = radius.lg;
 /** How many songs a scrap lists as used in before the rest are counted. */
 const USES_SHOWN = 2;
-const WAVE_H = 36;
+export const WAVE_H = 36;
 /** The used song's tile beside its name. */
 const USED_TILE = 20;
 
@@ -43,6 +43,7 @@ export function useScrapLook(scrap: Scrap): ScrapLook {
  * recording is bright, with Play and its waveform; words are pale and set larger. Under them how it's played, a fact a
  * pill, then its tags and the songs it went into. `right` is what the list puts at the end of the first row, and
  * `children` what goes under it all, still on the color. The words are a button when `onPress` is given.
+ * `ScrapsSkeleton` (src/ui/skeletons/Scraps.tsx) is laid out as this is.
  */
 export function ScrapFace({
   scrap,
@@ -51,6 +52,7 @@ export function ScrapFace({
   lines,
   playing,
   playhead,
+  starting,
   canPlay,
   onPlay,
   playLabel,
@@ -69,6 +71,8 @@ export function ScrapFace({
   playing: boolean;
   /** Seconds into the recording while it plays, null otherwise. */
   playhead: number | null;
+  /** Play was tapped and nothing is heard yet: its file may be coming from iCloud. */
+  starting: boolean;
   canPlay: boolean;
   onPlay: () => void;
   playLabel: { play: string; playing: string; icon: SFSymbol; fallback: string };
@@ -113,7 +117,7 @@ export function ScrapFace({
     <View style={{ backgroundColor: look.back, paddingVertical: space.md, paddingHorizontal: space.md, gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
         {scrap.audio ? (
-          <IconButton icon={playing ? playLabel.icon : 'play.fill'} label={playing ? playLabel.playing : playLabel.play} onPress={onPlay} disabled={!canPlay} color={look.back} background={ink} fallback={playing ? playLabel.fallback : '▶'} />
+          <IconButton icon={playing ? playLabel.icon : 'play.fill'} label={playing ? playLabel.playing : playLabel.play} onPress={onPlay} disabled={!canPlay} busy={starting} color={look.back} background={ink} fallback={playing ? playLabel.fallback : '▶'} />
         ) : null}
         {onPress ? (
           <Pressable onPress={onPress} onPressIn={() => onPressing?.(true)} onPressOut={() => onPressing?.(false)} accessibilityRole="button" {...accessibility} style={{ ...row, cursor: 'pointer' }}>
@@ -184,16 +188,17 @@ function Pill({ text, look, bold }: { text: string; look: ScrapLook; bold?: bool
 }
 
 /** A button on a scrap's block, in its colors, where the app's own gray or accent wouldn't show. */
-export function FaceButton({ title, icon, look, onPress, disabled }: { title: string; icon: SFSymbol; look: ScrapLook; onPress: () => void; disabled?: boolean }) {
+export function FaceButton({ title, icon, look, onPress, disabled, busy }: { title: string; icon: SFSymbol; look: ScrapLook; onPress: () => void; disabled?: boolean; /** What it started is still going on: a spinner in its icon's place. */ busy?: boolean }) {
+  const mark = <Icon name={icon} color={look.ink} size={14} />;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: !!(disabled || busy), busy }}
+      disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => ({ minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.xsm, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: look.wash, cursor: 'pointer', opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
     >
-      <Icon name={icon} color={look.ink} size={14} />
+      {busy ? <BusyMark color={look.ink}>{mark}</BusyMark> : mark}
       <Text style={{ color: look.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );

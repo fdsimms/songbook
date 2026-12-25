@@ -49,7 +49,7 @@ export function ReverseClip({ song, clip, take, storage, change, disabled }: { s
   if (running) {
     return (
       <View style={{ gap: space.sm }}>
-        <Button title={jobTitle(running)} busy disabled onPress={() => undefined} />
+        <Button title={jobTitle(running)} icon="backward.fill" busy disabled onPress={() => undefined} />
         <Button title="Stop" kind="ghost" onPress={() => stopJob(running.id)} />
       </View>
     );

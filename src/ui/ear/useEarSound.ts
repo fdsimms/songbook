@@ -12,10 +12,13 @@ export function useEarSound<Name extends string>(): {
   play: (name: Name, s: Sound) => void;
   /** What's sounding; `n` is different each time, for something that starts over when the same sound is played again. */
   sounding: { name: Name; n: number } | null;
+  /** What was asked for and can't be heard yet: a sound is made the first time it's played. */
+  making: Name | null;
   lit: Part | null;
   error: string | null;
 } {
   const [sounding, setSounding] = useState<{ name: Name; n: number } | null>(null);
+  const [making, setMaking] = useState<Name | null>(null);
   const [lit, setLit] = useState<Part | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
@@ -36,12 +39,14 @@ export function useEarSound<Name extends string>(): {
     const n = ++latest.current;
     clearTimers();
     setSounding(null);
+    setMaking(() => name);
     setLit(null);
     setError(null);
     playSound(s).then(
       () => {
         // Another sound has taken its place, or the screen has gone.
         if (latest.current !== n) return;
+        setMaking(null);
         setSounding({ name, n });
         const later = (seconds: number, change: () => void) => void timers.current.push(setTimeout(change, seconds * 1000));
         for (const part of s.parts ?? []) {
@@ -52,10 +57,12 @@ export function useEarSound<Name extends string>(): {
         later(s.duration, () => setSounding(null));
       },
       (e: unknown) => {
-        if (latest.current === n) setError(failureText("Couldn't play the sound.", e));
+        if (latest.current !== n) return;
+        setMaking(null);
+        setError(failureText("Couldn't play the sound.", e));
       },
     );
   }
 
-  return { play, sounding, lit, error };
+  return { play, sounding, lit, making, error };
 }

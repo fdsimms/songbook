@@ -177,7 +177,8 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           <Row title="Keep songs in iCloud Drive">
             <Switch
               value={storage?.location === 'icloud'}
-              disabled={moving || !storage?.iCloudAvailable}
+              busy={moving}
+              disabled={!storage?.iCloudAvailable}
               onValueChange={(on) => {
                 if (on || Platform.OS === 'web') return void toggleICloud(on);
                 // Taking songs out of iCloud Drive takes them off every other device too: say so first.

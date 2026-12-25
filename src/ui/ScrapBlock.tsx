@@ -23,6 +23,7 @@ export function ScrapBlock({
   open,
   onToggle,
   playing,
+  starting,
   playhead,
   onPlay,
   canPlay,
@@ -39,6 +40,8 @@ export function ScrapBlock({
   open: boolean;
   onToggle: () => void;
   playing: boolean;
+  /** Play was tapped and it isn't heard yet: its file may be coming from iCloud. */
+  starting: boolean;
   /** Seconds into the recording while it plays, null otherwise. */
   playhead: number | null;
   onPlay: () => void;
@@ -123,6 +126,7 @@ export function ScrapBlock({
         now={now}
         lines={open ? undefined : 3}
         playing={playing}
+        starting={starting && !playing}
         playhead={playhead}
         canPlay={canPlay}
         onPlay={onPlay}

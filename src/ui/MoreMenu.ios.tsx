@@ -13,9 +13,9 @@ export type { MenuItem } from './menu';
  * button on the iPhone and the Mac. Each item can carry a symbol, a check (`checked`) and a line above it
  * (`group`) or a heading. MoreMenu.tsx is the same for the web preview.
  */
-export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = '⋯', color, background, diameter, title, message, trigger, onPress, disabled: off, stretch }: MoreMenuProps) {
+export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = '⋯', color, background, diameter, busy, title, message, trigger, onPress, disabled: off, stretch }: MoreMenuProps) {
   const c = useColors();
-  const face = trigger ? trigger(() => {}) : <IconButton icon={icon} label={label} color={color ?? c.accent} background={background} diameter={diameter} onPress={() => {}} fallback={fallback} />;
+  const face = trigger ? trigger(() => {}) : <IconButton icon={icon} label={label} color={color ?? c.accent} background={background} diameter={diameter} busy={busy} onPress={() => {}} fallback={fallback} />;
   const rows = menuRows(items);
   const heading = title ?? message;
   return (

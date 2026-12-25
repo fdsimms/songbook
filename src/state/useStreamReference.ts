@@ -13,6 +13,8 @@ export interface StreamTransport {
   available: boolean;
   /** Whether the reference is what's playing, or starting to. */
   playing: boolean;
+  /** Which of the two was switched to and isn't heard yet, null when neither is waiting. */
+  switching: 'mix' | 'reference' | null;
   /** Seconds into the reference, and its length (0 until it has been loaded). */
   position: number;
   duration: number;
@@ -42,6 +44,7 @@ export function useStreamReference(
   },
 ): StreamTransport {
   const [playing, setPlaying] = useState(false);
+  const [switching, setSwitching] = useState<StreamTransport['switching']>(null);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const ref = useRef(reference);
@@ -80,6 +83,7 @@ export function useStreamReference(
     const r = ref.current;
     if (!r || busy.current || m.current.recording) return;
     busy.current = true;
+    setSwitching(on.current ? 'mix' : 'reference');
     try {
       if (on.current) {
         const theirs = AppleMusic?.playerState().position ?? 0;
@@ -102,6 +106,7 @@ export function useStreamReference(
       m.current.fail(failureText("Couldn't play the reference.", e));
     } finally {
       busy.current = false;
+      setSwitching(null);
     }
   }, [load, pause]);
 
@@ -159,5 +164,5 @@ export function useStreamReference(
     };
   }, [id]);
 
-  return { available: canPlayOriginal, playing, position, duration, flip, seek, pause };
+  return { available: canPlayOriginal, playing, switching, position, duration, flip, seek, pause };
 }

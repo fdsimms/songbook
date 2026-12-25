@@ -258,7 +258,7 @@ function CompareLyrics({
             {diff.length === 0 ? <Body soft style={{ paddingHorizontal: space.md }}>Both are blank.</Body> : null}
           </View>
         </LyricsFont>
-        {act ? <Button title={act.title} kind="primary" disabled={busy} onPress={act.onPress} /> : null}
+        {act ? <Button title={act.title} kind="primary" busy={busy} onPress={act.onPress} /> : null}
       </ScrollView>
     </SheetModal>
   );

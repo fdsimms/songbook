@@ -5,13 +5,14 @@ import { albumSongs } from '../../core/album';
 import { fileUrlOf } from '../../core/library';
 import type { Album } from '../../core/types';
 import { Icon } from '../kit';
+import { GhostBlock, Skeleton } from '../Skeleton';
 import { songTileColor } from '../SongTile';
 import { useColors } from '../theme';
 
 /**
  * An album's cover art as a square. With none, or one that can't be read, its first songs' colors in a grid, the
  * way a playlist with no picture is drawn, or a stack icon on a plain square while it has no songs. A cover iCloud
- * hasn't downloaded to this device yet is fetched first.
+ * hasn't downloaded to this device yet is fetched first, gray until it's here.
  */
 export function CoverArt({ album, side }: { album: Album; side: number }) {
   const c = useColors();
@@ -43,6 +44,14 @@ export function CoverArt({ album, side }: { album: Album; side: number }) {
   const box = { width: side, height: side, borderRadius: Math.round(side * 0.16), backgroundColor: c.fill };
   if (uri && !broken) {
     return <Image source={{ uri }} onError={() => setBroken(true)} accessibilityLabel="Cover art" accessibilityIgnoresInvertColors style={box} />;
+  }
+  // A cover still coming from iCloud is gray, not the colors of an album with none.
+  if (file && !broken) {
+    return (
+      <Skeleton>
+        <GhostBlock style={box} />
+      </Skeleton>
+    );
   }
   const colors = albumSongs(album, songs)
     .slice(0, 4)

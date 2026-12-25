@@ -48,7 +48,7 @@ import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback, KeysRecorder } from '../../state/useRecordKeys';
-import { EmptyInspector, PanelDock } from './PanelDock';
+import { EmptyInspector, INSPECTOR_SAYS, PanelDock } from './PanelDock';
 import { useReportInspectorShown } from './DeskReports';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { linesMenuItem, snapMenuItems, SnapButton, snapValueOf } from './SnapButton';
@@ -84,7 +84,7 @@ import { useTrackColor } from './trackColor';
 import { TrackAccent } from './TrackAccent';
 import { TrackDock } from './TrackDock';
 import { NewTrackSlot } from './NewTrackSlot';
-import { HEADER_W, NEW_ROW_H, NewTrackHeader, TrackHeader } from './TrackHeader';
+import { headerWidths, NEW_ROW_H, NewTrackHeader, TrackHeader } from './TrackHeader';
 import { HeardButtons, HeardClip, heardShown, offerShown } from './HeardClip';
 import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, movePlayhead, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LANE_H, LaneHeaders, LaneRows } from './TakeLanes';
@@ -130,8 +130,8 @@ function pickTrack(selection: Selection, id: string): Selection {
 }
 
 /** The loop strip along the top of the ruler, where the loop range is drawn and dragged, and the ruler's numbers below it. */
-const RANGE_STRIP_H = 12;
-const RULER_H = 28 + RANGE_STRIP_H;
+export const RANGE_STRIP_H = 12;
+export const RULER_H = 28 + RANGE_STRIP_H;
 /** How close to an end of the loop range (in points) a touch on the strip takes hold of it, wider than the bar is tall so a finger finds it. */
 const RANGE_REACH = 16;
 const MIN_PPS = 4;
@@ -215,8 +215,7 @@ export function LayersPane({
   /** Where the tracks' rows start, under the ruler, the sections and the words. */
   const lanesTop = RULER_H + SECTION_H + wordsLane.height;
   const column = trackColumn(settings.trackWidth, rowH < TRACK_HEIGHTS.normal, win.width, win.height, tracksW);
-  // The column of tiles stays as wide at any text size.
-  const columnWidths: Record<TrackColumn, number> = { tiles: HEADER_W.tiles, narrow: Math.round(HEADER_W.narrow * textScale), wide: Math.round(HEADER_W.wide * textScale) };
+  const columnWidths = headerWidths(textScale);
   // The shortest rows have no room for every control, so showing them all makes the rows taller too.
   const showColumn = (to: TrackColumn) => void updateSettings({ trackWidth: trackWidthOf(to, win.width, win.height), ...(to === 'wide' && rowH < TRACK_HEIGHTS.normal ? { trackHeight: 'normal' as const } : null) });
   // The track whose controls are above the transport, where the column has only tiles (TrackDock.tsx).
@@ -885,6 +884,7 @@ export function LayersPane({
               onPoint={setPoint}
               playback={playback}
               onHear={(take) => void transport.playTake(take)}
+              startingTakeId={transport.startingTakeId}
               section={settings.trackPanel}
               onSection={(trackPanel) => void updateSettings({ trackPanel })}
               onEffects={() => openEffects(showTrack.id)}
@@ -1401,7 +1401,7 @@ export function LayersPane({
           {panel}
         </PanelDock>
       ) : inspector ? (
-        <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : drawer.mixing ? "Tap a strip's name or an effect, and its settings show here." : picking ? PICKING_HINT : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name, or a clip to trim, fade, split or copy it. Its settings show here."} />
+        <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? INSPECTOR_SAYS.noTracks : drawer.mixing ? INSPECTOR_SAYS.mixer : picking ? PICKING_HINT : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : INSPECTOR_SAYS.timeline} />
       ) : null}
       <CopiedNote copied={copied} />
       </View>

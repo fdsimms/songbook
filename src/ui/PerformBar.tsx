@@ -3,10 +3,12 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { nudgeScroll, nudgeSize, PERFORM_SIZES, scrollLabel } from '../core/perform';
 import { formatTime } from '../core/timeline';
-import type { Song } from '../core/types';
+import type { Song, SongSummary } from '../core/types';
 import { Icon, IconButton, pressDim } from './kit';
 import { MoreMenu } from './MoreMenu';
 import { HeaderButton, SongHeader } from './ScreenHeader';
+import { NotYet } from './Skeleton';
+import { GhostFacts } from './skeletons/Lyrics';
 import { OpenSongTile } from './SongTile';
 import { TextSizeButton } from './TextSizeButton';
 import { size, space, tabular, useColors, weight } from './theme';
@@ -29,10 +31,11 @@ export interface PerformControls {
  * left on it. Upright it's the song's header, the buttons and the facts; sideways (`oneLine`), where every line
  * taken is a line of the song that doesn't fit, it's all on one.
  */
-export function PerformBar({ song, title, facts, toWorkOn, onWorkOn, controls, oneLine }: { /** For its tile. */ song: Song; title: string; facts: readonly { text: string; changed: boolean }[]; toWorkOn: number; onWorkOn: () => void; controls: PerformControls; oneLine: boolean }) {
+export function PerformBar({ song, known, title, facts, toWorkOn, onWorkOn, controls, oneLine }: { /** For its tile. Null while it's read: gray facts, and nothing to press yet. */ song: Song | null; /** The song as the song list has it, for the tile until then. */ known?: SongSummary; title: string; facts: readonly { text: string; changed: boolean }[]; toWorkOn: number; onWorkOn: () => void; controls: PerformControls; oneLine: boolean }) {
   const c = useColors();
   const router = useRouter();
-  const pencil = <HeaderButton icon="square.and.pencil" label="To work on" badge={toWorkOn} badgeWord="left" onPress={onWorkOn} fallback="✎" />;
+  const Row = song ? View : NotYet;
+  const pencil = <HeaderButton icon="square.and.pencil" label="To work on" badge={toWorkOn} badgeWord="left" disabled={!song} onPress={onWorkOn} fallback="✎" />;
   const line = facts.map((f) => (
     <Text key={f.text} numberOfLines={1} style={{ color: f.changed ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: f.changed ? weight.semibold : weight.medium }}>
       {f.text}
@@ -43,29 +46,37 @@ export function PerformBar({ song, title, facts, toWorkOn, onWorkOn, controls, o
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderBottomWidth: 1, borderBottomColor: c.border }}>
         <IconButton icon="chevron.left" label="Back" background={c.fill} diameter={36} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} fallback="‹" />
         <View style={{ paddingLeft: space.xs }}>
-          <OpenSongTile song={song} side={28} />
+          <OpenSongTile song={song} known={known} side={28} />
         </View>
         {/* The facts sit beside the name where there's room, and under it where there isn't. */}
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.lg, paddingLeft: space.xsm }}>
           <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.ink, fontSize: size.lead, fontWeight: weight.bold }}>
             {title}
           </Text>
-          {line.length > 0 ? <View style={{ maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', columnGap: space.smd }}>{line}</View> : null}
+          {!song ? <GhostFacts gap={space.smd} /> : line.length > 0 ? <View style={{ maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', columnGap: space.smd }}>{line}</View> : null}
         </View>
-        <Controls {...controls} />
+        <Row style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Controls {...controls} />
+        </Row>
         {pencil}
       </View>
     );
   }
   return (
     <>
-      <SongHeader song={song} title={title} compact actions={pencil} />
+      <SongHeader song={song} known={known} waiting={!title} title={title} compact actions={pencil} />
       <View style={{ paddingHorizontal: space.sm, paddingTop: space.xs, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: c.border }}>
         {/* No gap: the seven only just fit across the narrowest phone, and the space between the two groups takes what's left. */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+        <Row style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
           <Controls {...controls} apart />
-        </View>
-        {line.length > 0 ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, paddingHorizontal: space.sm }}>{line}</View> : null}
+        </Row>
+        {!song ? (
+          <View style={{ paddingHorizontal: space.sm }}>
+            <GhostFacts />
+          </View>
+        ) : line.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, paddingHorizontal: space.sm }}>{line}</View>
+        ) : null}
       </View>
     </>
   );

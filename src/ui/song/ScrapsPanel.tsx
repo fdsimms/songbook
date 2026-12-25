@@ -10,7 +10,9 @@ import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, PanelHeader, SearchField } from '../kit';
 import { FaceButton, SCRAP_CORNER, ScrapFace, useScrapLook } from '../ScrapFace';
 import { ScrapFilters } from '../ScrapFilters';
+import { ScrapsSkeleton } from '../skeletons/Scraps';
 import { space, useColors } from '../theme';
+import { useBusy } from '../useBusy';
 
 import type { Change } from '../../state/useSong';
 
@@ -49,7 +51,7 @@ export function ScrapsPanel({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(ALL_SCRAPS);
   const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const adding = useBusy();
   const tags = useMemo(() => allTags(scraps), [scraps]);
   const { kind } = filter;
   const tag = filter.tag && tags.includes(filter.tag) ? filter.tag : null;
@@ -68,7 +70,6 @@ export function ScrapsPanel({
 
   async function addToTakes(scrap: Scrap) {
     if (!storage) return;
-    setBusy(scrap.id);
     setNote(null);
     try {
       if (transport.mode !== 'stopped') await transport.stop();
@@ -79,11 +80,10 @@ export function ScrapsPanel({
       await used(scrap);
     } catch (e) {
       setNote(failureText("Couldn't add the recording to Takes.", e));
-    } finally {
-      setBusy(null);
     }
   }
 
+  const savingLine = useBusy();
   async function saveLine() {
     try {
       const scrap = newScrap(line, [], new Date());
@@ -103,18 +103,21 @@ export function ScrapsPanel({
           title={saved ? 'This line is in Scraps' : 'Save this line to Scraps'}
           icon={saved ? 'checkmark' : 'tray.and.arrow.down'}
           kind="secondary"
+          busy={savingLine.busy.has('line')}
           disabled={saved}
-          onPress={() => void saveLine()}
+          onPress={() => void savingLine.run('line', saveLine)}
         />
       ) : null}
       {note ? <Body soft>{note}</Body> : null}
-      {scraps.length > 0 ? (
+      {scraps.length > 0 || !loaded ? (
         <>
           <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
-          <ScrapFilters value={{ kind, tag }} tags={tags} onChange={setFilter} bleed={space.lg} />
+          <ScrapFilters value={{ kind, tag }} tags={tags} waiting={!loaded} onChange={setFilter} bleed={space.lg} />
         </>
       ) : null}
-      {!loaded ? null : scraps.length === 0 ? (
+      {!loaded ? (
+        <ScrapsSkeleton inPanel />
+      ) : scraps.length === 0 ? (
         <Body soft>No scraps yet. Add lines, titles and recordings from Scraps on the song list, or save a line from here while writing.</Body>
       ) : found.length === 0 ? (
         <Body soft>{query.trim() ? 'No scraps match. Try other words, or choose All.' : 'No scraps match. Choose All to see every scrap.'}</Body>
@@ -127,10 +130,10 @@ export function ScrapsPanel({
               now={now}
               transport={transport}
               editing={editing}
-              busy={busy === s.id}
-              canAdd={transport.available && transport.mode !== 'recording' && busy === null}
+              busy={adding.busy.has(s.id)}
+              canAdd={transport.available && transport.mode !== 'recording' && adding.busy.size === 0}
               onPutIn={() => void putInLyrics(s)}
-              onAddToTakes={() => void addToTakes(s)}
+              onAddToTakes={() => void adding.run(s.id, () => addToTakes(s))}
             />
           ))}
           {found.length > SHOWN ? (
@@ -154,14 +157,15 @@ function PanelScrap({ scrap, now, transport, editing, busy, canAdd, onPutIn, onA
         now={now}
         lines={4}
         playing={playing}
-        playhead={playing ? transport.position : null}
+        playhead={playing ? transport.takePosition : null}
+        starting={!playing && transport.startingTakeId === scrap.id}
         canPlay={transport.mode !== 'recording' && transport.available}
         onPlay={() => void (playing ? transport.stop() : transport.playScrap(scrap))}
         playLabel={PLAY}
       >
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
           {scrap.text ? <FaceButton title={editing ? 'Put in lyrics' : 'Add to the end'} icon="text.insert" look={look} onPress={onPutIn} /> : null}
-          {scrap.audio ? <FaceButton title={busy ? 'Adding…' : 'Add to Takes'} icon="waveform.badge.plus" look={look} disabled={!canAdd} onPress={onAddToTakes} /> : null}
+          {scrap.audio ? <FaceButton title="Add to Takes" icon="waveform.badge.plus" look={look} busy={busy} disabled={!canAdd && !busy} onPress={onAddToTakes} /> : null}
         </View>
       </ScrapFace>
     </View>

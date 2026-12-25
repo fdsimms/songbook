@@ -5,6 +5,14 @@ import type { Setlist } from '../core/types';
 import { useApp } from './AppState';
 import { useDocument } from './useDocument';
 
+/** The setlists as they were last listed, for a page opened from the list to show its name while its own file is read. */
+let lastSetlists: readonly Setlist[] = [];
+
+/** The setlist as it was last listed, or null. Only until the setlist itself is read: it may have changed since. */
+export function lastSetlist(id: string | undefined): Setlist | null {
+  return lastSetlists.find((x) => x.id === id) ?? null;
+}
+
 /** Every setlist, most recently changed first, and how many couldn't be read, read again when the app comes back. */
 export function useSetlists(): { setlists: Setlist[] | null; unreadable: number; reload(): Promise<void> } {
   const { storage } = useApp();
@@ -14,6 +22,7 @@ export function useSetlists(): { setlists: Setlist[] | null; unreadable: number;
     if (!storage) return;
     try {
       const read = await storage.library.listSetlists();
+      lastSetlists = read.setlists;
       setSetlists(read.setlists);
       setUnreadable(read.unreadable);
     } catch {

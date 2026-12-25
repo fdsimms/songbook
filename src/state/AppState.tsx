@@ -28,6 +28,8 @@ interface AppValue {
   songs: SongSummary[];
   /** Whether `songs` has been read at least once: until then an empty list means "not read yet", not "no songs". */
   listed: boolean;
+  /** `songs` is on its way: what depends on it draws its loading shape (src/ui/Skeleton.tsx), not "no songs". Never while `error` says it couldn't be read. */
+  reading: boolean;
   unreadable: number;
   refresh(): Promise<void>;
 }
@@ -128,9 +130,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [open, refresh],
   );
 
+  const reading = !listed && !error;
   const value = useMemo(
-    () => ({ storage, error, settings, updateSettings, setICloud, songs, listed, unreadable, refresh }),
-    [storage, error, settings, updateSettings, setICloud, songs, listed, unreadable, refresh],
+    () => ({ storage, error, settings, updateSettings, setICloud, songs, listed, reading, unreadable, refresh }),
+    [storage, error, settings, updateSettings, setICloud, songs, listed, reading, unreadable, refresh],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

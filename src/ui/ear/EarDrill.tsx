@@ -28,18 +28,16 @@ import {
   type Question,
 } from '../../core/ear';
 import { BEFORE_DONE } from '../../core/earCheer';
-import { answerNote, answersReached, numberName } from '../../core/earNumbers';
+import { answersReached, answerWords, headRoom } from '../../core/earNumbers';
 import { prepareSound } from '../../state/earAudio';
 import { useAnnounced } from '../announce';
 import { Body, Button, Notice, SMALL_BUTTON, success } from '../kit';
 import { radius, size, space, useColors } from '../theme';
 import { EarHint, NumbersHelp } from './NumbersHelp';
-import { DrillHead, PlayButton, Slots, slotsOf, StepCard, TapToHear, type HeadWords } from './parts';
+import { DrillHead, PlayButton, Slots, slotsOf, StepCard, TapToHear } from './parts';
 import { HomeBall, Stairs, type StairMark } from './Stairs';
 import { NextStep, StepDoneStairs } from './StepDone';
 import { useEarSound } from './useEarSound';
-
-const longest = (texts: readonly string[]) => texts.reduce((a, b) => (b.length > a.length ? b : a), '');
 
 /** Questions in one key before moving to another. */
 const PER_KEY = 10;
@@ -74,7 +72,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const [celebrating, setCelebrating] = useState(false);
   /** How tall the card was with the answer in it, which it keeps for the celebration so nothing under it moves. */
   const cardHeight = useRef(0);
-  const { play, sounding, lit, error } = useEarSound<'question' | 'home' | 'other'>();
+  const { play, sounding, lit, making, error } = useEarSound<'question' | 'home' | 'key' | 'again' | 'after key' | 'compare' | 'part' | 'done'>();
 
   function next() {
     const k = key.current;
@@ -114,7 +112,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   function celebrate() {
     setCelebrating(true);
     success();
-    play('other', doneSound(q));
+    play('done', doneSound(q));
   }
 
   const steps = stepsOf(mode);
@@ -141,14 +139,8 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
 
   const lastNote = q.answer[q.answer.length - 1];
   const cheer = rightText(rightsInRow(progress, mode), q.answer.length);
-  const words = (label: string, wrong: string | null): HeadWords => ({
-    over: `In ${inKey}, ${label} is ${numberName(mode, label, q.tonic, q.scale)}`,
-    title: wrong === null ? cheer : `That was ${label}. You picked ${wrong}.`,
-    under: mode === 'notes' ? resolutionText(label, q.scale) : answerNote(q.scale, label),
-  });
-  // The longest of each over every answer the step has, never this one's: a head made to fit the answer would give it away.
-  const every = many ? [] : step.choices.map((label) => words(label, longest(step.choices)));
-  const room = many ? undefined : { over: longest(every.map((w) => w.over)), title: longest(every.map((w) => w.title)), under: longest(every.map((w) => w.under ?? '')) };
+  const inThisKey = { mode, tonic: q.tonic, scale: q.scale };
+  const room = many ? undefined : headRoom(inThisKey, step.choices);
   // Of several, the staircase shows the last note, the one that walks home; which were right is in the row over it.
   const marks: Record<string, StairMark> | undefined = !checked ? undefined : many ? (mode === 'notes' ? { [lastNote]: 'right' } : {}) : { ...(wrongAt >= 0 ? { [picked[0]]: 'wrong' as const } : {}), [q.answer[0]]: 'right' };
   const mixUp = mode === 'chords' && wrongAt >= 0 ? mixUpText(q.answer[wrongAt], picked[wrongAt]) : null;
@@ -170,7 +162,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
           <DrillHead tile={{ done: finished.step }} over={steps[finished.step].title} title={doneText(mode, finished.step)} mark={null} />
         ) : !checked ? (
           <DrillHead
-            play={<PlayButton sounding={sounding?.name === 'question'} label={heard ? `Hear the ${what} again` : `Hear the key, then the ${what}`} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
+            play={<PlayButton sounding={sounding?.name === 'question'} making={making === 'question'} label={heard ? `Hear the ${what} again` : `Hear the key, then the ${what}`} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
             over={keyLine}
             mark={help}
             title={ask}
@@ -179,7 +171,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
         ) : (
           <DrillHead
             tile={many ? undefined : { label: q.answer[0], right }}
-            {...(many ? { over: keyLine, title: right ? cheer : `${rights} of ${q.answer.length} right`, under: mode === 'notes' ? resolutionText(lastNote, q.scale) : undefined } : words(q.answer[0], right ? null : picked[0]))}
+            {...(many ? { over: keyLine, title: right ? cheer : `${rights} of ${q.answer.length} right`, under: mode === 'notes' ? resolutionText(lastNote, q.scale) : undefined } : answerWords(inThisKey, q.answer[0], right ? null : picked[0], cheer))}
             mark={help}
             room={room}
           />
@@ -191,20 +183,20 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
           </>
         ) : (
           <>
-            {many ? <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom cheer={right} onHear={checked ? (i, label) => play('other', placeSound(q, i, label)) : undefined} lit={lit} /> : null}
-            <Stairs mode={mode} scale={q.scale} choices={step.choices} snug={many && mode === 'chords'} onPick={pick} ready={heard} answered={marks && { marks, onHear: (s) => play('other', stepSound(q, s)), lit }} cheer={right ? lastNote : undefined}>
+            {many ? <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom cheer={right} onHear={checked ? (i, label) => play('part', placeSound(q, i, label)) : undefined} lit={lit} /> : null}
+            <Stairs mode={mode} scale={q.scale} choices={step.choices} snug={many && mode === 'chords'} onPick={pick} ready={heard} answered={marks && { marks, onHear: (s) => play('part', stepSound(q, s)), lit }} cheer={right ? lastNote : undefined}>
               {(width, clock) => (checked && mode === 'notes' ? <HomeBall scale={q.scale} choices={step.choices} label={lastNote} width={width} walk={sounding?.name === 'home' ? sounding.n : null} clock={clock} /> : null)}
             </Stairs>
             <TapToHear what={mode === 'notes' ? 'note' : 'chord'} shown={checked} />
             {mixUp ? <Body soft style={{ fontSize: size.small }}>{mixUp}</Body> : null}
             {/* As tall with nothing in it, after a 1, which has no way home to hear. */}
             <View style={{ minHeight: SMALL_BUTTON, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
-              {!checked ? <Button title="Hear the key again" small onPress={() => play('other', keySound(q))} disabled={!heard} /> : null}
+              {!checked ? <Button title="Hear the key again" small busy={making === 'key'} onPress={() => play('key', keySound(q))} disabled={!heard} /> : null}
               {/* One chord got wrong is heard on its own in the comparison, so hearing it after the key takes this one's place. */}
-              {checked && (many || (mode === 'chords' && wrongAt < 0)) ? <Button title="Hear it again" small onPress={() => play('other', answerSound(q, false))} /> : null}
-              {wrongAt >= 0 ? <Button title={`Hear the key, then ${many ? `the ${what}` : q.answer[0]}`} small onPress={() => play('other', answerSound(q, true))} /> : null}
-              {checked && mode === 'notes' && lastNote !== '1' ? <Button title={`Hear ${lastNote} go home`} small onPress={() => play('home', resolutionSound(q))} /> : null}
-              {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
+              {checked && (many || (mode === 'chords' && wrongAt < 0)) ? <Button title="Hear it again" small busy={making === 'again'} onPress={() => play('again', answerSound(q, false))} /> : null}
+              {wrongAt >= 0 ? <Button title={`Hear the key, then ${many ? `the ${what}` : q.answer[0]}`} small busy={making === 'after key'} onPress={() => play('after key', answerSound(q, true))} /> : null}
+              {checked && mode === 'notes' && lastNote !== '1' ? <Button title={`Hear ${lastNote} go home`} small busy={making === 'home'} onPress={() => play('home', resolutionSound(q))} /> : null}
+              {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small busy={making === 'compare'} onPress={() => play('compare', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
             </View>
           </>
         )}

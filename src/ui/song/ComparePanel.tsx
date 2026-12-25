@@ -10,7 +10,7 @@ import { useMixAverage, useSpectrum } from '../../state/spectrum';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, IconButton, Label, PanelBody, PanelHeader, Segmented } from '../kit';
+import { Body, Button, Chips, IconButton, Label, PanelBody, PanelHeader, Segmented, Waiting } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { CompareGraph } from './CompareGraph';
 import { CompareMatch, matchKey } from './CompareMatch';
@@ -159,7 +159,7 @@ export function ComparePanel({
       />
       <View style={{ gap: space.sm }}>
         <Toggle title="Same loudness" on={comparing?.sameLoudness ?? true} onToggle={(on) => setComparing((cur) => ({ ...(cur ?? startComparing('mix')), sameLoudness: on }))} />
-        <Body soft>{loudnessNote(comparing, loudnessMatch, transport.available)}</Body>
+        {measuringLoudness(comparing, loudnessMatch, transport.available) ? <Waiting text="Measuring how loud your mix and the reference are…" /> : <Body soft>{loudnessNote(comparing, loudnessMatch, transport.available)}</Body>}
       </View>
       <View style={{ gap: space.sm }}>
         <Label>How loud each pitch is</Label>
@@ -167,6 +167,7 @@ export function ComparePanel({
         <Differences
           name={ref.name}
           differences={differences}
+          waiting={transport.available && !refSpectrum && !!refView.reading}
           note={
             !transport.available
               ? 'The spectrum shows in the iPhone and Mac app, not in this preview.'
@@ -191,19 +192,24 @@ export function ComparePanel({
   );
 }
 
-/** What Same loudness says: what it did, that it's measuring, or why it can't. */
+/** Whether Same loudness has nothing to say yet: it's on and hasn't measured the two, nor failed to. */
+function measuringLoudness(comparing: Comparing | null, match: Transport['loudnessMatch'], available: boolean): boolean {
+  if (!available || comparing?.sameLoudness === false || match.failure) return false;
+  return (comparing?.matchDb ?? null) === null && (match.measuring || !match.silent);
+}
+
+/** What Same loudness says once it isn't measuring: what it did, or why it can't. */
 function loudnessNote(comparing: Comparing | null, match: Transport['loudnessMatch'], available: boolean): string {
   if (comparing && !comparing.sameLoudness) return 'The reference plays as loud as it was recorded.';
   if (!available) return 'Same loudness works in the iPhone and Mac app.';
   if (match.failure) return match.failure;
   if (comparing?.matchDb !== null && comparing?.matchDb !== undefined) return matchLabel(comparing.matchDb);
-  if (match.measuring) return 'Measuring how loud your mix and the reference are…';
-  if (match.silent) return 'Your mix or the reference is silent, so the reference plays as loud as it was recorded.';
-  return 'Measuring how loud your mix and the reference are…';
+  return 'Your mix or the reference is silent, so the reference plays as loud as it was recorded.';
 }
 
-function Differences({ name, differences, note }: { name: string; differences: ReturnType<typeof spectrumDifferences> | null; note: string | null }) {
+function Differences({ name, differences, note, waiting }: { name: string; differences: ReturnType<typeof spectrumDifferences> | null; note: string | null; /** The note says what's still being read. */ waiting: boolean }) {
   const c = useColors();
+  if (note && waiting) return <Waiting text={note} />;
   if (note) return <Body soft>{note}</Body>;
   if (!differences) return null;
   if (differences.length === 0) return <Body>Your mix and {name} have much the same balance at every pitch.</Body>;
@@ -233,7 +239,9 @@ export function ABButton({ song, transport, diameter }: { song: Song; transport:
     <IconButton
       label={onRef ? 'Hear your mix' : `Hear ${name}, the reference`}
       diameter={diameter}
+      color={onRef ? c.onReference : c.ink}
       background={onRef ? c.reference : c.fill}
+      busy={!!streamed && stream.switching !== null}
       onPress={() => (streamed ? void stream.flip() : setComparing((cur) => (cur ? { ...cur, hearing: cur.hearing === 'reference' ? 'mix' : 'reference' } : startComparing('reference'))))}
     >
       <Text style={{ color: onRef ? c.onReference : c.ink, fontSize: size.small, fontWeight: weight.bold }}>A/B</Text>

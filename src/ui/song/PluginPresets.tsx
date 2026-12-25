@@ -41,6 +41,8 @@ export function PluginPresets({
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The preset picked and still being copied into the song.
+  const [picking, setPicking] = useState<string | null>(null);
 
   const mine = presetsFor(presets, plugin);
   const picked = presetOf(presets, plugin);
@@ -49,6 +51,7 @@ export function PluginPresets({
     const preset = mine.find((p) => p.id === id);
     if (!preset || !storage || busy) return;
     setBusy(true);
+    setPicking(id);
     try {
       // The settings are in the song before the track names them.
       const file = await storage.library.copyPluginPreset(preset.id, songId, pluginStateFile(plugin.id, new Date()));
@@ -56,6 +59,7 @@ export function PluginPresets({
     } catch (e) {
       Alert.alert(`Couldn't use ${preset.name}`, errorDetail(e));
     } finally {
+      setPicking(null);
       setBusy(false);
     }
   }
@@ -115,7 +119,7 @@ export function PluginPresets({
       {mine.length > 0 ? (
         <View style={{ gap: space.xsm }}>
           <SubLabel>Yours</SubLabel>
-          <Chips options={mine.map((p) => ({ value: p.id, title: p.name }))} value={picked?.id ?? null} onPick={(id) => void pick(id)} label={(title) => `${title} preset`} disabled={disabled || busy || !storage} />
+          <Chips options={mine.map((p) => ({ value: p.id, title: p.name }))} value={picked?.id ?? null} onPick={(id) => void pick(id)} label={(title) => `${title} preset`} disabled={disabled || busy || !storage} busy={picking} />
         </View>
       ) : null}
       {/* A file that can't be read doesn't say which plugin its preset is for. */}

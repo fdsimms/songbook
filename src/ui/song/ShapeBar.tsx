@@ -60,6 +60,7 @@ export function ShapeBar({ song, cursor, tapped, transport, onTap, onUntap, onCl
             accessibilityLabel={looping ? 'Stop' : tapped ? 'Play the rhythm' : 'Play the line round and round'}
             small
             style={{ minHeight: 40 }}
+            busy={!looping && (sound.making !== null || (!tapped && transport.starting === 'song'))}
             disabled={!looping && transport.busy && transport.mode !== 'playing'}
             onPress={() => {
               if (looping) void transport.stop();

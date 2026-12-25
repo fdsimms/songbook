@@ -55,7 +55,7 @@ export function PluginControls({
   now.current = { onSheet, edit };
   const usable = !!SongAudio && !!storage && status.kind !== 'missing' && status.kind !== 'failed';
   const [details, setDetails] = useState<NativePluginDetails | null>(null);
-  const [busy, setBusy] = useState<'controls' | 'preset' | null>(null);
+  const [busy, setBusy] = useState<{ kind: 'controls' } | { kind: 'preset'; name: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   // What the plugin offers, read once it's shown, and again when its settings change.
@@ -80,7 +80,7 @@ export function PluginControls({
   async function showControls() {
     const engine = SongAudio;
     if (!engine || !storage) return;
-    setBusy('controls');
+    setBusy({ kind: 'controls' });
     setMessage(null);
     try {
       await beforeControls?.();
@@ -102,7 +102,7 @@ export function PluginControls({
   async function pickPreset(name: string) {
     const engine = SongAudio;
     if (!engine || !storage) return;
-    setBusy('preset');
+    setBusy({ kind: 'preset', name });
     setMessage(null);
     try {
       const temp = await engine.setPluginPreset(homeId, enginePlugin(songId, plugin, storage), name);
@@ -134,6 +134,7 @@ export function PluginControls({
             onPick={(p) => void pickPreset(p)}
             label={(p) => `${p} preset`}
             disabled={off}
+            busy={busy?.kind === 'preset' ? busy.name : null}
           />
         </View>
       ) : null}
@@ -141,7 +142,7 @@ export function PluginControls({
       {(usable && details?.hasControls !== false) || children ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {usable && details?.hasControls !== false ? (
-            <Button title="Show its controls" icon="slider.horizontal.3" busy={busy === 'controls'} disabled={off} onPress={() => void showControls()} />
+            <Button title="Show its controls" icon="slider.horizontal.3" busy={busy?.kind === 'controls'} disabled={off} onPress={() => void showControls()} />
           ) : null}
           {children}
         </View>

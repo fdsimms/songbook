@@ -35,6 +35,11 @@ export interface WordsLaneShape {
 
 const NO_BALL: Ball = { parts: [], stops: [] };
 
+/** The row before the song's words are read, for the Tracks tab's loading shape. */
+export const wordsLaneToCome = (textScale: number): WordsLaneShape => ({ any: true, height: rowHeight(NO_BALL, textScale), lines: [], ball: NO_BALL });
+
+const rowHeight = (ball: Ball, textScale: number) => (ball.parts.length > 0 ? BALL_LANE : 0) + Math.ceil((CHORD_H + WORD_H) * textScale) + UNDER;
+
 /** What the row shows for a song and how tall it is; no height when there's nothing for it or it's hidden (`Settings.wordsLane`). */
 export function useWordsLane(song: Song): WordsLaneShape {
   const { settings } = useApp();
@@ -45,7 +50,7 @@ export function useWordsLane(song: Song): WordsLaneShape {
     const any = lines.length > 0;
     if (!any || !shown) return { any, height: 0, lines: [], ball: NO_BALL };
     const ball = ballOf(song, lines);
-    return { any, height: (ball.parts.length > 0 ? BALL_LANE : 0) + Math.ceil((CHORD_H + WORD_H) * scale) + UNDER, lines, ball };
+    return { any, height: rowHeight(ball, scale), lines, ball };
   }, [song, lines, shown, scale]);
 }
 

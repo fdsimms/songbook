@@ -3,6 +3,7 @@ import { Pressable, Text, View, type PressableProps, type ViewStyle } from 'reac
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { recentRights, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress, type Finished, type Part } from '../../core/ear';
 import { jumpAt, movesTime, RIPPLE_EACH } from '../../core/earCheer';
+import type { HeadWords } from '../../core/earNumbers';
 import { bassOf, numberOfStep } from '../../core/earStairs';
 import { Icon, IconButton, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
@@ -39,13 +40,13 @@ export function SoundingRing({ color, corner, reach = SMALL_RING }: { color: str
   );
 }
 
-/** The green round button that plays the question, with a soft ring around it while that's sounding. */
-export function PlayButton({ onPress, label, sounding }: { onPress: () => void; label: string; sounding: boolean }) {
+/** The green round button that plays the question, with a soft ring around it while that's sounding. `making`: it was asked for and can't be heard yet. */
+export function PlayButton({ onPress, label, sounding, making }: { onPress: () => void; label: string; sounding: boolean; making: boolean }) {
   const c = useColors();
   return (
     <View>
       {sounding ? <SoundingRing color={c.play} corner={radius.pill} reach={RING} /> : null}
-      <IconButton icon="play.fill" fallback="▶" label={label} diameter={HEAD} color={c.onPlay} background={c.play} onPress={onPress} />
+      <IconButton icon="play.fill" fallback="▶" label={label} diameter={HEAD} color={c.onPlay} background={c.play} busy={making} onPress={onPress} />
     </View>
   );
 }
@@ -74,20 +75,13 @@ function Tile({ tile }: { tile: HeadTile }) {
   );
 }
 
-/** The lines beside Play or the answer. */
-export interface HeadWords {
-  over: string;
-  title: string;
-  under?: string;
-}
-
 /**
  * The top of a drill's card: Play beside the question, then once it's answered the right answer beside how it went.
  * The row is as tall for both, so what's under it stays where it is: `room` holds the longest words it could answer with,
  * drawn unseen in the same place, since on a narrow phone or in larger text they're taller than Play. The gap is measured from Play's ring, for both, so the words
  * don't shift when the answer takes its place.
  */
-export function DrillHead({ play, tile, over, mark, title, under, room }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; over: string; /** Beside `over`: what the numbers mean (NumbersHelp.tsx). Its room is kept without it. */ mark: React.ReactNode; title: string; under?: string; room?: HeadWords }) {
+export function DrillHead({ play, tile, over, mark, title, under, room }: { /** Play, while the question is open. */ play?: React.ReactNode; tile?: HeadTile; /** Over and under the title: words, or what stands for them while they're read. */ over: React.ReactNode; /** Beside `over`: what the numbers mean (NumbersHelp.tsx). Its room is kept without it. */ mark: React.ReactNode; title: string; under?: React.ReactNode; room?: HeadWords }) {
   return (
     <View style={{ minHeight: Math.round(HEAD * useWideScale()), flexDirection: 'row', alignItems: 'center', gap: RING + space.md }}>
       {play ?? (tile ? <Tile key={'done' in tile ? 'done' : 'answer'} tile={tile} /> : null)}
@@ -103,16 +97,16 @@ export function DrillHead({ play, tile, over, mark, title, under, room }: { /** 
   );
 }
 
-function HeadLines({ over, mark, title, under }: HeadWords & { mark: React.ReactNode }) {
+function HeadLines({ over, mark, title, under }: { over: React.ReactNode; mark: React.ReactNode; title: string; under?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ width: '100%', gap: space.xxs }}>
       <View style={{ minHeight: MARK_SIZE, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <Text style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>{over}</Text>
+        {typeof over === 'string' ? <Text style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>{over}</Text> : over}
         {mark}
       </View>
       <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{title}</Text>
-      {under ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : null}
+      {!under ? null : typeof under === 'string' ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{under}</Text> : under}
     </View>
   );
 }
@@ -128,10 +122,14 @@ export function slotsOf(answer: readonly string[], picked: readonly string[], ch
   });
 }
 
+/** What counts in a song's chords, under the line to name. */
+export const lineRule = (inversions: boolean) =>
+  inversions ? "A 7 or a sus is left out, and so is a bass note that isn't in the chord." : 'Only the root and major or minor count. A 7, a sus or a bass note is left out.';
+
 /** The most answers side by side before they go on two rows. */
 const SLOTS_ACROSS = 5;
 
-const SLOT_H = 56;
+export const SLOT_H = 56;
 /** A place's width on the narrowest phone, with that many side by side: what a long one ("4m/b6") has to fit. */
 const SLOT_W = 44;
 /** The right answer under a missed place, and the gap between them. */
@@ -241,8 +239,8 @@ export function TapToHear({ what, shown }: { what: 'note' | 'chord'; shown: bool
   );
 }
 
-const BAR_H = 24;
-const DOT = 8;
+export const BAR_H = 24;
+export const DOT = 8;
 
 /** Milliseconds a new mark takes to grow, and a finished step's to turn to its color, each starting a little after the one before. */
 const MARK_TIME = 320;

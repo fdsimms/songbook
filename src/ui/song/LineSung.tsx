@@ -5,6 +5,7 @@ import type { Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card } from '../kit';
 import { space } from '../theme';
+import { useBusy } from '../useBusy';
 
 /**
  * Under a lyric line, from Where it's sung in the bar while typing: which take on the tracks sang it and where (src/core/sungLine.ts), with
@@ -12,6 +13,7 @@ import { space } from '../theme';
  */
 export function LineSung({ song, lineIndex, transport, onShow }: { song: Song; lineIndex: number; transport: Transport; onShow: (clipId: string, at: number) => void }) {
   const sung = useMemo(() => whereSung(song, lineIndex), [song.lyrics, song.tracks, song.takes, lineIndex]);
+  const { busy, run } = useBusy();
   if (!sung) return null;
   return (
     <Card style={{ padding: space.md, gap: space.sm, marginVertical: space.xs }}>
@@ -22,8 +24,9 @@ export function LineSung({ song, lineIndex, transport, onShow }: { song: Song; l
           icon="play.fill"
           kind="primary"
           small
+          busy={busy.has('play')}
           disabled={transport.mode !== 'stopped'}
-          onPress={() => void transport.playSong(sung.at)}
+          onPress={() => void run('play', () => transport.playSong(sung.at))}
         />
         <Button title="Show on Tracks" icon="arrow.right" small onPress={() => onShow(sung.clipId, sung.at)} />
       </View>

@@ -7,16 +7,19 @@ import { RecordingBar } from '../RecordingBar';
  * The bottom of the Takes tab on a phone: one wide red button that records a take, and while it records Mark this moment
  * beside it (RecordingBar.tsx). A roomy window has Record in its toolbar (DeskTransport.tsx).
  */
-export function RecordBar({ transport, bottom }: { transport: Transport; bottom: number }) {
+export function RecordBar({ transport, bottom, waiting }: { transport: Transport; bottom: number; /** The song is still being read, so there's nothing to record onto yet. */ waiting?: boolean }) {
   const recording = transport.mode === 'recording';
   const marked = transport.marksMade;
   return (
     <RecordingBar
       recording={recording}
+      starting={transport.starting === 'recording'}
+      saving={transport.saving}
       position={transport.position}
       level={transport.level}
       tooLoud={transport.tooLoud}
       available={transport.available}
+      disabled={waiting}
       bottom={bottom}
       title="Record a take"
       stopTitle="Stop recording"

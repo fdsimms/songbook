@@ -20,6 +20,9 @@ export function ScrapComposer({
   tags,
   onTags,
   recording,
+  starting,
+  saving,
+  adding,
   canRecord,
   onRecord,
   onAdd,
@@ -30,6 +33,12 @@ export function ScrapComposer({
   tags: string;
   onTags: (t: string) => void;
   recording: boolean;
+  /** Record was tapped and it hasn't begun yet. */
+  starting: boolean;
+  /** The recording that just stopped is still being saved. */
+  saving: boolean;
+  /** What was typed is being saved. */
+  adding: boolean;
   canRecord: boolean;
   /** Starts a recording, or stops the one going and saves it. */
   onRecord: () => void;
@@ -52,7 +61,7 @@ export function ScrapComposer({
           inputAccessoryViewID={accessory}
           style={{ flex: 1, minHeight: 64, color: c.ink, fontSize: size.body, backgroundColor: c.fill, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: space.smd }}
         />
-        <IconButton icon="plus" label="Add" diameter={ADD} color={c.onAccent} background={c.accent} disabled={recording} onPress={onAdd} fallback="+" />
+        <IconButton icon="plus" label="Add" diameter={ADD} color={c.onAccent} background={c.accent} disabled={recording} busy={adding} onPress={onAdd} fallback="+" />
       </View>
       {text.trim() || tags || recording ? (
         <Animated.View entering={appear}>
@@ -62,7 +71,7 @@ export function ScrapComposer({
       {accessory ? (
         <InputAccessoryView nativeID={accessory}>
           <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface }}>
-            <Button title={recording ? 'Stop and save' : 'Record a scrap'} icon={recording ? 'stop.fill' : 'circle.fill'} kind="record" onPress={onRecord} />
+            <Button title={recording ? 'Stop and save' : 'Record a scrap'} icon={recording ? 'stop.fill' : 'circle.fill'} kind="record" busy={starting && !recording} waiting={saving && !recording} onPress={onRecord} />
           </View>
         </InputAccessoryView>
       ) : null}

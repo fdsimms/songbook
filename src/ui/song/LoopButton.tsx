@@ -5,7 +5,7 @@ import { takeForEmptySong } from '../../core/takeGroups';
 import { songLength } from '../../core/timeline';
 import type { Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Icon } from '../kit';
+import { BusyMark, Icon } from '../kit';
 import { useHover } from '../useHover';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
@@ -23,13 +23,15 @@ export function LoopButton({ song, cursor, transport }: { song: Song; cursor: nu
   const title = playing ? 'Stop' : music ? `Loop ${music.name}` : 'Play';
   // Recording, or still saving one: Stop for that is on the song's own bar.
   const disabled = transport.busy && !playing;
+  const starting = !playing && transport.starting === 'song';
+  const mark = <Icon name={playing ? 'stop.fill' : 'play.fill'} color={c.onPlay} size={14} fallback={playing ? '■' : '▶'} />;
   return (
     <Pressable
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: disabled || starting, busy: starting }}
+      disabled={disabled || starting}
       onPress={() => void (playing ? transport.stop() : music ? transport.playSong(music.start, music) : transport.playSong())}
       style={({ pressed }) => ({
         flexShrink: 1,
@@ -44,7 +46,7 @@ export function LoopButton({ song, cursor, transport }: { song: Song; cursor: nu
         opacity: disabled ? dim.disabled : pressed ? dim.pressed : hover.hovered ? 0.88 : 1,
       })}
     >
-      <Icon name={playing ? 'stop.fill' : 'play.fill'} color={c.onPlay} size={14} fallback={playing ? '■' : '▶'} />
+      {starting ? <BusyMark color={c.onPlay}>{mark}</BusyMark> : mark}
       <Text numberOfLines={1} style={{ flexShrink: 1, color: c.onPlay, fontSize: size.small, fontWeight: weight.semibold }}>
         {title}
       </Text>

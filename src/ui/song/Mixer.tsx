@@ -20,7 +20,7 @@ import type { Transport } from '../../state/useTransport';
 import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
 import { useTextScale } from '../AppFont';
 import { pressDim } from '../kit';
-import { MixerButtons, type MixerButton } from './MixerButtons';
+import { MIXER_TITLES, MixerButtons, type MixerButton } from './MixerButtons';
 import { TypedReadout } from '../TypedValue';
 import { typedReturnDb } from './ReturnVolume';
 import { dim, radius, size, space, tabular, useColors, useRoomy, weight } from '../theme';
@@ -133,17 +133,17 @@ export function useMixerButtons({ song, selected, onOpen, comparing, raw, onRaw 
   const check = useMixCheck(song.id);
   const panel = (kind: 'compare' | 'mixVersions' | 'mixCheck') => ({ kind, on: selected?.kind === kind, onPress: () => onOpen({ kind }) });
   return [
-    { ...panel('compare'), title: 'Compare', icon: 'arrow.left.arrow.right', detail: compareSummary(song, comparing) },
+    { ...panel('compare'), title: MIXER_TITLES.compare, icon: 'arrow.left.arrow.right', detail: compareSummary(song, comparing) },
     // A switch, not a panel: it changes how the song is heard and opens nothing.
-    { kind: 'raw', title: 'Hear raw', icon: 'waveform', detail: rawSummary(raw), on: raw, isSwitch: true, onPress: () => onRaw(!raw) },
-    { ...panel('mixVersions'), title: 'Mix versions', icon: 'square.on.square', detail: mixVersionsSummary(song) },
-    { ...panel('mixCheck'), title: 'Check the mix', icon: 'checklist', detail: mixCheckSummary(check, song) },
+    { kind: 'raw', title: MIXER_TITLES.raw, icon: 'waveform', detail: rawSummary(raw), on: raw, isSwitch: true, onPress: () => onRaw(!raw) },
+    { ...panel('mixVersions'), title: MIXER_TITLES.mixVersions, icon: 'square.on.square', detail: mixVersionsSummary(song) },
+    { ...panel('mixCheck'), title: MIXER_TITLES.mixCheck, icon: 'checklist', detail: mixCheckSummary(check, song) },
   ];
 }
 
 /** Around each strip, so they read as separate pieces, and inside one. */
-const STRIP_GAP = 3;
-const STRIP_PAD = 7;
+export const STRIP_GAP = 3;
+export const STRIP_PAD = 7;
 /** A strip's tile. */
 const TILE = 20;
 /** What a strip's parts have across. */

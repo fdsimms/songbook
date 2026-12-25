@@ -7,8 +7,9 @@ import { useEarProgress } from '../../state/useEarProgress';
 import { EarDrill } from '../ear/EarDrill';
 import { SongDrill } from '../ear/SongDrill';
 import { StepsList } from '../ear/StepsList';
-import { Body, Loading, Segmented } from '../kit';
+import { Body, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
+import { DrillSkeleton, SongDrillSkeleton } from '../skeletons/Drill';
 import { space, useContentMax } from '../theme';
 
 type Tab = EarMode | 'songs';
@@ -44,10 +45,10 @@ export function EarTrainingScreen() {
             setSteps(false);
           }}
         />
-        {!progress ? (
-          <Loading />
-        ) : tab === 'songs' ? (
-          <SongDrill progress={progress} />
+        {tab === 'songs' ? (
+          progress ? <SongDrill progress={progress} /> : <SongDrillSkeleton inversions={null} />
+        ) : !progress ? (
+          <DrillSkeleton mode={tab} />
         ) : steps ? (
           <StepsList
             mode={tab}

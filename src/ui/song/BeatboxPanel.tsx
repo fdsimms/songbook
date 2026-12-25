@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   BEATBOX_SOUNDS,
   beatWithHeard,
@@ -20,7 +20,7 @@ import { listenToBeatbox, type Beatboxed } from '../../state/beatbox';
 import { makeDrumsFile } from '../../state/useDrums';
 import type { Change } from '../../state/useSong';
 import { NO_ENGINE, type Transport } from '../../state/useTransport';
-import { Body, Button, Chip, Chips, Label, Notice, Segmented } from '../kit';
+import { Body, Button, Chip, Chips, Label, Notice, Segmented, Waiting } from '../kit';
 import { HelpLabel } from './EffectParts';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
@@ -83,10 +83,12 @@ export function BeatboxPanel({
     });
   }, [rec, track.id, storage, song, onShowPart]);
 
-  // Started, but the recording ended without becoming a beatbox take (it went to Scraps, or never began).
+  // Started, but the recording ended without becoming a beatbox take (it went to Scraps, or never began). Not while it's still starting:
+  // the transport isn't busy yet, and the panel would go back to its button before the count-in.
+  const starting = transport.starting === 'recording';
   useEffect(() => {
-    if (phase === 'started' && !transport.busy && !rec) setPhase('idle');
-  }, [phase, transport.busy, rec]);
+    if (phase === 'started' && !transport.busy && !starting && !rec) setPhase('idle');
+  }, [phase, transport.busy, starting, rec]);
 
   const close = () => {
     listening.current = null;
@@ -99,17 +101,14 @@ export function BeatboxPanel({
 
   if (heard || (rec && rec.trackId === track.id)) {
     if (!heard) {
-      return (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <ActivityIndicator size="small" color={c.inkSoft} />
-          <Body soft style={{ fontSize: size.small }}>Listening to the beatbox</Body>
-        </View>
-      );
+      return <Waiting small text="Listening to the beatbox" />;
     }
     return <Heard key={heard.takeId} song={song} track={track} heard={heard} color={color} change={change} transport={transport} disabled={disabled} onClose={close} onAgain={() => { close(); setPhase('choosing'); }} />;
   }
 
-  if (recording || (phase === 'started' && transport.busy)) {
+  if (phase === 'started' && transport.saving) return <Waiting small text="Saving the recording" />;
+
+  if (recording) {
     const loop = transport.looping;
     const { bar } = gridOf(song);
     const at = loop && bar > 0 ? Math.min(picked, Math.max(1, Math.floor((transport.position - loop.start) / bar) + 1)) : 1;
@@ -129,7 +128,7 @@ export function BeatboxPanel({
     );
   }
 
-  if (phase === 'choosing') {
+  if (phase === 'choosing' || phase === 'started') {
     const start = () => {
       const loop = beatboxLoop(song, beatKey, picked, partName ?? 'Beatbox');
       if (!loop) return;
@@ -150,8 +149,8 @@ export function BeatboxPanel({
         />
         <Body soft style={{ fontSize: size.small }}>Wear headphones if you can. Then the microphone hears only you, not the song.</Body>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <Button title="Cancel" onPress={() => setPhase('idle')} style={{ flex: 1 }} />
-          <Button title="Start beatboxing" icon="record.circle" kind="record" disabled={disabled || choices.length === 0 || transport.busy} onPress={start} style={{ flex: 2 }} />
+          <Button title="Cancel" onPress={() => (phase === 'started' ? void transport.stop() : setPhase('idle'))} style={{ flex: 1 }} />
+          <Button title="Start beatboxing" icon="record.circle" kind="record" busy={phase === 'started'} disabled={disabled || choices.length === 0 || transport.busy} onPress={start} style={{ flex: 2 }} />
         </View>
       </View>
     );

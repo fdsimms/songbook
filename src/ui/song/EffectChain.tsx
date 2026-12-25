@@ -33,7 +33,7 @@ import { HeldScrollView, ScrollHoldContext, useHoldFlag } from './ScrollHold';
 const GAP = space.smd;
 
 /** How wide a card is in the drawer, by how many knobs and choices are on it. The last is the EQ's, whose graph takes what it's given. */
-const STRIP_W: Record<EffectStep, number> = {
+export const STRIP_W: Record<EffectStep, number> = {
   eq: 330,
   gate: 168,
   compression: 420,

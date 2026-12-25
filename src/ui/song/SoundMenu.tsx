@@ -40,6 +40,8 @@ export function useSoundMenu({ song, track, storage, change }: { song: Song; tra
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // One of the owner's own is picked, and what it needs is still being copied into the song.
+  const [picking, setPicking] = useState(false);
   if (!hasSoundRow(track)) return { menu: null, form: null };
 
   const effects = effectsOf(track);
@@ -52,6 +54,7 @@ export function useSoundMenu({ song, track, storage, change }: { song: Song; tra
     if (!picked || !storage || busy) return;
     const { changes, copies } = withSavedSound(picked, track, song.key, newId, new Date());
     setBusy(true);
+    setPicking(true);
     try {
       // The plugins' settings are in the song before the song names them.
       await storage.library.copySoundFiles(picked.id, song.id, copies);
@@ -59,6 +62,7 @@ export function useSoundMenu({ song, track, storage, change }: { song: Song; tra
     } catch (e) {
       Alert.alert(`Couldn't use ${picked.name}`, errorDetail(e));
     } finally {
+      setPicking(false);
       setBusy(false);
     }
   }
@@ -117,7 +121,8 @@ export function useSoundMenu({ song, track, storage, change }: { song: Song; tra
       label={`Sound: ${now}`}
       title="Sound"
       message={[saved ? savedSoundHint(saved) : soundHint(sound), ...(unreadable > 0 ? [unreadFilesText(unreadable, 'saved sound')] : [])].join(' ')}
-      disabled={busy}
+      busy={picking}
+      disabled={busy && !picking}
       items={[
         ...soundItems({ sounds, sound, saved: saved?.id ?? null, disabled: !storage, onPick: (s) => edit({ effects: withSound(effects, s) }), onSaved: (id) => void pickSaved(id) }),
         ...(saved

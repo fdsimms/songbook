@@ -22,21 +22,23 @@ import {
   type SongPhrase,
 } from '../../core/ear';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Empty, Loading, Notice, success } from '../kit';
+import { Body, Button, Empty, Notice, success } from '../kit';
+import { SongDrillSkeleton } from '../skeletons/Drill';
 import { ChordSheet } from '../song/ChordSheet';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useNumberLook } from './numberLook';
 import { NumbersHelp } from './NumbersHelp';
-import { DrillHead, PlayButton, Slots, slotsOf, TapToHear } from './parts';
+import { DrillHead, lineRule, PlayButton, Slots, slotsOf, TapToHear } from './parts';
 import { Stairs } from './Stairs';
 import { useEarSound } from './useEarSound';
 
 /** Every line to name from the songs, in a random order. */
 function useSongPhrases(inversions: boolean): SongPhrase[] | null {
-  const { storage, songs } = useApp();
+  const { storage, songs, reading } = useApp();
   const [phrases, setPhrases] = useState<SongPhrase[] | null>(null);
   useEffect(() => {
-    if (!storage) return;
+    // Not before the song list is here: with no songs in it there would be no lines to name.
+    if (!storage || reading) return;
     let gone = false;
     void (async () => {
       const out: SongPhrase[] = [];
@@ -59,7 +61,7 @@ function useSongPhrases(inversions: boolean): SongPhrase[] | null {
       gone = true;
     };
     // Read once when the tab opens; a song changed meanwhile is read the next time.
-  }, [storage]);
+  }, [storage, reading]);
   return phrases;
 }
 
@@ -76,7 +78,7 @@ export function SongDrill({ progress }: { progress: EarProgress }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
   const [heard, setHeard] = useState(false);
-  const { play, sounding, lit, error } = useEarSound<'question' | 'other'>();
+  const { play, sounding, lit, making, error } = useEarSound<'question' | 'key' | 'bass' | 'again' | 'after key' | 'compare' | 'part'>();
   const lookOf = useNumberLook();
   const phrase = phrases?.length ? phrases[index % phrases.length] : null;
   // The same list from one render to the next, so the staircase isn't laid out again as sounds start and stop.
@@ -86,7 +88,7 @@ export function SongDrill({ progress }: { progress: EarProgress }) {
     return [...inKey, ...outside];
   }, [phrase, inversions]);
 
-  if (!phrases) return <Loading />;
+  if (!phrases) return <SongDrillSkeleton inversions={inversions} />;
   if (!phrase) {
     return (
       <Empty
@@ -126,14 +128,14 @@ export function SongDrill({ progress }: { progress: EarProgress }) {
     <View style={{ gap: space.lg }}>
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.lg, gap: space.md }}>
         <DrillHead
-          play={checked ? undefined : <PlayButton sounding={sounding?.name === 'question'} label={heard ? 'Hear the chords again' : 'Hear the key, then the chords'} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
+          play={checked ? undefined : <PlayButton sounding={sounding?.name === 'question'} making={making === 'question'} label={heard ? 'Hear the chords again' : 'Hear the key, then the chords'} onPress={() => (heard ? play('question', askedSound(q)) : (setHeard(true), play('question', questionSound(q))))} />}
           over={`In the key of ${keyName(phrase.tonic, phrase.scale)}`}
           mark={<NumbersHelp mode="chords" tonic={phrase.tonic} scale={phrase.scale} asked={choices} />}
           title={checked ? `${rights} of ${q.answer.length} right` : 'A line from one of your songs'}
           under={checked ? undefined : `${q.answer.length} chords`}
         />
         {/* No room kept for the right answers: the staircase under them gives way to the song as they come in. */}
-        <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom={false} cheer={checked && wrongAt < 0} onHear={checked ? (i, label) => play('other', placeSound(q, i, label)) : undefined} lit={lit} />
+        <Slots slots={slotsOf(q.answer, picked, checked)} keepRoom={false} cheer={checked && wrongAt < 0} onHear={checked ? (i, label) => play('part', placeSound(q, i, label)) : undefined} lit={lit} />
         {checked ? (
           <>
             <TapToHear what="chord" shown />
@@ -154,14 +156,14 @@ export function SongDrill({ progress }: { progress: EarProgress }) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm }}>
           {checked ? (
             <>
-              <Button title="Hear it again" small onPress={() => play('other', answerSound(q, false))} />
-              {wrongAt >= 0 ? <Button title="Hear the key, then the chords" small onPress={() => play('other', answerSound(q, true))} /> : null}
-              {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small onPress={() => play('other', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
+              <Button title="Hear it again" small busy={making === 'again'} onPress={() => play('again', answerSound(q, false))} />
+              {wrongAt >= 0 ? <Button title="Hear the key, then the chords" small busy={making === 'after key'} onPress={() => play('after key', answerSound(q, true))} /> : null}
+              {wrongAt >= 0 ? <Button title={`Hear ${picked[wrongAt]}, then ${q.answer[wrongAt]}`} small busy={making === 'compare'} onPress={() => play('compare', compareSound(q, picked[wrongAt], wrongAt))} /> : null}
             </>
           ) : (
             <>
-              <Button title="Hear the key again" small disabled={!heard} onPress={() => play('other', keySound(q))} />
-              <Button title="Bass only" small disabled={!heard} onPress={() => play('other', bassSound(q))} />
+              <Button title="Hear the key again" small busy={making === 'key'} disabled={!heard} onPress={() => play('key', keySound(q))} />
+              <Button title="Bass only" small busy={making === 'bass'} disabled={!heard} onPress={() => play('bass', bassSound(q))} />
             </>
           )}
         </View>
@@ -171,7 +173,7 @@ export function SongDrill({ progress }: { progress: EarProgress }) {
           <View style={{ flexDirection: 'row' }}>
             <Button title="Delete" small icon="delete.left" disabled={!picked.length} onPress={() => setPicked(picked.slice(0, -1))} />
           </View>
-          <Body soft style={{ fontSize: size.small }}>{inversions ? "A 7 or a sus is left out, and so is a bass note that isn't in the chord." : 'Only the root and major or minor count. A 7, a sus or a bass note is left out.'}</Body>
+          <Body soft style={{ fontSize: size.small }}>{lineRule(inversions)}</Body>
         </View>
       ) : (
         <>

@@ -125,6 +125,7 @@ export function LayerTransport({
   onRecord,
   keys,
   compact,
+  waiting,
   change,
 }: {
   song: Song;
@@ -143,6 +144,8 @@ export function LayerTransport({
   keys: KeysRecorder | null;
   /** Leaves out the scrubber, for the Lyrics tab. */
   compact?: boolean;
+  /** The song is still being read (src/ui/skeletons/SongPage.tsx): nothing to play or record onto yet. */
+  waiting?: boolean;
   /** What the notice under the buttons changes in the song when the mix goes over full volume. */
   change: Change;
 }) {
@@ -225,21 +228,25 @@ export function LayerTransport({
           on={click.on}
           color={c.inkSoft}
           background={c.fill}
+          disabled={waiting}
           onPress={click.onPress}
           fallback="♩"
         />
         <PlayStopButton
           playing={(running && !recording && !keying) || transport.stream.playing}
+          starting={transport.starting === 'song'}
           label={(running && !recording && !keying) || transport.stream.playing ? 'Stop' : 'Play'}
           diameter={big}
-          disabled={recording || keying}
+          disabled={waiting || recording || keying}
           onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
         />
         <RecordButton
           recording={recording || keying}
+          starting={transport.starting === 'recording'}
+          saving={transport.saving}
           label={recording || keying ? 'Stop recording' : byKeys ? 'Record what you play as notes' : `Record on ${armedName}`}
           diameter={big}
-          disabled={!!byKeys && !keying && !transport.available}
+          disabled={waiting || (!!byKeys && !keying && !transport.available)}
           onPress={() => (recording ? void transport.stop() : byKeys && keying ? byKeys.stop() : onRecord())}
         />
       </View>

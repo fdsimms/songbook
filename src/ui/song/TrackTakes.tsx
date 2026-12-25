@@ -19,7 +19,7 @@ import { ShowMore } from './TakeGroups';
  * take is on the track's lanes in the timeline; a track comped from several takes shows each one that plays.
  * Under them, Suggest a comp (SuggestComp.tsx). Left out for a track with fewer than two takes, where there's nothing to choose.
  */
-export function TrackTakes({ song, track, change, disabled, onHear, storage }: { song: Song; track: Track; change: Change; disabled: boolean; onHear?: (take: Take) => void; storage: Storage | null }) {
+export function TrackTakes({ song, track, change, disabled, onHear, startingId, storage }: { song: Song; track: Track; change: Change; disabled: boolean; onHear?: (take: Take) => void; /** The take whose Play was tapped and isn't heard yet. */ startingId?: string | null; storage: Storage | null }) {
   const c = useColors();
   const [all, setAll] = useState(false);
   const rows = takesOnTrack(song, track);
@@ -74,7 +74,7 @@ export function TrackTakes({ song, track, change, disabled, onHear, storage }: {
                 </View>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>{formatTime(row.take.duration)}</Text>
               </Pressable>
-              {onHear ? <IconButton icon="play.fill" label={`Play ${row.take.name}`} color={c.accent} background={c.accentSoft} diameter={30} disabled={disabled} onPress={() => onHear(row.take)} fallback="▶" /> : null}
+              {onHear ? <IconButton icon="play.fill" label={`Play ${row.take.name}`} color={c.accent} background={c.accentSoft} diameter={30} disabled={disabled} busy={startingId === row.take.id} onPress={() => onHear(row.take)} fallback="▶" /> : null}
             </View>
             </View>
           );

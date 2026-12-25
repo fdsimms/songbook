@@ -28,6 +28,8 @@ export interface MoreMenuProps {
   /** A round button's fill (the buttons at the top of a screen); none by default. */
   background?: string;
   diameter?: number;
+  /** What an item started is still going on: a spinner in the button's icon's place. A `trigger` draws its own. */
+  busy?: boolean;
   /** Heads the menu. */
   title?: string;
   /** A line at the top of the menu (under `title` where there's both). */

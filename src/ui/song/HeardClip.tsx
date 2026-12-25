@@ -60,7 +60,7 @@ export function HeardButtons({ transport, top, height, onKeep }: { transport: Tr
   if (!offerShown(transport)?.clip) return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', right: space.sm, top, height, flexDirection: 'row', alignItems: 'center', gap: space.xsm }}>
-      <KeepButton height={Math.min(BUTTON_H, height - 4)} disabled={transport.busy} onPress={onKeep} ring={c.surface} />
+      <KeepButton height={Math.min(BUTTON_H, height - 4)} busy={transport.listening.keeping} disabled={transport.busy && !transport.listening.keeping} onPress={onKeep} ring={c.surface} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Dismiss what you just played"
@@ -75,8 +75,8 @@ export function HeardButtons({ transport, top, height, onKeep }: { transport: Tr
 }
 
 /** Keep, the same on the timeline and in the message (`HeardToast`). `ring` sets it off from a clip under it. */
-export function KeepButton({ height = BUTTON_H, disabled, onPress, ring }: { height?: number; disabled: boolean; onPress: () => void; ring?: string }) {
-  return <Button title="Keep" kind="primary" accessibilityLabel="Keep what you just played" disabled={disabled} onPress={onPress} style={{ minHeight: height, height, paddingVertical: 0, ...(ring ? { borderWidth: stroke.ring, borderColor: ring } : null) }} />;
+export function KeepButton({ height = BUTTON_H, busy, disabled, onPress, ring }: { height?: number; /** What was played is being saved. */ busy: boolean; disabled: boolean; onPress: () => void; ring?: string }) {
+  return <Button title="Keep" kind="primary" accessibilityLabel="Keep what you just played" busy={busy} disabled={disabled} onPress={onPress} style={{ minHeight: height, height, paddingVertical: 0, ...(ring ? { borderWidth: stroke.ring, borderColor: ring } : null) }} />;
 }
 
 /** The microphone beside the bar and beat while it's listening to what's played along. */

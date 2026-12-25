@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { quotedLyrics, UNTITLED } from '../core/song';
 import type { SongSummary } from '../core/types';
+import { BusyMark } from './kit';
 import { MatchText } from './MatchText';
 import { SongPlayButton } from './SongPlayButton';
 import { CoverBadge, StatusBadge } from './StatusBadge';
@@ -17,8 +18,10 @@ export function SongChoiceRow({
   query,
   label,
   disabled,
+  busy,
   playable,
   playing,
+  starting,
   onPlay,
   onPause,
   onPick,
@@ -31,15 +34,24 @@ export function SongChoiceRow({
   /** What picking does, for VoiceOver. */
   label: string;
   disabled: boolean;
+  /** It's the one picked, and what was picked for it is still being done: a spinner over its title. */
+  busy: boolean;
   /** Whether the song has something to play, and somewhere to play it. */
   playable: boolean;
   playing: boolean;
+  /** Play was tapped and nothing is heard yet. */
+  starting: boolean;
   onPlay: () => void;
   onPause: () => void;
   onPick: () => void;
 }) {
   const c = useColors();
   const lyrics = quotedLyrics(song.lyricLines, line);
+  const title = (
+    <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+      {song.title.trim() || UNTITLED}
+    </Text>
+  );
   return (
     // The play button is beside what picks, not inside it, so VoiceOver reaches both.
     <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderRadius: radius.md, borderWidth: 1, borderColor: c.border }}>
@@ -48,11 +60,13 @@ export function SongChoiceRow({
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={[label, song.artist, lyrics].filter(Boolean).join(', ')}
-        style={({ pressed }) => ({ flex: 1, padding: space.lg, gap: space.xs, opacity: pressed || disabled ? dim.pressed : 1, cursor: 'pointer' })}
+        accessibilityState={{ disabled, busy }}
+        style={({ pressed }) => ({ flex: 1, padding: space.lg, gap: space.xs, opacity: pressed || (disabled && !busy) ? dim.pressed : 1, cursor: 'pointer' })}
       >
-        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-          {song.title.trim() || UNTITLED}
-        </Text>
+        {/* As wide as the title, so the spinner sits over the words and they stay at the left until it shows. */}
+        <View style={{ flexDirection: 'row' }}>
+          <View style={{ flexShrink: 1 }}>{busy ? <BusyMark>{title}</BusyMark> : title}</View>
+        </View>
         {song.artist ? (
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.callout, fontWeight: weight.medium }}>
             {song.artist}
@@ -71,7 +85,7 @@ export function SongChoiceRow({
       </Pressable>
       {playable ? (
         <View style={{ paddingRight: space.lg }}>
-          <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} />
+          <SongPlayButton song={song} playing={playing} starting={starting} onPlay={onPlay} onPause={onPause} />
         </View>
       ) : null}
     </View>

@@ -19,13 +19,14 @@ import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer } from '../../state/useFilePlayer';
 import { playFileOf, playKeyOf } from '../../state/songPlay';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, Label, Loading, Notice, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, Label, Notice, Pills, SearchField, tap } from '../kit';
 import { SongsAway } from '../SongsAway';
 import { ImportSong } from '../ImportSong';
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
 import { SongFilters } from '../SongFilters';
+import { LatestSongSkeleton, SongListSkeleton, SongRowsSkeleton } from '../skeletons/Songs';
 import { InboxCard } from '../InboxCard';
 import { MatchText } from '../MatchText';
 import { PLAY_BUTTON, SongPlayButton } from '../SongPlayButton';
@@ -79,7 +80,7 @@ export function Songs() {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { storage, songs, listed, unreadable, error, refresh, settings, updateSettings } = useApp();
+  const { storage, songs, reading, unreadable, error, refresh, settings, updateSettings } = useApp();
   const [query, setQuery] = useState('');
   // "Show all" in the search sheet brings its search here (src/ui/Spotlight.tsx).
   const { q } = useLocalSearchParams<{ q?: string }>();
@@ -94,6 +95,10 @@ export function Songs() {
   const [kind, setKind] = useState<KindFilter>('all');
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
+  // Audio being copied in, for the import menu's spinner.
+  const [copying, setCopying] = useState(false);
+  // Songs being deleted, out of the list at once.
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
   const [inboxKey, setInboxKey] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const focused = useIsFocused();
@@ -113,6 +118,9 @@ export function Songs() {
   const columns = tableColumns(tableWidth);
   const barWidth = useContentMax(COLUMN.list);
 
+  // iCloud can take a moment at launch.
+  const loading = reading && !storage?.songsAway;
+
   // The choice is offered once there's a cover or an instrumental; with neither, it would only ever show everything.
   // Covers and Instrumentals are listed only while there's one, and a choice with none left falls back to All songs.
   const anyCover = songs.some((s) => s.kind === 'cover');
@@ -123,10 +131,10 @@ export function Songs() {
   const shown = useMemo(
     () =>
       searchSongs(
-        filterByKind(sortSongs(songs, settings.songSort), kindShown).filter((s) => filter === 'all' || s.status === filter),
+        filterByKind(sortSongs(songs, settings.songSort), kindShown).filter((s) => !removing.has(s.id)).filter((s) => filter === 'all' || s.status === filter),
         query,
       ),
-    [songs, settings.songSort, filter, kindShown, query],
+    [songs, settings.songSort, filter, kindShown, query, removing],
   );
   // A song's mix (its latest take while it has no tracks), played from its card (the newest song) or its
   // row's play button; the one that was playing is taken back when this screen is shown again.
@@ -193,12 +201,14 @@ export function Songs() {
     try {
       const picked = await pickAudioFiles();
       if (picked.length === 0) return;
+      setCopying(true);
       await importToInbox(storage, picked, new Date());
       setInboxKey((n) => n + 1);
       setFailed(skippedMessage(splitPicked(picked).skipped));
     } catch (e) {
       setFailed(failureText("Couldn't import the audio.", e));
     } finally {
+      setCopying(false);
       setBusy(false);
     }
   }
@@ -213,6 +223,7 @@ export function Songs() {
     setFailed(null);
     // A song's take playing from here, or its screen playing on, would go on playing from a folder that has moved.
     const ids = new Set(list.map((s) => s.id));
+    setRemoving(ids);
     const held = player.playingKey ?? player.pausedKey;
     if (held && list.some((s) => held === playKeyOf(s))) await player.stop();
     if (now && [...ids].some((id) => now.key === `song:${id}`)) await stopCarried();
@@ -227,6 +238,7 @@ export function Songs() {
       }
     }
     await refresh();
+    setRemoving(new Set());
     if (failedCount > 0) setFailed(failureText(failedCount === 1 ? "Couldn't delete a song." : `Couldn't delete ${failedCount} songs.`, last));
   }
 
@@ -270,6 +282,7 @@ export function Songs() {
         query={query}
         storage={storage}
         playing={player.playingKey !== null && player.playingKey === playKeyOf(item.song)}
+        starting={player.startingKey !== null && player.startingKey === playKeyOf(item.song)}
         paused={player.pausedKey !== null && player.pausedKey === playKeyOf(item.song)}
         position={player.position}
         onPlay={() => {
@@ -303,7 +316,7 @@ export function Songs() {
             fallback="⇅"
             items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
           />
-          <HeaderMenu label="Import" text="Import" icon="square.and.arrow.down" fallback="⇩" items={imports} />
+          <HeaderMenu label="Import" text="Import" icon="square.and.arrow.down" fallback="⇩" items={imports} busy={copying} />
           <BarButton compact title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} />
           <BarButton compact title="Record an idea" record onPress={recordIdea} disabled={!storage} />
         </View>
@@ -318,6 +331,7 @@ export function Songs() {
           icon="plus"
           fallback="+"
           label="New song or import"
+          busy={copying}
           items={[{ title: 'New song', icon: 'square.and.pencil' as const, disabled: !storage || busy, onPress: () => void start() }, ...imports]}
         />
         <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
@@ -345,10 +359,10 @@ export function Songs() {
                   <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
                   {roomy ? (
                     <>
-                      {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
+                      {songs.length > 0 || loading ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
                       {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
                     </>
-                  ) : songs.length > 0 ? (
+                  ) : songs.length > 0 || loading ? (
                     // A phone: the stages in a row, and one Filter menu for which songs show and the sort.
                     <SongFilters
                       stages={FILTERS}
@@ -374,15 +388,15 @@ export function Songs() {
                   {unreadable > 0 ? (
                     <Body soft>{unreadFilesText(unreadable, 'song')}</Body>
                   ) : null}
-                  {featured ? latestCard(shown[0]) : null}
-                  {roomy && rest.length > 0 ? <TableHeader columns={columns} sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}
+                  {featured ? latestCard(shown[0]) : roomy && loading ? <LatestSongSkeleton /> : null}
+                  {roomy && (rest.length > 0 || loading) ? <TableHeader columns={columns} sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}
                 </View>
               }
               ListEmptyComponent={
-                // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
-                error || featured || (storage?.songsAway && songs.length === 0) ? undefined : !listed ? (
-                  <Loading label="Loading songs" />
-                ) : songs.length === 0 ? (
+                // Not read yet, or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
+                loading ? (
+                  roomy ? <SongRowsSkeleton columns={columns} /> : <SongListSkeleton />
+                ) : error || featured || (storage?.songsAway && songs.length === 0) ? undefined : songs.length === 0 ? (
                   <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
                 ) : (
                   <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
@@ -404,6 +418,7 @@ export function Songs() {
                     now={today}
                     playable={!!storage && player.available}
                     playing={player.playingKey !== null && player.playingKey === playKeyOf(song)}
+                    starting={player.startingKey !== null && player.startingKey === playKeyOf(song)}
                     onPlay={() => {
                       const file = storage && playFileOf(song, storage);
                       if (file) void player.play(file);
@@ -543,7 +558,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
   );
 }
 
-/** One song: its tile in its color, its title, the start of its lyrics (or the line that matched the search), and where it's at. */
+/** One song (`SongRowsSkeleton`, src/ui/skeletons/Songs.tsx, is laid out as this is): its tile in its color, its title, the start of its lyrics (or the line that matched the search), and where it's at. */
 function SongRow({
   song,
   storage,
@@ -554,6 +569,7 @@ function SongRow({
   now,
   playable,
   playing,
+  starting,
   onPlay,
   onPause,
   onPress,
@@ -576,6 +592,8 @@ function SongRow({
   /** Whether a take can be played from here (a take to play, and somewhere to play it). */
   playable: boolean;
   playing: boolean;
+  /** Play was tapped and nothing is heard yet. */
+  starting: boolean;
   onPlay: () => void;
   onPause: () => void;
   onPress: () => void;
@@ -675,7 +693,7 @@ function SongRow({
       {row}
       {plays && playLeft !== null ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, left: playLeft, justifyContent: 'center' }}>
-          <SongPlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} />
+          <SongPlayButton song={song} playing={playing} starting={starting} onPlay={onPlay} onPause={onPause} />
         </View>
       ) : null}
     </View>

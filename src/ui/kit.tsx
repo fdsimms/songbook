@@ -84,6 +84,54 @@ export function Icon({ name, color, size: s = 20, fallback }: { name: SFSymbol; 
   );
 }
 
+/** How long what a control started may take, in milliseconds, before its spinner shows. Done sooner than this, the icon would only blink. */
+const SPINNER_AFTER = 150;
+/** How wide and tall iOS draws a small spinner. */
+const SPINNER = 20;
+
+/**
+ * What a control draws while the work it started goes on: its own icon (or its words, when it has no icon) with a spinner in
+ * exactly their place, so nothing changes size or moves. A small icon's spinner is drawn smaller, clear of the words beside it.
+ * Drawn only while it's busy: the wait before the spinner starts then.
+ */
+export function BusyMark({ color, children }: { color?: string; children: React.ReactNode }) {
+  const c = useColors();
+  const [shown, setShown] = useState(false);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), SPINNER_AFTER);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <View
+      onLayout={(e) => setScale(Math.min(1, Math.max(0.7, Math.max(e.nativeEvent.layout.width, e.nativeEvent.layout.height) / SPINNER)))}
+      style={{ alignItems: 'center', justifyContent: 'center' }}
+    >
+      <View style={{ alignItems: 'center', justifyContent: 'center', opacity: shown ? 0 : 1 }}>{children}</View>
+      {shown ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator color={color ?? c.ink} size="small" style={{ transform: [{ scale }] }} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** What's going on, said after a small spinner ("Listening to the beatbox"). The spinner takes no more height than the words, so what's said next sits where this did. */
+export function Waiting({ text, small, color }: { text: string; small?: boolean; color?: string }) {
+  const c = useColors();
+  const ink = color ?? c.inkSoft;
+  const words = small ? size.small : size.body;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <View style={{ width: SPINNER, height: words, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={ink} size="small" />
+      </View>
+      <Text style={{ flexShrink: 1, color: ink, fontSize: words }}>{text}</Text>
+    </View>
+  );
+}
+
 /**
  * A small heading over a group of things (a panel's kind, "Plays on this track"), in sentence case. `caps` sets it in
  * spaced capitals, which only the Settings-style `Group` does, as iOS Settings heads its groups.
@@ -114,6 +162,7 @@ export function Button({
   kind = 'secondary',
   disabled,
   busy,
+  waiting,
   small,
   style,
   accessibilityLabel,
@@ -132,7 +181,10 @@ export function Button({
   onLongPress?: () => void;
   kind?: ButtonKind;
   disabled?: boolean;
+  /** What it started is still going on: a spinner in its icon's place, or over its title when it has no icon, and it can't be pressed again. */
   busy?: boolean;
+  /** The same spinner on a button that can still be pressed: Record, while the last recording is saved. */
+  waiting?: boolean;
   /** A shorter button with smaller text, for a toolbar. */
   small?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -144,12 +196,16 @@ export function Button({
   const hover = useHover();
   const lit = hover.hovered && !disabled && !busy;
   const solid = !on && (kind === 'primary' || kind === 'record');
+  const spins = busy || waiting;
+  // The web preview has no symbols to draw, so a button with an icon is only its title there.
+  const mark = icon && Platform.OS !== 'web' ? <Icon name={icon} color={fg} size={small ? 14 : 18} /> : null;
+  const words = title ? <Text style={{ color: fg, fontSize: small ? size.small : size.body, fontWeight: weight.semibold }}>{title}</Text> : null;
   return (
     <Pressable
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityState={{ selected: on, disabled: !!(disabled || busy), busy }}
+      accessibilityState={{ selected: on, disabled: !!(disabled || busy), busy: spins }}
       disabled={disabled || busy}
       onLongPress={onLongPress}
       // VoiceOver can't touch and hold, so the menu is one of the button's actions there.
@@ -179,8 +235,8 @@ export function Button({
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} size="small" /> : icon ? <Icon name={icon} color={fg} size={small ? 14 : 18} /> : null}
-      {title ? <Text style={{ color: fg, fontSize: small ? size.small : size.body, fontWeight: weight.semibold }}>{title}</Text> : null}
+      {spins && mark ? <BusyMark color={fg}>{mark}</BusyMark> : mark}
+      {spins && !mark ? <BusyMark color={fg}>{words}</BusyMark> : words}
     </Pressable>
   );
 }
@@ -194,6 +250,7 @@ export function IconButton({
   background,
   diameter: phoneDiameter = 44,
   disabled,
+  busy,
   fallback,
   on,
   square,
@@ -208,6 +265,8 @@ export function IconButton({
   background?: string;
   diameter?: number;
   disabled?: boolean;
+  /** What it started is still going on: a spinner in its icon's place, and it can't be pressed again. */
+  busy?: boolean;
   fallback?: string;
   /** Something it turns on is on (the metronome): the icon in the accent, the same fill as off, so it never reads as another kind of button. */
   on?: boolean;
@@ -222,27 +281,29 @@ export function IconButton({
   const c = useColors();
   const diameter = Math.round(phoneDiameter * useWideScale());
   const hover = useHover();
+  const ink = on ? c.accent : (color ?? c.ink);
+  const face = children ?? (icon ? <Icon name={icon} color={ink} size={diameter * (square ? 0.53 : 0.45)} fallback={fallback} /> : null);
   return (
     <Pressable
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: on, disabled: !!disabled }}
-      disabled={disabled}
+      accessibilityState={{ selected: on, disabled: !!(disabled || busy), busy }}
+      disabled={disabled || busy}
       hitSlop={hitSlop}
       onPress={onPress}
       style={({ pressed }) => ({
         width: pill ? Math.round(diameter * 1.8) : diameter,
         height: diameter,
         borderRadius: square ? radius.xs : diameter / 2,
-        backgroundColor: background ?? (hover.hovered && !disabled ? c.hoverWash : 'transparent'),
+        backgroundColor: background ?? (hover.hovered && !disabled && !busy ? c.hoverWash : 'transparent'),
         cursor: 'pointer',
         alignItems: 'center',
         justifyContent: 'center',
         opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
-      {children ?? (icon ? <Icon name={icon} color={on ? c.accent : (color ?? c.ink)} size={diameter * (square ? 0.53 : 0.45)} fallback={fallback} /> : null)}
+      {busy ? <BusyMark color={ink}>{face}</BusyMark> : face}
     </Pressable>
   );
 }
@@ -381,28 +442,31 @@ const webThumb = (color: string) => (Platform.OS === 'web' ? ({ activeThumbColor
  * start on one flips it. The switch is drawn but takes no touches; a Pressable around it toggles on a
  * tap, and a Pressable lets go of the touch when the page scrolls.
  */
-export function Switch({ value, onValueChange, disabled, accessibilityLabel, style, testID, onBlock, ...rest }: SwitchProps & { /** On a block in a track's color (EffectParts.tsx), where the accent wouldn't show: the block's ink while it's on. */ onBlock?: boolean }) {
+export function Switch({ value, onValueChange, disabled, busy, accessibilityLabel, style, testID, onBlock, ...rest }: SwitchProps & { /** What turning it started is still going on: a spinner in its place. */ busy?: boolean; /** On a block in a track's color (EffectParts.tsx), where the accent wouldn't show: the block's ink while it's on. */ onBlock?: boolean }) {
   const c = useColors();
+  const drawn = (
+    <NativeSwitch
+      trackColor={{ false: c.controlEdge, true: onBlock ? c.onTrack : c.switchOn }}
+      ios_backgroundColor={c.controlEdge}
+      thumbColor={Platform.OS === 'ios' ? undefined : c.surface}
+      {...webThumb(onBlock ? c.onColor : c.surface)}
+      {...rest}
+      value={value}
+      disabled={disabled}
+      style={style}
+    />
+  );
   return (
     <Pressable
       onPress={() => onValueChange?.(!value)}
-      disabled={disabled}
+      disabled={disabled || busy}
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ checked: !!value, disabled: !!disabled }}
+      accessibilityState={{ checked: !!value, disabled: !!(disabled || busy), busy }}
       testID={testID}
     >
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <NativeSwitch
-          trackColor={{ false: c.controlEdge, true: onBlock ? c.onTrack : c.switchOn }}
-          ios_backgroundColor={c.controlEdge}
-          thumbColor={Platform.OS === 'ios' ? undefined : c.surface}
-          {...webThumb(onBlock ? c.onColor : c.surface)}
-          {...rest}
-          value={value}
-          disabled={disabled}
-          style={style}
-        />
+        {busy ? <BusyMark color={c.inkSoft}>{drawn}</BusyMark> : drawn}
       </View>
     </Pressable>
   );
@@ -514,13 +578,17 @@ export function Segmented<T extends string>({
   snug,
   compact,
   disabled,
+  busy,
   tabs,
   inks,
   height,
 }: {
   options: { value: T; label: string }[];
-  value: T;
+  /** The one picked; null while that's still being read, which draws none of them as picked. */
+  value: T | null;
   onChange: (v: T) => void;
+  /** The one picked and not in place yet (a song Apple Music is still starting): a spinner over its label. */
+  busy?: T | null;
   /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */
   fit?: boolean;
   /** Each choice as wide as its label and an equal share of what's left, for a short word beside longer ones where thirds would cut them. */
@@ -536,7 +604,7 @@ export function Segmented<T extends string>({
 }) {
   const c = useColors();
   const [boxes, setBoxes] = useState<Partial<Record<T, { x: number; width: number }>>>({});
-  const picked = boxes[value];
+  const picked = value === null ? undefined : boxes[value];
   const x = useSharedValue(0);
   const w = useSharedValue(0);
   const shown = useRef<T | null>(null);
@@ -577,6 +645,7 @@ export function Segmented<T extends string>({
           compact={compact}
           height={height}
           disabled={disabled && o.value !== value}
+          busy={busy === o.value}
           onLayout={(e) => {
             const { x: left, width } = e.nativeEvent.layout;
             setBoxes((b) => (b[o.value]?.x === left && b[o.value]?.width === width ? b : { ...b, [o.value]: { x: left, width } }));
@@ -599,15 +668,20 @@ export interface SegmentInks {
   off: string;
 }
 
-function Segment({ label, on, tabs, inks, fit, snug, compact, height, disabled, onLayout, onPress }: { label: string; on: boolean; tabs?: boolean; inks?: SegmentInks; fit?: boolean; snug?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
+function Segment({ label, on, tabs, inks, fit, snug, compact, height, disabled, busy, onLayout, onPress }: { label: string; on: boolean; busy?: boolean; tabs?: boolean; inks?: SegmentInks; fit?: boolean; snug?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
   const c = useColors();
   const hover = useHover();
-  const off = inks?.off ?? c.inkSoft;
+  const ink = on ? inks?.on ?? c.ink : inks?.off ?? c.inkSoft;
+  const words = (
+    <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: ink, fontSize: tabs ? size.callout : size.small, fontWeight: on ? weight.semibold : weight.medium }}>
+      {label}
+    </Text>
+  );
   return (
     <Pressable
       {...hover.props}
       accessibilityRole="tab"
-      accessibilityState={{ selected: on, disabled: !!disabled }}
+      accessibilityState={{ selected: on, disabled: !!disabled, busy }}
       disabled={disabled}
       onLayout={onLayout}
       onPress={onPress}
@@ -624,9 +698,7 @@ function Segment({ label, on, tabs, inks, fit, snug, compact, height, disabled, 
         opacity: disabled ? dim.disabled : pressed && !on ? dim.pressed : 1,
       })}
     >
-      <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? inks?.on ?? c.ink : off, fontSize: tabs ? size.callout : size.small, fontWeight: on ? weight.semibold : weight.medium }}>
-        {label}
-      </Text>
+      {busy ? <BusyMark color={ink}>{words}</BusyMark> : words}
     </Pressable>
   );
 }
@@ -642,6 +714,7 @@ export function Chips<T extends string | number>({
   onPick,
   label,
   disabled,
+  busy,
   wrap,
 }: {
   options: { value: T; title: string; marked?: boolean }[];
@@ -649,15 +722,19 @@ export function Chips<T extends string | number>({
   onPick: (v: T) => void;
   label: (title: string) => string;
   disabled?: boolean;
+  /** The one picked and still being put on: a spinner over its title. */
+  busy?: T | null;
   wrap?: boolean;
 }) {
   const c = useColors();
   const chips = options.map((o) => {
     const on = o.value === value;
+    const words = <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>;
     return (
       <Capsule
         key={String(o.value)}
         on={on}
+        busy={busy === o.value}
         small
         disabled={disabled}
         accessibilityRole="button"
@@ -668,7 +745,7 @@ export function Chips<T extends string | number>({
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
+          {busy === o.value ? <BusyMark color={on ? c.onAccent : c.ink}>{words}</BusyMark> : words}
           {o.marked ? <View style={{ width: 6, height: 6, borderRadius: radius.pill, backgroundColor: on ? c.onAccent : c.accent }} /> : null}
         </View>
       </Capsule>
@@ -1160,7 +1237,7 @@ export function Pills<T extends string>({ options, value, onChange, label }: { o
  * One choice of `Pills`, `Chips` or the scraps' filters (ScrapFilters.tsx): filled with the accent while it's picked, the fill color otherwise, with the same press,
  * hover and disabled look as every other control. `small` is a chip's size.
  */
-export function Capsule({ on, small, disabled, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; disabled?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
+export function Capsule({ on, small, disabled, busy, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; disabled?: boolean; /** Its own spinner is showing, so it isn't faded with the rest. */ busy?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
   const c = useColors();
   const wide = useWideScale();
   const hover = useHover();
@@ -1168,9 +1245,9 @@ export function Capsule({ on, small, disabled, accessibilityRole, accessibilityL
     <Pressable
       {...hover.props}
       accessibilityRole={accessibilityRole}
-      accessibilityState={{ selected: on, disabled: !!disabled }}
+      accessibilityState={{ selected: on, disabled: !!(disabled || busy), busy }}
       accessibilityLabel={accessibilityLabel}
-      disabled={disabled}
+      disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: small ? 34 : Math.round(36 * wide),
@@ -1178,9 +1255,9 @@ export function Capsule({ on, small, disabled, accessibilityRole, accessibilityL
         borderRadius: radius.pill,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: on ? c.accent : hover.hovered && !disabled ? c.hover : c.fill,
+        backgroundColor: on ? c.accent : hover.hovered && !disabled && !busy ? c.hover : c.fill,
         cursor: 'pointer',
-        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
+        opacity: disabled && !busy ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
       {children}

@@ -68,14 +68,19 @@ export function LyricBlock({ look, lines, heading, current, reorder, children }:
 
 const noSubscribe = () => () => undefined;
 
+/** Said where the first line goes, in a song with no words yet. */
+export const FIRST_LINE = 'Write the first line';
+
 /** How tall a block's first row is, with or without Play, so a heading with no section to play sits as the others do. */
-const HEAD = 40;
+export const HEAD = 40;
+/** Its Play button. */
+export const HEAD_PLAY = 36;
 
 /**
  * A block's first row: the section's name in its color over the timeline (`color`, src/core/sectionColor.ts), whether it
  * repeats one written elsewhere, and Play, which plays from its section and is Stop while that's what's playing.
  */
-export function LyricBlockHead({ name, color, look, repeat, onName, typing, play }: { name: string; color: number; look: LyricLook; repeat: boolean; /** Tapping the name puts the cursor in it. */ onName?: () => void; /** Set while the name is being typed, with what it is so far. */ typing: SheetTyping | null; /** Left out for a heading with no section on the timeline. */ play: { from: string; playing: boolean; onPress: (() => void) | null } | null }) {
+export function LyricBlockHead({ name, color, look, repeat, onName, typing, play }: { name: string; color: number; look: LyricLook; repeat: boolean; /** Tapping the name puts the cursor in it. */ onName?: () => void; /** Set while the name is being typed, with what it is so far. */ typing: SheetTyping | null; /** Left out for a heading with no section on the timeline. */ play: { from: string; playing: boolean; starting: boolean; onPress: (() => void) | null } | null }) {
   const c = useColors();
   const mark = repeat ? <RepeatMark color={look.soft} /> : null;
   return (
@@ -95,8 +100,9 @@ export function LyricBlockHead({ name, color, look, repeat, onName, typing, play
           icon={play.playing ? 'stop.fill' : 'play.fill'}
           label={play.playing ? `Stop ${play.from}` : `Play from ${play.from}`}
           disabled={!play.onPress}
+          busy={play.starting && !play.playing}
           onPress={() => play.onPress?.()}
-          diameter={36}
+          diameter={HEAD_PLAY}
           background={look.play.back}
           color={look.play.ink}
           fallback={play.playing ? '■' : '▶'}

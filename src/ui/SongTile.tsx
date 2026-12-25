@@ -17,7 +17,7 @@ export function songTileColor(key: SongColorKey): string {
 }
 
 /** A tile's corner, for its side. */
-const tileCorner = (side: number) => Math.round(side * 0.29);
+export const tileCorner = (side: number) => Math.round(side * 0.29);
 /** How many bars a song's tile draws of its waveform. */
 const TILE_BARS = 7;
 
@@ -57,12 +57,16 @@ export function SongWaveTile({ song, storage, side }: { song: Pick<SongSummary, 
   return <SongTile color={song.color} text={initialOf(song.title)} side={side} wave={recorded ? peaks : undefined} />;
 }
 
-/** The same tile beside the title on the song's own screens, from the song as it is there (`useOpenSongPeaks`). Gray, the same size, until the song is read. */
-export function OpenSongTile({ song, side }: { song: Song | null; side: number }) {
+/**
+ * The same tile beside the title on the song's own screens, from the song as it is there (`useOpenSongPeaks`). Until that's
+ * read it's the song list's (`known`), so it doesn't change as the song opens, or gray, the same size, for a song not listed yet.
+ */
+export function OpenSongTile({ song, known, side }: { song: Song | null; known?: SongSummary; side: number }) {
   const c = useColors();
   const { storage } = useApp();
   const wave = useOpenSongPeaks(song, storage);
   const box = Math.round(side * useWideScale());
+  if (known && (!song || wave === null)) return <SongWaveTile song={known} storage={storage} side={side} />;
   if (!song) return <View style={{ width: box, height: box, borderRadius: tileCorner(box), backgroundColor: c.fill }} />;
   return <SongTile color={songColorOf(song).key} text={initialOf(song.title)} side={side} wave={wave} />;
 }

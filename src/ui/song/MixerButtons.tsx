@@ -4,6 +4,7 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { mixerButtonsInPairs } from '../../core/mixerLayout';
 import { useTextScale } from '../AppFont';
 import { Button } from '../kit';
+import { NotYet } from '../Skeleton';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 export interface MixerButton {
@@ -17,6 +18,43 @@ export interface MixerButton {
   isSwitch?: boolean;
   onPress: () => void;
 }
+
+/** The buttons while the song is read: their names, with how each stands still to come. */
+export function MixerButtonsToCome() {
+  const c = useColors();
+  const { width } = useWindowDimensions();
+  const pairs = mixerButtonsInPairs(width, useTextScale());
+  const rows = pairs ? [TITLES.slice(0, 2), TITLES.slice(2)] : [TITLES];
+  return (
+    <NotYet style={{ gap: space.xsm, paddingHorizontal: space.lg }}>
+      {rows.map((row) => (
+        <View key={row[0]} style={{ flexDirection: 'row', gap: space.xsm }}>
+          {row.map((title) => (
+            <View key={title} style={{ ...cell(pairs), backgroundColor: c.fill, borderColor: 'transparent' }}>
+              <Text numberOfLines={1} style={{ flexShrink: pairs ? 0 : 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+                {title}
+              </Text>
+              {pairs ? null : <Text style={{ fontSize: size.tiny }}> </Text>}
+            </View>
+          ))}
+        </View>
+      ))}
+    </NotYet>
+  );
+}
+/** In the order they're in. */
+export const MIXER_TITLES = { compare: 'Compare', raw: 'Hear raw', mixVersions: 'Mix versions', mixCheck: 'Check the mix' } as const;
+const TITLES = Object.values(MIXER_TITLES);
+
+const cell = (pairs: boolean) => ({
+  flex: 1,
+  paddingVertical: pairs ? space.sm : space.xsm,
+  paddingHorizontal: pairs ? space.smd : space.sm,
+  borderRadius: radius.sm,
+  borderWidth: 1,
+  gap: pairs ? space.xsm : space.xxs,
+  ...(pairs ? { flexDirection: 'row' as const, alignItems: 'baseline' as const } : null),
+});
 
 /**
  * What acts on the whole mix (Mixer.tsx `useMixerButtons`): over a phone's strips, four in a row where they fit and two
@@ -36,16 +74,10 @@ export function MixerButtons({ buttons, layout }: { buttons: MixerButton[]; layo
       accessibilityState={b.isSwitch ? { checked: b.on } : { selected: b.on }}
       onPress={b.onPress}
       style={({ pressed }) => ({
-        flex: 1,
-        paddingVertical: pairs ? space.sm : space.xsm,
-        paddingHorizontal: pairs ? space.smd : space.sm,
-        borderRadius: radius.sm,
+        ...cell(pairs),
         backgroundColor: b.on ? c.accentSoft : c.fill,
-        borderWidth: 1,
         borderColor: b.on ? c.accent : 'transparent',
         opacity: pressed ? dim.pressed : 1,
-        gap: pairs ? space.xsm : space.xxs,
-        ...(pairs ? { flexDirection: 'row', alignItems: 'baseline' } : null),
       })}
     >
       <View style={{ flexShrink: pairs ? 0 : 1, maxWidth: '100%' }}>
