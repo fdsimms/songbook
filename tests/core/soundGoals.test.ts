@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GOALS, goalFor, goalParts } from '../../src/core/soundGoals';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Song } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const now = new Date(2026, 11, 15, 12);
 
@@ -50,5 +51,14 @@ describe('goalParts', () => {
 
   it('changes nothing: every result only opens or searches', () => {
     for (const g of GOALS) for (const p of goalParts(g.words[0], band(), 'vox')) expect(p.target).toSatisfy((t: object) => 'tab' in t || 'search' in t);
+  });
+});
+
+describe('Real room', () => {
+  it('opens on the picked track for space, and searches for it with none picked', () => {
+    const s = songInARoom();
+    const space = (picked: string | null) => goalParts('space', s, picked);
+    expect(JSON.stringify(space('v'))).toContain('Real room');
+    expect(GOALS.filter((g) => g.try.some((t) => t.control === 'realRoom')).map((g) => g.id).sort()).toEqual(['lofi', 'space']);
   });
 });

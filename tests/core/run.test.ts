@@ -3,7 +3,9 @@ import type { Segment } from '../../src/core/loop';
 import { changeAt, clickChange, CLICK_RING, onward, rearranged, runClicks, runLoop, runSchedule, runSegments, shifted, sinceAfter, type PlayingClip, type Queued, type Run } from '../../src/core/run';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Click, ScheduledClip } from '../../src/core/timeline';
-import type { Clip, Song, Take } from '../../src/core/types';
+import type { Clip, Song, Take, Track, TrackRoom } from '../../src/core/types';
+import { setRoom } from '../../src/core/realRoom';
+import { songInARoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 20, 12);
 const take = (id: string, duration = 60): Take => ({ id, name: id, file: `${id}.m4a`, duration, recordedAt: NOW.toISOString(), starred: false, note: '' });
@@ -233,5 +235,23 @@ describe('clickChange', () => {
 
   it('changes when only which beat is accented does', () => {
     expect(clickChange(beats(0, 0.5, 20), beats(0, 0.5, 20).map((c) => ({ ...c, accent: false })), 3.1)).toBe(3.1);
+  });
+});
+
+describe('Real room while the song plays', () => {
+  const s = songInARoom({ tune: { on: true } as Track['tune'] });
+  const change = (changes: Partial<TrackRoom>) => {
+    const next = setRoom(s, 'v', changes, NOW);
+    return changeAt(next, runSchedule(straight, s), runSchedule(straight, next), 3.1, null);
+  };
+
+  it('moves to another time through at once, and turns on and off at once', () => {
+    expect(change({ times: 2 })).toEqual({ at: 3.1, fade: true });
+    expect(change({ on: false })).toEqual({ at: 3.1, fade: true });
+  });
+
+  it('changes Amount on the clips playing, without starting them afresh', () => {
+    const files = (x: Song) => runSchedule(straight, x).map(({ gain: _g, ...c }) => c);
+    expect(files(setRoom(s, 'v', { amount: 0.9 }, NOW))).toEqual(files(s));
   });
 });

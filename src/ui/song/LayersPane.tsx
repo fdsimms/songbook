@@ -96,7 +96,8 @@ import { DeskDrawer, useDrawer } from './DeskDrawer';
 import type { NoteView } from './useNoteEntry';
 import { EffectPanel } from './EffectPanel';
 import { EffectsPanel } from './EffectsPanel';
-import type { EffectStep } from '../../core/effectOrder';
+import { RoomPanel } from './RoomPanel';
+import type { ControlStep } from '../../core/effectOrder';
 import { reopenSpotlight } from '../Spotlight';
 
 /** What the song screen's toolbar does on Tracks in a roomy window: the same Record and Back to the start as `LayerTransport`. */
@@ -107,8 +108,8 @@ type Selection =
   /** Several clips picked with Select, to copy, delete or move together (src/core/clipGroup.ts). */
   | { kind: 'clips'; ids: string[] }
   | { kind: 'track'; id: string }
-  /** One of a track's effects alone (EffectPanel.tsx), as Spotlight opens it. */
-  | { kind: 'effect'; track: string; effect: EffectStep }
+  /** One of a track's effects alone (EffectPanel.tsx), or its Real room (RoomPanel.tsx), as Spotlight opens it. */
+  | { kind: 'effect'; track: string; effect: ControlStep }
   | { kind: 'section'; id: string }
   | { kind: 'merge'; id: string }
   | { kind: 'songReverb' }
@@ -807,7 +808,11 @@ export function LayersPane({
     <>
           {selection?.kind === 'effect' && effectTrack ? (
             <TrackAccent song={song} track={effectTrack}>
+              {selection.effect === 'room' ? (
+                <RoomPanel song={song} track={effectTrack} storage={storage} change={change} onDone={() => setSelection(null)} onOpenTrack={() => setSelection({ kind: 'track', id: effectTrack.id })} onSearch={reopenSpotlight} />
+              ) : (
               <EffectPanel song={song} track={effectTrack} effect={selection.effect} storage={storage} change={change} playing={songPlaying} onDone={() => setSelection(null)} onOpenTrack={() => setSelection({ kind: 'track', id: effectTrack.id })} onSearch={reopenSpotlight} />
+              )}
             </TrackAccent>
           ) : selectedClip && !showTrack ? (
             <TrackAccent song={song} track={clipTrack}>

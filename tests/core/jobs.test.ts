@@ -124,3 +124,13 @@ describe('jobs', () => {
     expect(joined[0].endedAt).toBe(5000);
   });
 });
+
+describe('recording a room', () => {
+  it('says what it is doing, and how it ended', () => {
+    const jobs = startJob([], spec('r', 'room', null));
+    expect(jobTitle(jobs[0])).toBe('Recording the room');
+    expect(jobTitle(endJob(jobs, 'r', null, 2000)[0])).toBe('Room is recorded');
+    expect(jobTitle(endJob(jobs, 'r', { failed: 'x' }, 2000)[0])).toBe("Couldn't record the room");
+    expect(parseJobs(serializeJobs(endJob(jobs, 'r', null, 2000)))).toHaveLength(1);
+  });
+});

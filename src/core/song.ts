@@ -26,6 +26,7 @@ import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
+import { parseRoom, parseRooms } from './realRoom';
 import { parseMixVersions } from './mixVersions';
 import { storedFadeShape } from './fadeShape';
 import { fadeFields, fastestBpm, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
@@ -249,7 +250,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'songReverbSend' | 'songEchoSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck' | 'tab'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'songReverbSend' | 'songEchoSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck' | 'tab' | 'room'>>,
   now: Date,
 ): Song {
   return touched(
@@ -649,6 +650,8 @@ export function parseSong(text: string): Song {
       ...(parseCleaned(t.cleaned) ? { cleaned: parseCleaned(t.cleaned)! } : {}),
       ...(parseTune(t.tune) ? { tune: parseTune(t.tune)! } : {}),
       ...(parseTuned(t.tuned) ? { tuned: parseTuned(t.tuned)! } : {}),
+      ...(parseRoom(t.room) ? { room: parseRoom(t.room)! } : {}),
+      ...(parseRooms(t.rooms) ? { rooms: parseRooms(t.rooms)! } : {}),
       ...(parsePlugins(t.plugins) ? { plugins: parsePlugins(t.plugins)! } : {}),
       ...(parseEffectOrder(t.effectOrder) ? { effectOrder: parseEffectOrder(t.effectOrder)! } : {}),
       ...(parseDuck(t.duck) ? { duck: parseDuck(t.duck)! } : {}),

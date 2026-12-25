@@ -4,6 +4,8 @@ import { clipsToTrack } from '../../src/core/clipToTrack';
 import { addTake, editSong, editTrack, newSong, removeClip, replaceClip, takeToNewTrack } from '../../src/core/song';
 import { moveClip } from '../../src/core/timeline';
 import type { Song, Take } from '../../src/core/types';
+import { addRoom, setRoom } from '../../src/core/realRoom';
+import { recordedRoom, songInARoom } from '../support/realRoom';
 
 const T0 = new Date(2026, 11, 11, 12);
 const at = (s: number) => new Date(2026, 11, 11, 12, 0, s);
@@ -153,5 +155,24 @@ describe('one gesture, several edits', () => {
     let h = recordEdit(EMPTY_HISTORY, s0, s1, 0);
     h = recordEdit(h, s1, s2, 100);
     expect(h.undo).toHaveLength(2);
+  });
+});
+
+describe('Real room', () => {
+  it('is named when it changes, and undone', () => {
+    const s = songInARoom();
+    const [h, off] = edit(EMPTY_HISTORY, s, (x) => setRoom(x, 'v', { on: false }, at(1)), 1000);
+    expect(describeStep(s, off)).toBe('Changed Vocal Real room');
+    expect(undo(h, off, at(2))!.song.tracks[0].room).toEqual(s.tracks[0].room);
+  });
+
+  it('keeps a room recorded meanwhile when something before it is undone', () => {
+    const s = songInARoom();
+    const [h, off] = edit(EMPTY_HISTORY, s, (x) => setRoom(x, 'v', { on: false }, at(1)), 1000);
+    // Recorded outside undo, as a take is (src/state/realRoom.ts).
+    const recorded = addRoom(off, 'v', recordedRoom('jar', 'Glass jar', 1), at(2));
+    const back = undo(h, recorded, at(3))!.song;
+    expect(back.tracks[0].room?.on).toBe(true);
+    expect(back.tracks[0].rooms?.map((r) => r.id)).toEqual(['stair', 'jar']);
   });
 });

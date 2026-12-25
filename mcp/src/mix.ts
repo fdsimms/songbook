@@ -51,6 +51,7 @@ import { savedSoundOf, type SavedSound } from '../../src/core/savedSounds';
 import { SOUND_NAME, soundOf } from '../../src/core/sounds';
 import { instrumentOf } from '../../src/core/instruments';
 import { SYNTH_VOICE_LABEL } from '../../src/core/synth';
+import { canHaveRoom, pickedRoom, roomSettings } from '../../src/core/realRoom';
 import { hasSoundRow, stripSteps, type SummaryTimes } from '../../src/core/trackPanel';
 
 /**
@@ -242,8 +243,18 @@ function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
     ...(lines.length > 0 ? { linesOverTheSong: lines } : {}),
     ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db), when: duck.onHits ? 'On each hit' : 'While it sounds', ...(duck.onHits ? { ...(hasDrumHits(tracks, duck.under) ? { hits: soundLabel(tracks.find((x) => x.drums?.rows?.[duckSound(duck)])?.drums ?? {}, duckSound(duck)) } : {}), backUpInBeats: duckBack(duck) } : {}) } } : {}),
     ...(cleanActive(t) && t.clean ? { cleanUp: { hiss: HISS_LABELS[t.clean.hiss] ?? 'Off', hum: t.clean.hum ? `${t.clean.hum} Hz` : 'Off' } } : {}),
+    ...roomOf(t),
     ...(t.tune?.on ? { pitchCorrection: { scale: scaleName(t.tune.tonic, t.tune.scale), ...(t.tune.detailed ? { speed: SPEED_LABELS[t.tune.speed], amount: AMOUNT_LABELS[t.tune.amount] } : { strength: STRENGTH_LABELS[t.tune.strength] }) } } : {}),
   };
+}
+
+/** Real room: the room the track plays through and how it's set, `off` while it's switched off, and any others recorded for it. */
+function roomOf(t: Track) {
+  const room = canHaveRoom(t) ? pickedRoom(t) : null;
+  if (!room) return {};
+  const others = (t.rooms ?? []).filter((r) => r.id !== room.id).map((r) => r.name);
+  const { on, amount, times } = roomSettings(t)!;
+  return { realRoom: { ...(on ? {} : { off: true }), room: room.name, amount: pct(amount), timesThrough: times, timesRecorded: room.passes.length, ...(others.length > 0 ? { otherRooms: others } : {}) } };
 }
 
 function pluginRow(t: Track, pluginId: string, name: string) {

@@ -1,6 +1,6 @@
 import { LEVEL_BUCKET, type Levels } from './duck';
 import { latestTake } from './song';
-import { scheduleOf, songLength } from './timeline';
+import { recordedSchedule, songLength } from './timeline';
 import type { Song } from './types';
 import { trackGain } from './volume';
 
@@ -14,7 +14,7 @@ import { trackGain } from './volume';
 export function mixPeaks(song: Song, levels: Levels, bucket: number = LEVEL_BUCKET): number[] {
   const out = new Array<number>(Math.ceil(songLength(song) / bucket)).fill(0);
   const gains = new Map(song.tracks.map((t) => [t.id, trackGain(t, song.tracks)]));
-  for (const clip of scheduleOf(song)) {
+  for (const clip of recordedSchedule(song)) {
     const peaks = levels[clip.file];
     const gain = (gains.get(clip.trackId) ?? 1) * (clip.gain ?? 1);
     if (!peaks || gain <= 0) continue;
@@ -29,7 +29,7 @@ export function mixPeaks(song: Song, levels: Levels, bucket: number = LEVEL_BUCK
 
 /** The recordings a song's picture is drawn from: every one its mix plays, or its latest take when it has no mix, the same choice its play button makes. Empty with nothing recorded. */
 export function pictureFiles(song: Song): string[] {
-  const mixed = scheduleOf(song).map((c) => c.file);
+  const mixed = recordedSchedule(song).map((c) => c.file);
   if (mixed.length > 0) return [...new Set(mixed)];
   const take = latestTake(song);
   return take ? [take.file] : [];
@@ -37,7 +37,7 @@ export function pictureFiles(song: Song): string[] {
 
 /** The picture itself, from the levels of `pictureFiles`. */
 export function songPicture(song: Song, levels: Levels): readonly number[] {
-  if (scheduleOf(song).length > 0) return mixPeaks(song, levels);
+  if (recordedSchedule(song).length > 0) return mixPeaks(song, levels);
   return levels[latestTake(song)?.file ?? ''] ?? [];
 }
 

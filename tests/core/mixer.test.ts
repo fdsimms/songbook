@@ -6,6 +6,7 @@ import { mixerStrips, stripEffects, tracksViewFor, type MixerStrip } from '../..
 import { DEFAULT_WHOLE_MIX } from '../../src/core/wholeMix';
 import { newSong } from '../../src/core/song';
 import type { Song, Track } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 15, 12);
 
@@ -100,5 +101,13 @@ describe('the song reverb and song echo strips', () => {
     expect(echo).toMatchObject({ kind: 'songEcho', on: false });
     expect((echo as { settings: string[] }).settings[0]).toBe('Off');
     expect((echo as { settings: string[] }).settings).toHaveLength(3);
+  });
+});
+
+describe('Real room on a strip', () => {
+  it('comes after pitch correction and before the effects, and opens alone', () => {
+    const t = { ...songInARoom({ tune: { on: true } as Track['tune'], effects: { ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, on: true } } }).tracks[0] };
+    expect(stripEffects(t)).toEqual([{ name: 'Pitch correction', effect: null }, { name: 'Real room', effect: 'room' }, { name: 'EQ', effect: 'eq' }]);
+    expect(stripEffects({ ...t, room: { ...t.room!, on: false } }).map((e) => e.name)).not.toContain('Real room');
   });
 });

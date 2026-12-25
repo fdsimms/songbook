@@ -32,6 +32,7 @@ import {
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../../src/core/effects';
 import { newSong } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
+import { songInARoom } from '../support/realRoom';
 
 const NOW = new Date(2026, 11, 11, 12);
 
@@ -406,5 +407,17 @@ describe('the shared mix file format', () => {
     expect(mixExportFormat('wav')).toBe('wav24');
     expect(mixExportFormat('lossless')).toBe('lossless');
     expect(mixExportFormat('aac')).toBe('aac');
+  });
+});
+
+describe('Real room', () => {
+  it('is in a stem as mixed, ring and all, and not in one as recorded', () => {
+    const s = songInARoom();
+    const mixed = stemsPlan(s, ['v'], 'mix', {})!;
+    expect(mixed.stems[0].schedule.map((c) => c.file)).toEqual(['audio/vox.m4a', 'rooms/stair-1.m4a']);
+    expect(mixed.length).toBeCloseTo(13);
+    const plain = stemsPlan(s, ['v'], 'dry', {})!;
+    expect(plain.stems[0].schedule.map((c) => c.file)).toEqual(['audio/vox.m4a']);
+    expect(plain.length).toBeCloseTo(10);
   });
 });

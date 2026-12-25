@@ -74,6 +74,12 @@ function isOn(track: Ordered, step: string): boolean {
   return effectsOf(track)[effect].on;
 }
 
+/**
+ * What opens alone in the panel under the timeline (src/ui/song/EffectPanel.tsx, RoomPanel.tsx): one of a track's
+ * effects, or its Real room (src/core/realRoom.ts), which always comes before them and so has no place in the order.
+ */
+export type ControlStep = EffectStep | 'room';
+
 /** The steps that are on, in the order they play. */
 export function heardOrder(track: Ordered): OrderStep[] {
   return effectOrderOf(track)

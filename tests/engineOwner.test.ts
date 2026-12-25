@@ -46,7 +46,7 @@ describe('recording', () => {
   const recorders = SCANNED.flatMap(sources).filter((f) => RECORDS.test(readFileSync(f, 'utf8')));
 
   it('is found in the files that do it', () => {
-    expect(recorders.map((f) => relative(ROOT, f)).sort()).toEqual(['src/state/measure.ts', 'src/state/useScraps.ts', 'src/state/useTransport.ts']);
+    expect(recorders.map((f) => relative(ROOT, f)).sort()).toEqual(['src/state/measure.ts', 'src/state/realRoom.ts', 'src/state/useScraps.ts', 'src/state/useTransport.ts']);
   });
 
   it('is stopped and saved by whoever started it when something else takes the engine', () => {

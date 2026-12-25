@@ -36,6 +36,7 @@ export type TermId =
   | 'hearInMono'
   | 'matchLoudness'
   | 'cleanUp'
+  | 'realRoom'
   | 'pitchCorrection'
   | 'showNotes'
   | 'showTab'
@@ -159,6 +160,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   cleanUp: {
     name: 'Clean up',
     text: 'Takes out hiss and hum from a recording. It sounds quieter between phrases, and too much can make quiet parts sound watery. Everything on the track is cleaned, new recordings too, and made again in the background when you change settings.',
+  },
+  realRoom: {
+    name: 'Real room',
+    text: 'Plays this track out loud in a real place and records what comes back. It sounds like the track was played there: a stairwell, a bathroom, a glass jar. It always comes before the other effects, and the recordings on the track stay as they are. Recording a room takes as long as the track does, once for each time through.',
   },
   pitchCorrection: {
     name: 'Pitch correction',

@@ -1,9 +1,10 @@
-import { heardOrder, type EffectStep } from './effectOrder';
+import { heardOrder, type ControlStep } from './effectOrder';
 import { groupOf, layerRows } from './groups';
 import { echoSendHeard, lineIsOn, sendHeard, sendLabel } from './lines';
 import { echoTimeLabel, REVERB_LABEL, repeatsName, reverbLengthLabel } from './effects';
 import { echoSendOf, songEchoOf } from './songEcho';
 import { sendOf, songReverbOf } from './songReverb';
+import { REAL_ROOM, heardRoom } from './realRoom';
 import { beatUnitOf } from './timeSignature';
 import type { Settings, Song, Track } from './types';
 import { wholeMixOn } from './wholeMix';
@@ -18,7 +19,7 @@ import { wholeMixOn } from './wholeMix';
 export interface StripEffect {
   name: string;
   /** An effect of the app's own opens alone (`EffectPanel`); a plugin or pitch correction opens the track's panel. */
-  effect: EffectStep | null;
+  effect: ControlStep | null;
 }
 
 /** A track's strip. `index` is its place in `Song.tracks`, which its color goes by, as on the timeline. */
@@ -55,10 +56,12 @@ export interface WholeMixStrip {
 
 export type MixerStrip = TrackStrip | ReturnStrip | WholeMixStrip;
 
-/** What a track's strip names as on: its effects and plugins in the order they play, then pitch correction, which is done to the recording first. */
+/** What a track's strip names as on: its effects and plugins in the order they play, after pitch correction and Real room, which are done to the recording first. */
 export function stripEffects(track: Track): StripEffect[] {
   const heard = heardOrder(track).map((s): StripEffect => ({ name: s.name, effect: s.kind === 'effect' ? s.effect : null }));
-  return track.tune?.on ? [{ name: 'Pitch correction', effect: null }, ...heard] : heard;
+  const tune: StripEffect[] = track.tune?.on ? [{ name: 'Pitch correction', effect: null }] : [];
+  const room: StripEffect[] = heardRoom(track) ? [{ name: REAL_ROOM, effect: 'room' }] : [];
+  return [...tune, ...room, ...heard];
 }
 
 /**

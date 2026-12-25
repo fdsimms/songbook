@@ -200,7 +200,7 @@ function oneClip(what: OneRecording): (ScheduledClip & { path?: string })[] {
   const gain = clipGain({}, what);
   return [{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0, ...(gain !== 1 ? { gain } : {}) }];
 }
-const ONE_MIX: NativeMix[] = [{ trackId: 'take', gain: 1, pan: 0 }];
+export const ONE_MIX: NativeMix[] = [{ trackId: 'take', gain: 1, pan: 0 }];
 
 /** Where one recording starts playing for `from`: never past its last moment. */
 function oneStart(what: OneRecording, from: number): number {

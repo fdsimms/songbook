@@ -5,6 +5,7 @@ import { errorDetail, failureText, unreadFilesText } from '../../core/failure';
 import { newId } from '../../core/id';
 import { savedSoundHint, savedSoundOf, soundFromTrack, soundNameProblem, withSavedSound, type SavedSound } from '../../core/savedSounds';
 import { editTrack } from '../../core/song';
+import { heardRoom } from '../../core/realRoom';
 import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound, type StartingSound } from '../../core/sounds';
 import { hasSoundRow } from '../../core/trackPanel';
 import type { Song, Track } from '../../core/types';
@@ -133,6 +134,7 @@ export function useSoundMenu({ song, track, storage, change }: { song: Song; tra
     mode === 'idle' ? null : (
       <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: c.fill }}>
         {mode === 'saving' ? <Body soft>Saves this track's effects and plugins under this name. Pick it from the Sound menu on any track, in any song, on iPhone or Mac.</Body> : null}
+        {mode === 'saving' && heardRoom(track) ? <Body soft>{`Real room isn't saved with it, because its rooms are recordings of ${track.name}.`}</Body> : null}
         <Field
           label="Name"
           value={name}
