@@ -312,6 +312,21 @@ describe('a mix version saved over', () => {
     expect(mergeSong(b, mac, phone).mixVersions![0].tracks[id].volume).toBe(0.25);
     expect(mergeSong(b, phone, mac).mixVersions![0].tracks[id].volume).toBe(0.25);
   });
+
+  it("says it keeps Real room only when the mix it took does", () => {
+    const b0 = base();
+    const id = b0.tracks[0].id;
+    // Saved by a Tinpan from before versions kept Real room, then updated by it on one device and by a newer one on the other.
+    const old = (s: Song): Song => ({ ...s, mixVersions: s.mixVersions!.map(({ keepsRoom: _, ...v }) => v) });
+    const b = old(saveMixVersion(b0, 'Mix 1', T0));
+    const v = b.mixVersions![0].id;
+    const newer = updateMixVersion(editTrack(b, id, { volume: 0.5 }, T1), v, T1);
+    const older = old(updateMixVersion(editTrack(b, id, { volume: 0.25 }, T2), v, T2));
+    for (const merged of [mergeSong(b, newer, older), mergeSong(b, older, newer)]) {
+      expect(merged.mixVersions![0].tracks[id].volume).toBe(0.25);
+      expect(merged.mixVersions![0].keepsRoom).toBeUndefined();
+    }
+  });
 });
 
 describe('two devices naming a new take or track', () => {
@@ -504,6 +519,14 @@ describe('mergeConflict', () => {
     expect(merged.songReverb).toEqual({ on: false, size: 0.2 });
     expect(merged.wholeMix).toMatchObject({ glue: { on: true, amount: 0.7 }, width: { on: true, amount: 0.9 } });
     expect(merged.wholeMix!.plugins!.map((p) => p.id).sort()).toEqual(['mac', 'phone']);
+  });
+
+  it('keeps the details only the earlier version has, and the later version of one both have', () => {
+    const b = base();
+    const details = { kind: 'cover', artist: 'Demo Artist', capo: 3, color: 'teal' } as const;
+    const earlier = { ...editSong(b, { bpm: 92 }, T1), ...details };
+    const later = { ...editSong(b, { bpm: 99 }, T2), capo: 5 };
+    for (const merged of [mergeConflict(earlier, later), mergeConflict(later, earlier)]) expect(merged).toMatchObject({ ...details, capo: 5, bpm: 99 });
   });
 
   it("keeps a take's words and level from the earlier version, and its note from the later", () => {
