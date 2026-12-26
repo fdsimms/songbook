@@ -28,8 +28,8 @@ the Swift or the native config, so it's the one place the Swift is compiled befo
 
 Once a change is complete and `npm run verify` is green, open a PR against `main` without waiting
 to be asked. **The owner merges by hand, often within a minute of a PR opening**: auto-merge is off
-for this repo and `main` has no required checks, so don't try to turn auto-merge on, and never merge
-yourself. Open a PR only once the work is finished, and while a question is open, ask it before the
+for this repo and `main` takes a merge only once `test` passes, so don't try to turn auto-merge on, and never
+merge yourself. Open a PR only once the work is finished, and while a question is open, ask it before the
 PR rather than in its body.
 
 - **A change to Swift, `targets/`, `plugins/`, `app.json` or a native dependency opens as a normal PR**
