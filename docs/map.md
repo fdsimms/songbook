@@ -2,7 +2,7 @@
 
 What each file in the app is for, one entry per line, so a new file is a line of its own and two
 branches adding files don't edit the same line. Add your file's line beside its neighbors in the
-same PR that adds the file. CLAUDE.md has the rules; this is only the map.
+same PR that adds the file. CLAUDE.md and `.claude/rules/` have the rules; this is only the map.
 
 ## src/core
 
@@ -448,7 +448,7 @@ Pure TypeScript, tested.
 - DropZone.tsx (somewhere audio files can be dragged onto, outlined while they are over it: the Mac and iPad)
 - SheetModal.tsx (every page sheet: iOS's page sheet on a phone, a centered card over a dimmed backdrop in a roomy window, where a click outside closes it)
 - rectOf.ts (where something is on the screen, read at once)
-- SettledScrollView.tsx (a scroll view whose buttons can be tapped again once a flick has stopped, for one that makes room for the keyboard)
+- SettledScrollView.tsx (a scroll view whose buttons can be tapped again once a flick has stopped, for one that makes room for the keyboard or is held still while something is dragged)
 - CloseButton.tsx (the X on the sheets with the navigation bar's header: Add to a song, Merge into a song)
 - kit.tsx (shared pieces)
 - MenuPill.tsx (a button named after what's picked, which opens a menu or a sheet)
@@ -506,7 +506,7 @@ Pure TypeScript, tested.
 
 ## mcp/
 
-- Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (CLAUDE.md, "The MCP")
+- Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (`.claude/rules/mcp.md`)
 - src/oneAtATime.ts: the write tools run one after another, so two called at once don't drop each other's change
 - src/skills.ts: the guides it offers as skill:// resources and get_tinpan_skill (mixing-coach, song-check)
 
@@ -528,9 +528,15 @@ All Swift.
 Added at prebuild by plugins/withShareExtension.js and plugins/withWidgetExtension.js, each with its own copy of the
 app's font (plugins/lib/extensionFont.js).
 
+## scripts/
+
+- removed-decisions.cjs: prints each line a branch removes that says the owner chose something, at the end of `npm run verify`
+
 ## tests/
 
 - vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
 - the grays' contrast, and the share extension's copy of the one it uses (contrast.test.ts)
 - the widget's copy of the app's colors, its font and the fields of its file (widgetSwift.test.ts), and the same for the share extension's card (shareSwift.test.ts)
-- checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, and noLooseTokens.test.ts for corners, text sizes and gaps written as numbers)
+- checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, noLooseTokens.test.ts for corners, text sizes and gaps written as numbers, and noBareKeyboardScroll.test.ts for a scroll view whose buttons can go dead after a flick)
+- the size of CLAUDE.md and of each file in .claude/rules, and that their `paths:` match something (claudeRules.test.ts)
+- which removed lines count as a decision of the owner's (removedDecisions.test.ts)

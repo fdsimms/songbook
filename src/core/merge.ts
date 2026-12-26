@@ -32,6 +32,111 @@ import { DEFAULT_WHOLE_MIX } from './wholeMix';
  *   then keeps the other's lyrics in History.
  */
 
+/**
+ * How a field of a track or a song merges:
+ * - `whole`: as one value. Changed on one side, that side's is kept; changed on both, this side's.
+ * - `parts`: it holds several things, and each merges on its own, so one changed here and another there are both
+ *   kept. `mergeTrack` or `mergeSong` does it, and `conflictBase` empties it.
+ */
+type Merges = 'whole' | 'parts';
+
+/** Every field of a track. One that isn't here doesn't compile, so a new field can't be left out by accident and lose what one device put in it. */
+export const TRACK_FIELDS = {
+  id: 'whole',
+  name: 'whole',
+  volume: 'whole',
+  pan: 'whole',
+  muted: 'whole',
+  solo: 'whole',
+  clips: 'parts',
+  reference: 'whole',
+  effects: 'parts',
+  volumeLine: 'whole',
+  songReverbSend: 'whole',
+  panLine: 'whole',
+  sendLine: 'whole',
+  songEchoSend: 'whole',
+  echoSendLine: 'whole',
+  effectLines: 'parts',
+  lanes: 'parts',
+  drums: 'parts',
+  notes: 'parts',
+  tab: 'parts',
+  clean: 'whole',
+  cleaned: 'whole',
+  tune: 'parts',
+  tuned: 'whole',
+  room: 'whole',
+  rooms: 'parts',
+  plugins: 'parts',
+  effectOrder: 'whole',
+  duck: 'whole',
+  isGroup: 'whole',
+  group: 'whole',
+  color: 'whole',
+} as const satisfies Record<keyof Track, Merges>;
+
+/**
+ * Every field of a song, as `TRACK_FIELDS`. `lines` is words, merged a line at a time (src/core/mergeText.ts), which
+ * takes a version both sides started from, so `mergeConflict` can't; `latest` is the later of the two.
+ */
+export const SONG_FIELDS = {
+  version: 'whole',
+  id: 'whole',
+  title: 'whole',
+  status: 'whole',
+  key: 'whole',
+  bpm: 'whole',
+  barOne: 'whole',
+  dottedClick: 'whole',
+  countInBars: 'whole',
+  capo: 'whole',
+  tuning: 'whole',
+  kind: 'whole',
+  instrumental: 'whole',
+  artist: 'whole',
+  originalKey: 'whole',
+  original: 'whole',
+  streamReference: 'whole',
+  beatsPerBar: 'whole',
+  beatUnit: 'whole',
+  grouping: 'whole',
+  lyrics: 'lines',
+  notes: 'lines',
+  tags: 'parts',
+  takes: 'parts',
+  tracks: 'parts',
+  sections: 'parts',
+  recall: 'parts',
+  alternates: 'parts',
+  drafts: 'parts',
+  rhymeOverrides: 'parts',
+  sureness: 'parts',
+  lyricsFont: 'whole',
+  scrollSpeed: 'whole',
+  noteLoop: 'whole',
+  color: 'whole',
+  deletedTakes: 'parts',
+  workOn: 'parts',
+  songReverb: 'whole',
+  songEcho: 'whole',
+  wholeMix: 'parts',
+  mixVersions: 'parts',
+  mixVersion: 'whole',
+  createdAt: 'whole',
+  updatedAt: 'latest',
+} as const satisfies Record<keyof Song, Merges | 'lines' | 'latest'>;
+
+/** The fields a list says merge in parts. */
+type PartsIn<Fields> = { [K in keyof Fields]: Fields[K] extends 'parts' ? K : never }[keyof Fields];
+export type TrackPart = PartsIn<typeof TRACK_FIELDS>;
+export type SongPart = PartsIn<typeof SONG_FIELDS>;
+
+/** The fields `mergeFields` leaves alone: all that don't merge whole. */
+function notWhole<Field extends string>(fields: Record<Field, string>): Field[] {
+  return (Object.keys(fields) as Field[]).filter((field) => fields[field] !== 'whole');
+}
+
 interface WithId {
   id: string;
 }
@@ -167,7 +272,7 @@ function mergeDrums(b: Drums, o: Drums, t: Drums): Drums {
 
 /** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
 function mergeTrack(b: Track, o: Track, t: Track): Track {
-  const track = mergeFields(b, o, t, ['clips', 'lanes', 'rooms', 'effects', 'effectLines', 'drums', 'notes', 'tab', 'tune', 'plugins']);
+  const track = mergeFields(b, o, t, notWhole(TRACK_FIELDS));
   const tune = mergeTune(b.tune, o.tune, t.tune);
   if (tune) track.tune = tune;
   else delete track.tune;
@@ -260,7 +365,7 @@ function mergeTab(base: TrackTab | undefined, ours: TrackTab | undefined, theirs
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'drafts', 'rhymeOverrides', 'sureness', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
+  const merged = mergeFields(base, ours, theirs, notWhole(SONG_FIELDS));
   merged.lyrics = mergeText(base.lyrics, ours.lyrics, theirs.lyrics).text;
   merged.notes = mergeText(base.notes, ours.notes, theirs.notes).text;
   merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
@@ -296,16 +401,17 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   // over it since `base` has it (so undoing an Update puts the earlier mix back, though it's the older
   // save), and when both did, the later save.
   const mixVersions = mergeList(base.mixVersions ?? [], ours.mixVersions ?? [], theirs.mixVersions ?? [], (b, o, t) => {
-    // Whether it keeps pitch correction goes with the mix it describes.
-    const named = mergeFields(b, o, t, ['tracks', 'keepsTune', 'songReverb', 'songEcho', 'wholeMix', 'savedAt']);
-    const mixOf = (v: typeof b) => [v.savedAt, v.tracks, v.keepsTune, v.songReverb, v.songEcho, v.wholeMix];
+    // Whether it keeps pitch correction and Real room goes with the mix it describes.
+    const named = mergeFields(b, o, t, ['tracks', 'keepsTune', 'keepsRoom', 'songReverb', 'songEcho', 'wholeMix', 'savedAt']);
+    const mixOf = (v: typeof b) => [v.savedAt, v.tracks, v.keepsTune, v.keepsRoom, v.songReverb, v.songEcho, v.wholeMix];
     const mix = same(mixOf(o), mixOf(b)) ? t : same(mixOf(t), mixOf(b)) ? o : o.savedAt >= t.savedAt ? o : t;
-    const { tracks: _t, keepsTune: _k, songReverb: _r, songEcho: _e, wholeMix: _w, ...rest } = named;
+    const { tracks: _t, keepsTune: _k, keepsRoom: _m, songReverb: _r, songEcho: _e, wholeMix: _w, ...rest } = named;
     return {
       ...rest,
       savedAt: mix.savedAt,
       tracks: mix.tracks,
       ...(mix.keepsTune ? { keepsTune: true as const } : {}),
+      ...(mix.keepsRoom ? { keepsRoom: true as const } : {}),
       ...(mix.songReverb ? { songReverb: mix.songReverb } : {}),
       ...(mix.songEcho ? { songEcho: mix.songEcho } : {}),
       ...(mix.wholeMix ? { wholeMix: mix.wholeMix } : {}),
@@ -395,18 +501,11 @@ export function rebaseOnSave(sent: Song, written: Song, current: Song): Song {
 }
 
 /**
- * Two versions of a song saved at once with no version known to both: what iCloud keeps aside as a
- * conflict when two devices saved while out of touch (`Library.loadSong`). With nothing to tell an
- * addition on one side from a removal on the other, nothing is removed: takes, tracks, clips,
- * sections, marks, notes, tab notes, a section's beat, tags, plugins, effects and whatever else is on a track
- * from either version are all kept, and where both have the same one, or the same field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
- *
- * With no version known to both, lyrics can't be merged a line at a time, so the lyrics saved first would
- * be lost; when they differ they're kept at the end of the notes instead (`CONFLICT_LYRICS`), for the
- * person to take what they want from.
+ * What `mergeConflict` merges from in place of a version known to both: a song holding only what both have,
+ * emptied of everything that merges in parts, so every item either side has reads as added there and nothing
+ * reads as removed. Leaving one out doesn't compile.
  */
-export function mergeConflict(a: Song, b: Song): Song {
-  const [newer, older] = a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
+function conflictBase(newer: Song, older: Song): Song {
   const inNewer = <T extends WithId>(list: T[] | undefined, other: T[] | undefined): T[] => {
     const ids = new Set((other ?? []).map((x) => x.id));
     return (list ?? []).filter((x) => ids.has(x.id));
@@ -417,22 +516,23 @@ export function mergeConflict(a: Song, b: Song): Song {
     const other = list.find((x) => x.id === item.id) ?? item;
     return Object.fromEntries(Object.entries(item).filter(([key]) => (other as Record<string, unknown>)[key] !== undefined)) as T;
   };
-  // A track both have, emptied of everything on it that merges one at a time.
   const emptied = (track: Track): Track => {
-    const { lanes: _lanes, rooms: _rooms, plugins: _plugins, effects: _effects, effectLines: _lines, ...t } = inBoth(track, newer.tracks);
-    return {
-      ...t,
+    const t = inBoth(track, newer.tracks);
+    const parts = {
       clips: [],
-      ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}),
-      ...(t.tab ? { tab: { ...t.tab, notes: [] } } : {}),
-      ...(t.drums ? { drums: { ...t.drums, beats: {}, rows: {} } } : {}),
-      ...(t.tune ? { tune: { ...t.tune, notes: {} } } : {}),
-    };
+      lanes: undefined,
+      rooms: undefined,
+      plugins: undefined,
+      effects: undefined,
+      effectLines: undefined,
+      notes: t.notes && { ...t.notes, notes: [] },
+      tab: t.tab && { ...t.tab, notes: [] },
+      drums: t.drums && { ...t.drums, beats: {}, rows: {} },
+      tune: t.tune && { ...t.tune, notes: {} },
+    } satisfies Record<TrackPart, unknown>;
+    return { ...t, ...parts };
   };
-  // A base holding only what both have, emptied of what's inside it, so every item either side has
-  // reads as added there and nothing reads as removed.
-  const base: Song = {
-    ...older,
+  const parts = {
     takes: inNewer(older.takes, newer.takes).map((t) => ({ ...inBoth(t, newer.takes), marks: [] })),
     tracks: inNewer(older.tracks, newer.tracks).map(emptied),
     tags: [],
@@ -445,15 +545,32 @@ export function mergeConflict(a: Song, b: Song): Song {
     deletedTakes: [],
     workOn: [],
     mixVersions: [],
-    // The song's own reverb and echo, and each part of its whole mix, as the tracks' effects.
-    songReverb: newer.songReverb && older.songReverb,
-    songEcho: newer.songEcho && older.songEcho,
+    // Each part of the whole mix, as the tracks' effects.
     wholeMix: newer.wholeMix && older.wholeMix && DEFAULT_WHOLE_MIX,
-  };
+  } satisfies Record<SongPart, unknown>;
+  // Of what merges whole (a capo, an artist, the song's reverb), only what both have: one only the older version has
+  // mustn't read as taken off by the newer.
+  const inBothSongs = Object.fromEntries(Object.entries(older).filter(([key]) => (newer as unknown as Record<string, unknown>)[key] !== undefined)) as unknown as Song;
+  return { ...inBothSongs, ...parts };
+}
+
+/**
+ * Two versions of a song saved at once with no version known to both: what iCloud keeps aside as a
+ * conflict when two devices saved while out of touch (`Library.loadSong`). With nothing to tell an
+ * addition on one side from a removal on the other, nothing is removed: takes, tracks, clips,
+ * sections, marks, notes, tab notes, a section's beat, tags, plugins, effects and whatever else is on a track
+ * from either version are all kept, and where both have the same one, or the same field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
+ *
+ * With no version known to both, lyrics can't be merged a line at a time, so the lyrics saved first would
+ * be lost; when they differ they're kept at the end of the notes instead (`CONFLICT_LYRICS`), for the
+ * person to take what they want from.
+ */
+export function mergeConflict(a: Song, b: Song): Song {
+  const [newer, older] = a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
   // A clip on one track here and another there is on the track the newer version has it on, not both.
   const trackOf = new Map(newer.tracks.flatMap((t) => t.clips.map((c) => [c.id, t.id] as const)));
   const placed = { ...older, tracks: older.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => (trackOf.get(c.id) ?? t.id) === t.id) })) };
-  const merged = mergeSong(base, newer, placed);
+  const merged = mergeSong(conflictBase(newer, older), newer, placed);
   if (older.lyrics.trim() && older.lyrics !== newer.lyrics && !merged.notes.includes(older.lyrics)) {
     merged.notes = [merged.notes.trimEnd(), `${CONFLICT_LYRICS}\n${older.lyrics}`].filter(Boolean).join('\n\n');
   }

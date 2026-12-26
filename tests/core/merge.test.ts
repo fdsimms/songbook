@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
-import { CONFLICT_LYRICS, mergeConflict, mergeSong, rebaseOnSave } from '../../src/core/merge';
+import { CONFLICT_LYRICS, mergeConflict, mergeSong, rebaseOnSave, SONG_FIELDS, TRACK_FIELDS, type SongPart, type TrackPart } from '../../src/core/merge';
 import { clipsToTrack } from '../../src/core/clipToTrack';
 import { addClip, addTake, editSong, editTake, editTrack, newSong, parseSong, removeClip, removeTrack, replaceClip, serializeSong, takeToNewTrack } from '../../src/core/song';
 import { deleteTake, forgetDeleted, restoreTake } from '../../src/core/trash';
@@ -9,7 +9,7 @@ import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addSection } from '../../src/core/loop';
 import { saveMixVersion, updateMixVersion } from '../../src/core/mixVersions';
 import { DEFAULT_WHOLE_MIX, wholeMixOf } from '../../src/core/wholeMix';
-import type { DrumBeat, Drums, Song, Take, TrackPlugin, TrackTune } from '../../src/core/types';
+import type { DrumBeat, Drums, Song, Take, Track, TrackPlugin, TrackTune } from '../../src/core/types';
 import { addPass, addRoom } from '../../src/core/realRoom';
 import { recordedRoom, songInARoom } from '../support/realRoom';
 
@@ -312,6 +312,21 @@ describe('a mix version saved over', () => {
     expect(mergeSong(b, mac, phone).mixVersions![0].tracks[id].volume).toBe(0.25);
     expect(mergeSong(b, phone, mac).mixVersions![0].tracks[id].volume).toBe(0.25);
   });
+
+  it("says it keeps Real room only when the mix it took does", () => {
+    const b0 = base();
+    const id = b0.tracks[0].id;
+    // Saved by a Tinpan from before versions kept Real room, then updated by it on one device and by a newer one on the other.
+    const old = (s: Song): Song => ({ ...s, mixVersions: s.mixVersions!.map(({ keepsRoom: _, ...v }) => v) });
+    const b = old(saveMixVersion(b0, 'Mix 1', T0));
+    const v = b.mixVersions![0].id;
+    const newer = updateMixVersion(editTrack(b, id, { volume: 0.5 }, T1), v, T1);
+    const older = old(updateMixVersion(editTrack(b, id, { volume: 0.25 }, T2), v, T2));
+    for (const merged of [mergeSong(b, newer, older), mergeSong(b, older, newer)]) {
+      expect(merged.mixVersions![0].tracks[id].volume).toBe(0.25);
+      expect(merged.mixVersions![0].keepsRoom).toBeUndefined();
+    }
+  });
 });
 
 describe('two devices naming a new take or track', () => {
@@ -506,6 +521,14 @@ describe('mergeConflict', () => {
     expect(merged.wholeMix!.plugins!.map((p) => p.id).sort()).toEqual(['mac', 'phone']);
   });
 
+  it('keeps the details only the earlier version has, and the later version of one both have', () => {
+    const b = base();
+    const details = { kind: 'cover', artist: 'Demo Artist', capo: 3, color: 'teal' } as const;
+    const earlier = { ...editSong(b, { bpm: 92 }, T1), ...details };
+    const later = { ...editSong(b, { bpm: 99 }, T2), capo: 5 };
+    for (const merged of [mergeConflict(earlier, later), mergeConflict(later, earlier)]) expect(merged).toMatchObject({ ...details, capo: 5, bpm: 99 });
+  });
+
   it("keeps a take's words and level from the earlier version, and its note from the later", () => {
     const b = base();
     const withTake = (on: object, at: Date): Song => ({ ...b, takes: b.takes.map((t) => ({ ...t, ...on })), updatedAt: at.toISOString() });
@@ -612,5 +635,76 @@ describe('Real room', () => {
     const a = songInARoom();
     const merged = mergeConflict(addRoom(a, 'v', recordedRoom('jar'), T1), addRoom(a, 'v', recordedRoom('hall'), T2));
     expect(merged.tracks[0].rooms?.map((r) => r.id).sort()).toEqual(['hall', 'jar', 'stair']);
+  });
+});
+
+describe('every field that merges in parts', () => {
+  // Something only the earlier version has and something only the later one has, in each field marked `parts`. The
+  // merge keeps both only if the field has a merge of its own and `conflictBase` empties it.
+  type Pair<T> = [earlier: NonNullable<T>, later: NonNullable<T>];
+  const clip = (id: string) => ({ id, takeId: 'a', start: 0, offset: 0, length: 2 });
+  const line = (value: number) => ({ on: true, points: [{ at: 0, value }] });
+  const plugin = (id: string): TrackPlugin => ({ id, type: 'aufx', subtype: 'abcd', manufacturer: 'Demo', name: id, maker: 'Demo', on: true });
+  const beat: DrumBeat = { steps: { kick: [1, 0, 0, 0] }, swing: 0 };
+  const tune = (takeId: string): TrackTune => ({ on: true, tonic: 0, scale: 'major', detailed: false, strength: 2, speed: 2, amount: 4, notes: { [takeId]: { edits: [], splits: [] } } });
+  const item = { line: 'I walk the line', at: T0.toISOString() };
+
+  const onTrack: { [K in TrackPart]-?: Pair<Track[K]> } = {
+    clips: [[clip('earlier')], [clip('later')]],
+    lanes: [[clip('earlier')], [clip('later')]],
+    rooms: [[recordedRoom('earlier')], [recordedRoom('later')]],
+    plugins: [[plugin('earlier')], [plugin('later')]],
+    effects: [
+      { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, amount: 0.111 } },
+      { ...DEFAULT_EFFECTS, saturation: { on: true, amount: 0.222 } },
+    ],
+    effectLines: [{ reverb: line(0.111) }, { echo: line(0.222) }],
+    notes: [{ notes: [{ id: 'earlier', pitch: 60, start: 0, length: 1, velocity: 1 }] }, { notes: [{ id: 'later', pitch: 62, start: 1, length: 1, velocity: 1 }] }],
+    tab: [{ on: true, notes: [{ id: 'earlier', string: 0, fret: 3, start: 0 }] }, { on: true, notes: [{ id: 'later', string: 0, fret: 5, start: 1 }] }],
+    drums: [{ beats: { earlier: beat } }, { beats: { later: beat } }],
+    tune: [tune('earlier'), tune('later')],
+  };
+
+  const onSong: { [K in SongPart]-?: Pair<Song[K]> } = {
+    tags: [['earlier'], ['later']],
+    takes: [[take('earlier')], [take('later')]],
+    tracks: [[{ ...base().tracks[0], id: 'earlier' }], [{ ...base().tracks[0], id: 'later' }]],
+    sections: [[{ id: 'earlier', name: 'Verse', start: 0, end: 8 }], [{ id: 'later', name: 'Chorus', start: 8, end: 16 }]],
+    recall: [[{ id: 'earlier', streak: 1, at: item.at }], [{ id: 'later', streak: 1, at: item.at }]],
+    alternates: [[{ id: 'earlier', line: item.line, options: [] }], [{ id: 'later', line: item.line, options: [] }]],
+    drafts: [
+      [{ id: 'earlier', name: 'A', lyrics: '', createdAt: item.at, updatedAt: item.at }],
+      [{ id: 'later', name: 'B', lyrics: '', createdAt: item.at, updatedAt: item.at }],
+    ],
+    rhymeOverrides: [[{ id: 'earlier', line: item.line, with: null }], [{ id: 'later', line: item.line, with: null }]],
+    sureness: [[{ id: 'earlier', line: item.line, level: 'done' }], [{ id: 'later', line: item.line, level: 'done' }]],
+    deletedTakes: [
+      [{ id: 'earlier', take: take('earlier'), clips: [], deletedAt: item.at }],
+      [{ id: 'later', take: take('later'), clips: [], deletedAt: item.at }],
+    ],
+    workOn: [[{ id: 'earlier', text: 'Bridge', addedAt: item.at }], [{ id: 'later', text: 'Outro', addedAt: item.at }]],
+    wholeMix: [
+      { ...DEFAULT_WHOLE_MIX, glue: { on: true, amount: 0.111 } },
+      { ...DEFAULT_WHOLE_MIX, width: { on: true, amount: 0.222 } },
+    ],
+    mixVersions: [[{ id: 'earlier', name: 'Loud', savedAt: item.at, tracks: {} }], [{ id: 'later', name: 'Quiet', savedAt: item.at, tracks: {} }]],
+  };
+
+  const inParts = (fields: Record<string, string>) => Object.keys(fields).filter((field) => fields[field] === 'parts');
+  const expectBoth = (value: unknown) => {
+    expect(JSON.stringify(value)).toMatch(/earlier|0\.111/);
+    expect(JSON.stringify(value)).toMatch(/later|0\.222/);
+  };
+
+  it.each(inParts(TRACK_FIELDS) as TrackPart[])("keeps both versions' %s on a track", (field) => {
+    const b = base();
+    const version = (which: 0 | 1, at: Date): Song => ({ ...b, tracks: b.tracks.map((t) => ({ ...t, [field]: onTrack[field][which] })), updatedAt: at.toISOString() });
+    expectBoth(mergeConflict(version(0, T1), version(1, T2)).tracks[0][field]);
+  });
+
+  it.each(inParts(SONG_FIELDS) as SongPart[])("keeps both versions' %s on a song", (field) => {
+    const b = base();
+    const version = (which: 0 | 1, at: Date): Song => ({ ...b, [field]: onSong[field][which], updatedAt: at.toISOString() });
+    expectBoth(mergeConflict(version(0, T1), version(1, T2))[field]);
   });
 });

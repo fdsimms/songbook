@@ -35,6 +35,7 @@ import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
 import { LATEST_RADIUS, LatestSongCard } from '../LatestSongCard';
 import { ActivityToast } from '../ActivityBar';
+import { SettledScrollView } from '../SettledScrollView';
 import { SIDEBAR_W } from '../Sidebar';
 import { NowPlayingBar } from '../NowPlayingBar';
 import { toastJobs, unreadCount } from '../../core/jobs';
@@ -347,6 +348,7 @@ export function Songs() {
               keyExtractor={(m) => m.song.id}
               keyboardDismissMode="on-drag"
               scrollEnabled={!selection.painting}
+              renderScrollComponent={(props) => <SettledScrollView {...props} />}
               scrollEventThrottle={16}
               onScroll={(e) => {
                 scrolled.current = e.nativeEvent.contentOffset.y;
