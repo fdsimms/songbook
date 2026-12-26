@@ -2,7 +2,7 @@
 
 What each file in the app is for, one entry per line, so a new file is a line of its own and two
 branches adding files don't edit the same line. Add your file's line beside its neighbors in the
-same PR that adds the file. CLAUDE.md has the rules; this is only the map.
+same PR that adds the file. CLAUDE.md and `.claude/rules/` have the rules; this is only the map.
 
 ## src/core
 
@@ -506,7 +506,7 @@ Pure TypeScript, tested.
 
 ## mcp/
 
-- Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (CLAUDE.md, "The MCP")
+- Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (`.claude/rules/mcp.md`)
 - src/oneAtATime.ts: the write tools run one after another, so two called at once don't drop each other's change
 - src/skills.ts: the guides it offers as skill:// resources and get_tinpan_skill (mixing-coach, song-check)
 
@@ -534,3 +534,4 @@ app's font (plugins/lib/extensionFont.js).
 - the grays' contrast, and the share extension's copy of the one it uses (contrast.test.ts)
 - the widget's copy of the app's colors, its font and the fields of its file (widgetSwift.test.ts), and the same for the share extension's card (shareSwift.test.ts)
 - checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, noLooseTokens.test.ts for corners, text sizes and gaps written as numbers, and noBareKeyboardScroll.test.ts for a scroll view whose buttons can go dead after a flick)
+- the size of CLAUDE.md and of each file in .claude/rules, and that their `paths:` match something (claudeRules.test.ts)

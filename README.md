@@ -543,7 +543,7 @@ record or play, and nothing it does is saved.
   by `scripts/build-icons.mjs`. Change the drawing there and run `node scripts/build-icons.mjs`;
   don't edit the PNGs.
 
-CLAUDE.md has the rules that come with each part.
+CLAUDE.md, and `.claude/rules/` for one area at a time, have the rules that come with each part.
 
 ## MCP for Claude
 
