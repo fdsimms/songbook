@@ -172,6 +172,11 @@ name it next to the recommendation. The work it takes is not a tradeoff: Swift o
 change only a device build can check, or more files to touch never decide a recommendation or
 shrink a feature. Recommend what the owner gets, then say what it takes to build.
 
+**"The owner's choice" in a comment or doc marks a decision: ask before changing what it describes.**
+When the owner picks between options and a later session could undo it without noticing, leave a mark
+at the site: what was picked, what was turned down, and the date. `npm run verify` prints any such
+line your branch removes.
+
 **Stay in scope.** Fix what was asked, in the pattern the surrounding file already uses. Adjacent
 code that merely looks improvable isn't the task (see "Bugs, siblings, orphans and follow-ups" for a
 real bug).

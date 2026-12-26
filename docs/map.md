@@ -528,6 +528,10 @@ All Swift.
 Added at prebuild by plugins/withShareExtension.js and plugins/withWidgetExtension.js, each with its own copy of the
 app's font (plugins/lib/extensionFont.js).
 
+## scripts/
+
+- removed-decisions.cjs: prints each line a branch removes that says the owner chose something, at the end of `npm run verify`
+
 ## tests/
 
 - vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
@@ -535,3 +539,4 @@ app's font (plugins/lib/extensionFont.js).
 - the widget's copy of the app's colors, its font and the fields of its file (widgetSwift.test.ts), and the same for the share extension's card (shareSwift.test.ts)
 - checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, noLooseTokens.test.ts for corners, text sizes and gaps written as numbers, and noBareKeyboardScroll.test.ts for a scroll view whose buttons can go dead after a flick)
 - the size of CLAUDE.md and of each file in .claude/rules, and that their `paths:` match something (claudeRules.test.ts)
+- which removed lines count as a decision of the owner's (removedDecisions.test.ts)

@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:tz": "TZ=Pacific/Kiritimati vitest run && TZ=Pacific/Pago_Pago vitest run && TZ=America/St_Johns vitest run",
-    "verify": "tsc --noEmit && tsc -p mcp/tsconfig.json && vitest run && TZ=Pacific/Kiritimati vitest run && git status --short",
+    "verify": "tsc --noEmit && tsc -p mcp/tsconfig.json && vitest run && TZ=Pacific/Kiritimati vitest run && node scripts/removed-decisions.cjs && git status --short",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
