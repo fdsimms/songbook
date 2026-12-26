@@ -15,7 +15,7 @@ type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
  * has moved for a moment with no end reported, it reports the end itself.
  *
  * Use it for a scroll view that makes room for the keyboard (`automaticallyAdjustKeyboardInsets`) or is held still
- * while something is dragged.
+ * while something is dragged. tests/noBareKeyboardScroll.test.ts fails the build on one that isn't.
  */
 export function SettledScrollView({ ref, onScroll, onMomentumScrollBegin, onMomentumScrollEnd, ...props }: ScrollViewProps & { ref?: React.Ref<ScrollViewInstance> }) {
   const view = useRef<ScrollViewInstance | null>(null);

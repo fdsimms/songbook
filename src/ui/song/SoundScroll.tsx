@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef } from 'react';
-import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native';
+import { View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLUMN, listOpensAt } from '../../core/layout';
+import { SettledScrollView } from '../SettledScrollView';
 import { space, useColors, useContentMax } from '../theme';
 
 /** A row that was picked as the list opened. `settings` is whether its own open under it (InstrumentList in VoicePicker.tsx). */
@@ -51,7 +52,7 @@ export function SoundScroll({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <ScrollView
+    <SettledScrollView
       ref={scroll}
       style={{ flex: 1, backgroundColor: c.bg }}
       automaticallyAdjustKeyboardInsets
@@ -75,7 +76,7 @@ export function SoundScroll({ children }: { children: React.ReactNode }) {
       >
         <Picked.Provider value={register}>{children}</Picked.Provider>
       </View>
-    </ScrollView>
+    </SettledScrollView>
   );
 }
 

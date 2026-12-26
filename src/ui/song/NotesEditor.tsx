@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Text, View, type ScrollViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {
   DRIFT_LABELS,
@@ -44,6 +44,7 @@ import { MakingRow } from './MakingRow';
 import { NoteLoopControls, useNoteLoop, useNoteLoopId } from './NoteLoop';
 import type { PluginPlayback } from './Plugins';
 import { useSongUndo } from './SongUndo';
+import { SettledScrollView } from '../SettledScrollView';
 import { SheetHeader } from '../SheetHeader';
 
 /**
@@ -416,7 +417,7 @@ function NoteRoll({
           </View>
         ))}
       </View>
-      <ScrollView ref={scroll} horizontal scrollEnabled={!held} onLayout={(e) => setViewW(e.nativeEvent.layout.width)} style={{ flex: 1 }}>
+      <SettledScrollView ref={scroll} horizontal scrollEnabled={!held} onLayout={(e) => setViewW(e.nativeEvent.layout.width)} style={{ flex: 1 }}>
         <View style={{ width, height }}>
           {rows.map((m, i) => (
             <View key={m} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: i * rowH, height: rowH, backgroundColor: inKey(m) ? c.bg : c.surface }} />
@@ -430,7 +431,7 @@ function NoteRoll({
           {drawn}
           {playhead !== null ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: playhead * PPS - 1, width: 2, backgroundColor: c.ink }} /> : null}
         </View>
-      </ScrollView>
+      </SettledScrollView>
     </View>
   );
 }

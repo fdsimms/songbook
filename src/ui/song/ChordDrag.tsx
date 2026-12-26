@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { PanResponder, ScrollView, Text, View, type HostInstance, type ScrollViewInstance, type ScrollViewProps, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
+import { PanResponder, Text, View, type HostInstance, type ScrollViewInstance, type ScrollViewProps, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { offeredChords } from '../../core/chords';
 import { liftsChord, placeChordAt } from '../../core/chordDrop';
 import { edgeScrollStep } from '../../core/edgeScroll';
@@ -261,11 +261,11 @@ export function ChordDrawer({ song, shown }: { song: Song; shown: boolean }) {
   return (
     <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingVertical: space.sm, gap: space.xs }}>
       <Text style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: space.lg }}>Drag a chord up onto a word</Text>
-      <ScrollView horizontal scrollEnabled={!dragging} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
+      <SettledScrollView horizontal scrollEnabled={!dragging} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
         {[...inKey, ...others].map((chord) => (
           <Chip key={chord} chord={chord} store={store} />
         ))}
-      </ScrollView>
+      </SettledScrollView>
     </View>
   );
 }
