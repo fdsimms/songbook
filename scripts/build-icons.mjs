@@ -15,6 +15,9 @@
 // PNGs. The colors come from the app: the paper (`surface`) and `ink` of src/ui/theme.ts, the pan and
 // the bars both in ink, and the tallest bar in Ember, the default song color (src/core/songColor.ts),
 // its light version in light mode and its dark one in dark mode.
+//
+// A solid orange icon with a dark pan was tried and the owner went back to this one (25 December 2026).
+// Ask before restyling it.
 import { writeFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 
