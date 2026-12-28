@@ -13,7 +13,7 @@ import type { Section } from './types';
  * take, or the metronome on its own (`until` is when its clicks run out).
  */
 /** A song's `alone` is the one track heard while it plays (the Notes editor's note loop, `aloneTracks`). */
-export type Playing = { kind: 'song'; loop: Section | null; alone?: string | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
+export type Playing = { kind: 'song'; loop: Section | null; alone?: string | null; /** Going on past the song's end until it's stopped: the keyboard is recording along. */ open?: boolean } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
 
 /**
  * Whether a carried playback's source key is something `songId`'s own screen can take back: the song
@@ -39,7 +39,7 @@ export const SKIP_SECONDS = 15;
  */
 export function playbackOver(what: Playing, runTime: number, songEnd: number): boolean {
   if (what.kind === 'song' && what.loop) return runTime > what.loop.start + loopPasses(what.loop) * loopLength(what.loop) + 0.3;
-  if (what.kind === 'song') return runTime > songEnd + 0.3;
+  if (what.kind === 'song') return !what.open && runTime > songEnd + 0.3;
   if (what.kind === 'take') return runTime > what.until + 0.2;
   return runTime > what.until;
 }

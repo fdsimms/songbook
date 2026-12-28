@@ -15,6 +15,10 @@ describe('playbackOver', () => {
     expect(playbackOver(song, 120.4, 120)).toBe(true);
   });
 
+  it("doesn't end a song that's going on past its end for the keys to record", () => {
+    expect(playbackOver({ kind: 'song', loop: null, open: true }, 600, 0)).toBe(false);
+  });
+
   it('ends a loop once every pass the engine was given has played', () => {
     const last = chorus.start + loopPasses(chorus) * loopLength(chorus);
     expect(playbackOver(looping, last, 0)).toBe(false);

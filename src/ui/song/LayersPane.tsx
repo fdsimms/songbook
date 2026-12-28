@@ -356,6 +356,7 @@ export function LayersPane({
     playing: songPlaying,
     playhead: transport.position,
     clock: transport.songClock,
+    runOn: transport.runOn,
     start: () => void transport.playSong(undefined, loopSection, undefined, null, false, true),
     stop: () => void transport.stop(),
   };

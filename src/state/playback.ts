@@ -4,7 +4,7 @@ import { storedTakeDb } from '../core/boost';
 import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
 import { retryOnNewEngine } from '../core/engineRetry';
 import { fadeInAt, loopEntry, loopLength, type Segment } from '../core/loop';
-import type { Run } from '../core/run';
+import { songRun, type Run } from '../core/run';
 import { NO_SONG_REVERB, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
 import { clipGain, type ScheduledClip } from '../core/timeline';
@@ -141,18 +141,20 @@ export async function setSpeedFor(engine: Engine, practice: Practice, mono: bool
 /**
  * Plays the song from `from`, or round and round `loop`, for `owner` (src/state/engineOwner.ts).
  * Resolves to where it started: `from`, the start when `from` is at the end, or the loop's start.
- * `countInBars` of the click play first (recording the keys, src/ui/song/PlayKeys.tsx); Play has none.
+ * `record` is for recording the keys (src/ui/song/PlayKeys.tsx), and Play has none: `countInBars` of the
+ * click play first, and it goes on past the song's end, from `from` even when that's there.
  */
-export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false, countInBars = 0): Promise<number> {
+export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false, record: { countInBars: number } | null = null): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
-  return startingFresh(engine, owner, () => loadAndPlaySong(engine, owner, setup, from, loop, resume, countInBars));
+  return startingFresh(engine, owner, () => loadAndPlaySong(engine, owner, setup, from, loop, resume, record));
 }
 
-async function loadAndPlaySong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, countInBars: number): Promise<number> {
+async function loadAndPlaySong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, record: { countInBars: number } | null): Promise<number> {
   const { song: s, storage, settings: set } = setup;
   const round = loopOf(loop);
-  const at = round ? loopEntry(round, from, resume) : songStart(s, from);
-  const run: Run = { kind: 'song', from: at, loop: round, countInBars };
+  const at = round ? loopEntry(round, from, resume) : record ? Math.max(0, from) : songStart(s, from);
+  const countInBars = record?.countInBars ?? 0;
+  const run = songRun(at, round, countInBars, !!record);
   const plan = await planRun(run, setup);
   const { sound } = plan;
   await loadClips(engine, () => stillOwned(owner), s, storage, plan.schedule, sound.mix, sound.songReverb, sound.wholeMix);

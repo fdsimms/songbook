@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Segment } from '../../src/core/loop';
-import { changeAt, clickChange, CLICK_RING, onward, rearranged, runClicks, runLoop, runSchedule, runSegments, shifted, sinceAfter, type PlayingClip, type Queued, type Run } from '../../src/core/run';
+import { changeAt, clickChange, CLICK_RING, onward, rearranged, runClicks, runLoop, runSchedule, runSegments, shifted, sinceAfter, songRun, type PlayingClip, type Queued, type Run } from '../../src/core/run';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Click, ScheduledClip } from '../../src/core/timeline';
 import type { Clip, Song, Take, Track, TrackRoom } from '../../src/core/types';
@@ -253,5 +253,16 @@ describe('Real room while the song plays', () => {
   it('changes Amount on the clips playing, without starting them afresh', () => {
     const files = (x: Song) => runSchedule(straight, x).map(({ gain: _g, ...c }) => c);
     expect(files(setRoom(s, 'v', { amount: 0.9 }, NOW))).toEqual(files(s));
+  });
+});
+
+describe('songRun', () => {
+  it('goes on past the end while the keys record, as a layer with no track', () => {
+    expect(songRun(2, null, 1, true)).toEqual({ kind: 'layer', trackId: null, from: 2, loop: null, countInBars: 1 });
+  });
+
+  it('is the song when nothing records, or a loop goes round', () => {
+    expect(songRun(2, null, 0, false).kind).toBe('song');
+    expect(songRun(0, { start: 0, end: 4 }, 0, true).kind).toBe('song');
   });
 });

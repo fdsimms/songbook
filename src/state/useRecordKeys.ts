@@ -6,7 +6,7 @@ import type { Change } from './useSong';
 
 /**
  * Recording what's played on a Keys track's keyboard (src/ui/song/PlayKeys.tsx) as notes, while the song
- * plays (src/core/keysRecording.ts decides where each note goes). Record plays the song from the playhead
+ * plays (src/core/keysRecording.ts decides where each note goes), past its end too. Record plays the song from the playhead
  * after a count-in, or records over it at once when it's already playing; Stop, or the song stopping,
  * adds what was played to the track's notes in one change, so one Undo takes it all back off.
  *
@@ -24,8 +24,10 @@ export interface KeysPlayback {
   playhead: number;
   /** src/state/useTransport.ts `songClock`. */
   clock(): SongClock | null;
-  /** Plays the song from the playhead, after the count-in. */
+  /** Plays the song from the playhead, after the count-in, going on past its end until it's stopped. */
   start(): void;
+  /** src/state/useTransport.ts `runOn`. */
+  runOn(open: boolean): void;
   stop(): void;
 }
 
@@ -108,6 +110,7 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
     if (!r) return;
     take.current = null;
     setRecording(false);
+    latest.current.playback?.runOn(false);
     const end = read()?.at ?? last.current?.at ?? 0;
     add(r.notes(end, new Date()), false);
   };
@@ -148,7 +151,8 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
       heardPlaying.current = p.playing;
       setTold(null);
       setRecording(true);
-      if (!p.playing) p.start();
+      if (p.playing) p.runOn(true);
+      else p.start();
     },
     stop: () => {
       finish();

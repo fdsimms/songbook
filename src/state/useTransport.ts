@@ -24,7 +24,7 @@ import { heardAlone, heardWithKeys, recordingTracks } from '../core/volume';
 import { mixOf, placeRecording, playbackEnd, practiceClicks, recordingDelay, scheduleOf, shouldMonitor } from '../core/timeline';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
 import { punchDb, punchTail, punchedClip, type PunchRange } from '../core/punch';
-import { runClicks, runLoop, type Run } from '../core/run';
+import { runClicks, runLoop, type Run, songRun } from '../core/run';
 import { boostable, eachInput, inputTakeName, type InputTarget } from '../core/recordingInput';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
@@ -207,6 +207,11 @@ export interface Transport {
    * `SongClock`); null when it isn't playing.
    */
   songClock(): SongClock | null;
+  /**
+   * Whether the song playing goes on past its end until it's stopped (the keyboard recording along), or stops
+   * there again, at once when the playhead is already past it.
+   */
+  runOn(open: boolean): void;
   /**
    * Where the playhead is this moment while the song plays, read from the engine at once: what `position`
    * will show at its next update (what's heard, inside a loop's stretch), for a touch that has to land where
@@ -719,12 +724,12 @@ export function useTransport(args: {
     let to = resume || !loop ? from : loop.start;
     let at: number | null = null;
     if (resume && !sameLoop(loop, now.loop)) {
-      const made = await changeRun(engine, owner, setupNow, () => ({ kind: 'song', from, loop: loopOf(loop), countInBars: 0 }));
+      const made = await changeRun(engine, owner, setupNow, () => songRun(from, loopOf(loop), 0, !!now.open));
       if (made === 'done') at = engine.position();
       else if (typeof made === 'object') to = made.jump;
     }
     const carriedOn = at !== null;
-    if (at === null) at = await seekSong(engine, owner, setupOf(s), to, loop);
+    if (at === null) at = await seekSong(engine, owner, setupOf(s), to, loop, now.open);
     if (gone()) return true;
     if (at === null || playing.current !== now) return false;
     const what = { ...now, loop };
@@ -759,10 +764,10 @@ export function useTransport(args: {
         alone.current = only && s.tracks.some((t) => t.id === only) ? only : null;
         setPlayingAlone(alone.current);
         version.current = s === as ? s : null;
-        const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: wanted, alone: alone.current };
+        const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: wanted, alone: alone.current, open: countIn };
         playing.current = what;
         const setup = setupOf(s);
-        const at = await startSong(engine, owner, setup, from ?? positionNow.current, what.loop, resume, countIn ? countInBarsOf(s, setup.settings) : 0);
+        const at = await startSong(engine, owner, setup, from ?? positionNow.current, what.loop, resume, countIn ? { countInBars: countInBarsOf(s, setup.settings) } : null);
         if (gone()) return void (await halt());
         listenFrom(at);
         setPosition(at);
@@ -793,7 +798,7 @@ export function useTransport(args: {
     (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean): Promise<void> => {
       // No track has a clip: the plain Play plays the latest take instead of an empty song (see `takeForEmptySong`).
       const current = latest.current.song;
-      const bare = current && from === undefined && !as && !only && !(loop && loopLength(loop) > 0) ? takeForEmptySong(current) : null;
+      const bare = current && from === undefined && !countIn && !as && !only && !(loop && loopLength(loop) > 0) ? takeForEmptySong(current) : null;
       if (bare) return api.current.playOne({ ...bare, label: bare.name }, from ?? 0);
       const moving = from !== undefined && !as && !countIn && latest.current.mode === 'playing';
       const busy = gate.starting();
@@ -1375,7 +1380,7 @@ export function useTransport(args: {
       if (s && what && what.kind !== 'click' && carriesOn(m, what)) {
         const at = placeOf(what, SongAudio?.position() ?? 0);
         clearNowPlaying(owner);
-        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at, ended: false });
+        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: what.kind === 'song' ? { ...what, open: false } : what, one: playingOne.current, playing: true, at, ended: false });
         return;
       }
       if (s && held && m === 'stopped') {
@@ -1431,6 +1436,12 @@ export function useTransport(args: {
     clearMessage: () => setMessage(null),
     available: !!engine,
     playSong: first(playSong),
+    runOn: (open: boolean) => {
+      const what = playing.current;
+      if (!engine || latest.current.mode !== 'playing' || what?.kind !== 'song') return;
+      playing.current = { ...what, open };
+      if (open && !what.loop) void changeRun(engine, owner, setupNow, (run) => (run.kind === 'song' ? songRun(run.from, run.loop, run.countInBars, true) : run));
+    },
     songClock: () => {
       const what = playing.current;
       if (!engine || latest.current.mode !== 'playing' || what?.kind !== 'song') return null;
