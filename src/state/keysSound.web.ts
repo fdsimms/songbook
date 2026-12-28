@@ -37,6 +37,9 @@ export async function openKeys(_song: Song, _storage: Storage | null, _trackId: 
   return !instrument;
 }
 
+/** The web preview plays the keys dry. */
+export async function refreshKeysMix(_song: Song, _storage: Storage | null, _trackId: string): Promise<void> {}
+
 export function keyDown(pitch: number, velocity: number): void {
   if (context?.state === 'suspended') void context.resume();
   synth?.noteOn(pitch, velocity);

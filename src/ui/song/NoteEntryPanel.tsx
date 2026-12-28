@@ -6,6 +6,7 @@ import { IconButton, Body } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 import { size, space, useColors } from '../theme';
 import { CopiedNote } from './ClipPicking';
+import { EffectsButton, KeysEffects } from './KeysEffects';
 import { GridMoveKnobs, GridMoveStrip, GridPill, MoveEnds } from './GridMovePanel';
 import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, pickedRowH, SnapPill, ViewSwitch, type PickedRow, type StageSize } from './NoteEntryParts';
 import { NotesStrip } from './NotesPicking';
@@ -41,6 +42,7 @@ export function NoteEntryPanel({ onBack, onClose, onRecorder, ...props }: NoteEn
   const e = useNoteEntry(props);
   const [{ width, height }, setRoom] = useState({ width: 0, height: 0 });
   const [playing, setPlaying] = useState(false);
+  const [effects, setEffects] = useState(false);
   const scale = useTextScale();
   const wide = width >= WIDE_FROM;
   const moreUp = width / scale >= MORE_UP_FROM;
@@ -49,6 +51,7 @@ export function NoteEntryPanel({ onBack, onClose, onRecorder, ...props }: NoteEn
   const gap = short ? space.xsm : space.smd;
   const row: PickedRow = beside ? 'knob' : short ? 'short' : 'number';
   const sound = <TrackSoundButton song={e.song} storage={e.storage} track={e.track} change={e.change} quiet={e.recording} disabled={playing} />;
+  const effectsButton = e.view === 'play' ? <EffectsButton on={effects} words={moreUp} onPress={() => setEffects(!effects)} /> : null;
   const more = <MoreMenu items={e.actions(ALL_IN_MORE)} label="More for these notes" icon="ellipsis" fallback="⋯" diameter={36} color={c.ink} background={c.fill} />;
   const header = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg }}>
@@ -65,6 +68,7 @@ export function NoteEntryPanel({ onBack, onClose, onRecorder, ...props }: NoteEn
         )}
       </View>
       {wide ? sound : null}
+      {wide ? effectsButton : null}
       {moreUp ? more : null}
       <IconButton icon="xmark" label="Close" color={c.ink} background={c.fill} diameter={36} fallback="×" onPress={onClose} />
     </View>
@@ -79,6 +83,7 @@ export function NoteEntryPanel({ onBack, onClose, onRecorder, ...props }: NoteEn
         <PickedBar entry={e}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 36 }}>
             {sound}
+            {effectsButton}
             {end}
           </View>
         </PickedBar>
@@ -116,7 +121,8 @@ export function NoteEntryPanel({ onBack, onClose, onRecorder, ...props }: NoteEn
                 <View style={{ flex: 1 }}>{k.status(wide ? 1 : 2)}</View>
                 {k.keep}
               </View>
-              {k.keys}
+              {effects ? <KeysEffects song={e.song} track={e.track} storage={e.storage} change={e.change} playing={e.keys.playing} playback={props.pluginPlayback} /> : null}
+              <View style={{ flex: effects ? 2 : 1 }}>{k.keys}</View>
             </View>
           )}
         </PlayKeys>

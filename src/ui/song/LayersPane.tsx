@@ -844,7 +844,7 @@ export function LayersPane({
             </TrackAccent>
           ) : showTrack && notesShown ? (
             <TrackAccent song={song} track={showTrack}>
-              <NoteEntryPanel key={showTrack.id} song={song} storage={storage} track={showTrack} color={trackColor(song, showTrack).block} change={change} transport={transport} loopRange={loopRange} onLoop={setLoop} view={noteView} onView={setNoteView} onSeek={seek} keys={keysPlayback} onRecorder={setKeysRecorder} onBack={() => void updateSettings({ trackPanel: null })} onClose={() => setSelection(null)} />
+              <NoteEntryPanel key={showTrack.id} song={song} storage={storage} track={showTrack} color={trackColor(song, showTrack).block} change={change} transport={transport} loopRange={loopRange} onLoop={setLoop} view={noteView} onView={setNoteView} onSeek={seek} keys={keysPlayback} pluginPlayback={playback} onRecorder={setKeysRecorder} onBack={() => void updateSettings({ trackPanel: null })} onClose={() => setSelection(null)} />
             </TrackAccent>
           ) : showTrack ? (
             <TrackAccent song={song} track={showTrack}>

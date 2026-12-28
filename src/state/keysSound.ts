@@ -9,7 +9,7 @@ import { EngineTakenError } from './engineOwner';
 import { duckLevels } from './levels';
 import { loadClips } from './playback';
 import { soundOf } from './songSound';
-import { enginePlugin, notePluginFailure } from './plugins';
+import { enginePlugin, ensurePluginStates, notePluginFailure } from './plugins';
 import type { Storage } from './storage';
 
 /**
@@ -76,6 +76,19 @@ export async function openKeys(song: Song, storage: Storage | null, trackId: str
   }
   await engine.armKeys(through, SYNTH_VOICES.indexOf(voice), null);
   return !instrument;
+}
+
+/**
+ * The song's mix as it is now, handed to what's loaded, so an effect changed with nothing playing is heard on the next
+ * key. While the song plays the transport does this itself (useTransport.ts).
+ */
+export async function refreshKeysMix(song: Song, storage: Storage | null, trackId: string): Promise<void> {
+  const engine = SongAudio;
+  if (!engine) return;
+  const heard = heardWithKeys(song, trackId);
+  const sound = soundOf(heard, await duckLevels(heard, storage), storage, null);
+  if (storage) await ensurePluginStates([...sound.mix, sound.wholeMix], storage);
+  await engine.setMix(sound.mix, sound.songReverb, sound.wholeMix);
 }
 
 /** Whether the track's mute, or another's solo, keeps it from being heard. */
