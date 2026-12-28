@@ -9,7 +9,7 @@ import { Body, pressPosition, tap } from '../kit';
 import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
- * A pad for each of a beat's rows, in the track's color, for tapping a beat in while the song plays (src/core/drumTap.ts); a MIDI
+ * A pad for each of a beat's rows, in the track's color, for tapping a beat in while it's recorded (src/core/drumTap.ts); a MIDI
  * pad does the same, and src/state/useDrumPlaying.ts is what both of them do. Each
  * tap goes on the step nearest the playhead, in the bar the song is in, and shows in the grid at once;
  * the drums are made again a moment later and are heard from the next time round. A pad's sound is heard
@@ -19,7 +19,7 @@ import { dim, radius, size, space, useColors, weight } from '../theme';
  * Several pads can be hit at once, so on a phone each reads its own touches: a `Pressable` takes the one
  * responder there is, and a second finger on another pad was never heard.
  */
-export function DrumPads({ labelOf, rows, color, playing, songPlaying, app, across, height, disabled }: { labelOf: (sound: DrumSound) => string; rows: readonly DrumSound[]; color: string; playing: DrumPlaying; songPlaying: boolean; app: string | null; across: number; height: number; disabled: boolean }) {
+export function DrumPads({ labelOf, rows, color, playing, recording, armed, app, across, height, disabled }: { labelOf: (sound: DrumSound) => string; rows: readonly DrumSound[]; color: string; playing: DrumPlaying; /** Whether hits are going into the beat. */ recording: boolean; /** Whether the track's record button brought the pads up. */ armed: boolean; app: string | null; across: number; height: number; disabled: boolean }) {
   const c = useColors();
   const { lit } = playing;
   const from = midiLine(playing.midi);
@@ -27,7 +27,7 @@ export function DrumPads({ labelOf, rows, color, playing, songPlaying, app, acro
   return (
     <View style={{ gap: space.sm }}>
       <Body soft style={{ fontSize: size.small }}>
-        {songPlaying ? 'Tap in time, the top half of a pad for a louder hit. Each tap goes on the nearest step and you hear it from the next time round.' : 'Play the song, then tap in time. With it stopped, a pad plays its sound.'}
+        {recording ? 'Tap in time, the top half of a pad for a louder hit. Each tap goes on the nearest step and you hear it from the next time round.' : armed ? 'Press Record, then tap in time. Until then a pad plays its sound.' : "Turn on the track's red dot and press Record to tap a beat in. Otherwise a pad plays its sound."}
       </Body>
       {from ? <Body style={{ fontSize: size.small, fontWeight: weight.semibold }}>{from}</Body> : null}
       {app && !playing.onApp && !playing.opening ? <Body soft style={{ fontSize: size.small }}>{`${app} can't be heard here, so the pads play Tinpan's kit.`}</Body> : null}

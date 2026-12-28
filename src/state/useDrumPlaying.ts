@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { editBeat, stepsPerBar } from '../core/drums';
+import { barSeconds, editBeat, stepsPerBar } from '../core/drums';
 import { clampVelocity, loudnessVelocity, noteOf, rowGain, soundLabel, soundOfNote, velocityLoudness } from '../core/drumRows';
 import { rowsShown } from '../core/drumTracks';
 import { padTarget, tapOnBeat } from '../core/drumTap';
@@ -19,7 +19,7 @@ import type { Change } from './useSong';
 /**
  * Playing a Drums track by hand while its card is open: from the pads, a row's name, and a MIDI pad or keyboard.
  * The beats' own sound is what's heard, another app's drums held open on the live keys (usePlayKeys.ts) or
- * Tinpan's kit (drumAudio.ts), and while the song plays each hit goes in the beat too, on the step nearest
+ * Tinpan's kit (drumAudio.ts), and while its take is being recorded (`transport.drumTake`) each hit goes in the beat too, on the step nearest
  * what's heard then, as hard as it was hit. The engine plays a MIDI pad on the app's drums by itself, before
  * JavaScript hears of it; on Tinpan's kit it's played from here.
  */
@@ -28,7 +28,7 @@ export interface DrumPlaying {
   hear(sound: DrumSound, velocity: number): void;
   /** Plays one note of the app's drums, for choosing a row's. */
   hearNote(note: number): void;
-  /** `hear`, and the hit in the beat while the song plays. */
+  /** `hear`, and the hit in the beat while a take is recorded. */
   play(sound: DrumSound, velocity: number): void;
   /** The row last played, for a moment, to light its pad. */
   lit: DrumSound | null;
@@ -113,13 +113,15 @@ export function useDrumPlaying({ song, storage, track, change, transport, onLear
     };
     const tapIn = (s: DrumSound, velocity: number) => {
       const { song: at, track: t, transport: tr, change: apply } = latest.current;
-      if (!t.drums || tr.mode !== 'playing' || tr.playingTakeId !== null) return;
+      const take = tr.drumTake;
+      if (!t.drums || take?.trackId !== t.id || tr.mode !== 'playing') return;
       // The engine's playhead at the hit: `transport.position` is a render behind, up to a step late at a fast tempo.
       const position = tr.playheadNow();
       const target = position === null ? null : padTarget(at, t.drums, position);
-      if (!target) return;
+      // Not a hit in the count-in, though one a hair early for the first step counts.
+      if (!target || position === null || position < take.from - barSeconds(at) / stepsPerBar(at) / 2) return;
       const n = stepsPerBar(at);
-      apply((song) => editBeat(song, t.id, target.bar.beat, (b) => tapOnBeat(b, target, s, n, velocity), new Date()), { now: true });
+      apply((song) => editBeat(song, t.id, target.bar.beat, (b) => tapOnBeat(b, target, s, n, velocity), new Date()), { now: true, group: take.group });
     };
     return {
       hear,

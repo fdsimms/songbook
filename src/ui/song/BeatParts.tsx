@@ -34,7 +34,7 @@ export function BeatStage({ beat: b, rowH, toggles, padsAcross, padH, settings }
       <View style={{ gap: space.md }}>
         {b.hands.failed ? <Notice text={b.hands.failed} /> : null}
         {/* Not `disabled`, which is set while the song plays: the pads are for tapping a beat in while it does. */}
-        <DrumPads labelOf={(s) => soundLabel(b.drums, s)} rows={b.rows} color={color} playing={b.hands} songPlaying={transport.mode === 'playing' && transport.playingTakeId === null} app={b.app} across={padsAcross} height={padH} disabled={recording || !!b.refusal} />
+        <DrumPads labelOf={(s) => soundLabel(b.drums, s)} rows={b.rows} color={color} playing={b.hands} recording={transport.drumTake?.trackId === track.id} armed={transport.padsFor?.trackId === track.id} app={b.app} across={padsAcross} height={padH} disabled={recording || !!b.refusal} />
       </View>
     );
   if (b.noFill)

@@ -21,7 +21,7 @@ import { heardPosition, outputLag } from '../core/heard';
 import { clickGridOf } from '../core/grid';
 import { heardRaw } from '../core/hearRaw';
 import { heardAlone, heardWithKeys, recordingTracks } from '../core/volume';
-import { mixOf, placeRecording, playbackEnd, practiceClicks, recordingDelay, scheduleOf, shouldMonitor } from '../core/timeline';
+import { mixOf, placeRecording, playbackEnd, songLength, practiceClicks, recordingDelay, scheduleOf, shouldMonitor } from '../core/timeline';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
 import { punchDb, punchTail, punchedClip, type PunchRange } from '../core/punch';
 import { runClicks, runLoop, type Run, songRun } from '../core/run';
@@ -67,6 +67,16 @@ import type { Change } from './useSong';
  */
 
 export type Mode = 'stopped' | 'playing' | 'recording';
+
+/** Play, or what `countIn` says is being recorded along: the keys go on past the song's end, drum hits stop at it. */
+export type CountIn = boolean | 'hits';
+
+/** One pass of tapping a beat in: hits before `from` (the count-in) aren't kept, and `group` makes it one Undo. */
+export interface DrumTake {
+  trackId: string;
+  from: number;
+  group: number;
+}
 
 /** What a Play or a Record was tapped for: a take or a scrap by its id, the song, the click alone, or a recording. */
 type Starting = { kind: 'take'; id: string } | { kind: 'song' | 'click' | 'recording' };
@@ -201,7 +211,14 @@ export interface Transport {
    * `resume` is for switching a loop on while the song plays: it goes round `loop` from `from` when that is
    * inside it, instead of from the loop's start.
    */
-  playSong(from?: number, loop?: Section | null, as?: Song, alone?: string | null, resume?: boolean, countIn?: boolean): Promise<void>;
+  playSong(from?: number, loop?: Section | null, as?: Song, alone?: string | null, resume?: boolean, countIn?: CountIn): Promise<void>;
+  /** The take being tapped in on a Drums track's pads, while the song plays; null when there's none. */
+  drumTake: DrumTake | null;
+  /** Records what's tapped on a Drums track's pads, from the playhead after the count-in, or from here when the song plays. */
+  recordHits(trackId: string, loop: Section | null): void;
+  /** The Drums track whose pads were last asked for, by its record button. */
+  padsFor: { trackId: string } | null;
+  showPads(trackId: string | null): void;
   /**
    * The song's clock now, read from the engine at once, while the song plays (src/core/keysRecording.ts
    * `SongClock`); null when it isn't playing.
@@ -285,6 +302,8 @@ export function useTransport(args: {
   const [playingTakeId, setPlayingTakeId] = useState<string | null>(null);
   const [recordingTrack, setRecordingTrack] = useState<string | 'new' | null>(null);
   const [looping, setLooping] = useState<Section | null>(null);
+  const [drumTake, setDrumTake] = useState<DrumTake | null>(null);
+  const [padsFor, setPadsFor] = useState<{ trackId: string } | null>(null);
   const [pass, setPass] = useState(0);
   const [clicking, setClicking] = useState(false);
   const [takePosition, setTakePosition] = useState(0);
@@ -655,6 +674,7 @@ export function useTransport(args: {
         setPlayingTakeId(null);
         setRecordingTrack(null);
         setLooping(null);
+        setDrumTake(null);
         setClicking(false);
         setPass(0);
         deactivateKeepAwake('recording');
@@ -748,7 +768,7 @@ export function useTransport(args: {
   };
 
   const startSong_ = useCallback(
-    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean) => begin({ kind: 'song' }, async (gone) => {
+    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: CountIn) => begin({ kind: 'song' }, async (gone) => {
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       const wanted = loop && loopLength(loop) > 0 ? loop : null;
       try {
@@ -764,10 +784,10 @@ export function useTransport(args: {
         alone.current = only && s.tracks.some((t) => t.id === only) ? only : null;
         setPlayingAlone(alone.current);
         version.current = s === as ? s : null;
-        const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: wanted, alone: alone.current, open: countIn };
+        const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: wanted, alone: alone.current, open: countIn === true };
         playing.current = what;
         const setup = setupOf(s);
-        const at = await startSong(engine, owner, setup, from ?? positionNow.current, what.loop, resume, countIn ? { countInBars: countInBarsOf(s, setup.settings) } : null);
+        const at = await startSong(engine, owner, setup, from ?? positionNow.current, what.loop, resume, countIn ? { countInBars: countInBarsOf(s, setup.settings), open: countIn === true } : null);
         if (gone()) return void (await halt());
         listenFrom(at);
         setPosition(at);
@@ -795,7 +815,7 @@ export function useTransport(args: {
    * song is still playing.
    */
   const playSong = useCallback(
-    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean): Promise<void> => {
+    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: CountIn): Promise<void> => {
       // No track has a clip: the plain Play plays the latest take instead of an empty song (see `takeForEmptySong`).
       const current = latest.current.song;
       const bare = current && from === undefined && !countIn && !as && !only && !(loop && loopLength(loop) > 0) ? takeForEmptySong(current) : null;
@@ -1442,6 +1462,16 @@ export function useTransport(args: {
       playing.current = { ...what, open };
       if (open && !what.loop) void changeRun(engine, owner, setupNow, (run) => (run.kind === 'song' ? songRun(run.from, run.loop, run.countInBars, true) : run));
     },
+    drumTake,
+    recordHits: (trackId: string, loop: Section | null) => {
+      const take = (from: number): DrumTake => ({ trackId, from, group: -Date.now() });
+      if (engine && latest.current.mode === 'playing' && playing.current?.kind === 'song') return setDrumTake(take(heardNow(engine.position())));
+      const from = loop && loopLength(loop) > 0 ? loop.start : positionNow.current >= (latest.current.song ? songLength(latest.current.song) : 0) - 0.05 ? 0 : positionNow.current;
+      // Set once it plays: the stop before it would clear one set now.
+      void playSong(from, loop, undefined, null, false, 'hits').then(() => playing.current?.kind === 'song' && setDrumTake(take(from)));
+    },
+    padsFor,
+    showPads: (trackId: string | null) => setPadsFor(trackId === null ? null : { trackId }),
     songClock: () => {
       const what = playing.current;
       if (!engine || latest.current.mode !== 'playing' || what?.kind !== 'song') return null;

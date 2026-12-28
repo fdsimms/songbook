@@ -138,23 +138,26 @@ export async function setSpeedFor(engine: Engine, practice: Practice, mono: bool
   await engine.setSweepLoop(0, 0);
 }
 
+/** A recording the song plays along for: its count-in, and whether it goes on past the song's end. */
+type RecordAlong = { countInBars: number; open: boolean };
+
 /**
  * Plays the song from `from`, or round and round `loop`, for `owner` (src/state/engineOwner.ts).
  * Resolves to where it started: `from`, the start when `from` is at the end, or the loop's start.
  * `record` is for recording the keys (src/ui/song/PlayKeys.tsx), and Play has none: `countInBars` of the
- * click play first, and it goes on past the song's end, from `from` even when that's there.
+ * click play first, and with `open` it goes on past the song's end, from `from` even when that's there.
  */
-export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false, record: { countInBars: number } | null = null): Promise<number> {
+export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false, record: RecordAlong | null = null): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
   return startingFresh(engine, owner, () => loadAndPlaySong(engine, owner, setup, from, loop, resume, record));
 }
 
-async function loadAndPlaySong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, record: { countInBars: number } | null): Promise<number> {
+async function loadAndPlaySong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, record: RecordAlong | null): Promise<number> {
   const { song: s, storage, settings: set } = setup;
   const round = loopOf(loop);
-  const at = round ? loopEntry(round, from, resume) : record ? Math.max(0, from) : songStart(s, from);
+  const at = round ? loopEntry(round, from, resume) : record?.open ? Math.max(0, from) : songStart(s, from);
   const countInBars = record?.countInBars ?? 0;
-  const run = songRun(at, round, countInBars, !!record);
+  const run = songRun(at, round, countInBars, !!record?.open);
   const plan = await planRun(run, setup);
   const { sound } = plan;
   await loadClips(engine, () => stillOwned(owner), s, storage, plan.schedule, sound.mix, sound.songReverb, sound.wholeMix);

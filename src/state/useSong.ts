@@ -14,7 +14,7 @@ import { useApp } from './AppState';
  * rather than shortly after. `history: false` keeps it out of undo, for a recording's take (or anything else
  * that moves a file), which undo can't take back without losing the file (src/core/history.ts).
  */
-export type Change = (fn: (s: Song) => Song, opts?: { now?: boolean; history?: boolean }) => void;
+export type Change = (fn: (s: Song) => Song, opts?: { now?: boolean; history?: boolean; /** Edits with the same number are one Undo. */ group?: number }) => void;
 
 /** A change another device made, put into the open song by a save or by reading it again: the song just before and just after. */
 export interface Arrived {
@@ -201,7 +201,7 @@ export function useSong(id: string): {
       if (!prev) return;
       const next = fn(prev);
       if (next === prev) return;
-      if (opts?.history !== false) setHistory(recordEdit(history.current, prev, next, Date.now(), activeFaderGesture()));
+      if (opts?.history !== false) setHistory(recordEdit(history.current, prev, next, Date.now(), opts?.group ?? activeFaderGesture()));
       apply(next, !!opts?.now);
     },
     [apply],

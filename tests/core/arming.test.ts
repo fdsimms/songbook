@@ -8,7 +8,13 @@ describe('arming', () => {
   it('gives a Keys track a record button but never a recording of sound', () => {
     expect(canArm(keys)).toBe(true);
     expect(canRecordOnto(keys)).toBe(false);
-    expect(armedOn([keys], keys.id)).toEqual({ track: keys, audio: null, keys });
+    expect(armedOn([keys], keys.id)).toEqual({ track: keys, audio: null, keys, drums: null });
+  });
+
+  it('gives a Drums track one too, for its pads', () => {
+    const drums = { ...keys, id: 'd', notes: undefined, drums: { beats: {} } as never };
+    expect(canArm(drums)).toBe(true);
+    expect(armedOn([drums], 'd')).toEqual({ track: drums, audio: null, keys: null, drums });
   });
 
   it('records the armed Keys track from its keyboard, opening it first when needed', () => {

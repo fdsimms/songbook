@@ -151,7 +151,7 @@ export function DeskToolbar({
   onRecord,
   onBackToStart,
   timelineAtStart,
-  keysRecording,
+  handRecording,
 }: {
   song: Song;
   /** The song as the song list has it, for its tile until its own is ready. */
@@ -187,8 +187,8 @@ export function DeskToolbar({
   onBackToStart: () => void;
   /** The Tracks timeline is scrolled to its start (true where it isn't shown): with the playhead at 0, Back to the start has nothing to do. */
   timelineAtStart: boolean;
-  /** The Tracks keyboard is recording, so Record stops it. */
-  keysRecording: boolean;
+  /** The Tracks keyboard or pads are recording, so Record stops it. */
+  handRecording: boolean;
 }) {
   const c = useColors();
   const router = useRouter();
@@ -290,11 +290,11 @@ export function DeskToolbar({
             onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
           />
           <RecordButton
-            recording={recording || keysRecording}
+            recording={recording || handRecording}
             starting={transport.starting === 'recording'}
             saving={transport.saving}
             diameter={BUTTON}
-            label={recording || keysRecording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
+            label={recording || handRecording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
             disabled={waiting || !transport.available}
             onPress={() => (recording ? void transport.stop() : onRecord())}
           />
