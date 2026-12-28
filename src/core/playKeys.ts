@@ -1,4 +1,3 @@
-import { justPlayed } from './keysCapture';
 import { isBlackKey } from './noteEntry';
 import { HIGHEST_PITCH, LOWEST_PITCH } from './noteTrack';
 
@@ -166,13 +165,14 @@ export interface KeysLine {
 
 /**
  * The one line over the keys. There's always one, so the keys never move under the fingers: the first of these
- * there is to say. `told` is what the last recording or Keep did, `keepable` how many notes Keep would add now,
+ * there is to say. `told` is what the last recording or Keep did, `keepable` how many notes Keep would add now (more than none hides `told`),
  * `midi` names the MIDI keyboards playing (`midiLine`), and `letters` is whether a computer's letters play the keys.
  */
 export function keysLine({ recording, told, keepable, midi, letters }: { recording: boolean; told: string | null; keepable: number; midi: string | null; letters: boolean }): KeysLine {
   if (recording) return { text: 'Recording. Stop adds what you played to the track.', tone: 'recording' };
-  if (keepable > 0) return { text: `Keep adds ${justPlayed(keepable)}.`, tone: 'said' };
-  if (told) return { text: told, tone: 'said' };
+  // The owner's choice (December 2026): no line saying what Keep would add ("Keep adds the 64 notes you
+  // just played."). The Keep button being on says it. New playing still puts away what was last said.
+  if (told && keepable === 0) return { text: told, tone: 'said' };
   if (midi) return { text: midi, tone: 'hint' };
   if (letters) return { text: "Your keyboard's letters play the keys. Z and X change the octave.", tone: 'hint' };
   return { text: 'Touch nearer the bottom of a key to play it louder.', tone: 'hint' };
