@@ -13,6 +13,7 @@ import { PlayKeys, type KeysParts } from './PlayKeys';
 import { KnobScrollView } from './ScrollHold';
 import { TrackSoundButton } from './TrackSound';
 import { useNoteEntry, type NoteEntryProps } from './useNoteEntry';
+import type { KeysRecorder } from '../../state/useRecordKeys';
 
 /** The picked note's column, and how tall the row of loudness bars is. */
 const SIDE_W = 190;
@@ -28,7 +29,7 @@ const GRID_FROM = 1260;
  * and the picked note's settings at the right, the step grid, or the keyboard across the whole width. A phone has them
  * in NoteEntryPanel.tsx, from the same pieces.
  */
-export function NoteEntryTab({ head, onEffects, ...props }: NoteEntryProps & { head: React.ReactNode; /** Told while the effect cards are over the keys, which the drawer is made taller for. */ onEffects: (shown: boolean) => void }) {
+export function NoteEntryTab({ head, onEffects, onRecorder, ...props }: NoteEntryProps & { head: React.ReactNode; /** The keyboard, while it's open, for the toolbar's Record (PlayKeys.tsx). */ onRecorder: (recorder: KeysRecorder | null) => void; /** Told while the effect cards are over the keys, which the drawer is made taller for. */ onEffects: (shown: boolean) => void }) {
   const c = useColors();
   const scale = useWideScale();
   const e = useNoteEntry(props);
@@ -75,7 +76,10 @@ export function NoteEntryTab({ head, onEffects, ...props }: NoteEntryProps & { h
   return (
     <View onLayout={(ev) => setWidth(ev.nativeEvent.layout.width)} style={{ flex: 1 }}>
       {e.view === 'play' ? (
-        <PlayKeys song={e.song} storage={e.storage} track={e.track} change={e.change} playback={e.keys} color={e.color} sounding={e.sounding} onRecorder={(r) => setPlaying(!!r?.recording)}>
+        <PlayKeys song={e.song} storage={e.storage} track={e.track} change={e.change} playback={e.keys} color={e.color} sounding={e.sounding} onRecorder={(r) => {
+          setPlaying(!!r?.recording);
+          onRecorder(r);
+        }}>
           {keyboard}
         </PlayKeys>
       ) : (

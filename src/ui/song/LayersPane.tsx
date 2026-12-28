@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { armedOn, recordWith } from '../../core/arming';
 import { useTextScale } from '../AppFont';
 import { SongHint } from '../HintNote';
 import { useIsFocused } from 'expo-router';
@@ -158,6 +159,7 @@ export function LayersPane({
   setLoopRange,
   controls,
   onAtStart,
+  onKeysRecording,
   onHeardLane,
   onScroll,
   focus,
@@ -181,6 +183,8 @@ export function LayersPane({
   controls: { current: LayerControls | null };
   /** Told when the timeline's scroll reaches or leaves its start, so the desk toolbar's Back to the start can dim. Back at true when the pane goes. */
   onAtStart: (atStart: boolean) => void;
+  /** Told whether the keyboard is recording, so the desk toolbar's Record reads and works as Stop. */
+  onKeysRecording: (recording: boolean) => void;
   /** Told whether the lane what was just played is offered in can be seen (`useLaneInView`). */
   onHeardLane: (shown: boolean) => void;
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
@@ -294,7 +298,7 @@ export function LayersPane({
     }),
     [],
   );
-  const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
+  const { track: armedTrack, audio: audioTrack, keys: keysTrack } = armedOn(song.tracks, armed);
   // Where the red over the armed lane starts: where recording did, and the loop's start from its second pass on.
   const recordedFrom = transport.looping && transport.pass > 1 ? transport.looping.start : recordFrom.current;
   const loopSection = rangeLoop(loopRange);
@@ -320,10 +324,10 @@ export function LayersPane({
   };
   // Record over a stretch of the armed track, a section or the loop range, replacing just that part of it (src/core/punch.ts).
   const punch = (range: { start: number; end: number }) => {
-    if (!armedTrack) return;
+    if (!audioTrack) return;
     recordFrom.current = range.start;
     setSelection(null);
-    void transport.recordPunch(armedTrack.id, range);
+    void transport.recordPunch(audioTrack.id, range);
   };
   // Dragging the loop strip changes the range as the finger moves; playback carries on round it once the finger is let go.
   const rangeDone = () => carryOnWithLoop(transport, rangeLoop(loopRangeNow.current));
@@ -465,7 +469,7 @@ export function LayersPane({
     }, 100);
     return () => clearTimeout(timer);
   }, [focus?.n]);
-  useTrackCommands({ song, track: selectedTrack ?? effectTrack, change, armed, setArmed, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDuplicated: (id) => setSelection({ kind: 'track', id }), onDone: () => setSelection(null), active: useIsFocused(), running, recording });
+  useTrackCommands({ song, track: selectedTrack ?? effectTrack, change, armed, onArm: arm, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDuplicated: (id) => setSelection({ kind: 'track', id }), onDone: () => setSelection(null), active: useIsFocused(), running, recording });
 
   // Zooms around the playhead while it's in view, otherwise around the middle, so what you were looking at stays put.
   function zoomBy(factor: number) {
@@ -573,20 +577,48 @@ export function LayersPane({
     open(target.kind === 'wholeMix' ? { kind: 'wholeMix' } : { kind: 'track', id: target.id });
   }
 
-  // A phone's keyboard, while it's open: Record records what's played on it, not the microphone.
+  // The keyboard, while it's open: what Record records when a Keys track is armed, or on a phone (src/core/arming.ts).
   const [keysRecorder, setKeysRecorder] = useState<KeysRecorder | null>(null);
+  // Record tapped with the armed track's keyboard shut: it starts once the keyboard is up.
+  const [keysWanted, setKeysWanted] = useState<string | null>(null);
+  useEffect(() => {
+    if (keysWanted === null) return;
+    if (armed !== keysWanted) return setKeysWanted(null);
+    if (keysRecorder?.trackId !== keysWanted) return;
+    setKeysWanted(null);
+    keysRecorder.start();
+  }, [keysWanted, keysRecorder, armed]);
+  /** A track's red dot, on or off again. A Keys track's brings up its keyboard, and letting it go puts that away (the owner's choice, 28 December 2026: the dot opens the keyboard, not Record). */
+  function arm(id: string) {
+    const on = armed === id ? 'new' : id;
+    setArmed(on);
+    if (armedOn(song.tracks, on).keys) return openPart(on, 'play');
+    if (!keysTrack) return;
+    setNoteView(usualNotes);
+    if (notesShown) setSelection(null);
+  }
   function startRecording() {
-    if (keysRecorder) return keysRecorder.start();
+    const by = recordWith(keysTrack, keysRecorder?.trackId ?? null, split);
+    if (by === 'keyboard') return keysRecorder?.start();
+    if (by === 'open keyboard' && keysTrack) {
+      setKeysWanted(keysTrack.id);
+      return openPart(keysTrack.id, 'play');
+    }
     // While the song plays, recording joins in where it is.
     recordFrom.current = loopSection && !songPlaying ? loopSection.start : transport.position;
     setSelection(null);
-    void transport.recordLayer(armedTrack ? armedTrack.id : null, loopSection);
+    void transport.recordLayer(audioTrack ? audioTrack.id : null, loopSection);
   }
   // The toolbar's Record and Back to the start act through these, current on every render; gone once the pane is.
   useEffect(() => {
-    controls.current = { record: startRecording, toStart: scrollToStart };
+    controls.current = { record: () => (keysRecorder?.recording ? keysRecorder.stop() : startRecording()), toStart: scrollToStart };
   });
   useEffect(() => () => void (controls.current = null), [controls]);
+  const keysRecording = !!keysRecorder?.recording;
+  useEffect(() => {
+    onKeysRecording(keysRecording);
+    return () => onKeysRecording(false);
+  }, [keysRecording]);
 
   // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on. While the song
   // plays, the playhead follows the finger and playback goes on from where it's let go (`movePlayhead`), like the
@@ -732,7 +764,7 @@ export function LayersPane({
     under: !track ? 0 : (lanesOpen === track.id && lanesOf(song, track).length > 1 ? lanesOf(song, track).length * LANE_H : 0) + (showsNotes(track) ? NOTES_H : 0) + (showsTab(track) ? TAB_H : 0),
   }));
   // The lane what was just played is drawn in: the armed track's, or its group's while that's folded over it.
-  const heardIn = lanes.findIndex(({ track }) => (track ? track.id === armedTrack?.id || (armedTrack !== null && folded.includes(track.id) && groupOf(song.tracks, armedTrack)?.id === track.id) : !armedTrack));
+  const heardIn = lanes.findIndex(({ track }) => (track ? track.id === audioTrack?.id || (audioTrack !== null && folded.includes(track.id) && groupOf(song.tracks, audioTrack)?.id === track.id) : !audioTrack));
   const latestRows = useRef(rows);
   latestRows.current = rows;
   // Touch and hold a track's name and drag it to another place, or onto a group (src/ui/song/TrackDrag.tsx).
@@ -921,7 +953,7 @@ export function LayersPane({
               loopDisabled={loopLocked}
               onDone={() => setSelection(null)}
               disabled={recording}
-              punchTrack={armedTrack ? armedTrack.name : null}
+              punchTrack={audioTrack ? audioTrack.name : null}
               onPunch={() => punch({ start: selectedSection.start, end: selectedSection.end })}
             />
           ) : null}
@@ -1054,7 +1086,7 @@ export function LayersPane({
                 ...(selectedSection ? [{ title: 'Loop this section', icon: 'repeat' as const, onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
                 ...(mixLoop(song) ? [{ title: 'Loop the whole mix', icon: 'repeat' as const, onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
                 // Punching in over the range replaces just that part of the armed track, as a section's Record over this does.
-                ...(loopRange && armedTrack && !recording ? [{ title: `Record over the range on ${armedTrack.name}`, icon: 'record.circle' as const, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
+                ...(loopRange && audioTrack && !recording ? [{ title: `Record over the range on ${audioTrack.name}`, icon: 'record.circle' as const, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
                 ...(loopRange ? [{ title: 'Clear the range', icon: 'xmark' as const, group: true, destructive: true, onPress: () => setLoop(null) }] : []),
               ]}
               trigger={(openMenu) => (
@@ -1162,7 +1194,7 @@ export function LayersPane({
                     setDocked(track.id);
                   }}
                   onEffects={() => openEffects(track.id)}
-                  onArm={() => setArmed(armed === track.id ? 'new' : track.id)}
+                  onArm={() => arm(track.id)}
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
                   onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
                   onEdit={(changes) => change((s) => editTrack(s, track.id, changes, new Date()))}
@@ -1329,7 +1361,7 @@ export function LayersPane({
                       }}
                     />
                   ) : null}
-                  {i === heardIn ? <HeardClip transport={transport} pps={pps} height={track ? rowH : NEW_ROW_H} color={trackColor(song, armedTrack).line} /> : null}
+                  {i === heardIn ? <HeardClip transport={transport} pps={pps} height={track ? rowH : NEW_ROW_H} color={trackColor(song, audioTrack).line} /> : null}
                 </Pressable>
                 {track && lanesOpen === track.id && lanesOf(song, track).length > 1 ? (
                   <LaneRows song={song} track={track} color={trackColor(song, track)} pps={pps} width={width} storage={storage} change={change} locked={recording} />
@@ -1355,18 +1387,18 @@ export function LayersPane({
             </View>
           </HeldScrollView>
           {/* Keep and × take the place of the row's Sound button while what was just played is on it. */}
-          {!armedTrack && offerShown(transport)?.clip ? null : (
+          {!audioTrack && offerShown(transport)?.clip ? null : (
             <NewTrackSlot
               lift={clipLift}
               armed={armed === 'new'}
-              growing={(recording && transport.recordingTrack === 'new') || (!armedTrack && heardShown(transport))}
+              growing={(recording && transport.recordingTrack === 'new') || (!audioTrack && heardShown(transport))}
               disabled={recording}
               settings={settings}
               storage={storage}
               onPick={(newTrackSound) => void updateSettings({ newTrackSound })}
             />
           )}
-          {heardIn >= 0 ? <HeardButtons transport={transport} top={lanesTop + rowTop(rows, heardIn)} height={rows[heardIn].height} onKeep={() => void transport.listening.keep(armedTrack?.id ?? null)} /> : null}
+          {heardIn >= 0 ? <HeardButtons transport={transport} top={lanesTop + rowTop(rows, heardIn)} height={rows[heardIn].height} onKeep={() => void transport.listening.keep(audioTrack?.id ?? null)} /> : null}
           </View>
         </View>
         )}
@@ -1408,7 +1440,7 @@ export function LayersPane({
       </View>
 
       {drawer.shown && drawerTrack && (!hasPanel || inspector) ? (
-        <DeskDrawer song={song} track={drawerTrack} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} selected={selection} onOpen={openFromMixer} playing={songPlaying} playback={playback} recording={recording} loopRange={loopRange} onLoop={setLoop} noteView={noteView} onNoteView={setNoteView} onSeek={seek} keys={keysPlayback} />
+        <DeskDrawer song={song} track={drawerTrack} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} selected={selection} onOpen={openFromMixer} playing={songPlaying} playback={playback} recording={recording} loopRange={loopRange} onLoop={setLoop} noteView={noteView} onNoteView={setNoteView} onSeek={seek} keys={keysPlayback} onRecorder={setKeysRecorder} />
       ) : null}
 
       {column === 'tiles' && dockTrack && !mixing && !hasPanel ? (
@@ -1419,7 +1451,7 @@ export function LayersPane({
           disabled={recording}
           onMute={() => change((s) => editTrack(s, dockTrack.id, { muted: !dockTrack.muted }, new Date()))}
           onSolo={() => change((s) => editTrack(s, dockTrack.id, { solo: !dockTrack.solo }, new Date()))}
-          onArm={() => setArmed(armed === dockTrack.id ? 'new' : dockTrack.id)}
+          onArm={() => arm(dockTrack.id)}
           onSound={() => setSelection({ kind: 'track', id: dockTrack.id })}
           onEdit={(changes) => change((s) => editTrack(s, dockTrack.id, changes, new Date()))}
         />

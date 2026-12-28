@@ -1,5 +1,6 @@
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { armedOn } from '../../core/arming';
 import { Alert, Platform, ScrollView, useWindowDimensions, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
@@ -146,6 +147,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const layerControls = useRef<LayerControls | null>(null);
   // Whether the Tracks timeline is scrolled to its start, for the desk toolbar's Back to the start (LayersPane reports it).
   const [timelineAtStart, setTimelineAtStart] = useState(true);
+  // Whether the Tracks keyboard is recording, for the toolbar's Record.
+  const [keysRecording, setKeysRecording] = useState(false);
   // Whether what was just played can be seen in its lane on Tracks (LayersPane reports it); a message offers it otherwise.
   const [heardLane, setHeardLane] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -298,7 +301,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   }
   if (!song) return <SongPageSkeleton id={id} tab={tab} onTab={setTab} transport={transport} />;
 
-  const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
+  const { track: armedTrack, audio: audioTrack } = armedOn(song.tracks, armed);
   const loopSection = rangeLoop(loopRange);
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
@@ -307,7 +310,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const toastBottom = insets.bottom + songToastLift(split) + otherLift;
   const toasts = (
     <>
-      <HeardToasts songId={song.id} transport={transport} inLane={tab === 'layers' && heardLane} bottom={toastBottom} step={lastStep?.n} undoTop={next.top} disabled={locked} onKeep={() => void transport.listening.keep(armedTrack?.id ?? null)} onUndo={undo} />
+      <HeardToasts songId={song.id} transport={transport} inLane={tab === 'layers' && heardLane} bottom={toastBottom} step={lastStep?.n} undoTop={next.top} disabled={locked} onKeep={() => void transport.listening.keep(audioTrack?.id ?? null)} onUndo={undo} />
       <UndoToast step={lastStep} bottom={toastBottom} disabled={locked} onUndo={undo} onRedo={redo} />
       <TakenOutToast songId={song.id} step={lastStep?.n} bottom={toastBottom} disabled={locked} recording={transport.mode === 'recording'} change={change} />
     </>
@@ -361,7 +364,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} onShowClip={(id) => openPart({ tab: 'layers', open: { kind: 'clip', id, at: 0 } })} />
     ) : (
       <SongUndoContext.Provider value={locked || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onHeardLane={setHeardLane} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onKeysRecording={setKeysRecording} onHeardLane={setHeardLane} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
       </SongUndoContext.Provider>
     );
 
@@ -406,10 +409,11 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
                 if (side === 'takes') return void transport.recordTake();
                 if (layerControls.current) return layerControls.current.record();
                 recordFrom.current = transport.position;
-                void transport.recordLayer(armedTrack ? armedTrack.id : null, loop);
+                void transport.recordLayer(audioTrack ? audioTrack.id : null, loop);
               }}
               onBackToStart={() => layerControls.current?.toStart()}
               timelineAtStart={timelineAtStart}
+              keysRecording={keysRecording}
             />
           </View>
           {message}
@@ -476,7 +480,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             change={change}
             transport={transport}
             bottom={insets.bottom}
-            armedName={armedTrack ? armedTrack.name : 'a new track'}
+            armedName={audioTrack ? audioTrack.name : 'a new track'}
             loop={null}
             onBackToStart={() => undefined}
             timelineAtStart
@@ -484,7 +488,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             onMetronome={switchMetronome}
             onRecord={() => {
               recordFrom.current = transport.position;
-              void transport.recordLayer(armedTrack ? armedTrack.id : null, null);
+              void transport.recordLayer(audioTrack ? audioTrack.id : null, null);
             }}
             keys={null}
           />

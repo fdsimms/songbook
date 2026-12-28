@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { canArm } from '../../core/arming';
 import { canClean } from '../../core/clean';
 import type { LayersTarget } from '../../core/songSearch';
 import { editTrack } from '../../core/song';
@@ -20,7 +21,7 @@ export function useTrackCommands({
   track,
   change,
   armed,
-  setArmed,
+  onArm,
   onMerge,
   onDuplicated,
   onDone,
@@ -32,7 +33,8 @@ export function useTrackCommands({
   track: Track | null;
   change: Change;
   armed: string | 'new';
-  setArmed: (id: string | 'new') => void;
+  /** Arms the track, or lets it go when it's armed. */
+  onArm: (id: string) => void;
   onMerge: (track: Track) => void;
   /** Shows the copy Duplicate made, by its id. */
   onDuplicated: (id: string) => void;
@@ -52,9 +54,9 @@ export function useTrackCommands({
       { id: 'track-mute', title: track.muted ? `Unmute ${name}` : `Mute ${name}`, keywords: ['mute', 'silence', 'quiet'], context: name, stays: true, run: () => edit({ muted: !track.muted }) },
       { id: 'track-solo', title: track.solo ? `Stop playing ${name} alone` : `Play only ${name}`, keywords: ['solo', 'alone', 'only'], context: name, stays: true, run: () => edit({ solo: !track.solo }) },
     );
-    if (!track.reference && !track.drums && !track.notes && !track.isGroup && !recording) {
+    if (canArm(track) && !recording) {
       const on = armed === track.id;
-      commands.push({ id: 'track-arm', title: on ? `Recording goes on ${name}` : `Record on ${name}`, subtitle: on ? 'Tap to record on a new track instead' : 'The record button records on this track', keywords: ['record', 'arm', 'take'], context: name, stays: true, run: () => setArmed(on ? 'new' : track.id) });
+      commands.push({ id: 'track-arm', title: on ? `Recording goes on ${name}` : `Record on ${name}`, subtitle: on ? 'Tap to record on a new track instead' : track.notes ? 'The record button records what you play on this track' : 'The record button records on this track', keywords: ['record', 'arm', 'take'], context: name, stays: true, run: () => onArm(track.id) });
     }
     if (canClean(track)) {
       const clean = track.clean;

@@ -88,6 +88,7 @@ export function SongPageSkeleton({ id, tab, onTab, transport }: { id: string; ta
               onRecord={nothing}
               onBackToStart={nothing}
               timelineAtStart
+              keysRecording={false}
             />
           </View>
           <View style={{ flex: 1, flexDirection: 'row' }}>

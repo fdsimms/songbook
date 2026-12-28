@@ -51,8 +51,8 @@ export interface RecordKeys {
   pedal(down: boolean, at: number | null): void;
 }
 
-/** A phone's open keyboard, for the transport's Record to work (LayerTransport.tsx): it records what's played as notes, in place of the microphone. */
-export type KeysRecorder = Pick<RecordKeys, 'recording' | 'start' | 'stop'>;
+/** An open keyboard, for the transport's Record to work (src/core/arming.ts): it records what's played as notes, in place of the microphone. */
+export type KeysRecorder = Pick<RecordKeys, 'recording' | 'start' | 'stop'> & { trackId: string };
 
 export function useRecordKeys(playback: KeysPlayback | null, trackId: string, change: Change): RecordKeys {
   const take = useRef<KeysRecording | null>(null);
