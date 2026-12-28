@@ -32,6 +32,14 @@ export type Run =
 /** Clicks for up to this long past the end of the song while a layer records; one longer goes on without them. */
 const LAYER_CLICKS = 600;
 
+/**
+ * A run that plays the song. With `open` (the keyboard recording along) and nothing to go round, it goes on past
+ * the song's end as under any layer, with the click and the drums, and no track left out.
+ */
+export function songRun(from: number, loop: Loop | null, countInBars: number, open: boolean): Run {
+  return open && !looping(loop) ? { kind: 'layer', trackId: null, from, loop: null, countInBars } : { kind: 'song', from, loop, countInBars };
+}
+
 const looping = (loop: Loop | null): loop is Loop => !!loop && loopLength(loop) > 0;
 
 /** The section a run goes round, or null when it plays straight through. */

@@ -1,6 +1,6 @@
 import type { NativeMix, SongAudio } from '../../modules/song-audio';
 import { fadeInAt, loopEntry, loopLength, SEEK_FADE, withFades, type Loop, type Segment } from '../core/loop';
-import { changeAt, clickChange, onward, rearranged, runClicks, runLoop, runSchedule, runSegments, shifted, sinceAfter, type Run } from '../core/run';
+import { changeAt, clickChange, onward, rearranged, runClicks, runLoop, runSchedule, runSegments, shifted, sinceAfter, songRun, type Run } from '../core/run';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { playbackSpeed } from '../core/speed';
 import { songLength, type Click, type ScheduledClip } from '../core/timeline';
@@ -107,11 +107,11 @@ export async function heldSegments(engine: Engine, owner: object, setup: Playbac
  * holds the song as it is now. Resolves to where it moved, or null when it can't, and the caller plays again
  * from there. Match loudness stays as the last Play set it, like any other change made while playing.
  */
-export function seekSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Loop | null): Promise<number | null> {
+export function seekSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Loop | null, open = false): Promise<number | null> {
   return inTurn(async () => {
     const round = loopOf(loop);
-    const at = round ? loopEntry(round, from, true) : songStart(setup.song, from);
-    const held = await heldRun(engine, owner, { kind: 'song', from: at, loop: round, countInBars: 0 }, setup);
+    const at = round ? loopEntry(round, from, true) : open ? Math.max(0, from) : songStart(setup.song, from);
+    const held = await heldRun(engine, owner, songRun(at, round, 0, open), setup);
     if (!held) return null;
     try {
       await engine.setSweepLoop(round?.start ?? 0, round ? loopLength(round) : 0);

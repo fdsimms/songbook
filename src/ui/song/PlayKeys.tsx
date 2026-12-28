@@ -79,7 +79,7 @@ export function PlayKeys({ song, storage, track, change, playback, color, soundi
   const latest = useRef(rec);
   latest.current = rec;
   useEffect(() => {
-    onRecorder({ recording, start: () => latest.current.start(), stop: () => latest.current.stop() });
+    onRecorder({ trackId: track.id, recording, start: () => latest.current.start(), stop: () => latest.current.stop() });
     return () => onRecorder(null);
     // Only the recording starting or stopping matters, not the callback.
     // eslint-disable-next-line react-hooks/exhaustive-deps

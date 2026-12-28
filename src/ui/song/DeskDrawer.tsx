@@ -3,7 +3,7 @@ import { Animated, PanResponder, Platform, ScrollView, Text, useWindowDimensions
 import { clampDock, DOCK_STEP, dockDrag, dockDrop, drawerPane, drawerSizeKey, drawerWithEffects, type DrawerTab } from '../../core/layout';
 import type { LoopRange } from '../../core/loopRange';
 import type { Settings, Song, Track } from '../../core/types';
-import type { KeysPlayback } from '../../state/useRecordKeys';
+import type { KeysPlayback, KeysRecorder } from '../../state/useRecordKeys';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
@@ -42,7 +42,7 @@ export function useDrawer(split: boolean, settings: Settings, updateSettings: (c
  * the mixer, the picked track's effects, and its beat or notes, under the timeline and the inspector. It follows the
  * track picked in the timeline, so it's never empty. Its top edge drags to make it taller or shorter.
  */
-export function DeskDrawer({ song, track, change, transport, storage, settings, updateSettings, selected, onOpen, playing, playback, recording, loopRange, onLoop, noteView, onNoteView, onSeek, keys }: {
+export function DeskDrawer({ song, track, change, transport, storage, settings, updateSettings, selected, onOpen, playing, playback, recording, loopRange, onLoop, noteView, onNoteView, onSeek, keys, onRecorder }: {
   song: Song;
   /** The track it's about: the one picked, or the last one that was. */
   track: Track;
@@ -65,6 +65,7 @@ export function DeskDrawer({ song, track, change, transport, storage, settings, 
   onNoteView: (view: NoteView) => void;
   onSeek: (t: number) => void;
   keys: KeysPlayback;
+  onRecorder: (recorder: KeysRecorder | null) => void;
 }) {
   const c = useColors();
   const { height: windowHeight } = useWindowDimensions();
@@ -117,7 +118,7 @@ export function DeskDrawer({ song, track, change, transport, storage, settings, 
           {tab === 'part' && track.drums ? (
             <BeatTab key={track.id} head={head} song={song} storage={storage} track={track} color={color} change={change} transport={transport} disabled={recording} loopRange={loopRange} onLoop={onLoop} />
           ) : tab === 'part' ? (
-            <NoteEntryTab key={track.id} head={head} song={song} storage={storage} track={track} color={color} change={change} transport={transport} loopRange={loopRange} onLoop={onLoop} view={noteView} onView={onNoteView} onSeek={onSeek} keys={keys} pluginPlayback={playback} onEffects={setWithEffects} />
+            <NoteEntryTab key={track.id} head={head} song={song} storage={storage} track={track} color={color} change={change} transport={transport} loopRange={loopRange} onLoop={onLoop} view={noteView} onView={onNoteView} onSeek={onSeek} keys={keys} onRecorder={onRecorder} pluginPlayback={playback} onEffects={setWithEffects} />
           ) : (
             <EffectsTab key={track.id} song={song} track={track} storage={storage} change={change} playing={playing} playback={playback} head={head} />
           )}

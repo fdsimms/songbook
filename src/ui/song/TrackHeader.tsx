@@ -12,7 +12,7 @@ import { ColumnGrip, KeepsColumn } from './ColumnDrag';
 import { PanKnob, SMALL_KNOB } from './Knob';
 import { LaneToggle } from './LaneToggle';
 import { LanesToggle } from './TakeLanes';
-import { canRecordOnto } from './TrackDock';
+import { canArm } from '../../core/arming';
 import type { TrackDragHandlers } from './TrackDrag';
 import { TrackSlide } from './TrackFader';
 import { TrackTile } from './TrackTile';
@@ -101,7 +101,7 @@ export function TrackHeader({
     <>
       <LaneToggle letter="M" label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`} on={track.muted} kind="mute" onPress={onMute} {...face} />
       <LaneToggle letter="S" label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`} on={track.solo} kind="solo" onPress={onSolo} {...face} />
-      {!canRecordOnto(track) ? null : <LaneToggle label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`} on={armed} kind="record" disabled={disabled} onPress={onArm} {...face} />}
+      {!canArm(track) ? null : <LaneToggle label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`} on={armed} kind="record" disabled={disabled} onPress={onArm} {...face} />}
     </>
   );
   const label = `${track.name}${track.reference ? ', reference' : ''}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`;

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { canArm } from '../../core/arming';
 import { Text, View } from 'react-native';
 import { faderAfterSlide } from '../../core/faderTouch';
 import type { Track } from '../../core/types';
@@ -24,16 +25,12 @@ export function TrackDock({ track, color, armed, disabled, onMute, onSolo, onArm
       <NamedFader key={track.id} track={track} color={color} onEdit={onEdit} />
       <LaneToggle letter="M" label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`} on={track.muted} kind="mute" onPress={onMute} {...face} />
       <LaneToggle letter="S" label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`} on={track.solo} kind="solo" onPress={onSolo} {...face} />
-      {canRecordOnto(track) ? <LaneToggle label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`} on={armed} kind="record" disabled={disabled} onPress={onArm} {...face} /> : null}
+      {canArm(track) ? <LaneToggle label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`} on={armed} kind="record" disabled={disabled} onPress={onArm} {...face} /> : null}
       <Button title="Sound" small accessibilityLabel={`${track.name} settings`} onPress={onSound} />
     </View>
   );
 }
 
-/** Whether a recording can go on a track. Not a reference: Share mix leaves it out, and a recording there would go with it. Nor Drums or a note track, whose clip is made again from the beats or notes, nor a group, which plays only its tracks. */
-export function canRecordOnto(track: Track): boolean {
-  return !track.reference && !track.drums && !track.notes && !track.isGroup;
-}
 
 /** The track's volume as a lying fader tall enough for its name: the same one its header has when that's wide (TrackFader.tsx). */
 function NamedFader({ track, color, onEdit }: { track: Track; color: string; onEdit: (changes: { volume: number }) => void }) {
