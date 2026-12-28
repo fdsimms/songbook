@@ -311,6 +311,15 @@ export function drawerPane(windowHeight: number, tab: DrawerTab, chosen: DrawerS
   return { size: clampDock(chosen[key] ?? usual, range), range };
 }
 
+/** How tall the drawer is made while the keys have their effects over them, and what it then leaves of the window above it. */
+const DRAWER_WITH_EFFECTS = 530;
+const EFFECTS_LEAVE = 180;
+
+/** The drawer's height, `size` being its own, while effect cards are over the keys: more than it can be dragged to in a short window, since the timeline isn't needed then. */
+export function drawerWithEffects(windowHeight: number, size: number): number {
+  return Math.max(size, Math.min(DRAWER_WITH_EFFECTS, windowHeight - EFFECTS_LEAVE));
+}
+
 /** `Settings.drawerSizes` as saved: a height that isn't a positive number is the usual one. */
 export function parseDrawerSizes(raw: Record<string, unknown>): DrawerSizes {
   const saved = raw.drawerSizes && typeof raw.drawerSizes === 'object' ? (raw.drawerSizes as Record<string, unknown>) : {};

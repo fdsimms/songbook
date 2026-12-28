@@ -2,8 +2,11 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useIsFocused } from 'expo-router';
 import { AppState } from 'react-native';
 import { instrumentKey, type KeysSound } from '../core/instruments';
+import { mixOf } from '../core/timeline';
+import { nativeSongReverb } from '../core/songReverb';
 import type { Song } from '../core/types';
-import { closeKeys, openKeys, silent } from './keysSound';
+import { nativeWholeMix } from '../core/wholeMix';
+import { closeKeys, openKeys, refreshKeysMix, silent } from './keysSound';
 import type { Storage } from './storage';
 
 /**
@@ -102,6 +105,25 @@ function follow(): Promise<boolean> {
 /** Whether the synth is open on what the keyboard on top last asked for, once it has finished opening: false when it couldn't be, or when an instrument couldn't and the keys play a Tinpan sound instead. */
 export function keysReady(): Promise<boolean> {
   return queue.catch(() => false);
+}
+
+/**
+ * Keeps the effects a keyboard plays through as the song has them while it's stopped. It takes its turn after any
+ * open still loading, which would otherwise put the older mix back.
+ */
+export function useKeysMix(song: Song, storage: Storage | null, trackId: string, playing: boolean): void {
+  const key = JSON.stringify([mixOf(song, {}), nativeSongReverb(song), nativeWholeMix(song, 'mix')]);
+  const sent = useRef(key);
+  useEffect(() => {
+    if (sent.current === key) return;
+    sent.current = key;
+    if (playing) return;
+    const send = () => refreshKeysMix(song, storage, trackId).then(() => true);
+    queue = queue.then(send, send);
+    void queue.catch(() => undefined);
+    // Only the mix matters here; the song stopping is no reason to send it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 }
 
 /** Opens the synth while this keyboard is on screen, and says whether it's the one played from other keys (on top, and in view). */

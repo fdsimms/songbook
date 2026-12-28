@@ -29,6 +29,7 @@ import { songIsPlaying } from './LayerTransport';
 import { useBarLoop } from './useBarLoop';
 import { useGridMove } from './useGridMove';
 import { useNoteKeys } from './useNoteKeys';
+import type { PluginPlayback } from './Plugins';
 
 /** The three ways into a Keys track's notes: squares to tap, bars to drag, and a keyboard to play. */
 export type NoteView = 'grid' | 'roll' | 'play';
@@ -50,6 +51,8 @@ export interface NoteEntryProps {
   onSeek: (t: number) => void;
   /** The song's playback for the keyboard to record along with. */
   keys: KeysPlayback;
+  /** For a plugin's card among the effects over the keyboard (KeysEffects.tsx). */
+  pluginPlayback: PluginPlayback;
 }
 
 /**

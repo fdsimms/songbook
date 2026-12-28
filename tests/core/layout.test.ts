@@ -1,3 +1,4 @@
+import { drawerWithEffects } from '../../src/core/layout';
 import { describe, expect, it } from 'vitest';
 import { clampDock, EDITOR_TALLEST, contentMax, deskMiddle, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, fitDigits, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, drawerPane, parseDeskWidths, TAKES_MIN_W, draggedColumn, isColumnDrag, PANEL_MIN, PANEL_MIN_W, panelShare, panelSizeKey, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tightTransport, trackColumn, trackColumns, trackWidthOf, tracksChrome, WIDE_SCALE, wideScale, type DeskWidths, type PanelSize, editorLeaves, listOpensAt, scrollToShow } from '../../src/core/layout';
 
@@ -439,5 +440,16 @@ describe('editorLeaves', () => {
     expect(editorLeaves(80, 620)).toBe(92);
     expect(editorLeaves(80, 480)).toBe(40);
     expect(editorLeaves(80, 300)).toBe(0);
+  });
+});
+
+describe('the drawer with effects over the keys', () => {
+  it('is made taller, leaving some of the window above it', () => {
+    expect(drawerWithEffects(900, 344)).toBe(530);
+    expect(drawerWithEffects(633, 316)).toBe(453);
+  });
+
+  it('is never made shorter than it was', () => {
+    expect(drawerWithEffects(900, 600)).toBe(600);
   });
 });

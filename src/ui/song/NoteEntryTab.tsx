@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useTextScale } from '../AppFont';
 import { Body, Button } from '../kit';
@@ -6,6 +6,7 @@ import { MoreMenu } from '../MoreMenu';
 import { radius, size, space, useColors, useWideScale } from '../theme';
 import { CopiedNote } from './ClipPicking';
 import { DrawerBar } from './DeskDrawer';
+import { EffectsButton, KeysEffects } from './KeysEffects';
 import { GridMoveCard, GridMoveEnd, GridPill } from './GridMovePanel';
 import { hintOf, LongerNotes, ModeSwitch, NoTempo, NoteStage, OctaveRows, PickedNote, SnapPill, ViewSwitch, ZoomButtons } from './NoteEntryParts';
 import { PlayKeys, type KeysParts } from './PlayKeys';
@@ -27,14 +28,20 @@ const GRID_FROM = 1260;
  * and the picked note's settings at the right, the step grid, or the keyboard across the whole width. A phone has them
  * in NoteEntryPanel.tsx, from the same pieces.
  */
-export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.ReactNode }) {
+export function NoteEntryTab({ head, onEffects, ...props }: NoteEntryProps & { head: React.ReactNode; /** Told while the effect cards are over the keys, which the drawer is made taller for. */ onEffects: (shown: boolean) => void }) {
   const c = useColors();
   const scale = useWideScale();
   const e = useNoteEntry(props);
   const [width, setWidth] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [effects, setEffects] = useState(false);
   const words = width >= WORDS_FROM;
   const room = width / useTextScale();
+  const withEffects = effects && e.view === 'play';
+  useEffect(() => {
+    onEffects(withEffects);
+    return () => onEffects(false);
+  }, [withEffects, onEffects]);
   const fold = { zoom: room < ZOOM_FROM, grid: room < GRID_FROM };
   const bar = (tools: React.ReactNode) => (
     <DrawerBar
@@ -42,6 +49,7 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
       middle={
         <>
           <TrackSoundButton song={e.song} storage={e.storage} track={e.track} change={e.change} quiet={e.recording} disabled={playing} />
+          {e.view === 'play' ? <EffectsButton on={effects} words onPress={() => setEffects(!effects)} /> : null}
           <ViewSwitch entry={e} compact disabled={playing} />
         </>
       }
@@ -60,6 +68,7 @@ export function NoteEntryTab({ head, ...props }: NoteEntryProps & { head: React.
         </>,
       )}
       <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{k.status(1)}</View>
+      {effects ? <KeysEffects row song={e.song} track={e.track} storage={e.storage} change={e.change} playing={e.keys.playing} playback={props.pluginPlayback} /> : null}
       {k.keys}
     </>
   );

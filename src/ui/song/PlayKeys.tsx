@@ -12,7 +12,7 @@ import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import { deviceName, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import { useKeysInput } from '../../state/useKeysInput';
-import { usePlayKeys } from '../../state/usePlayKeys';
+import { useKeysMix, usePlayKeys } from '../../state/usePlayKeys';
 import { playedSurface } from '../../state/useTapToUndo';
 import { useRecordKeys, type KeysPlayback, type KeysRecorder } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
@@ -71,6 +71,7 @@ export function PlayKeys({ song, storage, track, change, playback, color, soundi
   const c = useColors();
   const textScale = useTextScale();
   const active = usePlayKeys(song, storage, track.id, keysSoundOf(track), 'always');
+  useKeysMix(song, storage, track.id, playback.playing);
   const instead = useInstead(track);
   const rec = useRecordKeys(playback, track.id, change);
   const input = useKeysInput(active, rec);

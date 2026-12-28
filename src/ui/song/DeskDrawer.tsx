@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { clampDock, DOCK_STEP, dockDrag, dockDrop, drawerPane, drawerSizeKey, type DrawerTab } from '../../core/layout';
+import { clampDock, DOCK_STEP, dockDrag, dockDrop, drawerPane, drawerSizeKey, drawerWithEffects, type DrawerTab } from '../../core/layout';
 import type { LoopRange } from '../../core/loopRange';
 import type { Settings, Song, Track } from '../../core/types';
 import type { KeysPlayback } from '../../state/useRecordKeys';
@@ -71,7 +71,10 @@ export function DeskDrawer({ song, track, change, transport, storage, settings, 
   const [width, setWidth] = useState(0);
   const tab = drawerTabFor(settings.drawerTab, track);
   const pane = drawerPane(windowHeight, tab, settings.drawerSizes);
-  useReportDrawerHeight(pane.size);
+  // Taller while the keys have their effects over them, until it's dragged: the height saved is left as it was.
+  const [withEffects, setWithEffects] = useState(false);
+  const height = withEffects ? drawerWithEffects(windowHeight, pane.size) : pane.size;
+  useReportDrawerHeight(height);
   const part = partOf(track);
   const tabs = (
     <Segmented
@@ -99,9 +102,12 @@ export function DeskDrawer({ song, track, change, transport, storage, settings, 
   return (
     <DrawerFrame
       onWidth={setWidth}
-      height={pane.size}
+      height={height}
       range={pane.range}
-      onResize={(to) => void updateSettings({ drawerSizes: { ...settings.drawerSizes, [drawerSizeKey(tab)]: to } })}
+      onResize={(to) => {
+        setWithEffects(false);
+        void updateSettings({ drawerSizes: { ...settings.drawerSizes, [drawerSizeKey(tab)]: to } });
+      }}
       onHide={() => void updateSettings({ deskDrawer: false })}
     >
       {tab === 'mixer' ? (
@@ -111,7 +117,7 @@ export function DeskDrawer({ song, track, change, transport, storage, settings, 
           {tab === 'part' && track.drums ? (
             <BeatTab key={track.id} head={head} song={song} storage={storage} track={track} color={color} change={change} transport={transport} disabled={recording} loopRange={loopRange} onLoop={onLoop} />
           ) : tab === 'part' ? (
-            <NoteEntryTab key={track.id} head={head} song={song} storage={storage} track={track} color={color} change={change} transport={transport} loopRange={loopRange} onLoop={onLoop} view={noteView} onView={onNoteView} onSeek={onSeek} keys={keys} />
+            <NoteEntryTab key={track.id} head={head} song={song} storage={storage} track={track} color={color} change={change} transport={transport} loopRange={loopRange} onLoop={onLoop} view={noteView} onView={onNoteView} onSeek={onSeek} keys={keys} pluginPlayback={playback} onEffects={setWithEffects} />
           ) : (
             <EffectsTab key={track.id} song={song} track={track} storage={storage} change={change} playing={playing} playback={playback} head={head} />
           )}

@@ -362,6 +362,7 @@ Pure TypeScript, tested.
   - RollStrip (the roll's bar numbers and chords: a tap moves the playhead, a drag picks bars), LoudnessRow (the bars under it, dragged or drawn across), useRollZoom.ts (its pinch and zoom buttons) and GhostNotes (another track's notes behind it, the button that finds them, and where moved notes were)
   - useGridMove.ts and GridMovePanel (Move notes onto the grid while it's open: its knobs, its grid, Cancel and Done)
   - TabLane, TabEditor, TabSection and TabPaste (a track's tab as a row under it, the bar-by-bar editor it opens, the Tab section of its panel, and Paste tab)
+  - KeysEffects (the Effects button over that keyboard, and the track's effect cards it shows)
   - PlayKeys (the keyboard a Keys track is played on and recorded from, in the notes' Play view; on a phone the transport's Record records it)
   - VoicePicker (the list a sound is picked from, as a row and as a button named after the sound)
   - TrackSound (that list for a Keys track, with the instruments from other apps in it)
