@@ -61,7 +61,11 @@ export type BeatView = 'grid' | 'pads' | 'beatbox';
 export function useBeat({ song, storage, track, color, change, transport, disabled, loopRange, onLoop }: BeatProps) {
   const status = useDrumsStatus(track.id);
   // A beatbox that was recorded while this was closed is waiting to be listened to.
-  const [view, setView] = useState<BeatView>(transport.beatboxed?.trackId === track.id ? 'beatbox' : 'grid');
+  const [view, setView] = useState<BeatView>(transport.beatboxed?.trackId === track.id ? 'beatbox' : transport.padsFor?.trackId === track.id ? 'pads' : 'grid');
+  // The track's record button brings up the pads, and letting it go puts them away.
+  useEffect(() => {
+    setView((v) => (transport.padsFor?.trackId === track.id ? 'pads' : v === 'pads' && transport.padsFor === null ? 'grid' : v));
+  }, [transport.padsFor]);
   const [section, setSection] = useState<string>(song.sections[0]?.id ?? OTHER_BARS);
   const [part, setPart] = useState<'beat' | 'fill'>('beat');
   const [shownBar, setShownBar] = useState(0);

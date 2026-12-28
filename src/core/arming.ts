@@ -2,7 +2,8 @@ import type { Track } from './types';
 
 /**
  * Which track a track's red dot arms, and what Record does with it. A Keys track records what's played on its
- * keyboard as notes, never the microphone; any other armed track (or none) is where the microphone's recording goes.
+ * keyboard as notes, and a Drums track what's tapped on its pads, never the microphone; any other armed track (or
+ * none) is where the microphone's recording goes.
  */
 
 /** Whether a recording of sound can go onto the track. */
@@ -12,13 +13,13 @@ export function canRecordOnto(track: Track): boolean {
 
 /** Whether the track has a record button. */
 export function canArm(track: Track): boolean {
-  return canRecordOnto(track) || (!!track.notes && !track.drums && !track.reference && !track.isGroup);
+  return canRecordOnto(track) || (!!(track.notes || track.drums) && !track.reference && !track.isGroup);
 }
 
-/** The armed track, split by what recording onto it takes: at most one of `audio` and `keys`. */
-export function armedOn(tracks: readonly Track[], armed: string): { track: Track | null; audio: Track | null; keys: Track | null } {
+/** The armed track, split by what recording onto it takes: at most one of `audio`, `keys` and `drums`. */
+export function armedOn(tracks: readonly Track[], armed: string): { track: Track | null; audio: Track | null; keys: Track | null; drums: Track | null } {
   const track = tracks.find((t) => t.id === armed) ?? null;
-  return { track, audio: track && canRecordOnto(track) ? track : null, keys: track?.notes ? track : null };
+  return { track, audio: track && canRecordOnto(track) ? track : null, keys: track?.notes ? track : null, drums: track?.drums ? track : null };
 }
 
 /**

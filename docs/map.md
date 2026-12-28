@@ -24,7 +24,7 @@ same PR that adds the file. CLAUDE.md and `.claude/rules/` have the rules; this 
 - the song's grid changed, its tempo or where bar 1 is: what moves with the bars, and what the recordings do (gridChange.ts)
 - a trimmed, moved, copied or pasted clip taking its track's volume and effect lines along (clipLines.ts), and those lines moved and cut (lineMoves.ts)
 - where a new recording goes on the timeline (landing.ts)
-- which track a red dot arms and what Record does with it, a Keys track's keyboard included (arming.ts)
+- which track a red dot arms and what Record does with it, a Keys track's keyboard and a Drums track's pads included (arming.ts)
 - what the engine plays as one run (the song, a layer, a punch-in, a take), and a run changed for another while it plays (run.ts)
 - the bars of count-in a song plays, its own or Settings' (countIn.ts)
 - the time signature, its beat note and grouping and which click each beat gets (timeSignature.ts)

@@ -147,8 +147,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const layerControls = useRef<LayerControls | null>(null);
   // Whether the Tracks timeline is scrolled to its start, for the desk toolbar's Back to the start (LayersPane reports it).
   const [timelineAtStart, setTimelineAtStart] = useState(true);
-  // Whether the Tracks keyboard is recording, for the toolbar's Record.
-  const [keysRecording, setKeysRecording] = useState(false);
+  // Whether the Tracks keyboard or pads are recording, for the toolbar's Record.
+  const [handRecording, setHandRecording] = useState(false);
   // Whether what was just played can be seen in its lane on Tracks (LayersPane reports it); a message offers it otherwise.
   const [heardLane, setHeardLane] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -364,7 +364,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} onShowClip={(id) => openPart({ tab: 'layers', open: { kind: 'clip', id, at: 0 } })} />
     ) : (
       <SongUndoContext.Provider value={locked || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onKeysRecording={setKeysRecording} onHeardLane={setHeardLane} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onHandRecording={setHandRecording} onHeardLane={setHeardLane} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
       </SongUndoContext.Provider>
     );
 
@@ -413,7 +413,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
               }}
               onBackToStart={() => layerControls.current?.toStart()}
               timelineAtStart={timelineAtStart}
-              keysRecording={keysRecording}
+              handRecording={handRecording}
             />
           </View>
           {message}

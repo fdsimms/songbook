@@ -56,7 +56,7 @@ export function useTrackCommands({
     );
     if (canArm(track) && !recording) {
       const on = armed === track.id;
-      commands.push({ id: 'track-arm', title: on ? `Recording goes on ${name}` : `Record on ${name}`, subtitle: on ? 'Tap to record on a new track instead' : track.notes ? 'The record button records what you play on this track' : 'The record button records on this track', keywords: ['record', 'arm', 'take'], context: name, stays: true, run: () => onArm(track.id) });
+      commands.push({ id: 'track-arm', title: on ? `Recording goes on ${name}` : `Record on ${name}`, subtitle: on ? 'Tap to record on a new track instead' : track.notes || track.drums ? 'The record button records what you play on this track' : 'The record button records on this track', keywords: ['record', 'arm', 'take'], context: name, stays: true, run: () => onArm(track.id) });
     }
     if (canClean(track)) {
       const clean = track.clean;

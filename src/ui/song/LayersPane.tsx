@@ -159,7 +159,7 @@ export function LayersPane({
   setLoopRange,
   controls,
   onAtStart,
-  onKeysRecording,
+  onHandRecording,
   onHeardLane,
   onScroll,
   focus,
@@ -183,8 +183,8 @@ export function LayersPane({
   controls: { current: LayerControls | null };
   /** Told when the timeline's scroll reaches or leaves its start, so the desk toolbar's Back to the start can dim. Back at true when the pane goes. */
   onAtStart: (atStart: boolean) => void;
-  /** Told whether the keyboard is recording, so the desk toolbar's Record reads and works as Stop. */
-  onKeysRecording: (recording: boolean) => void;
+  /** Told whether the keyboard or the pads are recording, so the desk toolbar's Record reads and works as Stop. */
+  onHandRecording: (recording: boolean) => void;
   /** Told whether the lane what was just played is offered in can be seen (`useLaneInView`). */
   onHeardLane: (shown: boolean) => void;
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
@@ -298,7 +298,7 @@ export function LayersPane({
     }),
     [],
   );
-  const { track: armedTrack, audio: audioTrack, keys: keysTrack } = armedOn(song.tracks, armed);
+  const { track: armedTrack, audio: audioTrack, keys: keysTrack, drums: drumsTrack } = armedOn(song.tracks, armed);
   // Where the red over the armed lane starts: where recording did, and the loop's start from its second pass on.
   const recordedFrom = transport.looping && transport.pass > 1 ? transport.looping.start : recordFrom.current;
   const loopSection = rangeLoop(loopRange);
@@ -588,16 +588,26 @@ export function LayersPane({
     setKeysWanted(null);
     keysRecorder.start();
   }, [keysWanted, keysRecorder, armed]);
-  /** A track's red dot, on or off again. A Keys track's brings up its keyboard, and letting it go puts that away (the owner's choice, 28 December 2026: the dot opens the keyboard, not Record). */
+  /** A track's red dot, on or off again. A Keys track's brings up its keyboard and a Drums track's its pads, and letting it go puts that away (the owner's choice, 28 December 2026: the dot opens the keyboard, not Record). */
   function arm(id: string) {
     const on = armed === id ? 'new' : id;
     setArmed(on);
-    if (armedOn(song.tracks, on).keys) return openPart(on, 'play');
-    if (!keysTrack) return;
-    setNoteView(usualNotes);
-    if (notesShown) setSelection(null);
+    const next = armedOn(song.tracks, on);
+    transport.showPads(next.drums?.id ?? null);
+    if (next.keys) return openPart(on, 'play');
+    if (next.drums) return openPart(on);
+    if (keysTrack) {
+      setNoteView(usualNotes);
+      if (notesShown) setSelection(null);
+    }
+    if (drumsTrack && showTrack?.id === drumsTrack.id) setSelection(null);
   }
   function startRecording() {
+    if (drumsTrack) {
+      transport.showPads(drumsTrack.id);
+      openPart(drumsTrack.id);
+      return transport.recordHits(drumsTrack.id, loopSection);
+    }
     const by = recordWith(keysTrack, keysRecorder?.trackId ?? null, split);
     if (by === 'keyboard') return keysRecorder?.start();
     if (by === 'open keyboard' && keysTrack) {
@@ -611,14 +621,14 @@ export function LayersPane({
   }
   // The toolbar's Record and Back to the start act through these, current on every render; gone once the pane is.
   useEffect(() => {
-    controls.current = { record: () => (keysRecorder?.recording ? keysRecorder.stop() : startRecording()), toStart: scrollToStart };
+    controls.current = { record: () => (keysRecorder?.recording ? keysRecorder.stop() : transport.drumTake ? void transport.stop() : startRecording()), toStart: scrollToStart };
   });
   useEffect(() => () => void (controls.current = null), [controls]);
-  const keysRecording = !!keysRecorder?.recording;
+  const handRecording = !!keysRecorder?.recording || !!transport.drumTake;
   useEffect(() => {
-    onKeysRecording(keysRecording);
-    return () => onKeysRecording(false);
-  }, [keysRecording]);
+    onHandRecording(handRecording);
+    return () => onHandRecording(false);
+  }, [handRecording]);
 
   // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on. While the song
   // plays, the playhead follows the finger and playback goes on from where it's let go (`movePlayhead`), like the
@@ -655,7 +665,7 @@ export function LayersPane({
   // A beat or a bar along the grid; while the song plays, it goes on from there.
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song, direction, unit));
 
-  const recordOrStop = () => (recording ? void transport.stop() : keysRecorder?.recording ? keysRecorder.stop() : startRecording());
+  const recordOrStop = () => (recording ? void transport.stop() : keysRecorder?.recording ? keysRecorder.stop() : transport.drumTake ? void transport.stop() : startRecording());
   useKeyCommands(
     [
       { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running || transport.stream.playing ? transport.stop() : transport.playSong(undefined, loopSection)) },
@@ -1468,7 +1478,7 @@ export function LayersPane({
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
-        keys={keysRecorder}
+        keys={transport.drumTake ? { trackId: transport.drumTake.trackId, recording: true, start: () => {}, stop: () => void transport.stop() } : keysRecorder}
       />}
       {fromFiles.sheet}
       {grouping.sheet}
