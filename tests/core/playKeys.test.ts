@@ -161,11 +161,11 @@ describe('keysLine', () => {
     expect(keysLine({ ...quiet, letters: true, midi: 'Playing from KeyStep 37' })).toEqual({ text: 'Playing from KeyStep 37', tone: 'hint' });
   });
 
-  it('says what Keep would add as soon as something is played, over what the last Keep did', () => {
+  it('says what the last Keep did until something more is played, and never what Keep would add', () => {
     const told = 'Added the 3 notes you just played.';
     expect(keysLine({ ...quiet, told, midi: 'Playing from KeyStep 37' })).toEqual({ text: told, tone: 'said' });
-    expect(keysLine({ ...quiet, told, keepable: 1 })).toEqual({ text: 'Keep adds the note you just played.', tone: 'said' });
-    expect(keysLine({ ...quiet, keepable: 12 }).text).toBe('Keep adds the 12 notes you just played.');
+    expect(keysLine({ ...quiet, told, keepable: 1 })).toEqual(keysLine(quiet));
+    expect(keysLine({ ...quiet, keepable: 12 })).toEqual(keysLine(quiet));
   });
 
   it('says it is recording over everything else', () => {
