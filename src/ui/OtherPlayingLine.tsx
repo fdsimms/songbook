@@ -7,6 +7,7 @@ import { formatTime } from '../core/timeline';
 import { pauseOriginal, resumeOriginal, stopOriginal, useOriginalPlayback } from '../state/appleMusic';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
 import { openRoute } from '../state/openRoute';
+import { GuitarLine } from './GuitarLine';
 import { IconButton } from './kit';
 import { appear } from './motion';
 import { OriginalArt } from './OriginalArt';
@@ -28,9 +29,11 @@ export interface OtherPlaying {
   carried: boolean;
   /** Another cover's original. */
   original: boolean;
+  /** The guitar (GuitarLine.tsx), which nothing here takes over from: it's played along with whatever plays. */
+  guitar: boolean;
 }
 
-export const NO_OTHER_PLAYING: OtherPlaying = { carried: false, original: false };
+export const NO_OTHER_PLAYING: OtherPlaying = { carried: false, original: false, guitar: false };
 /** Which lines the open song shows. */
 export const OtherPlayingContext = createContext<OtherPlaying>(NO_OTHER_PLAYING);
 
@@ -48,17 +51,20 @@ function useLineHeight(): number {
 }
 
 /** How much higher the lines push what floats over the song's player (a toast). */
-export function useOtherPlayingLift({ carried, original }: OtherPlaying): number {
-  return useLineHeight() * (Number(carried) + Number(original));
+export function useOtherPlayingLift({ carried, original, guitar }: OtherPlaying): number {
+  return useLineHeight() * (Number(carried) + Number(original) + Number(guitar));
 }
 
 /** The lines, straight above the open song's player. `background` is the player's own, so they read as part of it. */
 export function OtherPlayingLine({ background }: { background: string }) {
-  const { carried, original } = useContext(OtherPlayingContext);
+  const { carried, original, guitar } = useContext(OtherPlayingContext);
+  const height = useLineHeight();
+  const slim = useSongLayout().slimBand;
   return (
     <>
       {original ? <OriginalLine background={background} /> : null}
       {carried ? <CarriedLine background={background} /> : null}
+      {guitar ? <GuitarLine background={background} height={height} slim={slim} /> : null}
     </>
   );
 }

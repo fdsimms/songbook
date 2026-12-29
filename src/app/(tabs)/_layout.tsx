@@ -3,7 +3,7 @@ import React from 'react';
 import { useColors, useRoomy } from '../../ui/theme';
 
 /**
- * The app's sections as the system's tab bar on a phone: Songs, Scraps, Albums and setlists, and Ear
+ * The app's sections as the system's tab bar on a phone: Songs, Scraps, Guitar, Albums and setlists, and Ear
  * training. A song, an album, Settings and the rest are pushed over the tabs by the root stack. A roomy
  * window (an iPad, a Mac) hides the tab bar and lists the same sections in its sidebar (src/ui/Sidebar.tsx,
  * src/core/sidebar.ts). Each screen wraps itself in `TabScreen`, which handles its own insets, so the tabs'
@@ -21,6 +21,10 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="scraps" disableAutomaticContentInsets>
         <NativeTabs.Trigger.Label>Scraps</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'tray.full', selected: 'tray.full.fill' }} />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="guitar" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Label>Guitar</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'guitars', selected: 'guitars.fill' }} />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="setlists" disableAutomaticContentInsets>
         <NativeTabs.Trigger.Label>Albums</NativeTabs.Trigger.Label>

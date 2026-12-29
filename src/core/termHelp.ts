@@ -15,6 +15,7 @@ export type TermId =
   | 'deEsser'
   | 'gate'
   | 'saturation'
+  | 'amp'
   | 'distortion'
   | 'bitcrusher'
   | 'transientShaper'
@@ -84,6 +85,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   saturation: {
     name: 'Saturation',
     text: 'Adds a gentle warm edge, the way a tape recorder or a tube amp does. It sounds fuller without getting harsh, and the level stays the same, so more Amount changes the tone, not the volume. A little is usually enough, on a track or the whole mix.',
+  },
+  amp: {
+    name: 'Amp',
+    text: 'A guitar amp and its speaker, for a guitar plugged straight into an interface. Clean stays clear, Crunch distorts when you play hard, and Lead is heavily distorted. Drive adds distortion without making the guitar louder. Bass, Mid and Treble change nothing at 50%.',
   },
   autoWah: {
     name: 'Auto-wah',

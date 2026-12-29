@@ -100,7 +100,7 @@ synth.
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
   rumble (off until you turn it on), compression with a fast, medium or slow
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
-  moments and adds warmth, like tape or a tube amp), distortion (all 22 of Apple's distortion sounds, in six kinds: drums, broken speakers, lo-fi, fuzz, echo and voice), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
+  moments and adds warmth, like tape or a tube amp), distortion (all 22 of Apple's distortion sounds, in six kinds: drums, broken speakers, lo-fi, fuzz, echo and voice), a guitar amp with its speaker (Clean, Crunch or Lead, for a guitar recorded straight from an interface), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track. The Sound button on the
   New track row gives a recording onto a new track one of the same sounds, or one of yours, before you record it: you hear yourself
@@ -428,6 +428,15 @@ synth.
   written to the bin. Start a song on a scrap makes a new song from it: its words as the lyrics, or
   its recording as the first take. A used scrap stays in the bin and says which songs it went into.
   A deleted scrap waits in Recently Deleted in Settings, with the deleted songs, until you delete it for good.
+- **Guitar**: plug an electric guitar into an interface, such as an iRig, open the Guitar tab and play. There's
+  no song to make first. An amp (Clean, Crunch or Lead, with Drive, Bass, Mid, Treble and Volume) and all of a track's effects
+  shape it, and it comes with six sounds: Clean, Crunch, Lead, Slapback, Ambient and Surf. Change one and save it under a
+  name of your own, which is then in every track's Sound menu too. An amp plugin installed on the device, such as ToneX, can take
+  the place of Tinpan's amp. The tuner and the guitar's level are always at the top, and a click or a drum beat plays along at any tempo.
+  Record puts what you play in Scraps, with the sound you played it with: the recording itself has no effects on it, so the
+  sound can be changed later. The guitar stays on when you open a song, to play over it, loop a section or slow it down, with
+  a line over the player to change its sound or turn it off. Recorded onto a new track there, the track gets its sound.
+  Listen through the interface's headphone output. If you hear the guitar twice, turn off direct monitoring on the interface.
 - **Learn** a song by heart: read it through with some words, all but their first letters, or all of
   them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
   before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.

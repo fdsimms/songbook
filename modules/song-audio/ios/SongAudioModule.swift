@@ -79,6 +79,9 @@ struct MixRecord: Record {
   /// Saturation (src/core/saturation.ts `nativeSaturation`, run by Saturation.swift): its drive in dB.
   @Field var saturationOn: Bool = false
   @Field var saturationDrive: Double = 3.6
+  /// The amp (src/core/amp.ts `nativeAmp`, run by Amp.swift): its numbers in the order of `AmpUnit.Value`.
+  @Field var ampOn: Bool = false
+  @Field var ampValues: [Double] = []
   /// Bitcrusher (src/core/bitcrusher.ts `nativeBitcrusher`, run by Bitcrusher.swift): the bits kept, how many samples each reading is held for, and the mix from 0 to 1.
   @Field var bitcrusherOn: Bool = false
   @Field var bitcrusherBits: Double = 10
@@ -596,6 +599,8 @@ final class TrackChain {
   let width = WidthUnit.make()
   /// Rounds off the loudest moments and adds warmth (Saturation.swift).
   let saturation = SaturationUnit.make()
+  /// A guitar amp and its speaker (Amp.swift).
+  let amp = AmpUnit.make()
   /// Fewer bits and a lower sample rate for a grainy sound (Bitcrusher.swift).
   let bitcrusher = BitcrusherUnit.make()
   /// Turns the start of each note and its tail up or down (TransientShaper.swift).
@@ -663,15 +668,15 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine || keepingTime }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, seat, output, keep, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, amp, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, seat, output, keep, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
-    ["eq": eq, "gate": gate, "compression": compressor, "transientShaper": transientShaper, "deEsser": deEsser, "autoWah": autoWah, "saturation": saturation, "distortion": distortion, "bitcrusher": bitcrusher, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
+    ["eq": eq, "gate": gate, "compression": compressor, "transientShaper": transientShaper, "deEsser": deEsser, "autoWah": autoWah, "saturation": saturation, "distortion": distortion, "amp": amp, "bitcrusher": bitcrusher, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
   }
 
   /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
-  static let usualSteps = ["eq", "gate", "compression", "transientShaper", "deEsser", "autoWah", "saturation", "distortion", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "filter", "echo", "reverb", "width"]
+  static let usualSteps = ["eq", "gate", "compression", "transientShaper", "deEsser", "autoWah", "saturation", "distortion", "amp", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "filter", "echo", "reverb", "width"]
 
   /// The order the chain plays in, as `apply` last set it (empty is the usual order).
   private var order: [String] = []
@@ -904,13 +909,13 @@ final class TrackChain {
   private var active: Set<String> = []
   /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects (BlendedEffect.swift's too) stay wired in
   /// and are bypassed instead; turning one of these on or off while playing rewires the chain (`rewire`).
-  private static let switched: Set<String> = ["transientShaper", "deEsser", "autoWah", "saturation", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "width"]
+  private static let switched: Set<String> = ["transientShaper", "deEsser", "autoWah", "saturation", "amp", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
 
   func apply(_ m: MixRecord) {
     order = m.order
     var on: Set<String> = []
-    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("transientShaper", m.transientShaperOn), ("deEsser", m.deEssOn), ("autoWah", m.autoWahOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("bitcrusher", m.bitcrusherOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
+    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("transientShaper", m.transientShaperOn), ("deEsser", m.deEssOn), ("autoWah", m.autoWahOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("amp", m.ampOn), ("bitcrusher", m.bitcrusherOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
     active = on
     rewire()
     gain = max(0, m.gain)
@@ -978,6 +983,7 @@ final class TrackChain {
     }
     WidthUnit.set(width, on: m.widthOn, sides: m.widthSides)
     SaturationUnit.set(saturation, on: m.saturationOn, drive: m.saturationDrive)
+    AmpUnit.set(amp, on: m.ampOn, values: m.ampValues)
     AutoWahUnit.set(autoWah, on: m.autoWahOn, drive: m.autoWahDrive, q: m.autoWahQ, up: m.autoWahUp, mix: m.autoWahMix)
     TransientShaperUnit.set(transientShaper, on: m.transientShaperOn, attack: m.transientShaperAttack, sustain: m.transientShaperSustain)
     BitcrusherUnit.set(bitcrusher, on: m.bitcrusherOn, bits: m.bitcrusherBits, hold: m.bitcrusherHold, mix: m.bitcrusherMix)
@@ -1384,6 +1390,14 @@ public class SongAudioModule: Module {
   /// carries it to the track's effects on this one. Nil for a recording started from a stop, which is on `engine`.
   private var liveRecorder: AVAudioEngine?
   private let liveMonitor = LiveMonitor()
+  /// A guitar plugged in and heard through its own effects, on an engine of its own (Guitar.swift, `openGuitar`).
+  private let guitar = Guitar()
+  /// Whether the recording going is of what the guitar's engine hears, and whether the tuner listens to it too.
+  private var recordingGuitar = false
+  private var tuningGuitar = false
+  /// The loudest the guitar has been since it was last said (`onGuitarLevel`), on its tap's thread.
+  private var guitarPeak: Float = 0
+  private var guitarSaidAt: Double = 0
   /// The microphone while the song plays and nothing records (`listen`), and what each time it listened left for `takeListened`.
   private let listening = Listening()
   private var listened: [[String: Any]] = []
@@ -1514,7 +1528,10 @@ public class SongAudioModule: Module {
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
     /// `onListening` { id, on, level } about 20 times a second while it listens (`listen`), and once with `on` false when it ends.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onTunerStopped", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval", "onListening")
+    /// `onGuitar` { reason: "route" | "interrupted" | "resume" } when iOS stopped the guitar's engine (the first two) or a call that did is over:
+    /// JS decides whether to start it again. `onGuitarLevel` { level } about 20 times a second while it's on and the tuner is: its loudest
+    /// sample as it comes in, before any effect, 1 or more where the interface ran out of room.
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onTunerStopped", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources", "onInstrument", "onSongRemoval", "onListening", "onGuitar", "onGuitarLevel")
 
     OnCreate {
       PlayedTap.removeLeftovers([PlayedTap.prefix, Listening.prefix])
@@ -1523,8 +1540,13 @@ public class SongAudioModule: Module {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         // A call or an alarm over: an open keyboard sounds again.
-        if type == .ended { self?.resumeLive(); return }
+        if type == .ended {
+          self?.resumeLive()
+          self?.sendEvent("onGuitar", ["reason": "resume"])
+          return
+        }
         self?.endByItself("interrupted")
+        self?.endGuitar("interrupted")
       })
       // A route change (an AirPlay or Bluetooth speaker connecting, headphones in or out) reconfigures
       // the hardware and stops the engine. JS decides from `from` and `to` whether playing goes on.
@@ -1534,6 +1556,11 @@ public class SongAudioModule: Module {
         // The engine recording into the song that's playing (`recordLive`) was stopped by the change: end here, with what it heard.
         if let recorder = self.liveRecorder, changed === recorder {
           if !recorder.isRunning { self.endByItself("route") }
+          return
+        }
+        // The guitar's: the song goes on without it, unless it's what's being recorded.
+        if self.guitar.runs(on: changed) {
+          if !changed.isRunning { self.endGuitar("route") }
           return
         }
         // The one only listening: the song goes on without it.
@@ -1588,6 +1615,7 @@ public class SongAudioModule: Module {
       }
       self.stopTuner()
       self.stopTransport()
+      self.guitar.stop()
     }
 
     /// Asks for the microphone the first time; true when allowed.
@@ -1657,13 +1685,14 @@ public class SongAudioModule: Module {
 
     /// Seconds each track's plugins that are on delay it, by track id (src/core/plugins.ts `withLatency`):
     /// from the loaded chain's plugins, or from copies opened to ask, for tracks or plugins it doesn't have.
-    /// Saturation's oversampling (Saturation.swift, `SaturationKernel.delay`) adds its few samples too.
+    /// Saturation's and the amp's oversampling (`SaturationKernel.delay`, `AmpKernel.delay`) add their few samples too.
     AsyncFunction("pluginLatency") { (mix: [MixRecord], promise: Promise) in
       var latency: [String: Double] = [:]
       let asking = DispatchGroup()
       let rate = self.engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
       for m in mix {
         if m.saturationOn { latency[m.trackId, default: 0] += Double(SaturationKernel.delay) / (rate > 0 ? rate : 48000) }
+        if m.ampOn { latency[m.trackId, default: 0] += Double(AmpKernel.delay) / (rate > 0 ? rate : 48000) }
         for p in m.plugins where p.on {
           if let slot = self.chains[m.trackId]?.plugin(p.id, component: PluginHost.key(p)) {
             slot.settings.apply(p.state, to: slot.unit?.auAudioUnit)
@@ -1752,7 +1781,7 @@ public class SongAudioModule: Module {
             )
             let note = plays
               ? "The instrument's own controls, as its maker designed them. Play plays the track's notes on it as you change them. What you set here is saved with the song."
-              : "The plugin's own controls, as its maker designed them. What you set here is saved with the song."
+              : "The plugin's own controls, as its maker designed them. What you set here is saved with \(Guitar.owns(trackId) ? "your guitar's sound" : "the song")."
             let sheet = PluginSheet(content: view, title: title, playback: playback, power: power, note: note) {
               self.auditioning = false
               self.saveState(of: unit, trackId: trackId, plugin: plugin, promise: promise)
@@ -1771,7 +1800,7 @@ public class SongAudioModule: Module {
     /// Only the one in use can say whether its level can be set: iOS answers for the current input.
     AsyncFunction("inputs") { () -> [[String: Any]] in
       let session = AVAudioSession.sharedInstance()
-      if !self.running && !self.tuning { try? self.setCategory(session) }
+      if !self.running && !self.tuning && !self.guitar.on { try? self.setCategory(session) }
       let current = session.currentRoute.inputs.first?.uid
       return (session.availableInputs ?? []).map { port in
         let isCurrent = port.uid == current
@@ -1941,7 +1970,7 @@ public class SongAudioModule: Module {
       try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (Self.recordingFolder() as NSString).appendingPathComponent(name), inputs: inputs, monitor: monitor, monitorTrack: monitorTrack, keepPlayed: keepPlayed)
       self.recordLock.lock()
       defer { self.recordLock.unlock() }
-      let used = self.recordOutputs.compactMap { $0.channels }
+      let used = self.recordOutputs.compactMap { $0.named ? $0.channels : nil }
       return ["path": self.recordOutputs.first?.path ?? "", "inputs": used]
     }.runOnQueue(.main)
 
@@ -2106,7 +2135,34 @@ public class SongAudioModule: Module {
       return meter.report
     }
 
-    /// Starts sending the microphone to JS for the tuner. Not while the transport runs.
+    /// Gets the audio session ready for a guitar on input `uid`, with a shorter buffer than a song needs so it's heard as
+    /// it's played, and says what iOS gave: the input's id, name and kind, how many inputs it sends and the kind of output.
+    /// JS decides from that whether it can be heard, and which input it's on (src/core/guitarInput.ts), and then calls
+    /// `startGuitar`, or `stopGuitar` to leave it. Not while something records.
+    AsyncFunction("openGuitar") { (uid: String) throws -> [String: Any] in
+      try self.openGuitar(uid)
+    }.runOnQueue(.main)
+
+    /// Turns the guitar on: input `channel` (counted from 0) through `mix`'s effects and plugins to the output. Its plugins open in
+    /// their own time, each said by `onPlugin` with `mix`'s track.
+    AsyncFunction("startGuitar") { (channel: Int, mix: MixRecord) throws in
+      try self.startGuitar(channel: channel, mix: mix)
+    }.runOnQueue(.main)
+
+    /// Changes the guitar's effects and plugins while it's on.
+    AsyncFunction("setGuitar") { (mix: MixRecord) in
+      self.guitar.apply(mix, clock: self.clock)
+    }.runOnQueue(.main)
+
+    AsyncFunction("stopGuitar") { () in
+      self.stopGuitar()
+      self.guitar.forget()
+      if !self.running && !self.tuning && !self.live {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
+    }.runOnQueue(.main)
+
+    /// Starts sending the microphone to JS for the tuner. Not while the transport runs, unless the guitar is on: then it's the guitar it hears.
     AsyncFunction("startTuner") { () throws in
       try self.startTuner()
     }.runOnQueue(.main)
@@ -2123,8 +2179,8 @@ public class SongAudioModule: Module {
       let live = self.stopTransport()
       let result = live ?? self.finished
       if live == nil { self.finished = nil }
-      // The tuner still needs the session (Escape calls this even with nothing playing), and so does an open keyboard or the drum sounds.
-      if !self.tuning && !self.live {
+      // The tuner still needs the session (Escape calls this even with nothing playing), and so does an open keyboard, the drum sounds or the guitar.
+      if !self.tuning && !self.live && !self.guitar.on {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       }
       self.resumeLive()
@@ -2519,7 +2575,7 @@ public class SongAudioModule: Module {
     for node in old.attachedNodes where node !== main && !(node is AVAudioIONode) { old.detach(node) }
     musicKeepFormat = nil
     masterOn = false
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    if !guitar.on { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     engine = AVAudioEngine()
     keys.move(to: engine)
     hits.move(to: engine)
@@ -2531,6 +2587,7 @@ public class SongAudioModule: Module {
   private func loadedPlugin(_ trackId: String, _ plugin: PluginRecord) -> PluginSlot? {
     if PluginHost.isInstrument(plugin) { return instrument.held(plugin) }
     if trackId == WholeMixBus.id { return wholeMix?.plugin(plugin.id, component: PluginHost.key(plugin)) }
+    if Guitar.owns(trackId) { return trackId != guitar.trackId ? nil : guitar.chain?.plugin(plugin.id, component: PluginHost.key(plugin)) }
     return chains[trackId]?.plugin(plugin.id, component: PluginHost.key(plugin))
   }
 
@@ -2674,6 +2731,11 @@ public class SongAudioModule: Module {
 
   private func activateSession() throws {
     let session = AVAudioSession.sharedInstance()
+    // The guitar has it set up for its own input, which is the one everything records from while it's on.
+    if guitar.on {
+      lastOutput = Self.outputKind()
+      return
+    }
     let choice = inputChoice
     if choice != appliedInput { ownConfigUntil = Self.now() + 1.5 }
     try setCategory(session)
@@ -2732,6 +2794,10 @@ public class SongAudioModule: Module {
       }
     }
     applyInputCount(session)
+    applyInputGain(session)
+  }
+
+  private func applyInputGain(_ session: AVAudioSession) {
     // A level chosen in Settings, otherwise full: iOS leaves a microphone's level wherever it was last
     // (Voice Memos and other apps share it), and takes came in about 30 dB under Voice Memos' level.
     // Unconfirmed without a device: that this raises the level; the built-in microphone may not allow it.
@@ -2781,8 +2847,8 @@ public class SongAudioModule: Module {
   private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, inputs: [[Int]], monitor: Bool, monitorTrack: String = "", keepPlayed: Bool = false) throws {
     // As in `load`: a recording still going is kept for the next `stop`.
     if let result = stopTransport() { finished = result }
-    // The tuner's tap is on the same input bus a recording uses.
-    stopTuner()
+    // The tuner's tap is on the same input bus a recording uses, unless it's listening to the guitar.
+    if tuning { stopTuner() }
     try activateSession()
     // A start that throws part way (the engine won't start, a clip's file won't read) leaves nothing
     // behind: the input tap off, the recording's file closed and deleted, the players stopped. A tap left on
@@ -2793,8 +2859,9 @@ public class SongAudioModule: Module {
     prepareClicks()
 
     if let base = base {
-      try beginRecording(base, inputs: inputs, on: engine)
-      if monitor {
+      try beginRecording(base, inputs: inputs, on: guitar.engine ?? engine)
+      // The guitar is heard through its own effects already; both would be heard twice.
+      if monitor && !recordingGuitar {
         if monitorMixer.engine == nil { engine.attach(monitorMixer) }
         let input = engine.inputNode
         // With an interface sending more than two inputs this connects them all; which of them the
@@ -3356,19 +3423,20 @@ public class SongAudioModule: Module {
   // MARK: - The tuner
 
   private func startTuner() throws {
+    if guitar.on {
+      tuneGuitar()
+      return
+    }
     guard !running else { return }
     stopTuner()
     try activateSession()
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
-    tunerStep = max(1, Int(format.sampleRate / 12000))
-    tunerRate = format.sampleRate / Double(tunerStep)
-    tunerSamples = []
-    tunerSamples.reserveCapacity(Self.tunerWindow * 2)
+    setUpTuner(rate: format.sampleRate)
     do {
       try input.tapMicrophone(bufferSize: 2048, format: format) { [weak self] buffer, _ in
-        self?.tunerReceived(buffer)
+        self?.tunerReceived(buffer, channel: 0)
       }
     } catch let refused as InputRefused {
       throw EngineStartException(refused.reason)
@@ -3387,17 +3455,50 @@ public class SongAudioModule: Module {
     }
   }
 
+  private func setUpTuner(rate: Double) {
+    tunerStep = max(1, Int(rate / 12000))
+    tunerRate = rate / Double(tunerStep)
+    tunerSamples = []
+    tunerSamples.reserveCapacity(Self.tunerWindow * 2)
+  }
+
+  /// The tuner on what the guitar's engine hears, with how loud it is. Nothing of its own to start, so it can go on while a song plays.
+  private func tuneGuitar() {
+    guard let format = guitar.format else { return }
+    guitar.unhear("tuner")
+    setUpTuner(rate: format.sampleRate)
+    guitarPeak = 0
+    guitarSaidAt = 0
+    tuningGuitar = true
+    let channel = guitar.channel
+    guitar.hear("tuner") { [weak self] buffer, _ in
+      guard let self = self else { return }
+      self.tunerReceived(buffer, channel: channel)
+      guard let data = buffer.floatChannelData?[channel] else { return }
+      for i in 0..<Int(buffer.frameLength) { self.guitarPeak = max(self.guitarPeak, abs(data[i])) }
+      let now = Self.now()
+      guard now - self.guitarSaidAt >= 0.05 else { return }
+      self.guitarSaidAt = now
+      self.sendEvent("onGuitarLevel", ["level": Double(self.guitarPeak)])
+      self.guitarPeak = 0
+    }
+  }
+
   private func stopTuner() {
+    if tuningGuitar {
+      guitar.unhear("tuner")
+      tuningGuitar = false
+    }
     guard tuning else { return }
     tuning = false
     engine.inputNode.removeTap(onBus: 0)
     if !running && engine.isRunning && !live { engine.stop() }
   }
 
-  /// Averages every `tunerStep` samples of the first channel into one (which also takes off what's too
+  /// Averages every `tunerStep` samples of `channel` into one (which also takes off what's too
   /// high to matter for a pitch) and sends the latest window each time half of one has come in.
-  private func tunerReceived(_ buffer: AVAudioPCMBuffer) {
-    guard let data = buffer.floatChannelData?[0] else { return }
+  private func tunerReceived(_ buffer: AVAudioPCMBuffer, channel: Int) {
+    guard let data = buffer.floatChannelData?[channel] else { return }
     let frames = Int(buffer.frameLength)
     var i = 0
     while i + tunerStep <= frames {
@@ -3414,6 +3515,73 @@ public class SongAudioModule: Module {
     }
   }
 
+  // MARK: - The guitar
+
+  /// `openGuitar`. Unconfirmed without an interface: that the input count and buffer asked for here are what the guitar's engine then
+  /// reads, and that asking while a song plays doesn't stop it (a change that does is said like any other).
+  private func openGuitar(_ uid: String) throws -> [String: Any] {
+    recordLock.lock()
+    let recording = !recordOutputs.isEmpty
+    recordLock.unlock()
+    guard !recording else { throw LiveRecordingException() }
+    stopGuitar()
+    endListening()
+    let session = AVAudioSession.sharedInstance()
+    ownConfigUntil = Self.now() + 1.5
+    try setCategory(session)
+    try? session.setPreferredIOBufferDuration(0.0025)
+    try session.setActive(true)
+    if let chosen = (session.availableInputs ?? []).first(where: { $0.uid == uid }) { try? session.setPreferredInput(chosen) }
+    // Every input the interface has: which one the guitar is on is JS's to say.
+    let most = session.maximumInputNumberOfChannels
+    if most > 1 {
+      try? session.setPreferredInputNumberOfChannels(min(most, 16))
+      inputCountApplied = true
+    }
+    applyInputGain(session)
+    // The next recording without the guitar sets the session up as its own again.
+    appliedInput = nil
+    lastOutput = Self.outputKind()
+    let port = session.currentRoute.inputs.first
+    return [
+      "uid": port?.uid ?? "",
+      "name": port?.portName ?? "",
+      "kind": port.map { Self.inputKind($0.portType) } ?? "other",
+      "channels": session.inputNumberOfChannels,
+      "output": Self.outputKind(),
+    ]
+  }
+
+  private func startGuitar(channel: Int, mix: MixRecord) throws {
+    // The tuner on the other engine has the input open: it starts again on the guitar's.
+    let retune = tuning
+    if tuning { stopTuner() }
+    endListening()
+    defer { if retune { sendEvent("onTunerStopped") } }
+    try guitar.start(channel: channel, mix: mix, clock: clock) { [weak self] pluginId, reason in
+      guard let self = self else { return }
+      self.sendEvent("onPlugin", ["trackId": self.guitar.trackId, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
+    }
+  }
+
+  /// Turns the guitar off, with whatever was listening to it. A recording of it ends as one does when its microphone goes.
+  private func stopGuitar() {
+    guard guitar.on else { return }
+    if recordingGuitar { endByItself("route", ["to": Self.outputKind()]) }
+    endListening()
+    let retune = tuningGuitar
+    if tuningGuitar { stopTuner() }
+    guitar.stop()
+    if retune { sendEvent("onTunerStopped") }
+  }
+
+  /// iOS stopped it: a call, or the interface unplugged.
+  private func endGuitar(_ reason: String) {
+    guard guitar.on else { return }
+    stopGuitar()
+    sendEvent("onGuitar", ["reason": reason])
+  }
+
   // MARK: - Recording
 
   /// One file of a recording: where it is, which input channels (zero-based) go into it, or nil for every
@@ -3421,13 +3589,16 @@ public class SongAudioModule: Module {
   final class RecordOutput {
     let path: String
     let channels: [Int]?
+    /// Whether these inputs were asked for by number (`recordInputs`), and so are said when it's done, or it's just the one the guitar is on.
+    let named: Bool
     var file: AVAudioFile?
     /// Reused for each tap call: the channels picked out of the input's buffer.
     var scratch: AVAudioPCMBuffer?
     var peak: Float = 0
-    init(path: String, channels: [Int]?, file: AVAudioFile) {
+    init(path: String, channels: [Int]?, named: Bool = true, file: AVAudioFile) {
       self.path = path
       self.channels = channels
+      self.named = named
       self.file = file
     }
   }
@@ -3449,8 +3620,9 @@ public class SongAudioModule: Module {
   }
 
   /// The files a recording of `format` is written to as it goes, named from `base`: one per group of `asked`, or one
-  /// holding every channel when those can't be had (`usableInputs`).
-  static func openOutputs(_ base: String, inputs asked: [[Int]], format: AVAudioFormat) throws -> [RecordOutput] {
+  /// holding every channel when those can't be had (`usableInputs`). While the guitar is on, `guitar` is the input it's on, and
+  /// that one alone is what's kept when none is asked for: an interface can send the phone's own sound back on the others.
+  static func openOutputs(_ base: String, inputs asked: [[Int]], format: AVAudioFormat, guitar: Int? = nil) throws -> [RecordOutput] {
     // PCM in a .caf, not ALAC in an .m4a: an .m4a is only readable once it is finished, and a .caf is
     // readable however far it got, so a take cut off by a crash or a dead battery can be recovered.
     // `endRecording` converts it to lossless ALAC when the recording stops. Every input's file is written
@@ -3474,6 +3646,10 @@ public class SongAudioModule: Module {
           let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm(channels: AVAudioChannelCount(group.count)), commonFormat: .pcmFormatFloat32, interleaved: false)
           outputs.append(RecordOutput(path: path, channels: group, file: file))
         }
+      } else if let guitar = guitar, let group = Self.usableInputs([[guitar]], format: format)?.first {
+        let path = base + ".caf"
+        let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm(channels: 1), commonFormat: .pcmFormatFloat32, interleaved: false)
+        outputs.append(RecordOutput(path: path, channels: group, named: false, file: file))
       } else {
         let path = base + ".caf"
         let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm(channels: format.channelCount), commonFormat: format.commonFormat, interleaved: format.isInterleaved)
@@ -3495,7 +3671,7 @@ public class SongAudioModule: Module {
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
 
-    let outputs = try Self.openOutputs(base, inputs: asked, format: format)
+    let outputs = try Self.openOutputs(base, inputs: asked, format: format, guitar: guitar.runs(on: recorder) ? guitar.channel : nil)
 
     recordLock.lock()
     recordOutputs = outputs
@@ -3508,6 +3684,12 @@ public class SongAudioModule: Module {
     lastLevelAt = 0
     recordLock.unlock()
 
+    // The guitar's engine has its input open already, so it hands over what it hears.
+    if guitar.runs(on: recorder) {
+      recordingGuitar = true
+      guitar.hear("recording") { [weak self] buffer, when in self?.received(buffer, at: when) }
+      return
+    }
     // The caller takes the files away again. `EngineStartException` gets one more try on a new engine.
     do {
       try input.tapMicrophone(bufferSize: 1024, format: format) { [weak self] buffer, when in
@@ -3533,22 +3715,25 @@ public class SongAudioModule: Module {
     let recording = !recordOutputs.isEmpty
     recordLock.unlock()
     // A microphone picked since playback started has to be set up first, which can change the route.
-    guard running, !recording, !tuning, rate == 1, appliedInput == inputChoice else {
+    guard running, !recording, !tuning, rate == 1, guitar.on || appliedInput == inputChoice else {
       promise.reject(LiveRecordingException())
       return
     }
     endListening()
     reanchor()
-    let recorder = AVAudioEngine()
+    let recorder = guitar.engine ?? AVAudioEngine()
     let base = (Self.recordingFolder() as NSString).appendingPathComponent("take-\(UUID().uuidString)")
     do {
       ownConfigUntil = Self.now() + 1.5
       try beginRecording(base, inputs: inputs, on: recorder)
-      liveRecorder = recorder
       if keepPlayed { played.start(on: engine.mainMixerNode) }
-      if monitor { liveMonitor.start(from: recorder, to: chains[monitorTrack]?.input ?? engine.mainMixerNode, on: engine) }
-      recorder.prepare()
-      try recorder.start()
+      // The guitar's is running already.
+      if !recordingGuitar {
+        liveRecorder = recorder
+        if monitor { liveMonitor.start(from: recorder, to: chains[monitorTrack]?.input ?? engine.mainMixerNode, on: engine) }
+        recorder.prepare()
+        try recorder.start()
+      }
     } catch {
       if let empty = endRecording() { Self.removeRecording(empty) }
       promise.reject(error)
@@ -3563,13 +3748,13 @@ public class SongAudioModule: Module {
     recordLock.lock()
     let recording = !recordOutputs.isEmpty
     recordLock.unlock()
-    guard running, !recording, !tuning, rate == 1, !speedOn, appliedInput == inputChoice else { throw LiveRecordingException() }
+    guard running, !recording, !tuning, rate == 1, !speedOn, guitar.on || appliedInput == inputChoice else { throw LiveRecordingException() }
     reanchor()
     ownConfigUntil = Self.now() + 1.5
     // The timeline as it runs from here: listening ends before that changes.
     let (from, began) = (startAt, AVAudioTime.seconds(forHostTime: startHost))
     listening.onLevel = { [weak self] level in self?.sendEvent("onListening", ["id": id, "on": true, "level": level]) }
-    try listening.start(id: id, inputs: inputs, under: keepPlayed ? engine.mainMixerNode : nil, route: Self.routeReport()) { from + AVAudioTime.seconds(forHostTime: $0) - began }
+    try listening.start(id: id, inputs: inputs, guitar: guitar.on ? guitar : nil, under: keepPlayed ? engine.mainMixerNode : nil, route: Self.routeReport()) { from + AVAudioTime.seconds(forHostTime: $0) - began }
   }
 
   /// Stops listening if it is, and holds what was heard for `takeListened`.
@@ -3582,14 +3767,14 @@ public class SongAudioModule: Module {
 
   private func waitForMicrophone(_ recorder: AVAudioEngine, until: Double, _ promise: Promise) {
     // Stopped in the meantime: `stop` has the recording.
-    guard running, liveRecorder === recorder else {
+    guard running, recordingGuitar || liveRecorder === recorder else {
       promise.reject(LiveRecordingException())
       return
     }
     recordLock.lock()
     let arrived = firstSampleHost != nil
     let path = recordOutputs.first?.path ?? ""
-    let used = recordOutputs.compactMap { $0.channels }
+    let used = recordOutputs.compactMap { $0.named ? $0.channels : nil }
     recordLock.unlock()
     if arrived {
       promise.resolve(["path": path, "inputs": used] as [String: Any])
@@ -3635,6 +3820,7 @@ public class SongAudioModule: Module {
     }
     var failedNow = false
     var wrote = false
+    var heard = buffer
     for out in recordOutputs {
       guard let file = out.file else { continue }
       // Every output gets the same frames from the same buffer, so the files are as long as each other and
@@ -3643,6 +3829,7 @@ public class SongAudioModule: Module {
       if let group = out.channels {
         guard let picked = Self.picked(group, from: buffer, into: out) else { continue }
         part = picked
+        if !out.named { heard = part }
       } else {
         part = buffer
       }
@@ -3660,8 +3847,8 @@ public class SongAudioModule: Module {
       out.peak = max(out.peak, Self.peak(of: part))
     }
     if wrote { recordedFrames += AVAudioFramePosition(buffer.frameLength) }
-    // Every channel, for a stereo recording.
-    levelPeak = max(levelPeak, Self.peak(of: buffer))
+    // Every channel, for a stereo recording; only the guitar's, for one of the guitar.
+    levelPeak = max(levelPeak, Self.peak(of: heard))
     let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
     var send: Float?
     var perInput: [Double]?
@@ -3701,8 +3888,12 @@ public class SongAudioModule: Module {
       if let under = under { try? FileManager.default.removeItem(atPath: under.path) }
       return nil
     }
+    let ofGuitar = recordingGuitar
     // Outside the lock: removing the tap waits for a tap call in progress, which may be waiting on it.
-    if let recorder = liveRecorder {
+    if recordingGuitar {
+      guitar.unhear("recording")
+      recordingGuitar = false
+    } else if let recorder = liveRecorder {
       recorder.inputNode.removeTap(onBus: 0)
       recorder.stop()
       liveMonitor.stop()
@@ -3730,8 +3921,9 @@ public class SongAudioModule: Module {
     out["duration"] = duration
     out["firstSampleAt"] = first
     if let under = under { out["played"] = ["path": under.path, "firstSampleAt": at(under.first)] as [String: Any] }
+    if ofGuitar { out["guitar"] = true }
     // Only a recording of several inputs lists its files: one from the phone's own input is as before.
-    if outputs.contains(where: { $0.channels != nil }) {
+    if outputs.contains(where: { $0.named && $0.channels != nil }) {
       out["inputs"] = zip(outputs, kept).map { ["path": $1, "channels": $0.channels ?? []] as [String: Any] }
     }
     return out

@@ -2,6 +2,7 @@ import { newId } from './id';
 import { storedTakeDb } from './boost';
 import { mergeFields, mergeTags } from './merge';
 import { mergeText } from './mergeText';
+import { parseSavedSound, type SavedSound } from './savedSounds';
 import { scrapPlayOf, withScrapPlay, type ScrapChord } from './scrapPlay';
 import { editSong, newSong } from './song';
 import { checked, isPlainName } from './storedNames';
@@ -51,6 +52,11 @@ export interface Scrap {
   howTo?: string;
   /** Chords written as the fret held on each string, in the tuning and capo above. */
   chords?: ScrapChord[];
+  /**
+   * The sound a guitar was heard through while this was recorded (the Guitar tab, src/core/guitar.ts), which the dry recording plays
+   * back through and takes into a song. Its plugins' settings are kept where a saved sound's are, under its own id. Absent is as recorded.
+   */
+  sound?: SavedSound;
 }
 
 export function newScrap(text: string, tags: string[], now: Date, audio: { file: string; duration: number } | null = null): Scrap {
@@ -259,7 +265,15 @@ export function parseScrap(text: string): Scrap {
       : [],
     ...scrapDb(raw.db),
     ...scrapPlayOf(raw),
+    ...scrapSound(raw.sound),
   };
+}
+
+/** One it can't make sense of is left out: the recording still plays, as recorded. */
+function scrapSound(raw: unknown): Pick<Scrap, 'sound'> {
+  if (!raw || typeof raw !== 'object') return {};
+  const sound = parseSavedSound(JSON.stringify(raw));
+  return sound ? { sound } : {};
 }
 
 /** A recording's own level (`Scrap.db`), kept only when it's turned up. */

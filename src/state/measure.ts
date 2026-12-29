@@ -5,6 +5,7 @@ import { outputKindOf, type OutputKind } from '../core/output';
 import type { Storage } from './storage';
 import { engineLoaded } from './engineLoad';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { withoutGuitar } from './guitar';
 import { startingFresh } from './playback';
 import { NO_MICROPHONE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
@@ -20,7 +21,12 @@ export type MeasureResult =
  * Plays a few clicks and records them (src/core/delay.ts says how the delay is worked out from that).
  * Takes about six seconds. The temporary recording is deleted afterward.
  */
-export async function measureRecordingDelay(storage: Storage): Promise<MeasureResult> {
+export function measureRecordingDelay(storage: Storage): Promise<MeasureResult> {
+  // The clicks have to be heard by the microphone, not the guitar's input.
+  return withoutGuitar(() => measure(storage));
+}
+
+async function measure(storage: Storage): Promise<MeasureResult> {
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Measuring works in the iPhone and Mac app.' };
   if (!(await engine.requestMicrophone())) {

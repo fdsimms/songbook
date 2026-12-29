@@ -10,6 +10,8 @@ final class Listening {
   var onLevel: ((Double) -> Void)?
 
   private var recorder: AVAudioEngine?
+  /// The guitar, while it's what's heard: its engine has the input open already (`Guitar.hear`).
+  private var guitar: Guitar?
   private let played = PlayedTap()
   private(set) var id = ""
   private var route: [String: Any] = [:]
@@ -26,19 +28,18 @@ final class Listening {
   private var peak: Float = 0
   private var saidAt = 0.0
 
-  var on: Bool { recorder != nil }
+  var on: Bool { recorder != nil || guitar != nil }
 
   func runs(on engine: AVAudioEngine) -> Bool { recorder === engine }
 
   /// Starts, with `inputs` a file each (`openOutputs`), and what `mixer` plays written beside them when there is one.
   /// Throws with nothing left behind when the microphone won't start.
-  func start(id: String, inputs: [[Int]], under mixer: AVAudioNode?, route: [String: Any], timeline: @escaping (UInt64) -> Double) throws {
-    let recorder = AVAudioEngine()
-    let input = recorder.inputNode
-    let format = input.outputFormat(forBus: 0)
+  func start(id: String, inputs: [[Int]], guitar: Guitar?, under mixer: AVAudioNode?, route: [String: Any], timeline: @escaping (UInt64) -> Double) throws {
+    let recorder = guitar == nil ? AVAudioEngine() : nil
+    guard let format = guitar?.format ?? recorder?.inputNode.outputFormat(forBus: 0) else { throw NoMicrophoneException() }
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
     let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("\(Self.prefix)\(UUID().uuidString)")
-    let opened = try SongAudioModule.openOutputs(base, inputs: inputs, format: format)
+    let opened = try SongAudioModule.openOutputs(base, inputs: inputs, format: format, guitar: guitar?.channel)
     lock.lock()
     outputs = opened
     rate = format.sampleRate
@@ -52,6 +53,14 @@ final class Listening {
     self.route = route
     self.timeline = timeline
     self.recorder = recorder
+    self.guitar = guitar
+    if let guitar = guitar {
+      guitar.hear("listening") { [weak self] buffer, when in self?.received(buffer, at: when) }
+      if let mixer = mixer { played.start(on: mixer) }
+      return
+    }
+    guard let recorder = recorder else { return }
+    let input = recorder.inputNode
     do {
       try input.tapMicrophone(bufferSize: 1024, format: format) { [weak self] buffer, when in self?.received(buffer, at: when) }
     } catch {
@@ -75,6 +84,7 @@ final class Listening {
       return
     }
     if first == nil { first = when.isHostTimeValid ? when.hostTime : mach_absolute_time() }
+    var heard = buffer
     do {
       for out in outputs {
         guard let group = out.channels else {
@@ -83,6 +93,7 @@ final class Listening {
         }
         // Every file gets the same frames, so they stay as long as each other.
         guard let part = SongAudioModule.picked(group, from: buffer, into: out) else { continue }
+        if !out.named { heard = part }
         try out.file?.write(from: part)
       }
       frames += AVAudioFramePosition(buffer.frameLength)
@@ -90,7 +101,7 @@ final class Listening {
       // No room left: what's there is kept as far as it goes, and nothing more is written.
       full = true
     }
-    peak = max(peak, SongAudioModule.peak(of: buffer))
+    peak = max(peak, SongAudioModule.peak(of: heard))
     let now = SongAudioModule.now()
     var said: Float?
     if now - saidAt >= 0.05 {
@@ -111,6 +122,8 @@ final class Listening {
       recorder.stop()
     }
     recorder = nil
+    guitar?.unhear("listening")
+    guitar = nil
     lock.lock()
     defer { lock.unlock() }
     let done = outputs
@@ -127,7 +140,7 @@ final class Listening {
     out["duration"] = Double(frames) / rate
     out["firstSampleAt"] = timeline(first)
     if let under = under { out["played"] = ["path": under.path, "firstSampleAt": timeline(under.first)] as [String: Any] }
-    if main.channels != nil { out["inputs"] = done.map { ["path": $0.path, "channels": $0.channels ?? []] as [String: Any] } }
+    if main.named, main.channels != nil { out["inputs"] = done.map { ["path": $0.path, "channels": $0.channels ?? []] as [String: Any] } }
     return out
   }
 }

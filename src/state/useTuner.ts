@@ -15,7 +15,8 @@ export type TunerState =
 /**
  * The tuner while `on`: the microphone's pitch, read about 12 times a second (src/core/tuner.ts). Stops
  * when turned off or unmounted. The engine refuses while the transport runs, and starting the transport
- * stops it, so `busy` (the transport running) turns it off here too. Headphones going in or out stop it as
+ * stops it, so `busy` (the transport running) turns it off here too, unless the guitar is on (src/state/guitar.ts), which is
+ * heard on an engine of its own. Headphones going in or out stop it as
  * well, and it starts again on the microphone there is then. Anything else that takes the
  * microphone or the engine stops it without a word (a phone call, another screen playing something), so
  * it starts again when the app comes back to the front, and a screen passes `on` false while it's under

@@ -190,6 +190,19 @@ export async function saveActivity(text: string): Promise<void> {
   await native.writeText(join(f.local, 'activity.json'), text);
 }
 
+/** The Guitar tab's sounds and settings on this device (src/core/guitar.ts), as text; null when there are none yet. */
+export async function loadGuitar(): Promise<string | null> {
+  if (!native) return (await memoryFiles()).readText('/guitar.json');
+  const f = await nativeFolders();
+  return native.readText(join(f.local, 'guitar.json'));
+}
+
+export async function saveGuitar(text: string): Promise<void> {
+  if (!native) return (await memoryFiles()).writeText('/guitar.json', text);
+  const f = await nativeFolders();
+  await native.writeText(join(f.local, 'guitar.json'), text);
+}
+
 /** What was written without stopping (src/ui/NonstopPage.tsx) and not picked over yet, in case the app is closed first; null or empty when there's none. */
 export async function loadNonstop(): Promise<string | null> {
   if (!native) return (await memoryFiles()).readText('/nonstop.txt');

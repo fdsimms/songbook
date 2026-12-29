@@ -6,6 +6,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import { heardOn, nowPlayingStatus, playingOnPlace, seekTarget } from '../core/nowPlaying';
 import { toastJobs } from '../core/jobs';
 import { useJobs } from '../state/jobs';
+import { useGuitarLineShown } from '../state/guitar';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
 import { useOriginalPlayback } from '../state/appleMusic';
 import { ActivityToast } from './ActivityBar';
@@ -18,6 +19,7 @@ import { initialOf, SongTile, songTileColor } from './SongTile';
 import { dim, radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
 import { openRoute } from '../state/openRoute';
 import { songToastLift } from './Toast';
+import { useGuitarDockHeight } from './guitar/GuitarDock';
 import { RECORDING_BAR_H } from './RecordingBar';
 import Animated from 'react-native-reanimated';
 import { rise, sink } from './motion';
@@ -84,9 +86,10 @@ function pathOf(href: Href): string {
   return href.pathname.replace(/\[(\w+)\]/g, (_, key: string) => params[key] ?? '');
 }
 
-/** How far over the bottom of the screen a toast goes to clear the screen's own bar there: a song's transport, and Record a scrap. */
-function toastLift(path: string, split: boolean): number {
+/** How far over the bottom of the screen a toast goes to clear the screen's own bar there: a song's transport, Record a scrap, and the Guitar tab's (`guitarBar` tall). */
+function toastLift(path: string, split: boolean, guitarBar: number): number {
   if (path.startsWith('/song/')) return songToastLift(split);
+  if (path === '/guitar') return guitarBar;
   return path === '/scraps' ? RECORDING_BAR_H : 0;
 }
 
@@ -126,8 +129,10 @@ export function NowPlayingDock({ children, tab }: { children: React.ReactNode; /
   const originalAt = usePlace(playback ? playback.playing : null, path, overSong && path !== `/song/${playback?.songId}`);
   const carriedLine = carriedAt === 'line';
   const originalLine = originalAt === 'line';
-  const lines = useMemo<OtherPlaying>(() => ({ carried: carriedLine, original: originalLine }), [carriedLine, originalLine]);
+  const guitarLine = useGuitarLineShown(path) && overSong;
+  const lines = useMemo<OtherPlaying>(() => ({ carried: carriedLine, original: originalLine, guitar: guitarLine }), [carriedLine, originalLine, guitarLine]);
   const linesLift = useOtherPlayingLift(lines);
+  const guitarBar = useGuitarDockHeight();
   // A tab's own dock is inside the stack's padding for the sidebar; the root's is outside it.
   const sidebar = useSidebarShown() && !tab;
   // Each tab docks its own bar, above the tab bar (the root's would sit under it), and the root none for a tab.
@@ -150,7 +155,7 @@ export function NowPlayingDock({ children, tab }: { children: React.ReactNode; /
           </View>
         </Animated.View>
       ) : null}
-      {here && working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + toastLift(path, split) + linesLift} /> : null}
+      {here && working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + toastLift(path, split, guitarBar) + linesLift} /> : null}
     </View>
   );
 }

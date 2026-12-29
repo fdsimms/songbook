@@ -1,7 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
-import { SongAudio } from '../../modules/song-audio';
+import { SongAudio, type FinishedRecording } from '../../modules/song-audio';
 import { recordingBoost } from './boost';
 import { storedTakeDb } from '../core/boost';
 import { failureText, stoppedMessage } from '../core/failure';
@@ -17,7 +17,9 @@ import { useFilePlayer } from './useFilePlayer';
 import { useStartGate } from './useStartGate';
 import { engineLoaded } from './engineLoad';
 import { onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { withGuitarSound } from './guitar';
 import { startingFresh } from './playback';
+import { scrapMix, scrapTrack } from './scrapSound';
 import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
 import { keepInScraps, NO_ENGINE, NO_MICROPHONE } from './useTransport';
@@ -179,7 +181,9 @@ export async function scrapToNewSong(storage: Storage, scrap: Scrap, now: Date):
   const song = await storage.library.saveSong(songFromScrap(scrap, randomSongName(), now), null);
   if (!temp) return song;
   const take = asScrapPlays(scrap, await storage.library.importRecording(song.id, temp, scrap.duration, scrapTakeName(scrap), now));
-  return storage.library.saveSong(addTake(song, take, now), song);
+  const onTrack = await scrapTrack(storage, song, scrap, now);
+  const taken = addTake(song, take, now);
+  return storage.library.saveSong(onTrack ? onTrack(taken, take.id) : taken, song);
 }
 
 /**
@@ -189,6 +193,15 @@ export async function scrapToNewSong(storage: Storage, scrap: Scrap, now: Date):
 export async function noteScrapUsed(storage: Storage | null, save: (scrap: Scrap, base: Scrap | null) => Promise<void>, scrap: Scrap, song: Pick<Song, 'id' | 'title'>): Promise<void> {
   const fresh = storage ? await storage.library.loadScrap(scrap.id).catch(() => scrap) : scrap;
   if (fresh) await save(markUsed(fresh, { id: song.id, title: song.title }, new Date()), fresh);
+}
+
+/** `scrap` with the recording that just finished moved into the Scraps folder for it, and the guitar's sound when that's what was recorded. Still to be saved. */
+export async function recordedScrap(storage: Storage, scrap: Scrap, result: FinishedRecording): Promise<Scrap> {
+  const made = await withGuitarSound(scrap, result);
+  // Turned up as it plays, the file kept exactly as recorded (`recordingBoost`); an interface's inputs keep their level.
+  const db = boostable(result) ? storedTakeDb(await recordingBoost(result.path)) : undefined;
+  const file = await storage.library.importScrapRecording(scrap.id, result.path);
+  return { ...made, audio: file, duration: result.duration, ...(db !== undefined ? { db } : {}) };
 }
 
 type Mode = 'stopped' | 'playing' | 'recording';
@@ -271,13 +284,8 @@ export function useScrapAudio(
       deactivateKeepAwake('scrap');
       const st = latest.current.storage;
       if (result && asked && st) {
-        const now = new Date();
         const { text, tags } = asked();
-        const scrap = newScrap(text, tags, now);
-        // Turned up as it plays, the file kept exactly as recorded (`recordingBoost`); an interface's inputs keep their level.
-        const db = boostable(result) ? storedTakeDb(await recordingBoost(result.path)) : undefined;
-        const file = await st.library.importScrapRecording(scrap.id, result.path);
-        await latest.current.onRecorded({ ...scrap, audio: file, duration: result.duration, ...(db !== undefined ? { db } : {}) });
+        await latest.current.onRecorded(await recordedScrap(st, newScrap(text, tags, new Date()), result));
       } else if (result && st) {
         // A recording this screen didn't start (two Scraps screens stacked): kept, never dropped.
         await keepInScraps(st, result);
@@ -358,6 +366,7 @@ export function useScrapAudio(
         duration: scrap.duration,
         label: 'A recording from Scraps',
         db: scrap.db,
+        mix: scrapMix(st, scrap),
       });
     },
     [engine, player.play],

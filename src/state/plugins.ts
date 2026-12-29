@@ -131,8 +131,8 @@ export async function savePluginState(storage: Storage, songId: string, tempPath
 }
 
 /**
- * The segments with each track started early by the delay its plugins and its saturation add
- * (`withLatency`, src/core/saturation.ts `SATURATION_DELAY`), as the engine measures it now, and by
+ * The segments with each track started early by the delay its plugins, its saturation and its amp add
+ * (`withLatency`, src/core/saturation.ts `SATURATION_DELAY`, src/core/amp.ts `AMP_DELAY`), as the engine measures it now, and by
  * the delay the whole mix's plugins add, which every track goes through. Unchanged when none is on,
  * so a song without any isn't slowed. `whole` is the whole mix as it's rendered or played, so stems,
  * which leave its plugins out, aren't moved for them.
@@ -140,7 +140,7 @@ export async function savePluginState(storage: Storage, songId: string, tempPath
 export async function lateFor<S extends Segment>(mix: readonly NativeMix[], whole: NativeWholeMix, segments: S[], clips: readonly { trackId: string }[]): Promise<S[]> {
   const engine = SongAudio;
   const wholeOn = whole.plugins.some((p) => p.on);
-  if (!engine || (!wholeOn && !mix.some((m) => m.saturationOn || m.plugins?.some((p) => p.on)))) return segments;
+  if (!engine || (!wholeOn && !mix.some((m) => m.saturationOn || m.ampOn || m.plugins?.some((p) => p.on)))) return segments;
   // A track in a group plays through the group's plugins too.
   const latency = groupLatency(mix, await engine.pluginLatency([...mix]));
   return withLatency(segments, clips, wholeOn ? withWholeLatency(latency, mix, await engine.wholeMixLatency(whole)) : latency);

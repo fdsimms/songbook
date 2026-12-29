@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles, moveSongs } from '../../src/core/library';
 import { editScrap, newScrap, scrapAudioFile, type Scrap } from '../../src/core/scraps';
-import { newSong } from '../../src/core/song';
+import { serializeSavedSound, soundFromTrack } from '../../src/core/savedSounds';
+import { newSong, newTrack } from '../../src/core/song';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -70,6 +71,34 @@ describe('deleted scraps', () => {
     expect(back.map((b) => [b.text, s.files.data.get(`${ROOT}/Scraps/${b.audio}`)]).sort()).toEqual([['hummed hook', 'sound of hummed hook'], ['second', 'another take']]);
     expect(new Set(back.map((b) => b.id)).size).toBe(2);
     expect([...s.files.data.keys()].filter((p) => p.startsWith(TRASH))).toEqual([]);
+  });
+
+  it("take their guitar sound's plugin settings with them once emptied, but not while another scrap or a saved sound has them", async () => {
+    const s = setup();
+    const { sound } = soundFromTrack({ ...newTrack('Amp', NOW), plugins: [{ id: 'p1', type: 'aufx', subtype: 'tone', manufacturer: 'IKMu', name: 'ToneX', maker: 'IK', on: true, state: 'plugins/a.aupreset' }] }, 'snd', 'Crunch', NOW);
+    const file = `${ROOT}/Sounds/snd/${sound.plugins![0].state}`;
+    const left = () => s.files.data.has(file);
+    s.files.data.set(file, 'settings');
+    const [one, two] = [await recorded(s, 'one'), await recorded(s, 'two')];
+    for (const scrap of [one, two]) {
+      await s.lib.saveScrap({ ...scrap, sound }, scrap);
+      await s.lib.deleteScrap({ ...scrap, sound });
+    }
+    expect((await s.lib.deletedScraps()).scraps.map((d) => d.sound)).toEqual([sound, sound]);
+    await s.lib.restoreScrap(two.id);
+    await s.lib.emptyDeletedScraps([one.id]);
+    expect(left()).toBe(true);
+    await s.lib.deleteScrap({ ...two, sound });
+    s.files.data.set(`${ROOT}/Sounds/snd.json`, serializeSavedSound(sound));
+    await s.lib.emptyDeletedScraps([two.id]);
+    expect(left()).toBe(true);
+    await s.lib.deleteSound('snd');
+    s.files.data.set(file, 'settings');
+    const three = await recorded(s, 'three');
+    await s.lib.saveScrap({ ...three, sound }, three);
+    await s.lib.deleteScrap({ ...three, sound });
+    await s.lib.emptyDeletedScraps([three.id]);
+    expect(left()).toBe(false);
   });
 
   it('stays in Scraps, recording and all, when it can not be moved', async () => {

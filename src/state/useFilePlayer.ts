@@ -30,6 +30,8 @@ export interface FileToPlay {
   mixOf?: string;
   /** How far the recording plays turned up, in dB (`Take.db`, `Scrap.db`). Absent is 0. */
   db?: number;
+  /** The effects it plays through (`OneRecording.mix`). Absent is none. */
+  mix?: OneRecording['mix'];
 }
 
 /** `ended` once it played to its end, rather than being paused partway. */
@@ -104,7 +106,7 @@ export function useFilePlayer(
     mono: false,
     comparing: null,
   });
-  const oneOf = (file: FileToPlay): OneRecording => ({ id: file.source.key, name: file.label, duration: file.duration, file: file.path, path: file.path, label: file.label, db: file.db });
+  const oneOf = (file: FileToPlay): OneRecording => ({ id: file.source.key, name: file.label, duration: file.duration, file: file.path, path: file.path, label: file.label, db: file.db, mix: file.mix });
 
   const show = useCallback(
     (file: FileToPlay, at: number, isPlaying: boolean) =>

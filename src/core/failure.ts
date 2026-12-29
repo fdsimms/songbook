@@ -49,6 +49,9 @@ export function stoppedBecause(reason: StoppedWhy): string {
 /** The end of a message about something iOS was told not to allow. The screen saying it shows a button to go there (`fixedInSettingsApp`). */
 export const IN_SETTINGS_APP = 'Turn it on in the Settings app, under Tinpan.';
 
+/** What any screen that needs the microphone says when it's been refused. */
+export const NO_MICROPHONE = `Tinpan can't use the microphone. ${IN_SETTINGS_APP}`;
+
 /** Whether a message is about a permission the person can only give in the Settings app. */
 export function fixedInSettingsApp(text: string): boolean {
   return text.includes(IN_SETTINGS_APP);

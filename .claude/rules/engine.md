@@ -3,6 +3,7 @@ paths:
   - "modules/song-audio/**"
   - "src/state/**"
   - "src/ui/song/**"
+  - "src/ui/guitar/**"
   - "src/core/albumMaster.ts"
   - "src/core/autoWah.ts"
   - "src/core/barLoop.ts"
@@ -25,6 +26,7 @@ paths:
   - "src/core/fade*.ts"
   - "src/core/fit.ts"
   - "src/core/groups.ts"
+  - "src/core/guitar*.ts"
   - "src/core/harmony.ts"
   - "src/core/hearRaw.ts"
   - "src/core/heard.ts"
@@ -150,6 +152,7 @@ Effects and the mix:
   | Volume and pan | `TrackLevel`, src/core/trackLevel.ts | TrackLevel.swift |
   | Mixing in Apple's echo, reverb and distortion | `Blend`, src/core/blend.ts | BlendedEffect.swift |
   | Saturation | `saturate`, src/core/saturation.ts | Saturation.swift |
+  | Amp | `amplify`, src/core/amp.ts | Amp.swift, its numbers in the order of `AMP_VALUES` |
   | Chorus, doubler, tremolo, phaser | `modulate`, src/core/modulation.ts | Modulation.swift, told the song time by `follow(at:)` |
   | Bitcrusher | `crush`, src/core/bitcrusher.ts | Bitcrusher.swift |
   | Transient shaper | `shapeTransients`, src/core/transientShaper.ts | TransientShaper.swift |
@@ -206,6 +209,9 @@ Recording and hearing:
 - **Listening while the song plays, without Record**: the engine only writes what the microphone hears to a temporary
   file. Whether anyone played along, how much is kept and where it lands are src/core/listening.ts.
 - **The tuner** only sends microphone samples. The pitch is `detectPitch` (src/core/tuner.ts).
+- **The guitar** (the Guitar tab, and in songs while it's on): its sounds and what it plays through are src/core/guitar.ts,
+  and which input it's on and when it turns on by itself are src/core/guitarInput.ts. The beat under it is a file of its own
+  (src/core/guitarBeat.ts) played on the engine songs play on. Guitar.swift only opens the input it's told to and plays it.
 
 ## Time, delay and monitoring
 
@@ -217,6 +223,8 @@ Recording and hearing:
   trimmed off the clip but kept in the take.
 - **The microphone is only sent to the output with wired headphones or a USB audio interface** (`shouldMonitor`,
   src/core/timeline.ts): on the speaker it howls, and Bluetooth is too late to sing along to.
+  The guitar is the exception: it comes in on a cable, so it's played whatever the output is, and `guitarNotice`
+  (src/core/guitarInput.ts) warns that Bluetooth is late.
 
 ## A track's sound
 
@@ -242,6 +250,10 @@ Scraps), the live keys, drum hits, Perform and ear training all share it (`engin
   `LiveWiring.swift` and `check/main.swift`.
 - **Recording that joins a playing song opens the microphone on an engine of its own** (`LiveMonitor.swift`) instead of
   rewiring the one playing.
+- **The guitar has an engine of its own too** (Guitar.swift), so playing a song, stopping it and opening another never touch
+  it. While it's on, whatever else needs the microphone (a recording, listening, the tuner) takes what the guitar's engine
+  hears (`hear`) and never opens the input a second time. A recording is always of the guitar with no effects; its sound is
+  kept beside it (`Scrap.sound`, `trackWithGuitar`).
 
 ## The Swift checks
 

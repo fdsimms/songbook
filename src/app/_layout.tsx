@@ -5,7 +5,8 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppProvider } from '../state/AppState';
+import { AppProvider, useApp } from '../state/AppState';
+import { useGuitarHost } from '../state/guitar';
 import { useActivityFile } from '../state/useActivityFile';
 import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
@@ -38,8 +39,14 @@ function ActivityFile() {
   return null;
 }
 
+/** The guitar (src/state/guitar.ts), kept on across every screen. */
+function GuitarHost() {
+  useGuitarHost(useApp().storage);
+  return null;
+}
+
 /**
- * The screens, in a native stack: the tabs at the bottom (the song list, Scraps, albums and setlists, ear
+ * The screens, in a native stack: the tabs at the bottom (the song list, Scraps, the guitar, albums and setlists, ear
  * training, src/app/(tabs)/_layout.tsx), then a song, settings, an album, a setlist and the performance
  * view pushed over them. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
  * bar is hidden, except over Add to a song and Merge into a song, which open as sheets. A song still playing from a closed
@@ -58,6 +65,7 @@ function Screens() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <RecordRequests />
       <ActivityFile />
+      <GuitarHost />
       <SpotlightHost />
       <AppKeys />
       {/* A roomy window lists the sections in a sidebar beside the song list, Scraps, Settings and the rest (src/ui/Sidebar.tsx). */}

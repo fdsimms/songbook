@@ -28,6 +28,7 @@ import { MAX_GAIN_DB, shapeLabel } from '../../src/core/transientShaper';
 import { HIGHEST, LOWEST, WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { FADE_SHAPES } from '../../src/core/fadeShape';
 import { FIT_SPEED_MAX, FIT_SPEED_MIN } from '../../src/core/fit';
+import { AMP_KIND_LABEL, AMP_KINDS, AMP_START, TONE_MOST, VOLUME_MOST } from '../../src/core/amp';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
 import { speedLabel } from '../../src/core/stretch';
@@ -165,6 +166,13 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     where: `${EFFECT}.`,
     does: 'Makes a track grainy and digital, like an old sampler. Crush rounds the sound to fewer steps, Sample rate reads it less often, and Amount blends it with the original.',
     shown: [S('Bitcrusher', 'core/trackPanel.ts'), S('Crush', 'core/effectControls.ts'), S('Sample rate', 'core/effectControls.ts')],
+  },
+  {
+    id: 'amp',
+    name: 'Amp',
+    where: `${EFFECT}. Pick ${AMP_KINDS.map((k) => AMP_KIND_LABEL[k]).join(', ')}. The Guitar tab has the same amp, to play an electric guitar plugged into an interface through with no song open.`,
+    does: 'A guitar amp and its speaker, for a guitar recorded straight from an interface. Without one, a plugged-in electric guitar sounds thin and scratchy. Clean stays clear, Crunch distorts when it is played hard, and Lead is heavily distorted. Drive adds distortion without making the track louder, Bass, Mid and Treble shape it, and Volume sets how loud it comes out.',
+    shown: [S('Amp', 'core/trackPanel.ts'), S('Drive', 'core/amp.ts'), S('Treble', 'core/amp.ts'), S('Crunch', 'core/amp.ts')],
   },
   {
     id: 'distortion',
@@ -494,6 +502,7 @@ const VALUES: Record<string, string> = {
   autoWah: `Moves between ${LOWEST} Hz and ${HIGHEST} Hz. Sensitivity, Resonance and Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.autoWah.sensitivity)}, ${pct(DEFAULT_EFFECTS.autoWah.resonance)} and ${pct(DEFAULT_EFFECTS.autoWah.amount)}, as ${WAH_DIRECTION_LABEL[DEFAULT_EFFECTS.autoWah.direction]}.`,
   transientShaper: `Attack and Sustain each from ${shapeLabel(-1)} to ${shapeLabel(1)}, starting at ${shapeLabel(DEFAULT_EFFECTS.transientShaper.attack)} and ${shapeLabel(DEFAULT_EFFECTS.transientShaper.sustain)}. Up to ${MAX_GAIN_DB} dB either way.`,
   bitcrusher: `Crush from ${bitDepth(0)} bits down to ${bitDepth(1)}, starting at ${bitDepth(DEFAULT_EFFECTS.bitcrusher.crush)}. Sample rate from as recorded down to 1/${holdSamples(1)}, starting at 1/${holdSamples(DEFAULT_EFFECTS.bitcrusher.rate)}. Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.bitcrusher.amount)}.`,
+  amp: `Drive, Bass, Mid, Treble and Volume from 0% to 100%, each starting at ${pct(AMP_START.drive)}, as ${AMP_KIND_LABEL[AMP_START.kind]}. Bass, Mid and Treble change nothing at 50% and go ${TONE_MOST} dB either way. Volume is as set at 50%, up to ${dB(VOLUME_MOST)} louder at 100% and silent at 0%.`,
   distortion: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.distortion.amount)}, as ${DISTORTION_LABEL[DEFAULT_EFFECTS.distortion.kind]}.`,
   filter: `Brightness from ${frequencyLabel(FILTER_LOWEST)} to ${frequencyLabel(FILTER_HIGHEST)}, starting at ${frequencyLabel(filterFrequency(DEFAULT_EFFECTS.filter.brightness))}. Resonance from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.filter.resonance)}. Sweep: ${SWEEP_BARS.map((b) => (b === 0 ? 'Off' : b === 1 ? '1 bar' : `${b} bars`)).join(', ')}, starting Off.`,
   width: `From Mono (0%) to ${pct(WIDTH_MOST)}, with 100% as recorded. Starts at ${pct(WIDTH_START)}.`,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TOOLS, type Context } from '../../mcp/src/tools';
 import { Library, MemoryFiles } from '../../src/core/library';
+import { newGuitar } from '../../src/core/guitar';
+import { soundFromTrack } from '../../src/core/savedSounds';
 import { newScrap } from '../../src/core/scraps';
 import { addTake, addTrack, editSong, editTrack, newSong, newTrack, takeToNewTrack } from '../../src/core/song';
 import { emptyTab, writeFret } from '../../src/core/tab';
@@ -110,6 +112,15 @@ describe('reading', () => {
     await library.saveScrap(newScrap('another', ['happy'], NOW), null);
     const r = (await tool('list_scraps').run(ctx, { tag: '#sad' })) as { scraps: { text: string }[] };
     expect(r.scraps.map((s) => s.text)).toEqual(['a loose line']);
+  });
+
+  it('says which guitar sound a recorded scrap plays with', async () => {
+    const { ctx, library } = await setup();
+    const crunch = newGuitar(NOW).song.tracks[1];
+    const riff = newScrap('riff', [], NOW, { file: 'riff.m4a', duration: 14.2 });
+    await library.saveScrap({ ...riff, sound: soundFromTrack(crunch, 'abc', crunch.name, NOW).sound }, null);
+    const r = (await tool('list_scraps').run(ctx, {})) as { scraps: { recording: unknown }[] };
+    expect(r.scraps[0].recording).toEqual({ seconds: 14, guitarSound: 'Crunch' });
   });
 });
 

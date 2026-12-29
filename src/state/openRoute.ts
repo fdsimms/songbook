@@ -2,7 +2,7 @@ import type { Href, useRouter } from 'expo-router';
 import { isTabSection } from '../core/sidebar';
 
 /**
- * Opens `href` from anywhere: a tab (Songs, Scraps, Albums and setlists, Ear training, src/app/(tabs)) by
+ * Opens `href` from anywhere: a tab (Songs, Scraps, Guitar, Albums and setlists, Ear training, src/app/(tabs)) by
  * closing whatever is over the tabs and switching to it, anything else by pushing it. Pushing a tab's route
  * from a song would put a second set of tabs over the song, with no Back on any of them.
  */

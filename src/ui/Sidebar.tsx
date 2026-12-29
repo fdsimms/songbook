@@ -40,7 +40,7 @@ export function useSidebarVisible(): boolean {
   return visible;
 }
 
-/** Moves to one of the app's sections the way the sidebar does (`sidebarMove`): its rows, and ⌘1 to ⌘4 and ⌘, (AppKeys.tsx). */
+/** Moves to one of the app's sections the way the sidebar does (`sidebarMove`): its rows, and ⌘1 to ⌘5 and ⌘, (AppKeys.tsx). */
 export function useGoToSection(): (to: SidebarSection) => void {
   const router = useRouter();
   const pathname = usePathname();
@@ -59,7 +59,7 @@ export function useGoToSection(): (to: SidebarSection) => void {
 
 /**
  * The app's sections down the left of a roomy window (src/core/sidebar.ts), in place of the song list's
- * row of buttons: Songs, Scraps, Albums and setlists, Ear training, Activity while there's something in
+ * row of buttons: Songs, Scraps, Albums and setlists, Guitar, Ear training, Activity while there's something in
  * it, and Settings at the bottom.
  */
 export function Sidebar() {
@@ -112,6 +112,7 @@ export function Sidebar() {
       {item('/scraps', 'Scraps', 'tray.full', '▤')}
       {item('/setlists', 'Albums and setlists', 'music.note.list', '☰')}
       {heading('Practice')}
+      {item('/guitar', 'Guitar', 'guitars', '♬')}
       {item('/ear', 'Ear training', 'ear', '♫')}
       {jobs.length > 0 || pathname === '/activity'
         ? item(

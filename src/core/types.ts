@@ -13,6 +13,7 @@
  */
 
 import type { HintId } from './hints';
+import type { Amp } from './amp';
 import type { NewTrackSound } from './newTrackSound';
 import type { AppearanceSettings, FontId } from './appearance';
 import type { SongColorKey } from './songColor';
@@ -278,6 +279,8 @@ export interface TrackPlugin {
   state?: string;
   /** The preset last picked, until its controls are changed. Absent is none. */
   preset?: string;
+  /** Picked as the guitar's amp in place of Tinpan's own, so the Guitar tab shows it where the amp goes (src/core/guitar.ts). Absent is an effect like any other. */
+  amp?: true;
 }
 
 /** The notes pitch correction pulls to: a key's scale, or all twelve (src/core/tune.ts). */
@@ -666,6 +669,8 @@ export interface TrackEffects {
   distortion: { on: boolean; kind: DistortionKind; amount: number };
   /** Rounds off the loudest moments and adds warmth, `amount` 0 (a little) to 1 (driven) (src/core/saturation.ts). */
   saturation: { on: boolean; amount: number };
+  /** A guitar amp and its speaker: Clean, Crunch or Lead, each knob 0 to 1, the tone knobs flat at 0.5 (src/core/amp.ts). */
+  amp: Amp;
   /** Fewer bits and a lower sample rate, for a grainy, old-sampler sound: `crush` and `rate` 0 to 1, `amount` how much is heard (src/core/bitcrusher.ts). */
   bitcrusher: { on: boolean; crush: number; rate: number; amount: number };
   /** Turns the start of each note and its tail up or down without a threshold: `attack` and `sustain` -1 to 1 (src/core/transientShaper.ts). */

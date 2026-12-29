@@ -5,6 +5,7 @@ import { ALL_SCRAPS, allTags, filterShowing, findScraps, newScrap, type Scrap } 
 import { addTake } from '../../core/song';
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
+import { scrapTrack } from '../../state/scrapSound';
 import { noteScrapUsed, scrapToTake, useScraps } from '../../state/useScraps';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, PanelHeader, SearchField } from '../kit';
@@ -75,8 +76,10 @@ export function ScrapsPanel({
       if (transport.mode !== 'stopped') await transport.stop();
       const now = new Date();
       const take = await scrapToTake(storage, scrap, song.id, now);
-      change((s) => addTake(s, take, now), { now: true, history: false });
-      setNote(`Added to Takes as "${take.name}".`);
+      // One with a guitar's sound plays through it on a track of its own.
+      const onTrack = await scrapTrack(storage, song, scrap, now);
+      change((s) => (onTrack ? onTrack(addTake(s, take, now), take.id) : addTake(s, take, now)), { now: true, history: false });
+      setNote(onTrack ? `Added to Takes as "${take.name}", and to a new track with its sound.` : `Added to Takes as "${take.name}".`);
       await used(scrap);
     } catch (e) {
       setNote(failureText("Couldn't add the recording to Takes.", e));

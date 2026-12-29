@@ -1,3 +1,4 @@
+import { AMP_KINDS, AMP_KIND_ABOUT, AMP_KIND_LABEL, AMP_KNOBS, AMP_KNOB_LABEL, type AmpKind } from './amp';
 import { bitsLabel, rateLabel } from './bitcrusher';
 import { WAH_DIRECTIONS, WAH_DIRECTION_LABEL } from './autoWah';
 import { DE_ESS_AT, DE_ESS_HINT } from './deess';
@@ -231,6 +232,12 @@ export function effectControls(e: TrackEffects, effect: EffectStep, times: Summa
             set: (kind) => change('distortion', { kind: kind as DistortionKind }),
           },
         ],
+      };
+    case 'amp':
+      return {
+        // The tone knobs' arcs start at the middle, where they change nothing.
+        knobs: AMP_KNOBS.map((k) => percent('amp', k, AMP_KNOB_LABEL[k], DEFAULT_EFFECTS.amp[k], k === 'drive' || k === 'volume' ? {} : { from: 0.5 })),
+        choices: [{ id: 'kind', label: 'Sound', plain: true, about: AMP_KIND_ABOUT[e.amp.kind], options: AMP_KINDS.map((k) => ({ value: k, label: AMP_KIND_LABEL[k] })), value: e.amp.kind, set: (kind) => change('amp', { kind: kind as AmpKind }) }],
       };
     case 'bitcrusher':
       return {
