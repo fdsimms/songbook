@@ -15,5 +15,5 @@ Pod::Spec.new do |s|
   s.frameworks = 'AVFoundation', 'CoreAudioKit', 'Speech', 'MediaPlayer', 'AVKit', 'CoreMIDI'
 
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
-  s.source_files = '**/*.{h,c,swift}'
+  s.source_files = '**/*.{h,c,m,swift}'
 end

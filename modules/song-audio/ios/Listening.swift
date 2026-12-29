@@ -52,7 +52,12 @@ final class Listening {
     self.route = route
     self.timeline = timeline
     self.recorder = recorder
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in self?.received(buffer, at: when) }
+    do {
+      try input.tapMicrophone(bufferSize: 1024, format: format) { [weak self] buffer, when in self?.received(buffer, at: when) }
+    } catch {
+      _ = stop()
+      throw error
+    }
     if let mixer = mixer { played.start(on: mixer) }
     recorder.prepare()
     do {
