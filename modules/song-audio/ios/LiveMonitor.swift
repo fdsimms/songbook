@@ -2,8 +2,8 @@ import AVFoundation
 
 /// The microphone's latest samples on their way from one engine to another: written by the one recording, read by
 /// the one playing, each on its own render thread. The lock is held only while a few milliseconds of samples
-/// are copied. Read as soon as there is a buffer to read, and caught up when more than `most` wait, so what's
-/// heard stays close to what's sung.
+/// are copied. Read as soon as there is a buffer to read, and caught up when more than `most` wait (or one more buffer,
+/// when that's longer: two can come before one is asked for), so what's heard stays close to what's sung.
 final class MonitorRing {
   let channels: Int
   private let size: Int
@@ -49,7 +49,7 @@ final class MonitorRing {
     os_unfair_lock_lock(lock)
     defer { os_unfair_lock_unlock(lock) }
     if !flowing, written - taken >= frames { flowing = true }
-    if flowing, written - taken > most + frames { taken = written - frames }
+    if flowing, written - taken > max(most, frames) + frames { taken = written - frames }
     let ready = flowing ? min(frames, written - taken) : 0
     // Run dry: wait for a whole buffer again rather than play it in scraps.
     if ready < frames { flowing = false }

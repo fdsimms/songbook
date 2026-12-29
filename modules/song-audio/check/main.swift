@@ -10,7 +10,7 @@ import CoreMIDI
 // then plays drum hits (Hits.swift) and fails when one is late, cut off by the next or doesn't end;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
 // then changes what plays while it plays, as an edit does (ClipPlayer.swift, Clicks.swift), and fails when a clip that stays stops, the
-// one taken away is still heard, or the clicks don't change over; plays a clip cut in pieces (SegmentPlayer.swift) and fails when a sample is missed or heard twice; and passes samples through the live monitor's ring (LiveMonitor.swift);
+// one taken away is still heard, or the clicks don't change over; plays a clip cut in pieces (SegmentPlayer.swift) and fails when a sample is missed or heard twice; and passes samples through the ring the live monitor (LiveMonitor.swift) and the guitar (Guitar.swift) share;
 // then starts new clips while the song plays, many times over, and fails when one is heard late (NewClipCheck.swift);
 // then plays a volume and pan (TrackLevel.swift) and fails when a side of a stereo sound is lost or a change is heard as a step;
 // then plays Apple's echo, reverb and distortion as the app mixes them in (BlendedEffect.swift) and fails when one isn't what Apple's own mix plays, or a change of amount is heard as a step;
@@ -822,6 +822,46 @@ do {
   let caught = read(256)
   say("catches up when it falls behind", caught.last == next - 1)
   say("silent once it runs dry", read(256).allSatisfy { $0 == 0 })
+}
+
+// The same ring kept as short as the guitar's (Guitar.swift), which takes one of an interface's inputs across it. Two of the
+// microphone's buffers can come before the speaker asks for one, and nothing may be dropped then; it's never further behind than that.
+do {
+  let ring = MonitorRing(channels: 1, most: 256)
+  var next: Float = 1
+  var last: Float = 0
+  var inOrder = true
+  func write(_ frames: Int) {
+    let samples = (0..<frames).map { next + Float($0) }
+    next += Float(frames)
+    samples.withUnsafeBufferPointer { from in ring.write(frames) { _ in from.baseAddress } }
+  }
+  func read(_ frames: Int) {
+    var out = [Float](repeating: -1, count: frames)
+    out.withUnsafeMutableBufferPointer { to in ring.read(frames) { _ in to.baseAddress } }
+    for v in out {
+      if v != last + 1 { inOrder = false }
+      last = v
+    }
+  }
+  for frames in [128, 256, 512] {
+    for _ in 0..<20 {
+      write(frames)
+      read(frames)
+      write(frames)
+      write(frames)
+      read(frames)
+      read(frames)
+    }
+  }
+  print("\(inOrder ? "ok  " : "FAIL") guitar, one input of several, nothing dropped when two buffers come at once")
+  if !inOrder { failed = true }
+  for _ in 0..<6 { write(128) }
+  var out = [Float](repeating: -1, count: 128)
+  out.withUnsafeMutableBufferPointer { to in ring.read(128) { _ in to.baseAddress } }
+  let caught = out.last == next - 1
+  print("\(caught ? "ok  " : "FAIL") guitar, one input of several, catches up when it falls behind")
+  if !caught { failed = true }
 }
 
 // A fitted version (Stretch.swift): a 440 Hz tone that starts 0.25 s into a recording written as the app

@@ -85,7 +85,8 @@ function Knobs({ effects, times, onChange }: { effects: TrackEffects; times: Sum
   const turns = useCardControls(effects, (e) => effectControls(e, 'amp', times), onChange);
   const { knobs, choices } = turns.controls;
   // Five side by side: a little smaller on the narrowest phones, so they don't touch.
-  const each = (useWindowDimensions().width - 2 * space.lg - 2 * space.md) / knobs.length - space.xs;
+  const margins = (space.lg + space.md) * 2;
+  const each = (useWindowDimensions().width - margins) / knobs.length - space.xs;
   return (
     <>
       {choices.map((ch) => (

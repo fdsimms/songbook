@@ -170,7 +170,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'amp',
     name: 'Amp',
-    where: `${EFFECT}. Pick ${AMP_KINDS.map((k) => AMP_KIND_LABEL[k]).join(', ')}.`,
+    where: `${EFFECT}. Pick ${AMP_KINDS.map((k) => AMP_KIND_LABEL[k]).join(', ')}. The Guitar tab has the same amp, to play an electric guitar plugged into an interface through with no song open.`,
     does: 'A guitar amp and its speaker, for a guitar recorded straight from an interface. Without one, a plugged-in electric guitar sounds thin and scratchy. Clean stays clear, Crunch distorts when it is played hard, and Lead is heavily distorted. Drive adds distortion without making the track louder, Bass, Mid and Treble shape it, and Volume sets how loud it comes out.',
     shown: [S('Amp', 'core/trackPanel.ts'), S('Drive', 'core/amp.ts'), S('Treble', 'core/amp.ts'), S('Crunch', 'core/amp.ts')],
   },

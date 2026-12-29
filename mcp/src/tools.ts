@@ -256,7 +256,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'list_scraps',
-    description: "The rummage bin: loose lines, titles and recordings that are not a song yet, newest first, with their tags, the songs they went into, and (when set) how to play it: tuning, capo, key, tempo, the owner's note and chords as frets (lowest string first, x not played). Optionally only those with a tag.",
+    description: "The rummage bin: loose lines, titles and recordings that are not a song yet, newest first, with their tags, the songs they went into, the guitar sound a recording from the Guitar tab plays with, and (when set) how to play it: tuning, capo, key, tempo, the owner's note and chords as frets (lowest string first, x not played). Optionally only those with a tag.",
     write: false,
     input: { tag: { kind: 'query', description: 'Only scraps with this tag.', optional: true } },
     async run({ library }, { tag }) {
@@ -265,7 +265,7 @@ export const TOOLS: Tool[] = [
       return {
         scraps: scraps
           .filter((s) => !want || s.tags.includes(want))
-          .map((s) => ({ id: s.id, text: s.text, tags: s.tags, recording: s.audio ? { seconds: Math.round(s.duration) } : undefined, createdAt: s.createdAt, usedIn: s.usedIn.map((u) => u.title), ...(playLines(s).length || s.howTo ? { play: { tuning: s.tuning ? tuningLabel(s.tuning) : undefined, capo: s.capo, key: s.key, bpm: s.bpm, howItGoes: s.howTo, chords: s.chords?.map((c) => ({ name: c.name, frets: fretsText(c.frets) })) } } : {}) })),
+          .map((s) => ({ id: s.id, text: s.text, tags: s.tags, recording: s.audio ? { seconds: Math.round(s.duration), ...(s.sound ? { guitarSound: s.sound.name } : {}) } : undefined, createdAt: s.createdAt, usedIn: s.usedIn.map((u) => u.title), ...(playLines(s).length || s.howTo ? { play: { tuning: s.tuning ? tuningLabel(s.tuning) : undefined, capo: s.capo, key: s.key, bpm: s.bpm, howItGoes: s.howTo, chords: s.chords?.map((c) => ({ name: c.name, frets: fretsText(c.frets) })) } } : {}) })),
         ...unread(unreadable, 'scrap'),
       };
     },

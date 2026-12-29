@@ -84,6 +84,8 @@ same PR that adds the file. CLAUDE.md and `.claude/rules/` have the rules; this 
 - the bitcrusher (bitcrusher.ts)
 - the transient shaper (transientShaper.ts)
 - the auto-wah (autoWah.ts)
+- the guitar amp and its speaker (amp.ts)
+- playing a guitar with no song: its sounds, the amp and effects each has, saving one and what a recording keeps of it (guitar.ts), the sounds it comes with (guitarSounds.ts), which input it's on and when it turns on by itself (guitarInput.ts), and the click or beat under it (guitarBeat.ts)
 - chorus, the doubler, tremolo and the phaser (modulation.ts)
 - the filter's frequencies (frequency.ts)
 - the EQ, saturation, Glue and width on the whole mix (wholeMix.ts)
@@ -274,6 +276,8 @@ Pure TypeScript, tested.
 - opening a screen from anywhere: a tab section by switching to its tab, anything else pushed (openRoute.ts)
 - the rummage bin and recording into it (useScraps.ts)
 - the tuner (useTuner.ts)
+- the guitar kept on across every screen (guitar.ts), picking, saving and putting back its sounds (guitarSounds.ts), how loud it is (useGuitarLevel.ts), and the Guitar tab's beat and recording into Scraps (useGuitarPlay.ts)
+- the sound a scrap was recorded with on the Guitar tab, heard and taken into a song (scrapSound.ts)
 - Share mix and stems, and sending a take or a scrap's recording (share.ts)
 - picking a text file, and sending text or a text file (textFiles.ts; textFiles.web.ts is the web preview's)
 - adding the sample song the first time (useSampleSong.ts)
@@ -289,7 +293,7 @@ Pure TypeScript, tested.
 
 ## src/ui
 
-- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings, FontSettings and Licenses (the screens its rows open), Deleted, NotFound (a link to no screen), AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
+- screens/ (Songs, Song, Scraps, Guitar, Settings with MicrophoneSettings, DelaySettings, FontSettings and Licenses (the screens its rows open), Deleted, NotFound (a link to no screen), AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
 - album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album and AlbumLeftOut, the songs mute and solo leave a track out of, the mastering labels)
 - ear/ (its drills: EarDrill and SongDrill, their shared pieces in parts.tsx, Stairs (the answers as a staircase, and the ball that walks home), Block (one block of a staircase, which jumps and lights up), StepDone (a finished step: the steps around it as a staircase, the ball hopping up to the next, and what's next), StepsList, NumbersHelp (the mark beside the key, the sheet it opens on what the numbers mean, and the note shown once), numberLook.ts (each number's colors), fittingSize.ts (how large a number fits across its tile) and useEarSound.ts (playing a drill's sounds, and which is sounding))
 - song/:
@@ -463,13 +467,13 @@ Pure TypeScript, tested.
 - pointer.ts (whether everything here is a mouse or trackpad, never a finger: `pointerOnly`)
 - SongsAway.tsx (on each list, when the songs are in iCloud Drive and it can't be reached)
 - Toast.tsx (a message floating over the bottom of a screen: Undo, Copied, background work)
-- AppKeys.tsx (the Mac's shortcuts everywhere: Command-1 to Command-4 for the sections, Command-comma for Settings, Command-[ for Back)
+- AppKeys.tsx (the Mac's shortcuts everywhere: Command-1 to Command-5 for the sections, Command-comma for Settings, Command-[ for Back)
 - Skeleton.tsx (a screen's shape while its files are read: the gray bars, tiles and waveforms drawn where the words and pictures will be, `NotYet` for controls that can't work until then, and the one thing VoiceOver hears)
 - skeletons/ (each screen's shape, laid out as the screen is, so change a screen's layout and change its shape):
   - parts.tsx (the tile, round button, grip and disabled button they share, and what shows when nothing is coming: `NothingComing`)
   - Songs.tsx (the song list and the large card over it)
   - SongPage.tsx (a song's page: its header, tabs, toolbar and transport), with Lyrics.tsx (its words, and the performance view's), Takes.tsx and Tracks.tsx (the timeline, the mixer and the drawer)
-  - Scraps.tsx, Deleted.tsx (Recently Deleted) and Drill.tsx (ear training on a song)
+  - Scraps.tsx, Guitar.tsx, Deleted.tsx (Recently Deleted) and Drill.tsx (ear training on a song)
   - Shelves.tsx (Albums and Setlists), AlbumPage.tsx, SetlistPage.tsx and Mastering.tsx (an album's mastering)
   - Picks.tsx (lists a song is picked from: Import, Merge)
 - ScreenHeader.tsx (the back button and big title, and a song's own header: its tile, title and tabs)
@@ -494,7 +498,10 @@ Pure TypeScript, tested.
 - SongPlayButton.tsx (a song's play button in a list)
 - PickSongRow.tsx (a song in an "Add songs" list, the row adds it, with a lyric snippet and a play button: an album's and a setlist's)
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen but another song's)
-- OtherPlayingLine.tsx (what plays on from a closed screen while another song is open: one line over that song's player)
+- OtherPlayingLine.tsx (what plays on from a closed screen while another song is open: one line over that song's player), and GuitarLine.tsx (the guitar in a song, with its sound and its switch)
+- guitar/ (the Guitar tab's parts):
+  - TunerCard (the tuner, which interface it is and how loud), SoundRow (the sounds side by side, and saving one), AmpBlock (the amp and its knobs, or a plugin in its place) and GuitarDock (the beat, its tempo, Play and Record)
+  - room.ts (whether there's little room for words)
 - SwipeDismiss.tsx (swiping a floating card, the undo toast, sideways or down to dismiss it; the thresholds are src/core/swipeDismiss.ts)
 - ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)
 - ListenSwitch.tsx (Listen while the song plays, in Settings and its search result: it asks for the microphone)
@@ -504,7 +511,7 @@ Pure TypeScript, tested.
 ## src/app
 
 - routes, each a thin wrapper around a screen
-- (tabs)/_layout.tsx (Songs, Scraps, Albums and Ear training as iOS's own tab bar on a phone, hidden in a roomy window where the sidebar lists them; _layout.web.tsx is the web preview's)
+- (tabs)/_layout.tsx (Songs, Scraps, Guitar, Albums and Ear training as iOS's own tab bar on a phone, hidden in a roomy window where the sidebar lists them; _layout.web.tsx is the web preview's)
 
 ## mcp/
 
@@ -514,7 +521,7 @@ Pure TypeScript, tested.
 
 ## modules/
 
-- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), listening without recording while it plays (Listening.swift), the microphone tap, refused as an error where iOS would close the app (InputTap.swift, Raised.m), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), a track's echo, reverb and distortion, which are Apple's mixed in by the app (BlendedEffect.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), what plays kept while the microphone records over the speaker and taken out of the recording after (SongRemovalFile.swift, with SongRemoval.swift), effect plugins and instruments (Audio Units, Plugins.swift) and which saved settings each is on (PluginSettings.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
+- song-audio (AVAudioEngine: playback and changing it while it plays (ClipPlayer.swift, SegmentPlayer.swift, Clicks.swift), recording, recording while the song plays (LiveMonitor.swift), listening without recording while it plays (Listening.swift), the microphone tap, refused as an error where iOS would close the app (InputTap.swift, Raised.m), monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift, with Struck.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), a track's volume and pan and a clip's volume (TrackLevel.swift), a track's echo, reverb and distortion, which are Apple's mixed in by the app (BlendedEffect.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), the amp (Amp.swift), the guitar heard through its effects on an engine of its own (Guitar.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), a Keys track's notes played through another app's instrument (Instrument.swift), an album's files joined from its songs' renders (Join.swift), what plays kept while the microphone records over the speaker and taken out of the recording after (SongRemovalFile.swift, with SongRemoval.swift), effect plugins and instruments (Audio Units, Plugins.swift) and which saved settings each is on (PluginSettings.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)
