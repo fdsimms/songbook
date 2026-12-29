@@ -42,7 +42,7 @@ export function TunerCard({ guitar, listening }: { guitar: Guitar; /** The tab i
             <OpenSettingsApp text={status.reason} />
             <Button title="Try again" small onPress={() => void settle()} />
           </Said>
-        ) : inputs.length > 0 && !guitar.on ? (
+        ) : !guitar.on ? (
           <Said title="Guitar is off" body="Turn it on with the switch above." />
         ) : (
           <Said {...PLUG_IN}>

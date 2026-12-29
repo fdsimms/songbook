@@ -41,28 +41,30 @@ export function GuitarSkeleton() {
             </GhostPill>
           ))}
         </View>
-        <View style={{ ...card, backgroundColor: c.fill }}>
+        <View style={{ ...card, minHeight: Math.round(198 * wide), backgroundColor: c.fill }}>
           <View style={{ minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <GhostText style={{ fontSize: size.small, fontWeight: weight.semibold }}>Amp</GhostText>
             <GhostBlock style={{ width: 120, height: 32, borderRadius: radius.pill }} />
           </View>
           <GhostBlock style={{ height: 36 }} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingBottom: space.xl }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
             {Array.from({ length: 5 }, (_, i) => (
               <GhostRound key={i} diameter={52} />
             ))}
           </View>
         </View>
-        {[0, 1].map((row) => (
-          <View key={row} style={{ flexDirection: 'row', gap: space.sm }}>
-            {[0, 1].map((i) => (
-              <View key={i} style={{ ...card, flex: 1, height: Math.round(120 * wide), backgroundColor: c.fill }}>
-                <GhostText style={{ fontSize: size.caption, fontWeight: weight.semibold }}>Reverb</GhostText>
-                <GhostRound diameter={52} />
-              </View>
-            ))}
-          </View>
-        ))}
+        <View style={{ gap: space.smd }}>
+          {[0, 1].map((row) => (
+            <View key={row} style={{ flexDirection: 'row', gap: space.smd }}>
+              {[0, 1].map((i) => (
+                <View key={i} style={{ ...card, flex: 1, height: Math.round(115 * wide), backgroundColor: c.fill }}>
+                  <GhostText style={{ fontSize: size.caption, fontWeight: weight.semibold }}>Reverb</GhostText>
+                  <GhostRound diameter={52} />
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
       </Skeleton>
       <View style={{ height: dockH, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface }} />
     </View>

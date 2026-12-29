@@ -57,7 +57,7 @@ export function GuitarScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Guitar" column={COLUMN.form} actions={guitar ? <OnSwitch wanted={guitar.on} busy={status.kind === 'starting'} /> : null} />
+      <ScreenHeader title="Guitar" column={COLUMN.form} actions={<OnSwitch wanted={guitar ? guitar.on : null} busy={status.kind === 'starting'} />} />
       {guitar ? <GuitarPage guitar={guitar} track={pickedSound(guitar)} listening={focused} play={play} /> : <GuitarSkeleton />}
       {/* Straight over the bar that was tapped, wherever the page is scrolled to. */}
       {play.message ? <Notice text={play.message} onDismiss={play.clearMessage} style={{ marginHorizontal: space.lg, marginBottom: space.sm }} /> : null}
@@ -77,14 +77,14 @@ function Saved() {
   return <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>Saved to Scraps, with this sound.</Text>;
 }
 
-function OnSwitch({ wanted, busy }: { wanted: boolean; busy: boolean }) {
+function OnSwitch({ wanted, busy }: { /** Null while that's being read: its place is kept. */ wanted: boolean | null; busy: boolean }) {
   const c = useColors();
   const tight = useTightForWords();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.xs }}>
+    <View accessibilityElementsHidden={wanted === null} importantForAccessibility={wanted === null ? 'no-hide-descendants' : 'auto'} pointerEvents={wanted === null ? 'none' : 'auto'} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.xs, opacity: wanted === null ? 0 : 1 }}>
       {/* As wide for "On" as for "Off", so the search button beside it stays put. */}
       {tight ? null : <Text accessible={false} importantForAccessibility="no" style={{ minWidth: 24, textAlign: 'right', color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{wanted ? 'On' : 'Off'}</Text>}
-      <Switch accessibilityLabel="Guitar" value={wanted} busy={busy} onValueChange={(next) => switchGuitar(next)} />
+      <Switch accessibilityLabel="Guitar" value={wanted ?? false} busy={busy} onValueChange={(next) => switchGuitar(next)} />
     </View>
   );
 }

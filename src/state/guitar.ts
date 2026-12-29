@@ -31,7 +31,7 @@ interface Held {
   status: GuitarStatus;
   /** The inputs it could be on that are plugged in (`guitarInputs`), as last listed. */
   inputs: InputInfo[];
-  /** Where in a song it was switched off, so its line stays there (`guitarLineShown`). */
+  /** Where in a song it was switched off, so its line stays there (`useGuitarLineShown`). */
   offAt: string | null;
 }
 
