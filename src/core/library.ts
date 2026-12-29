@@ -1054,7 +1054,11 @@ export class Library {
 
   /** Deletes for good the deleted scraps given, by name, as `emptyDeleted` does songs. */
   async emptyDeletedScraps(names: readonly string[]): Promise<void> {
-    await emptyScraps(this.files, this.scrapFolders, names);
+    // Not a sound a scrap still there has, nor one that was since saved with a name.
+    const gone = await emptyScraps(this.files, this.scrapFolders, names);
+    if (gone.length === 0) return;
+    const kept = new Set((await this.listScraps()).scraps.flatMap((s) => (s.sound ? [s.sound.id] : [])));
+    for (const id of gone) if (!kept.has(id) && !(await this.files.exists(this.soundPath(id)))) await this.files.remove(this.inFolder(SOUNDS, id));
   }
 
   /**
@@ -1131,14 +1135,28 @@ export class Library {
    * Saves a sound made from a track of `songId` (`soundFromTrack`): its plugins' settings are copied
    * from the song first, so a sound is never written that names a file it hasn't got.
    */
-  async saveSound(sound: SavedSound, songId: string, copies: readonly FileCopy[]): Promise<void> {
+  async saveSound(sound: SavedSound, songId: string, copies: readonly FileCopy[], from: Library = this): Promise<void> {
+    await this.saveSoundFiles(sound.id, songId, copies, from);
+    await this.files.writeText(this.soundPath(sound.id), serializeSavedSound(sound));
+  }
+
+  /**
+   * The plugin settings of a sound copied from `songId` in `from`, which is another library for the guitar's sounds
+   * (src/state/guitar.ts). On its own, for a sound kept in a scrap (`Scrap.sound`): its files are where a saved sound's are,
+   * with no `.json` beside them, so nothing lists it.
+   */
+  async saveSoundFiles(soundId: string, songId: string, copies: readonly FileCopy[], from: Library = this): Promise<void> {
     await this.files.makeDir(join(this.root, SOUNDS));
     for (const c of copies) {
-      const to = this.soundPath(sound.id, c.to);
+      const to = this.soundPath(soundId, c.to);
       if (await this.files.exists(to)) await this.files.remove(to);
-      await this.files.copy(this.path(songId, c.from), to);
+      await this.files.copy(from.path(songId, c.from), to);
     }
-    await this.files.writeText(this.soundPath(sound.id), serializeSavedSound(sound));
+  }
+
+  /** The absolute path of one of a saved sound's plugin settings files (`TrackPlugin.state` in it). */
+  soundFile(soundId: string, file: string): string {
+    return this.soundPath(soundId, file);
   }
 
   /** Writes the sound as it is now (a new name). Its plugins' settings stay where they are. */
@@ -1155,12 +1173,17 @@ export class Library {
     await this.files.remove(this.inFolder(SOUNDS, id));
   }
 
-  /** Copies a saved sound's plugin settings into a song (`withSavedSound`'s copies), before the song names them. */
-  async copySoundFiles(soundId: string, songId: string, copies: readonly FileCopy[]): Promise<void> {
+  /** Copies a saved sound's plugin settings into a song (`withSavedSound`'s copies), before the song names them. `into` is another library's song: the guitar's own. */
+  async copySoundFiles(soundId: string, songId: string, copies: readonly FileCopy[], into: Library = this): Promise<void> {
+    await into.copyIn(songId, copies, (file) => this.soundPath(soundId, file));
+  }
+
+  /** Copies files into a song, each from where `from` says it is, before the song names them. */
+  async copyIn(songId: string, copies: readonly FileCopy[], from: (file: string) => string): Promise<void> {
     if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     for (const c of copies) {
       await this.files.makeDir(join(this.folder(songId), c.to.split('/')[0]));
-      await this.files.copy(this.soundPath(soundId, c.from), this.path(songId, c.to));
+      await this.files.copy(from(c.from), this.path(songId, c.to));
     }
   }
 

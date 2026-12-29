@@ -114,8 +114,10 @@ export async function untrashScrap(files: Files, at: ScrapFolders, name: string)
   return id;
 }
 
-/** Deletes for good the scraps given, by name: the ones the person was shown. */
-export async function emptyScraps(files: Files, at: ScrapFolders, names: readonly string[]): Promise<void> {
+/** Deletes for good the scraps given, by name: the ones the person was shown. Returns the ids of the sounds they were kept with (`Scrap.sound`), whose plugin settings are the caller's to delete. */
+export async function emptyScraps(files: Files, at: ScrapFolders, names: readonly string[]): Promise<string[]> {
   const gone = new Set(names);
+  const sounds = (await trashedScraps(files, at)).scraps.flatMap((s) => (gone.has(s.name) && s.sound?.plugins ? [s.sound.id] : []));
   for (const file of await filesIn(files, at)) if (gone.has(nameOf(file))) await files.remove(`${at.trash}/${file}`);
+  return sounds;
 }

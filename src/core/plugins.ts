@@ -154,6 +154,7 @@ export function parsePlugins(raw: unknown): TrackPlugin[] | null {
       on: r.on !== false,
       ...(state.startsWith('plugins/') && !state.includes('..') ? { state } : {}),
       ...(preset ? { preset } : {}),
+      ...(r.amp === true ? { amp: true as const } : {}),
     });
   }
   return out.length > 0 ? out : null;

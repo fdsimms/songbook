@@ -1,6 +1,7 @@
 import { markEqs } from './eq';
 import { effectsOf, parseEffects } from './effects';
 import { parseEffectOrder } from './effectOrder';
+import { GUITAR_SOUNDS } from './guitarSounds';
 import { parsePlugins, pluginsOf, pluginStateFile } from './plugins';
 import { CHANGE_THEM, SOUND_NAME, STARTING_SOUNDS } from './sounds';
 import { checked, isStoredId } from './storedNames';
@@ -35,6 +36,8 @@ export interface SavedSound {
   plugins?: TrackPlugin[];
   /** Pitch correction as the track had it, without the key (`SoundTune`). Absent on a sound saved before sounds kept it, or from a track that can't have it, and picking one leaves pitch correction as it is. */
   tune?: SoundTune;
+  /** Saved on the Guitar tab, which lists it whether or not it has an amp on (src/core/guitar.ts `forGuitar`). */
+  guitar?: true;
 }
 
 /** Pitch correction as a sound keeps it: whether it's on, and how it pulls, never the key. */
@@ -83,6 +86,7 @@ export function parseSavedSound(text: string): SavedSound | null {
     ...(effectOrder ? { effectOrder } : {}),
     ...(plugins ? { plugins } : {}),
     ...(tune ? { tune: soundTuneOf(tune) } : {}),
+    ...(r.guitar === true ? { guitar: true as const } : {}),
   };
 }
 
@@ -104,7 +108,8 @@ export function soundNameProblem(name: string, sounds: readonly SavedSound[], ex
   const n = name.trim();
   if (!n) return 'Give the sound a name.';
   const key = n.toLowerCase();
-  if (n.toLowerCase() === 'as recorded' || STARTING_SOUNDS.some((s) => SOUND_NAME[s].toLowerCase() === key)) return `${n} is one of the sounds that come with Tinpan. Choose another name.`;
+  const own = [...STARTING_SOUNDS.map((s) => SOUND_NAME[s]), ...GUITAR_SOUNDS.map((s) => s.name)];
+  if (key === 'as recorded' || own.some((s) => s.toLowerCase() === key)) return `${n} is one of the sounds that come with Tinpan. Choose another name.`;
   if (sounds.some((s) => s.id !== exceptId && s.name.trim().toLowerCase() === key)) return `You already have a sound called ${n}. Choose another name.`;
   return null;
 }

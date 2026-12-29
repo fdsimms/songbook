@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClick, type NativeMix, type NativeSegment } from '../../modules/song-audio';
 import { recordingBoost } from './boost';
 import { storedTakeDb } from '../core/boost';
-import { failureText, IN_SETTINGS_APP, stoppedMessage } from '../core/failure';
+import { failureText, NO_MICROPHONE, stoppedMessage } from '../core/failure';
 import { playsOnAfter } from './output';
 import { newId } from '../core/id';
 import { heardLevel, startLoudWatch } from '../core/levels';
@@ -52,6 +52,7 @@ import { keptUnder, takeSongOut, type RecordedTake } from './songRemoval';
 import { useInputMeters } from './useInputMeters';
 import { useListening, type Listening } from './useListening';
 import { useKeysTrack } from './usePlayKeys';
+import { scrapMix } from './scrapSound';
 import { useStartGate } from './useStartGate';
 import type { SongClock } from '../core/keysRecording';
 import type { Change } from './useSong';
@@ -130,8 +131,7 @@ const PRACTICE_MINUTES = 10;
 export { keepInScraps };
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
-/** What any screen that needs the microphone says when it's been refused. */
-export const NO_MICROPHONE = `Tinpan can't use the microphone. ${IN_SETTINGS_APP}`;
+export { NO_MICROPHONE };
 
 export interface Transport {
   mode: Mode;
@@ -879,7 +879,7 @@ export function useTransport(args: {
     async (scrap: Scrap) => {
       const st = latest.current.storage;
       if (!scrap.audio || !st) return;
-      await playOne({ id: scrap.id, name: 'the recording', duration: scrap.duration, file: scrap.audio, path: st.library.scrapPath(scrap.audio), label: 'A recording from Scraps', db: scrap.db }, 0);
+      await playOne({ id: scrap.id, name: 'the recording', duration: scrap.duration, file: scrap.audio, path: st.library.scrapPath(scrap.audio), label: 'A recording from Scraps', db: scrap.db, mix: scrapMix(st, scrap) }, 0);
     },
     [playOne],
   );

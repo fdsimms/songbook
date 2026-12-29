@@ -43,6 +43,7 @@ import type { RoomPart, RoomPass, Settings, Song } from '../core/types';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 import { engineLoaded } from './engineLoad';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { withoutGuitar } from './guitar';
 import { beginJob, stopJob, type RunningJob } from './jobs';
 import { ONE_MIX, keepInScraps, setSpeedFor, startingFresh } from './playback';
 import { readMono, writeTurnedUp } from './samples';
@@ -118,7 +119,22 @@ interface Heard {
   loud: boolean;
 }
 
-export async function recordRoom(args: { song: Song; trackId: string; name: string; times: number; storage: Storage; settings: Pick<Settings, 'extraDelay'>; change: Change }): Promise<void> {
+interface RecordRoom {
+  song: Song;
+  trackId: string;
+  name: string;
+  times: number;
+  storage: Storage;
+  settings: Pick<Settings, 'extraDelay'>;
+  change: Change;
+}
+
+export function recordRoom(args: RecordRoom): Promise<void> {
+  // The room has to be heard by the microphone, not the guitar's input.
+  return withoutGuitar(() => recordRoomNow(args));
+}
+
+async function recordRoomNow(args: RecordRoom): Promise<void> {
   const { song, trackId, storage, settings, change } = args;
   const engine = SongAudio;
   const track = song.tracks.find((t) => t.id === trackId);

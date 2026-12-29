@@ -6,6 +6,7 @@ import type { InputGroup, InputInfo, NativeInputOptions, RecordedInput } from '.
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeBeat } from '../../src/core/songBeat';
+import type { GuitarRoute } from '../../src/core/guitarInput';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 import type { NativeWholeMix } from '../../src/core/wholeMix';
 import type { NowPlayingInfo } from '../../src/core/nowPlaying';
@@ -160,6 +161,8 @@ export interface FinishedRecording extends RouteReport {
   inputs?: RecordedInput[];
   /** With `keepPlayed`, what the mixer played while it recorded: a temporary file, for `removeSong` and then to be deleted, and the timeline time it starts at. Absent when it couldn't be kept. */
   played?: { path: string; firstSampleAt: number };
+  /** Whether it's of the guitar (`startGuitar`), and so of its input alone. */
+  guitar?: boolean;
 }
 
 /** What the microphone heard while the song played without Record pressed (`listen`): a recording as `stop` returns one, in files left in the temporary folder. */
@@ -351,9 +354,27 @@ export interface SongAudioNative {
    * track's notes to be played on it (src/state/audition.ts).
    */
   showPlugin(trackId: string, plugin: NativePlugin, title: string): Promise<string>;
-  /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
+  /**
+   * Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs, unless the guitar is on:
+   * then it's the guitar that's sent, song or no song, with how loud it is (`onGuitarLevel`).
+   */
   startTuner(): Promise<void>;
   stopTuner(): Promise<void>;
+  /**
+   * Gets the phone ready to hear a guitar on input `uid`, with a shorter delay than a song needs, and says what iOS gave. JS then turns
+   * it on with the input of an interface it's on (`startGuitar`, src/core/guitarInput.ts), or leaves it (`stopGuitar`). Turns a guitar
+   * that was on off. Rejects while something records.
+   */
+  openGuitar(uid: string): Promise<GuitarRoute>;
+  /**
+   * Turns the guitar on: input `channel`, counted from 0, through `mix`'s effects to the output (Guitar.swift). It has an engine of
+   * its own, so what plays and stops on the other one leaves it alone. While it's on it's what everything that records or listens
+   * hears, that input alone, whatever `monitor` says: it's heard already.
+   */
+  startGuitar(channel: number, mix: NativeMix): Promise<void>;
+  /** Changes what the guitar is played through while it's on. Does nothing while it's off. */
+  setGuitar(mix: NativeMix): Promise<void>;
+  stopGuitar(): Promise<void>;
   /**
    * The microphones the phone can record from now (Bluetooth ones aren't: using one would turn what's
    * heard down to call quality). Sets the session's category to list them; doesn't start it.
@@ -455,6 +476,13 @@ export interface SongAudioNative {
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
   /** A change of microphone or output (headphones in or out) stopped the tuner. */
   addListener(event: 'onTunerStopped', listener: () => void): { remove(): void };
+  /**
+   * iOS stopped the guitar (`route` for an interface unplugged or another output, `interrupted` for a call), or the call that did is over
+   * (`resume`). JS turns it on again where it should be (src/core/guitarInput.ts `turnsOnItself`).
+   */
+  addListener(event: 'onGuitar', listener: (e: { reason: 'route' | 'interrupted' | 'resume' }) => void): { remove(): void };
+  /** While the guitar is on and the tuner is: its loudest sample since the last report as it comes in, before any effect. 1 is as loud as fits. */
+  addListener(event: 'onGuitarLevel', listener: (e: { level: number }) => void): { remove(): void };
   addListener(event: 'onSpectrum', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
   /**
    * A loaded track's plugin couldn't be opened (`reason`), or opened after failing before (`reason`

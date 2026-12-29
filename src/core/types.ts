@@ -279,6 +279,8 @@ export interface TrackPlugin {
   state?: string;
   /** The preset last picked, until its controls are changed. Absent is none. */
   preset?: string;
+  /** Picked as the guitar's amp in place of Tinpan's own, so the Guitar tab shows it where the amp goes (src/core/guitar.ts). Absent is an effect like any other. */
+  amp?: true;
 }
 
 /** The notes pitch correction pulls to: a key's scale, or all twelve (src/core/tune.ts). */

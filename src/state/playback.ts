@@ -13,6 +13,7 @@ import type { Section, Song } from '../core/types';
 import { NO_WHOLE_MIX, type NativeWholeMix } from '../core/wholeMix';
 import { engineHolds, engineLoaded, engineRuns } from './engineLoad';
 import { ownsEngine, stillOwned, takeEngine } from './engineOwner';
+import { withGuitarSound } from './guitar';
 import { applyMaster } from './matchLoudness';
 import { ensurePluginStates } from './plugins';
 import { loopOf, noteRun, planRun, queueRun, songStart } from './runs';
@@ -47,14 +48,14 @@ export function startingFresh<T>(engine: Engine, owner: object, start: () => Pro
  * Saves a finished recording as a scrap in the rummage bin. For a recording no screen claims (one
  * started elsewhere), so nothing that went through the microphone is dropped.
  */
-export async function keepInScraps(storage: Storage, result: { path: string; duration: number; inputs?: readonly RecordedInput[] }): Promise<void> {
+export async function keepInScraps(storage: Storage, result: { path: string; duration: number; inputs?: readonly RecordedInput[]; guitar?: boolean }): Promise<void> {
   // A recording of several inputs of an interface is a scrap per file, each tried even if another fails.
   let failure: unknown = null;
   for (const input of recordedInputs(result)) {
     try {
-      const scrap = newScrap('', [], new Date());
+      const scrap = await withGuitarSound(newScrap('', [], new Date()), result);
       // Turned up as it plays, the file kept as recorded (`recordingBoost`); an interface's inputs keep their level.
-      const db = boostable({ path: input.path, inputs: [input] }) ? storedTakeDb(await recordingBoost(input.path)) : undefined;
+      const db = boostable({ path: input.path, inputs: [input], guitar: result.guitar }) ? storedTakeDb(await recordingBoost(input.path)) : undefined;
       const file = await storage.library.importScrapRecording(scrap.id, input.path);
       await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration, ...(db !== undefined ? { db } : {}) }, null);
     } catch (e) {
@@ -87,6 +88,8 @@ export interface OneRecording {
   label: string;
   /** How far it plays turned up, in dB (`Take.db`, `Scrap.db`). Absent is 0. */
   db?: number;
+  /** The effects it plays through, for a scrap with a sound of its own (`scrapMix`, src/state/useScraps.ts). Absent is none. */
+  mix?: NativeMix;
 }
 
 /** Loads clips into the engine unless they're what it already holds. `check` throws when the engine is no longer the caller's to load (`stillOwned`): files can take a while to fetch. */
@@ -189,7 +192,7 @@ export async function startOne(
 ): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
   return startingFresh(engine, owner, async () => {
-    await loadClips(engine, () => stillOwned(owner), setup.song, setup.storage, oneClip(what), ONE_MIX, NO_SONG_REVERB, NO_WHOLE_MIX);
+    await loadClips(engine, () => stillOwned(owner), setup.song, setup.storage, oneClip(what), mixOfOne(what), NO_SONG_REVERB, NO_WHOLE_MIX);
     const at = oneStart(what, from);
     engineRuns(null);
     await setSpeedFor(engine, setup.practice, false, 'take');
@@ -203,9 +206,12 @@ export async function startOne(
 function oneClip(what: OneRecording): (ScheduledClip & { path?: string })[] {
   // At the level it plays in the song: a recording turned up when it was made plays turned up on its own too.
   const gain = clipGain({}, what);
-  return [{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0, ...(gain !== 1 ? { gain } : {}) }];
+  return [{ trackId: ONE_TRACK, file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0, ...(gain !== 1 ? { gain } : {}) }];
 }
-export const ONE_MIX: NativeMix[] = [{ trackId: 'take', gain: 1, pan: 0 }];
+/** The track one recording plays on. */
+export const ONE_TRACK = 'take';
+export const ONE_MIX: NativeMix[] = [{ trackId: ONE_TRACK, gain: 1, pan: 0 }];
+const mixOfOne = (what: OneRecording): NativeMix[] => (what.mix ? [what.mix] : ONE_MIX);
 
 /** Where one recording starts playing for `from`: never past its last moment. */
 function oneStart(what: OneRecording, from: number): number {
@@ -216,7 +222,7 @@ function oneStart(what: OneRecording, from: number): number {
 export async function seekOne(engine: Engine, owner: object, setup: { song: Song | null; storage: Storage | null }, what: OneRecording, from: number): Promise<number | null> {
   const { song: s, storage } = setup;
   if (!storage || !ownsEngine(owner) || !engine.isRunning() || (!s && !what.path)) return null;
-  if (!engineHolds(loadKey(nativeClips(s, storage, oneClip(what)), ONE_MIX))) return null;
+  if (!engineHolds(loadKey(nativeClips(s, storage, oneClip(what)), mixOfOne(what)))) return null;
   const at = oneStart(what, from);
   try {
     await engine.seek(at, [], fadeInAt([{ clip: 0, at: 0, offset: 0, length: what.duration }], at));

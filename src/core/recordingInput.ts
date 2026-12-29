@@ -287,9 +287,13 @@ export function inputTakeName(name: string, target: InputTarget): string {
   return target.label ? `${name}, ${target.label}` : name;
 }
 
-/** Whether a finished recording is turned up (`louderRecording`): only one from the phone's own input. An interface's inputs keep the level set on the interface, so the inputs of one take stay in balance. */
-export function boostable(result: { path: string; inputs?: readonly RecordedInput[] }): boolean {
-  return groupsRecorded(result).length === 0;
+/**
+ * Whether a finished recording is turned up (`louderRecording`): only one from the phone's own input. An interface's inputs keep the
+ * level set on the interface, so the inputs of one take stay in balance, and so does the guitar's (the Guitar tab): its amp distorts
+ * more the louder it's played into, so turned up it wouldn't sound as it did while it was played.
+ */
+export function boostable(result: { path: string; inputs?: readonly RecordedInput[]; guitar?: boolean }): boolean {
+  return !result.guitar && groupsRecorded(result).length === 0;
 }
 
 /**

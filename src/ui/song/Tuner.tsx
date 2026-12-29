@@ -4,13 +4,14 @@ import { Text, View } from 'react-native';
 import { HIGHEST_A4, IN_TUNE, LOWEST_A4, nearestString, stringTargets, type StringTarget } from '../../core/tuner';
 import { tuningName, tuningOf } from '../../core/tuning';
 import { useApp } from '../../state/AppState';
+import { useGuitarOn } from '../../state/guitar';
 import { useTuner } from '../../state/useTuner';
 import { Body, Card, IconButton, OpenSettingsApp, PanelHeader } from '../kit';
 import { radius, size, space, stroke, tabular, useColors, weight } from '../theme';
 
 /**
  * A chromatic tuner, for a guitar or a voice before recording (src/core/tuner.ts). It listens only
- * while open, and stops while the song plays or records. Under it are the song's guitar tuning as six
+ * while open, and stops while the song plays or records unless the guitar is on. Under it are the song's guitar tuning as six
  * strings to tune to, the one being played marked, and the reference pitch (A4), kept for this device.
  */
 export function TunerPanel({ busy, tuning, onDone }: { busy: boolean; /** The song's `tuning`, as stored. */ tuning: unknown; onDone: () => void }) {
@@ -18,7 +19,9 @@ export function TunerPanel({ busy, tuning, onDone }: { busy: boolean; /** The so
   const { settings, updateSettings } = useApp();
   const a4 = settings.tunerA4;
   // Not while another screen is over this one: it may use the engine, and the tuner starts again on the way back.
-  const state = useTuner(useIsFocused(), busy, a4);
+  // With the guitar on it hears that and nothing of the song, so it goes on while the song plays.
+  const guitar = useGuitarOn();
+  const state = useTuner(useIsFocused(), busy && !guitar, a4);
   const note = state.kind === 'listening' ? state.note : null;
   const targets = stringTargets(tuningOf(tuning), a4);
   const nearest = nearestString(state.kind === 'listening' ? state.frequency : null, targets);
@@ -60,7 +63,7 @@ export function TunerPanel({ busy, tuning, onDone }: { busy: boolean; /** The so
 }
 
 /** Where the pitch sits between half a semitone flat (left) and sharp (right), with the in-tune band marked. */
-function Needle({ cents, inTune }: { cents: number | null; inTune: boolean }) {
+export function Needle({ cents, inTune }: { cents: number | null; inTune: boolean }) {
   const c = useColors();
   // Cents map onto the width as -50 to 50 percent of it either side of the middle.
   const band = IN_TUNE;
