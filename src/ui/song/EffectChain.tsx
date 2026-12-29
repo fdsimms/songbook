@@ -60,13 +60,23 @@ const LIST_W = 340;
 
 type Opened = 'adding' | 'copying' | 'finding' | null;
 
+/** What's different about the Guitar tab's effects (src/ui/guitar/), whose track is what's being played and has no recordings. */
+export interface LiveChain {
+  /** Steps shown somewhere else on the screen (its amp), so they've no card here and aren't under Add an effect. */
+  apart: readonly string[];
+  /** Effects that always have a card, on or off. */
+  always: readonly string[];
+  /** Said under the cards in place of `effectsNote`. */
+  note: string;
+}
+
 /**
  * A track's effects, as the panel they're in on a phone (EffectsPanel.tsx) and the drawer of a wide window
  * (EffectsTab.tsx) both show them: the plugins and effects in the order they play, numbered, each a card. Each is
  * dragged by its name to play earlier or later, but for Real room, which always comes first. Add an effect lists the rest, plugins included. Which cards there are
  * and what they say is src/core/trackPanel.ts.
  */
-export function useEffectChain({ song, track, storage, change, playing, playback }: { song: Song; track: Track; storage: Storage | null; change: Change; /** Whether the song is playing, for the EQ's spectrum. */ playing: boolean; playback: PluginPlayback }) {
+export function useEffectChain({ song, track, storage, change, playing, playback, live }: { song: Song; track: Track; storage: Storage | null; change: Change; /** Whether the song is playing, for the EQ's spectrum. */ playing: boolean; playback: PluginPlayback; live?: LiveChain }) {
   const installed = useInstalledPlugins();
   const editPlugins = usePluginEdit(track, change);
   // The card that's open on a phone, or the plugin whose settings are, one at a time.
@@ -76,8 +86,8 @@ export function useEffectChain({ song, track, storage, change, playing, playback
   const sources = copySources(song.tracks, track);
   // Every card shown since the panel opened stays, so switching an effect off to hear the difference
   // doesn't take its card away; it's under Add an effect again the next time.
-  const seen = useRef(new Set<string>());
-  const steps = stripSteps(track, seen.current);
+  const seen = useRef(new Set<string>(live?.always));
+  const steps = stripSteps(track, seen.current).filter((s) => !live?.apart.includes(s.step));
   for (const s of steps) seen.current.add(s.step);
   // Real room is mixed in with the recordings, before any of the rest, so it isn't one of the places a card can take.
   const shown = steps.filter((s) => s.kind !== 'room').map((s) => s.step);
@@ -101,7 +111,8 @@ export function useEffectChain({ song, track, storage, change, playing, playback
         : null;
 
   let heard = 0;
-  const numbers = new Map(steps.map((s) => [s.step, s.on ? ++heard : null]));
+  // With one of them somewhere else, a count of the rest wouldn't be the order they play in.
+  const numbers = live ? null : new Map(steps.map((s) => [s.step, s.on ? ++heard : null]));
   const card = (s: StripStep, place: Pick<CardPlace, 'shape' | 'style'>) => {
     const plugin = s.kind === 'plugin' ? pluginsOf(track).find((p) => p.id === s.pluginId) : undefined;
     // In the drawer every effect's card is open; a plugin's still opens to its settings.
@@ -111,7 +122,7 @@ export function useEffectChain({ song, track, storage, change, playing, playback
     const summary = s.kind === 'effect' ? effectSummary(track, s.effect, times) : undefined;
     const all: CardPlace = {
       ...place,
-      number: numbers.get(s.step),
+      number: numbers?.get(s.step),
       open: isOpen,
       onOpen,
       summary,
@@ -159,7 +170,7 @@ export function useEffectChain({ song, track, storage, change, playing, playback
     ) : opened === 'finding' ? (
       <FindPlugins installed={installed} onDone={() => setOpened('adding')} />
     ) : opened === 'adding' ? (
-      <AddList keys={addableEffects(track, seen.current)} onAdd={addEffect} onAddRoom={offersRoom(track, seen.current) ? addRoomCard : undefined} onCancel={() => setOpened(null)}>
+      <AddList keys={addableEffects(track, seen.current).filter((k) => !live?.apart.includes(k))} onAdd={addEffect} onAddRoom={!live && offersRoom(track, seen.current) ? addRoomCard : undefined} onCancel={() => setOpened(null)}>
         <PluginChoices
           installed={installed}
           onFind={() => setOpened('finding')}
@@ -178,7 +189,7 @@ export function useEffectChain({ song, track, storage, change, playing, playback
     ...(isUsualOrder(track) ? [] : [{ title: 'Back to the usual order', onPress: () => edit({ effectOrder: undefined }) }]),
   ];
 
-  return { track, steps, drag, card, open, list, add: () => setOpened('adding'), allOff, actions };
+  return { steps, drag, card, open, list, add: () => setOpened('adding'), allOff, actions, note: live?.note ?? effectsNote(track) };
 }
 
 type Chain = ReturnType<typeof useEffectChain>;
@@ -222,7 +233,7 @@ export function EffectGrid({ chain }: { chain: Chain }) {
       )}
       <Body soft>In the order they play. Each one hears what the one before it made. Touch and hold a name to move it.</Body>
       {steps.some((s) => s.kind === 'room') ? <Body soft>Real room always comes first.</Body> : null}
-      <Body soft>{effectsNote(chain.track)}</Body>
+      <Body soft>{chain.note}</Body>
     </View>
   );
 }

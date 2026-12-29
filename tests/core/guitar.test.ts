@@ -23,7 +23,9 @@ import {
   soundSaved,
   trackOfSound,
   trackWithGuitar,
+  ampSteps,
   withAmpPlugin,
+  withNames,
   withSoundPutBack,
   withTinpanAmp,
   withTrack,
@@ -153,6 +155,16 @@ describe('a saved sound', () => {
     expect(without.song.tracks.length).toBe(GUITAR_SOUNDS.length);
     expect(without.from).toEqual({});
     expect(withoutDeleted(g, [sound])).toBe(g);
+  });
+
+  it('takes the name it was given on another device', () => {
+    const g = soundSaved(tweaked, pickedSound(tweaked), sound);
+    const named = withNames(g, [{ ...sound, name: 'Last chorus' }]);
+    expect(pickedSound(named).name).toBe('Last chorus');
+    expect(isChanged(named, pickedSound(named), [{ ...sound, name: 'Last chorus' }])).toBe(false);
+    expect(withNames(g, [sound])).toBe(g);
+    // One that hasn't been read keeps the name it had.
+    expect(withNames(g, [])).toBe(g);
   });
 
   it("is offered after the app's own when it's a guitar's, by name", () => {

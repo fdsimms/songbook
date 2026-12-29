@@ -7,7 +7,7 @@ import { nativePlugins, parsePlugins, pluginsOf, samePlugin, type PluginInfo } f
 import { savedSoundOf, sortedSounds, soundFromTrack, withSavedSound, type FileCopy, type SavedSound } from './savedSounds';
 import { newSong, parseSong } from './song';
 import type { MixEntry } from './timeline';
-import type { Song, Track, TrackPlugin } from './types';
+import type { Song, Track, TrackEffects, TrackPlugin } from './types';
 
 /**
  * The Guitar tab: a guitar plugged into the device, heard through an amp and effects with no song needed. The engine plays
@@ -226,6 +226,13 @@ export function withoutDeleted(guitar: Guitar, sounds: readonly SavedSound[]): G
   return { ...gone.reduce(remembering, guitar), song: { ...guitar.song, tracks }, from, sound: tracks.some((t) => t.id === guitar.sound) ? guitar.sound : tracks[0].id };
 }
 
+/** The guitar with its saved sounds called what they're called now: one renamed here or on another device keeps its track. */
+export function withNames(guitar: Guitar, sounds: readonly SavedSound[]): Guitar {
+  const nameOf = (t: Track) => sounds.find((s) => savedTrackId(s.id) === t.id)?.name ?? t.name;
+  if (guitar.song.tracks.every((t) => nameOf(t) === t.name)) return guitar;
+  return { ...guitar, song: { ...guitar.song, tracks: guitar.song.tracks.map((t) => ({ ...t, name: nameOf(t) })) } };
+}
+
 /**
  * A new track with the guitar's sound on it, for a recording of it into a song, and the plugin settings to copy from the guitar's own
  * folder into the song's first. The recording itself is dry, as every recording is, so the sound can be changed afterward.
@@ -278,6 +285,18 @@ export function withAmpPlugin(guitar: Guitar, info: PluginInfo): Guitar {
   order.splice(order.indexOf('amp'), 0, pluginStep(id));
   return withTrack(was, track.id, { effects: { ...effects, amp: { ...effects.amp, on: false } }, plugins: [...others, plugin], effectOrder: order });
 }
+
+/** Where the amp is among a sound's effects, Tinpan's and a plugin's: the tab shows it apart from the rest (src/ui/guitar/AmpBlock.tsx). */
+export function ampSteps(track: Pick<Track, 'plugins'>): string[] {
+  const plugin = ampPluginOf(track);
+  return plugin ? ['amp', pluginStep(plugin.id)] : ['amp'];
+}
+
+/** The effects the tab always has a card for, on or off: what a guitar amp and its pedals usually have. */
+export const GUITAR_CARDS: readonly (keyof TrackEffects)[] = ['chorus', 'tremolo', 'echo', 'reverb'];
+
+/** What its amp is called on the tab: Tinpan's, or the plugin's own name. */
+export const TINPAN_AMP = "Tinpan's amp";
 
 function othersOf(track: Pick<Track, 'plugins'>): TrackPlugin[] | undefined {
   const others = pluginsOf(track).filter((p) => !p.amp);

@@ -1,4 +1,5 @@
 import { DRUM_TAIL, OTHER_BARS, PLAIN_BASS, STARTER_BEATS, barSeconds, drumHits, renderDrums, type DrumHit } from './drums';
+import { LOOP_RUN_LIMIT } from './loop';
 import { OUTPUT_RATE } from './synth';
 import { FASTEST_BPM, SLOWEST_BPM, type Drums, type Song } from './types';
 
@@ -59,4 +60,12 @@ export function* renderBeatLoop(loop: { hits: readonly DrumHit[]; frames: number
     for (let i = loop.frames; i < channel.length; i++) out[(i - loop.frames) % loop.frames] += channel[i];
     return out;
   });
+}
+
+/** Seconds one play of it lasts before it's started again: as long as the click or a loop is given to the engine at once (`practiceClicks`, `LOOP_RUN_LIMIT`). */
+export const BEAT_RUN = LOOP_RUN_LIMIT;
+
+/** Where to carry on from, in seconds, for a tempo changed from `was` to `now` while it plays: the same beat as `at` was on. */
+export function sameBeat(at: number, was: number, now: number): number {
+  return now > 0 ? (Math.max(0, at) * was) / now : 0;
 }

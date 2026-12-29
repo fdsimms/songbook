@@ -1,17 +1,17 @@
 /**
- * The app's sections: the four in the tab bar on a phone (`TAB_SECTIONS`, the `(tabs)` group's routes) and,
- * in a roomy window (an iPad, a Mac window), the same four with Activity and Settings in the sidebar down
+ * The app's sections: the five in the tab bar on a phone (`TAB_SECTIONS`, the `(tabs)` group's routes) and,
+ * in a roomy window (an iPad, a Mac window), the same five with Activity and Settings in the sidebar down
  * its left side, where the tab bar is hidden. It shows beside these screens only; a song, an album, a
  * setlist and the performance view take the whole window. It is drawn over the stack, which is always the
  * window's full width: these screens leave its width clear and the others cover it, so nothing is resized
  * when the route changes and the screen being left doesn't reflow before the next shows.
  */
-export const SIDEBAR_SECTIONS = ['/', '/scraps', '/setlists', '/ear', '/activity', '/settings'] as const;
+export const SIDEBAR_SECTIONS = ['/', '/scraps', '/guitar', '/setlists', '/ear', '/activity', '/settings'] as const;
 
 export type SidebarSection = (typeof SIDEBAR_SECTIONS)[number];
 
 /** The sections that are tabs (src/app/(tabs)): the rest are pushed over them. */
-export const TAB_SECTIONS = ['/', '/scraps', '/setlists', '/ear'] as const;
+export const TAB_SECTIONS = ['/', '/scraps', '/guitar', '/setlists', '/ear'] as const;
 
 export type TabSection = (typeof TAB_SECTIONS)[number];
 

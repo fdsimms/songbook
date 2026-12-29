@@ -6,6 +6,7 @@ import { GUITAR_SONG, guitarMix, parseGuitar, pickedSound, serializeGuitar, song
 import { comesBack, guitarChannel, guitarInput, guitarInputs, turnsOnItself, wrongInput, type GuitarRoute } from '../core/guitarInput';
 import { newId } from '../core/id';
 import { Library, join } from '../core/library';
+import { outputKindOf } from '../core/output';
 import type { InputInfo } from '../core/recordingInput';
 import { soundFromTrack } from '../core/savedSounds';
 import type { Scrap } from '../core/scraps';
@@ -30,9 +31,11 @@ interface Held {
   status: GuitarStatus;
   /** The inputs it could be on that are plugged in (`guitarInputs`), as last listed. */
   inputs: InputInfo[];
+  /** Where in a song it was switched off, so its line stays there (`guitarLineShown`). */
+  offAt: string | null;
 }
 
-let held: Held = { guitar: null, status: { kind: 'off' }, inputs: [] };
+let held: Held = { guitar: null, status: { kind: 'off' }, inputs: [], offAt: null };
 const listeners = new Set<() => void>();
 
 function set(changes: Partial<Held>): void {
@@ -53,9 +56,20 @@ export function useGuitar(): Held {
   );
 }
 
+/** The guitar as it is now, null until it's been read. */
+export function currentGuitar(): Guitar | null {
+  return held.guitar;
+}
+
 /** Whether the guitar is heard now: what records then records it. */
 export function guitarIsOn(): boolean {
   return held.status.kind === 'on';
+}
+
+/** Whether a song's screen at `path` has the guitar's line (src/ui/GuitarLine.tsx): it's on, or it was switched off right there and its interface is still plugged in. */
+export function useGuitarLineShown(path: string): boolean {
+  const { status, offAt, inputs } = useGuitar();
+  return status.kind === 'on' || (offAt === path && inputs.length > 0);
 }
 
 export function useGuitarOn(): boolean {
@@ -70,6 +84,11 @@ let own: Storage | null = null;
 /** The storage its cards and plugins are given: the same files, with a library of its own on this device, whose one song is the guitar's. */
 export function guitarStorage(): Storage | null {
   return own;
+}
+
+/** Both libraries, for copying a sound's plugin settings between them: `songs` has the saved sounds, `guitar` the guitar's own song. */
+export function guitarLibraries(): { songs: Library; guitar: Library } | null {
+  return main && own ? { songs: main.library, guitar: own.library } : null;
 }
 
 let writing: ReturnType<typeof setTimeout> | null = null;
@@ -118,10 +137,12 @@ export function changeGuitar(fn: (guitar: Guitar) => Guitar): void {
 /** A change to its song (a sound's effects, the tempo), as the cards for a song's track make them. */
 export const changeGuitarSong: Change = (fn) => changeGuitar((g) => ({ ...g, song: fn(g.song) }));
 
-/** Its switch. */
-export function switchGuitar(on: boolean): void {
+/** Its switch, on the tab or, given the `place` of a song's screen, in the line there, which then stays to switch it on again. */
+export function switchGuitar(on: boolean, place: string | null = null): void {
   changeGuitar((g) => ({ ...g, on }));
-  if (!on) was = null;
+  // Switched on by hand, it's on wherever that was; by itself it only comes on in the tab (`turnsOnItself`).
+  was = on && held.guitar ? (guitarInput(held.inputs, held.guitar.input)?.uid ?? null) : null;
+  set({ offAt: on ? null : place });
   void settle();
 }
 
@@ -157,7 +178,7 @@ export function settle(again = false): Promise<void> {
 async function settleNow(again: boolean): Promise<void> {
   const guitar = held.guitar;
   // Nothing to do with a guitar: listing the inputs would set the phone's audio up for recording.
-  if (!guitar || (!onTab && was === null && !guitarIsOn())) return;
+  if (!guitar || (!onTab && was === null && held.offAt === null && !guitarIsOn())) return;
   if (!SongAudio) return preview(guitar);
   if (guitarIsOn() && (again || !guitar.on || away > 0)) await turnOff();
   if (away > 0) return;
@@ -165,7 +186,13 @@ async function settleNow(again: boolean): Promise<void> {
   const input = guitarInput(inputs, guitar.input);
   set({ inputs });
   if (held.status.kind === 'on') {
-    if (input?.uid === held.status.route.uid) return;
+    const { route } = held.status;
+    if (input?.uid === route.uid) {
+      // Headphones changed: what the tab says about hearing it late follows.
+      const output = outputKindOf(SongAudio.route().output);
+      if (output !== route.output) set({ status: { kind: 'on', route: { ...route, output } } });
+      return;
+    }
     await turnOff();
   }
   if (!input || !turnsOnItself(input, { wanted: guitar.on, onTab, was })) return set({ status: { kind: 'off' } });

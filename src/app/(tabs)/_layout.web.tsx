@@ -27,6 +27,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Songs', tabBarIcon: icon('♪') }} />
       <Tabs.Screen name="scraps" options={{ title: 'Scraps', tabBarIcon: icon('▤') }} />
+      <Tabs.Screen name="guitar" options={{ title: 'Guitar', tabBarIcon: icon('♬') }} />
       <Tabs.Screen name="setlists" options={{ title: 'Albums', tabBarIcon: icon('☰') }} />
       <Tabs.Screen name="ear" options={{ title: 'Ear training', tabBarIcon: icon('♫') }} />
     </Tabs>

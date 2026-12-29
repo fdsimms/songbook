@@ -8,13 +8,13 @@ import type { Storage } from './storage';
  * every track panel shows the same list and a sound saved from one shows in the next straight away.
  * Read again when the app comes back to the front, for one saved on the other device meanwhile.
  */
-/** The list, and how many files in the folder couldn't be read. One object, so a screen follows both at once. */
-let held: { sounds: SavedSound[]; unreadable: number } = { sounds: [], unreadable: 0 };
+/** The list, how many files in the folder couldn't be read, and whether the folder has been read at all. One object, so a screen follows them at once. */
+let held: { sounds: SavedSound[]; unreadable: number; read: boolean } = { sounds: [], unreadable: 0, read: false };
 let loadedFrom: Storage | null = null;
 const listeners = new Set<() => void>();
 
-function set(sounds: SavedSound[], unreadable = held.unreadable) {
-  held = { sounds: sortedSounds(sounds), unreadable };
+function set(sounds: SavedSound[], unreadable = held.unreadable, read = held.read) {
+  held = { sounds: sortedSounds(sounds), unreadable, read };
   for (const l of listeners) l();
 }
 
@@ -32,14 +32,14 @@ export async function savedSound(storage: Storage, id: string): Promise<SavedSou
 async function load(storage: Storage) {
   try {
     const read = await storage.library.listSounds();
-    set(read.sounds, read.unreadable);
+    set(read.sounds, read.unreadable, true);
   } catch {
     // An unreadable folder leaves the list as it was: the built-in sounds are still offered.
   }
 }
 
-export function useSavedSounds(storage: Storage | null): { sounds: SavedSound[]; unreadable: number; reload(): Promise<void>; replace(sound: SavedSound): void; drop(id: string): void } {
-  const { sounds, unreadable } = useSyncExternalStore(subscribe, () => held);
+export function useSavedSounds(storage: Storage | null): { sounds: SavedSound[]; unreadable: number; /** The folder has been read, so a sound that isn't in the list is gone, unless some couldn't be read. */ read: boolean; reload(): Promise<void>; replace(sound: SavedSound): void; drop(id: string): void } {
+  const { sounds, unreadable, read } = useSyncExternalStore(subscribe, () => held);
   useEffect(() => {
     if (!storage) return;
     if (loadedFrom !== storage) {
@@ -55,5 +55,5 @@ export function useSavedSounds(storage: Storage | null): { sounds: SavedSound[];
   /** A sound just saved or renamed, shown before the folder is read again. */
   const replace = useCallback((sound: SavedSound) => set([...held.sounds.filter((s) => s.id !== sound.id), sound]), []);
   const drop = useCallback((id: string) => set(held.sounds.filter((s) => s.id !== id)), []);
-  return { sounds, unreadable, reload, replace, drop };
+  return { sounds, unreadable, read, reload, replace, drop };
 }

@@ -11,8 +11,9 @@ describe('the sidebar', () => {
     expect(isSidebarSection('/deleted')).toBe(false);
   });
 
-  it("has the tab bar's four among them", () => {
+  it("has the tab bar's five among them", () => {
     expect(isTabSection('/')).toBe(true);
+    expect(isTabSection('/guitar')).toBe(true);
     expect(isTabSection('/ear')).toBe(true);
     expect(isTabSection('/settings')).toBe(false);
     expect(isTabSection('/activity')).toBe(false);

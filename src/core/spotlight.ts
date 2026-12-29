@@ -37,6 +37,7 @@ export const SCREENS = [
   { id: 'songs', title: 'Songs', route: '/', keywords: ['song list', 'home', 'all songs'] },
   { id: 'scraps', title: 'Scraps', route: '/scraps', keywords: ['rummage bin', 'lines', 'ideas', 'recordings'] },
   { id: 'setlists', title: 'Albums and setlists', route: '/setlists', keywords: ['album', 'albums', 'ep', 'setlist', 'setlists', 'gig', 'show'] },
+  { id: 'guitar', title: 'Guitar', route: '/guitar', keywords: ['amp', 'electric guitar', 'irig', 'play along', 'practice', 'tuner', 'metronome'] },
   { id: 'ear', title: 'Ear training', route: '/ear', keywords: ['intervals', 'chords', 'practice', 'drills'] },
   { id: 'activity', title: 'Activity', route: '/activity', keywords: ['jobs', 'working', 'progress', 'finished'] },
   { id: 'settings', title: 'Settings', route: '/settings', keywords: ['preferences', 'options'] },

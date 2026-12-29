@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { barSeconds } from '../../src/core/drums';
-import { CLICK, GUITAR_BEATS, beatLoop, beatName, guitarTempo, parseBeat, renderBeatLoop } from '../../src/core/guitarBeat';
+import { CLICK, GUITAR_BEATS, beatLoop, beatName, guitarTempo, parseBeat, renderBeatLoop, sameBeat } from '../../src/core/guitarBeat';
 
 const song = (bpm: number) => ({ bpm, beatsPerBar: 4, beatUnit: undefined, barOne: undefined });
 const RATE = 8000;
@@ -56,5 +56,19 @@ describe('renderBeatLoop', () => {
     expect(out.length).toBe(loop.frames);
     expect(rms(out, 0, 400)).toBeGreaterThan(0.02);
     expect(rms(out, loop.frames / 2, loop.frames / 2 + 400)).toBe(0);
+  });
+});
+
+describe('changing the tempo while it plays', () => {
+  it('goes on from the same beat', () => {
+    // Beat 8 at 120 is 4 seconds in, and 8 seconds in at 60.
+    expect(sameBeat(4, 120, 60)).toBe(8);
+    expect(sameBeat(8, 60, 120)).toBe(4);
+    expect(sameBeat(3, 92, 92)).toBe(3);
+  });
+
+  it('starts at the beginning when it had not begun, or with no tempo to go to', () => {
+    expect(sameBeat(-0.5, 120, 60)).toBe(0);
+    expect(sameBeat(4, 120, 0)).toBe(0);
   });
 });

@@ -70,7 +70,7 @@ export async function keepInScraps(storage: Storage, result: { path: string; dur
  * Takes the engine for `owner` and stops whatever it runs for someone else (a song playing on from a
  * closed screen), so what starts next starts clean. A recording it hands back is kept in Scraps.
  */
-async function takeEngineClean(engine: Engine, owner: object, storage: Storage | null): Promise<void> {
+export async function takeEngineClean(engine: Engine, owner: object, storage: Storage | null): Promise<void> {
   takeEngine(owner);
   if (!engine.isRunning()) return;
   const result = await engine.stop().catch(() => null);
