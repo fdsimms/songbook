@@ -2799,7 +2799,11 @@ public class SongAudioModule: Module {
         let input = engine.inputNode
         // With an interface sending more than two inputs this connects them all; which of them the
         // mixer sends to the headphones (expected: the first two) is unconfirmed without an interface.
-        engine.connect(input, to: monitorMixer, format: input.outputFormat(forBus: 0))
+        do {
+          try refusable { engine.connect(input, to: monitorMixer, format: input.outputFormat(forBus: 0)) }
+        } catch let refused as InputRefused {
+          throw EngineStartException(refused.reason)
+        }
         // Into the track's own chain, so the singer hears its reverb and echo; a mixer input takes
         // its next free bus, leaving the clips' connections alone.
         engine.connect(monitorMixer, to: chains[monitorTrack]?.input ?? engine.mainMixerNode, format: nil)
@@ -3362,8 +3366,12 @@ public class SongAudioModule: Module {
     tunerRate = format.sampleRate / Double(tunerStep)
     tunerSamples = []
     tunerSamples.reserveCapacity(Self.tunerWindow * 2)
-    input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
-      self?.tunerReceived(buffer)
+    do {
+      try input.tapMicrophone(bufferSize: 2048, format: format) { [weak self] buffer, _ in
+        self?.tunerReceived(buffer)
+      }
+    } catch let refused as InputRefused {
+      throw EngineStartException(refused.reason)
     }
     // On from here, so a start that throws takes the tap off again: one left on the input bus makes the
     // next installTap there (the tuner's or a recording's) raise an exception, which ends the app.
@@ -3500,8 +3508,13 @@ public class SongAudioModule: Module {
     lastLevelAt = 0
     recordLock.unlock()
 
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in
-      self?.received(buffer, at: when)
+    // The caller takes the files away again. `EngineStartException` gets one more try on a new engine.
+    do {
+      try input.tapMicrophone(bufferSize: 1024, format: format) { [weak self] buffer, when in
+        self?.received(buffer, at: when)
+      }
+    } catch let refused as InputRefused {
+      throw EngineStartException(refused.reason)
     }
   }
 

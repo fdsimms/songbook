@@ -1503,5 +1503,6 @@ if !checkPluginSettings() { failed = true }
 if !checkNewClip() { failed = true }
 if !checkSongRemoval() { failed = true }
 if !checkSongRemovalFile() { failed = true }
+if !checkInputTap() { failed = true }
 
 exit(failed ? 1 : 0)
