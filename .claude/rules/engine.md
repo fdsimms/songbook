@@ -150,6 +150,7 @@ Effects and the mix:
   | Volume and pan | `TrackLevel`, src/core/trackLevel.ts | TrackLevel.swift |
   | Mixing in Apple's echo, reverb and distortion | `Blend`, src/core/blend.ts | BlendedEffect.swift |
   | Saturation | `saturate`, src/core/saturation.ts | Saturation.swift |
+  | Amp | `amplify`, src/core/amp.ts | Amp.swift, its numbers in the order of `AMP_VALUES` |
   | Chorus, doubler, tremolo, phaser | `modulate`, src/core/modulation.ts | Modulation.swift, told the song time by `follow(at:)` |
   | Bitcrusher | `crush`, src/core/bitcrusher.ts | Bitcrusher.swift |
   | Transient shaper | `shapeTransients`, src/core/transientShaper.ts | TransientShaper.swift |

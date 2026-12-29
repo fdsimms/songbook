@@ -330,8 +330,8 @@ export interface SongAudioNative {
   /**
    * How long each track's plugins that are on take to give back what they're given, in seconds, by
    * track id (src/core/plugins.ts `withLatency`): read from the loaded plugins, or from ones opened for
-   * the purpose for a mix the engine hasn't loaded (Share mix), plus saturation's few samples
-   * (src/core/saturation.ts `SATURATION_DELAY`) where it's on. A track with neither is left out.
+   * the purpose for a mix the engine hasn't loaded (Share mix), plus the few samples saturation
+   * and the amp add (src/core/saturation.ts `SATURATION_DELAY`, src/core/amp.ts `AMP_DELAY`) where they're on. A track with none is left out.
    */
   pluginLatency(mix: NativeMix[]): Promise<Record<string, number>>;
   /** Seconds the whole mix's plugins that are on delay everything by, all told (src/core/plugins.ts `withWholeLatency`). */

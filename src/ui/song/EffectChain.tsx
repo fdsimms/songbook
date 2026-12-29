@@ -40,6 +40,7 @@ export const STRIP_W: Record<EffectStep, number> = {
   deEsser: 250,
   saturation: 214,
   distortion: 220,
+  amp: 400,
   bitcrusher: 290,
   transientShaper: 268,
   autoWah: 420,

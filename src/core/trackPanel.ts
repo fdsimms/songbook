@@ -1,3 +1,4 @@
+import { AMP_KIND_LABEL } from './amp';
 import { bitsLabel, rateLabel } from './bitcrusher';
 import { shapeLabel } from './transientShaper';
 import { WAH_DIRECTION_LABEL } from './autoWah';
@@ -49,6 +50,7 @@ export const EFFECT_NAME: Record<EffectKey, string> = {
   deEsser: 'De-esser',
   gate: 'Gate',
   saturation: 'Saturation',
+  amp: 'Amp',
   bitcrusher: 'Bitcrusher',
   transientShaper: 'Transient shaper',
   autoWah: 'Auto-wah',
@@ -65,7 +67,7 @@ export const EFFECT_NAME: Record<EffectKey, string> = {
 export const CLEAN_ABOUT = 'Takes out hiss and hum.';
 
 /** Every effect, in the order Add an effect lists them: the ones most tracks use first. */
-export const ADD_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'transientShaper', 'reverb', 'echo', 'deEsser', 'gate', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'autoWah', 'filter', 'width'];
+export const ADD_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'transientShaper', 'reverb', 'echo', 'deEsser', 'gate', 'saturation', 'amp', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'autoWah', 'filter', 'width'];
 
 type Paneled = Pick<Track, 'effects' | 'plugins' | 'effectOrder'> & Partial<Pick<Track, 'room' | 'rooms' | 'isGroup' | 'reference'>>;
 
@@ -169,6 +171,8 @@ export function effectSummary(track: Pick<Track, 'effects' | 'effectLines'>, eff
       return amount('saturation', e.saturation.amount);
     case 'distortion':
       return `${DISTORTION_LABEL[e.distortion.kind]}, ${amount('distortion', e.distortion.amount)}`;
+    case 'amp':
+      return `${AMP_KIND_LABEL[e.amp.kind]}, drive ${pct(e.amp.drive)}`;
     case 'autoWah':
       return `${WAH_DIRECTION_LABEL[e.autoWah.direction]} as you play harder, ${pct(e.autoWah.amount)}`;
     case 'transientShaper':

@@ -1,3 +1,4 @@
+import { PLUCKED, ampNumbers, stage } from './amp';
 import { bitDepth, holdSamples } from './bitcrusher';
 import type { EffectStep } from './effectOrder';
 import { COMPRESSION_LOWEST, GATE_HIGHEST, GATE_LOWEST, MAKEUP_MOST, REVERB_LONGEST, REVERB_MOST_WAIT, SWEEP_BARS, SWEEP_DEPTH, compressionMakeup, compressionThreshold, distortionGroupOf } from './effects';
@@ -14,7 +15,7 @@ import { spreadOf } from './width';
  * bars, like a clip's, and a wave or a filter as a line.
  *
  * Each layer is an SVG path: `faint` is what the effect takes away or adds, `solid` what's left of the sound, `line`
- * the wave or curve it makes, `dashed` where that was before, or a level it works from, and `fill` under a curve.
+ * the wave or curve it makes, `dashed` where that was before, a level it works from, or an amp's tone knobs, and `fill` under a curve.
  */
 export interface EffectPicture {
   faint: string;
@@ -166,6 +167,17 @@ export function effectPicture(effects: TrackEffects, effect: EffectStep, w: numb
       };
       p.dashed = curve((at) => h / 2 - wave(at, 3) * h * 0.44);
       p.line = curve((at) => h / 2 - broken(at) * h * 0.36, 160);
+      return p;
+    }
+    case 'amp': {
+      // A plucked note through the amp's first curve, as far as Drive pushes it and as tall as Volume makes it, with
+      // what the tone knobs turn up and down as a curve over it, low to high.
+      const n = ampNumbers(effects.amp);
+      const gain = Math.pow(10, (n.firstDb + n.secondDb) / 20) * PLUCKED;
+      const loudest = Math.max(stage(gain, n.firstBias), -stage(-gain, n.firstBias));
+      const tall = h * (0.12 + 0.3 * unit(effects.amp.volume));
+      p.line = curve((at) => h / 2 - (stage(wave(at, 4) * Math.exp(-at * 1.6) * gain, n.firstBias) / loudest) * tall, 160);
+      p.dashed = eqCurve({ on: true, lowCut: false, bands: [{ kind: 'low', on: true, at: n.bassAt, db: n.bassDb, width: 1 }, { kind: 'bell', on: true, at: n.midAt, db: n.midDb, width: 1.8 }, { kind: 'high', on: true, at: n.trebleAt, db: n.trebleDb, width: 1 }] }, w, h);
       return p;
     }
     case 'bitcrusher': {

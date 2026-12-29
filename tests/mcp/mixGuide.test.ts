@@ -57,7 +57,7 @@ describe('what the guide says in numbers', () => {
     expect(values('gate')).toContain('−70 dB to −20 dB, starting at −50 dB');
     expect(values('eq')).toContain('18 dB either way');
     expect(values('deEsser')).toContain('4 kHz, 6 kHz, 8 kHz, starting at 6 kHz');
-    for (const id of ['volume', 'pan', 'lowCut', 'compression', 'saturation', 'filter', 'width', 'reverb', 'echo', 'songReverb', 'glue', 'duck', 'order', 'share']) expect(values(id), id).toBeTruthy();
+    for (const id of ['volume', 'pan', 'lowCut', 'compression', 'saturation', 'amp', 'filter', 'width', 'reverb', 'echo', 'songReverb', 'glue', 'duck', 'order', 'share']) expect(values(id), id).toBeTruthy();
   });
 
   it('says what each of the six checks measures and whether it is per section', () => {
@@ -85,6 +85,7 @@ describe('lookUp', () => {
     expect(first('make it wider')).toBe('I want it wider');
     expect(first('the s sounds are too sharp')).toBe("It's harsh or piercing");
     expect(first('everything sounds like separate parts, not one band')).toBe("The parts don't sound like one band");
+    expect(first('my electric guitar through the irig sounds scratchy')).toBe('My plugged-in guitar sounds thin or scratchy');
     expect(first('I want the guitar gritty and lo-fi')).toBe('I want it gritty or lo-fi');
     expect(first('the keys are static, I want them to swirl')).toBe('It sounds static and I want movement');
   });
@@ -93,7 +94,7 @@ describe('lookUp', () => {
     const punch = (lookUp('the drums need more punch') as { goals: { try: { name: string }[] }[] }).goals[0];
     expect(punch.try[0].name).toBe('Transient shaper');
     const used = new Set(GOALS.flatMap((g) => g.try.map((t) => t.control)));
-    for (const id of ['transientShaper', 'bitcrusher', 'distortion', 'tremolo', 'matchEq', 'soundRow']) expect(used).toContain(id);
+    for (const id of ['transientShaper', 'bitcrusher', 'distortion', 'amp', 'tremolo', 'matchEq', 'soundRow']) expect(used).toContain(id);
   });
 
   it('answers a control named outright', () => {

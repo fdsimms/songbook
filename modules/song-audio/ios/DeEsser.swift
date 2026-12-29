@@ -102,7 +102,7 @@ final class DeEsserUnit: AUAudioUnit {
   }
 }
 
-/// Makes the app's own Audio Units (the de-esser, width, saturation and the moving effects), each
+/// Makes the app's own Audio Units (the de-esser, width, saturation, the amp and the moving effects), each
 /// registered (`registered`) before its first use. Made directly: they are subclasses in the app's own
 /// process, so making one is immediate. (Their silence on a device was `PulledInput`'s, never how they
 /// were made: modules/song-audio/check plays units made this way.)

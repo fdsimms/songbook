@@ -79,6 +79,9 @@ struct MixRecord: Record {
   /// Saturation (src/core/saturation.ts `nativeSaturation`, run by Saturation.swift): its drive in dB.
   @Field var saturationOn: Bool = false
   @Field var saturationDrive: Double = 3.6
+  /// The amp (src/core/amp.ts `nativeAmp`, run by Amp.swift): its numbers in the order of `AmpUnit.Value`.
+  @Field var ampOn: Bool = false
+  @Field var ampValues: [Double] = []
   /// Bitcrusher (src/core/bitcrusher.ts `nativeBitcrusher`, run by Bitcrusher.swift): the bits kept, how many samples each reading is held for, and the mix from 0 to 1.
   @Field var bitcrusherOn: Bool = false
   @Field var bitcrusherBits: Double = 10
@@ -596,6 +599,8 @@ final class TrackChain {
   let width = WidthUnit.make()
   /// Rounds off the loudest moments and adds warmth (Saturation.swift).
   let saturation = SaturationUnit.make()
+  /// A guitar amp and its speaker (Amp.swift).
+  let amp = AmpUnit.make()
   /// Fewer bits and a lower sample rate for a grainy sound (Bitcrusher.swift).
   let bitcrusher = BitcrusherUnit.make()
   /// Turns the start of each note and its tail up or down (TransientShaper.swift).
@@ -663,15 +668,15 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine || keepingTime }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, seat, output, keep, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, transientShaper, deEsser, autoWah, saturation, distortion, amp, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, seat, output, keep, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
-    ["eq": eq, "gate": gate, "compression": compressor, "transientShaper": transientShaper, "deEsser": deEsser, "autoWah": autoWah, "saturation": saturation, "distortion": distortion, "bitcrusher": bitcrusher, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
+    ["eq": eq, "gate": gate, "compression": compressor, "transientShaper": transientShaper, "deEsser": deEsser, "autoWah": autoWah, "saturation": saturation, "distortion": distortion, "amp": amp, "bitcrusher": bitcrusher, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
   }
 
   /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
-  static let usualSteps = ["eq", "gate", "compression", "transientShaper", "deEsser", "autoWah", "saturation", "distortion", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "filter", "echo", "reverb", "width"]
+  static let usualSteps = ["eq", "gate", "compression", "transientShaper", "deEsser", "autoWah", "saturation", "distortion", "amp", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "filter", "echo", "reverb", "width"]
 
   /// The order the chain plays in, as `apply` last set it (empty is the usual order).
   private var order: [String] = []
@@ -904,13 +909,13 @@ final class TrackChain {
   private var active: Set<String> = []
   /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects (BlendedEffect.swift's too) stay wired in
   /// and are bypassed instead; turning one of these on or off while playing rewires the chain (`rewire`).
-  private static let switched: Set<String> = ["transientShaper", "deEsser", "autoWah", "saturation", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "width"]
+  private static let switched: Set<String> = ["transientShaper", "deEsser", "autoWah", "saturation", "amp", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
 
   func apply(_ m: MixRecord) {
     order = m.order
     var on: Set<String> = []
-    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("transientShaper", m.transientShaperOn), ("deEsser", m.deEssOn), ("autoWah", m.autoWahOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("bitcrusher", m.bitcrusherOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
+    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("transientShaper", m.transientShaperOn), ("deEsser", m.deEssOn), ("autoWah", m.autoWahOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("amp", m.ampOn), ("bitcrusher", m.bitcrusherOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
     active = on
     rewire()
     gain = max(0, m.gain)
@@ -978,6 +983,7 @@ final class TrackChain {
     }
     WidthUnit.set(width, on: m.widthOn, sides: m.widthSides)
     SaturationUnit.set(saturation, on: m.saturationOn, drive: m.saturationDrive)
+    AmpUnit.set(amp, on: m.ampOn, values: m.ampValues)
     AutoWahUnit.set(autoWah, on: m.autoWahOn, drive: m.autoWahDrive, q: m.autoWahQ, up: m.autoWahUp, mix: m.autoWahMix)
     TransientShaperUnit.set(transientShaper, on: m.transientShaperOn, attack: m.transientShaperAttack, sustain: m.transientShaperSustain)
     BitcrusherUnit.set(bitcrusher, on: m.bitcrusherOn, bits: m.bitcrusherBits, hold: m.bitcrusherHold, mix: m.bitcrusherMix)
@@ -1657,13 +1663,14 @@ public class SongAudioModule: Module {
 
     /// Seconds each track's plugins that are on delay it, by track id (src/core/plugins.ts `withLatency`):
     /// from the loaded chain's plugins, or from copies opened to ask, for tracks or plugins it doesn't have.
-    /// Saturation's oversampling (Saturation.swift, `SaturationKernel.delay`) adds its few samples too.
+    /// Saturation's and the amp's oversampling (`SaturationKernel.delay`, `AmpKernel.delay`) add their few samples too.
     AsyncFunction("pluginLatency") { (mix: [MixRecord], promise: Promise) in
       var latency: [String: Double] = [:]
       let asking = DispatchGroup()
       let rate = self.engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
       for m in mix {
         if m.saturationOn { latency[m.trackId, default: 0] += Double(SaturationKernel.delay) / (rate > 0 ? rate : 48000) }
+        if m.ampOn { latency[m.trackId, default: 0] += Double(AmpKernel.delay) / (rate > 0 ? rate : 48000) }
         for p in m.plugins where p.on {
           if let slot = self.chains[m.trackId]?.plugin(p.id, component: PluginHost.key(p)) {
             slot.settings.apply(p.state, to: slot.unit?.auAudioUnit)

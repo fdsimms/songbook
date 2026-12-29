@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreMIDI
 
-// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift, TrackLevel.swift, BlendedEffect.swift) in a
+// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Amp.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift, TrackLevel.swift, BlendedEffect.swift) in a
 // real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
@@ -67,6 +67,9 @@ struct Case {
   let set: (AVAudioUnit, Bool) -> Void
 }
 
+/// The amp's numbers (`AmpUnit.Value`'s order) for Crunch with every knob in the middle: src/core/amp.ts `nativeAmp`.
+let crunch: [Double] = [80, 0.70711, 750, 5, 0.6, 23, 0.3, 80, 6500, 5, 0.2, 130, 0, 620, 0, 0.75, 2400, 0, 0, 75, 0.70711, 115, 3, 1.1, 420, -3, 0.9, 2900, 4, 1.2, 5000, 0.5412, 1.3066, 0.20184]
+
 let cases: [Case] = [
   Case(name: "de-esser", make: { DeEsserUnit.make() }, set: { node, on in
     let tree = node.auAudioUnit.parameterTree
@@ -77,6 +80,7 @@ let cases: [Case] = [
   Case(name: "width", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 1.5) }),
   Case(name: "mono", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 0) }),
   Case(name: "saturation", make: { SaturationUnit.make() }, set: { SaturationUnit.set($0, on: $1, drive: 3.6) }),
+  Case(name: "amp", make: { AmpUnit.make() }, set: { AmpUnit.set($0, on: $1, values: crunch) }),
   Case(name: "auto-wah", make: { AutoWahUnit.make() }, set: { AutoWahUnit.set($0, on: $1, drive: 15, q: 2.35, up: true, mix: 1) }),
   Case(name: "transient shaper", make: { TransientShaperUnit.make() }, set: { TransientShaperUnit.set($0, on: $1, attack: 0.5, sustain: -0.5) }),
   Case(name: "bitcrusher", make: { BitcrusherUnit.make() }, set: { BitcrusherUnit.set($0, on: $1, bits: 6, hold: 3, mix: 1) }),
@@ -96,6 +100,7 @@ func pulledBy(_ au: AUAudioUnit) -> PulledInput? {
   case let unit as DeEsserUnit: return unit.pulled
   case let unit as WidthUnit: return unit.pulled
   case let unit as SaturationUnit: return unit.pulled
+  case let unit as AmpUnit: return unit.pulled
   case let unit as BitcrusherUnit: return unit.pulled
   case let unit as TransientShaperUnit: return unit.pulled
   case let unit as AutoWahUnit: return unit.pulled

@@ -2,6 +2,7 @@ import { rowEffectSummary, rowHasEffects, rowTrack } from '../../src/core/drumEf
 import { soundLabel } from '../../src/core/drumRows';
 import { attackLabel, brightnessLabel, panLabel as rowPanLabel, secondsLabel, tuneLabel } from '../../src/core/drumSamples';
 import { bitsLabel, rateLabel } from '../../src/core/bitcrusher';
+import { AMP_KIND_LABEL } from '../../src/core/amp';
 import { shapeLabel } from '../../src/core/transientShaper';
 import { WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
@@ -101,6 +102,8 @@ function effectSettings(song: Song, e: TrackEffects, effect: keyof TrackEffects)
       return { kind: DISTORTION_LABEL[e.distortion.kind], amount: pct(e.distortion.amount) };
     case 'saturation':
       return { amount: pct(e.saturation.amount) };
+    case 'amp':
+      return { sound: AMP_KIND_LABEL[e.amp.kind], drive: pct(e.amp.drive), bass: pct(e.amp.bass), mid: pct(e.amp.mid), treble: pct(e.amp.treble), volume: pct(e.amp.volume) };
     case 'autoWah':
       return { sensitivity: pct(e.autoWah.sensitivity), resonance: pct(e.autoWah.resonance), asYouPlayHarder: WAH_DIRECTION_LABEL[e.autoWah.direction], amount: pct(e.autoWah.amount) };
     case 'transientShaper':

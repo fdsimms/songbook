@@ -1,3 +1,4 @@
+import { AMP_VALUES } from '../../src/core/amp';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
@@ -69,6 +70,7 @@ describe('parseEffects', () => {
       gate: { on: true, below: -42 },
       distortion: { on: true, kind: 'robot', amount: 0.7 },
       saturation: { on: true, amount: 0.6 },
+      amp: { on: true, kind: 'lead', drive: 0.8, bass: 0.4, mid: 0.6, treble: 0.7, volume: 0.3 },
       bitcrusher: { on: true, crush: 0.7, rate: 0.4, amount: 0.8 },
       transientShaper: { on: true, attack: 0.6, sustain: -0.4 },
       autoWah: { on: true, sensitivity: 0.3, resonance: 0.7, direction: 'down', amount: 0.9 },
@@ -187,6 +189,7 @@ describe('nativeEffects', () => {
         gate: { on: true, below: -45 },
         distortion: { on: true, kind: 'lofi', amount: 0.25 },
         saturation: { on: true, amount: 0.5 },
+        amp: { on: true, kind: 'clean', drive: 0, bass: 0.5, mid: 0.5, treble: 0.5, volume: 0.5 },
         bitcrusher: { on: false, crush: 0.5, rate: 0.25, amount: 0.6 },
         transientShaper: { on: false, attack: 0.5, sustain: 0 },
         autoWah: { on: false, sensitivity: 0.5, resonance: 0.5, direction: 'up', amount: 0.8 },
@@ -215,6 +218,8 @@ describe('nativeEffects', () => {
     expect(n).toMatchObject({ deEssOn: true, deEssFrequency: 4000, deEssThreshold: -15, deEssRange: 10, deEssRatio: 4 });
     expect(n).toMatchObject({ distortionOn: true, distortionPreset: 'multiDecimated2', distortionMix: 25, filterOn: true, filterFrequency: 150, filterBandwidth: 0.1 });
     expect(n).toMatchObject({ widthOn: true, widthSides: 1.5 });
+    expect(n.ampOn).toBe(true);
+    expect(n.ampValues).toHaveLength(AMP_VALUES.length);
   });
 
   it("gives every distortion sound its own of Apple's 22 presets", () => {

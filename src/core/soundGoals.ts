@@ -174,6 +174,19 @@ export const GOALS: readonly GuideGoal[] = [
     listen: 'The part still sits in the mix and the words are still clear. Lo-fi on every track at once usually sounds broken rather than vintage.',
   },
   {
+    id: 'guitarAmp',
+    goal: 'My plugged-in guitar sounds thin or scratchy',
+    words: ['guitar', 'electric', 'plugged in', 'direct', 'di', 'interface', 'irig', 'amp', 'amplifier', 'cab', 'scratchy', 'plinky', 'rock', 'overdrive', 'overdriven', 'riff', 'solo', 'strat', 'les paul'],
+    why: "An electric guitar plugged straight into an interface has no amp or speaker in it. Those are most of what an electric guitar sounds like: they round it off, fill it out and distort it.",
+    try: [
+      { control: 'amp', how: 'Start here. Pick Clean, Crunch or Lead, then bring Drive up until it is as distorted as you want.' },
+      { control: 'gate', how: 'If it hums or hisses between phrases, put a Gate before the Amp and raise Silent below until the noise stops.' },
+      { control: 'reverb', how: 'After the Amp, a little Room or Plate so it sounds like it was played somewhere.' },
+      { control: 'eq', how: 'After the Amp, turn on the low cut so it stays out of the way of the bass.' },
+    ],
+    listen: 'It sounds like a guitar coming out of a speaker, and you can still hear each note of a chord.',
+  },
+  {
     id: 'movement',
     goal: 'It sounds static and I want movement',
     words: ['movement', 'moving', 'motion', 'static', 'boring', 'alive', 'wobble', 'wobbly', 'swirl', 'swirly', 'swirling', 'pulse', 'pulsing', 'shimmer', 'wavy', 'evolving', 'pump', 'pumping', 'sidechain', 'house', 'dance'],
