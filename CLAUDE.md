@@ -21,8 +21,7 @@ Read the closing `git status` of `npm run verify`: an uncommitted file looks exa
 run. Run it for a one-line or copy-only change too. It is green on `main`, so red is yours, even
 before you've touched anything: fix a small, obvious break in the same PR and say so, and ask about
 anything bigger. CI (`.github/workflows/test.yml`) runs tsc and the suite in UTC+14, shuffled.
-`.github/workflows/ios.yml` builds the app for the simulator on a Mac runner when a change touches
-the Swift or the native config, so it's the one place the Swift is compiled before a device build.
+Nothing in CI compiles the Swift: the first time it's compiled is a device build on the owner's Mac.
 
 ## PR workflow
 
@@ -33,11 +32,10 @@ merge yourself. Open a PR only once the work is finished, and while a question i
 PR rather than in its body.
 
 - **A change to Swift, `targets/`, `plugins/`, `app.json` or a native dependency opens as a normal PR**
-  (the owner's choice, 16 December 2026: no drafts). `ios.yml`'s `build` is the only
-  place the Swift compiles and its sound is checked, and it finishes long after `test`, so the PR says that it hadn't
-  finished when it opened and that it's untested on a device.
-- **A native audio bug is reproduced in `modules/song-audio/check` before it's fixed**, and the PR
-  says it failed before and passes after. An Apple symbol is checked in the SDK's headers. A cause
+  (the owner's choice, 16 December 2026: no drafts). Nothing in CI compiles the Swift, so the PR says it's
+  uncompiled and untested on a device.
+- **A native audio bug is reproduced in `modules/song-audio/check` before it's fixed**, which runs only on a Mac
+  (`modules/song-audio/check/run.sh`), and the PR says it failed before and passes after, or that it couldn't be run. An Apple symbol is checked in the SDK's headers. A cause
   reasoned from the code alone is written as a guess: two such fixes missed why effects were silent.
 - **Before every push to a branch whose PR you opened, check that it hasn't merged.** Commits pushed
   after it merged never reach `main`. `.githooks/pre-push` (set up by `npm install`) refuses that push.
