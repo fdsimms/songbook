@@ -89,7 +89,7 @@ function runOffer(song: Song, change: Change, { changes, undo }: CommandOffer, a
     change((s) => applyOffer(s, changes, 'stay', new Date()));
     return applied(() => change((s) => applyOffer(s, undo, 'stay', new Date())));
   }
-  askRecordings(song, changes.bpm, (recordings) => {
+  askRecordings(song, { bpm: changes.bpm }, (recordings) => {
     let before = song;
     let after = song;
     change((s) => {

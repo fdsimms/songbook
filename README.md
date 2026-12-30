@@ -194,9 +194,13 @@ synth.
   light up and are recorded like a touch. Bring in a MIDI file, in a Keys track's Notes card, brings in a MIDI
   file's notes, on the song's beats when it has a tempo, keeping their rhythm (so a file in the song's time
   signature has its bar 3 on the song's bar 3, and the card says when the file's bars are another length and
-  don't line up), and at the file's own times when it hasn't. When the track already has notes, it asks
-  whether to replace them or add to them. Drum notes on MIDI channel 10 are left out, and the card
-  says how many. Share as a MIDI file writes the track's notes at the song's tempo and time signature, so
+  don't line up), and at the file's own times when it hasn't. A file with several parts opens a sheet to pick
+  them from, and each goes on a Keys track of its own, named after the part (the track it was opened from takes
+  the first when it has no notes), or all of them on the one track. In a file with a single track, each MIDI
+  channel is a part. When the track already has notes, putting them on it asks whether to replace them or add to
+  them. The sheet offers the file's tempo and time signature too: on when the song has no tempo, off when it has
+  its own. One Undo takes it all back. Add tracks from a MIDI file, in the Tracks tab's Add menu, does the same
+  without a Keys track to start from. Drum notes on MIDI channel 10 are left out, and it says how many. Share as a MIDI file writes the track's notes at the song's tempo and time signature, so
   they land on the same bars in another app, and brought back they land where they were, a pickup included.
   Notes that would start before the song does are left out, and the card says how many.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
