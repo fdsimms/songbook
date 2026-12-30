@@ -606,3 +606,19 @@ can't reach the songs.
 It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents` ("Tinpan" in iCloud Drive), and
 stops with a message when that folder isn't there; set `TINPAN_SONGS` to
 use another folder. Changes reach the phone at its next iCloud sync.
+
+## Keys and Drums as WAV files, without a phone
+
+```bash
+npm install --prefix mcp
+npm run wav -- "Song title" ~/Desktop/tracks
+```
+
+This writes a 24-bit WAV file for each of a song's Keys and Drums tracks, all starting at the song's start and
+playing where the track's clips do. It runs on any computer and only reads the song. With no folder given it makes
+one named after the song, and it won't write over a file that's there unless you add `--replace`. It finds songs
+where the MCP does, or in `TINPAN_SONGS`.
+
+The files are the plain sounds. Recordings, effects, volume and pan are left out, and so are tracks on another app's
+instrument and drum rows with your own sounds. The command lists what it left out of the song. For the tracks as they
+sound in the mix, use Share, Each track, in the app.
