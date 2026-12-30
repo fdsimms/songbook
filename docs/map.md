@@ -52,6 +52,7 @@ same PR that adds the file. CLAUDE.md and `.claude/rules/` have the rules; this 
 - effect plugins on a track (plugins.ts) and the apps Find plugins lists (findPlugins.ts)
 - the plugins installed on a device, kept in the songs folder for the MCP (installedPlugins.ts)
 - the song's tempo and beat as plugins are told them (songBeat.ts; PluginClock.swift in song-audio answers a plugin)
+- Keys and Drums tracks as sound without the engine, for `npm run wav`, and what that leaves out (dryTracks.ts), as a WAV file (wav.ts)
 - instruments from other apps a Keys track plays on: which are offered, the MIDI sent to one, its notices (instruments.ts)
 - the synth a Keys track is played on live (liveSynth.ts, mirrored by Synth.swift)
 - its notes entered by hand on the step grid and the piano roll (noteEntry.ts), several picked to move, copy or turn up together, a whole bar at a time too (notePicking.ts), moved onto the grid with a strength and swing (noteGrid.ts), and the chords, keys and loudness drawn around them (noteView.ts)
@@ -516,6 +517,8 @@ Pure TypeScript, tested.
 ## mcp/
 
 - Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (`.claude/rules/mcp.md`)
+- src/wav.ts: `npm run wav`, which writes a song's Keys and Drums tracks as WAV files (not one of its tools)
+- src/songsFolder.ts: where the songs are on this computer
 - src/oneAtATime.ts: the write tools run one after another, so two called at once don't drop each other's change
 - src/skills.ts: the guides it offers as skill:// resources and get_tinpan_skill (mixing-coach, song-check)
 
