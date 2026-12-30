@@ -22,9 +22,13 @@ import type { Note, Song, TuneScale } from './types';
 
 /** The name of a note track added with one tap: "Keys", then "Keys 2" and so on when the song already has one by that name. */
 export function keysName(song: Pick<Song, 'tracks'>): string {
-  const taken = new Set(song.tracks.map((t) => t.name));
-  if (!taken.has(KEYS_TRACK_NAME)) return KEYS_TRACK_NAME;
-  for (let i = 2; ; i++) if (!taken.has(`${KEYS_TRACK_NAME} ${i}`)) return `${KEYS_TRACK_NAME} ${i}`;
+  return freeName(KEYS_TRACK_NAME, new Set(song.tracks.map((t) => t.name)));
+}
+
+/** `name`, or with the first number from 2 that makes it one not `taken`. */
+export function freeName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) return name;
+  for (let i = 2; ; i++) if (!taken.has(`${name} ${i}`)) return `${name} ${i}`;
 }
 
 // ==== Time ====

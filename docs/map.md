@@ -60,6 +60,7 @@ same PR that adds the file. CLAUDE.md and `.claude/rules/` have the rules; this 
 - played from a computer's letters and a MIDI keyboard (keysInput.ts)
 - what's played on it recorded as notes, sustain pedal included (keysRecording.ts), or kept afterward with Record off (keysCapture.ts)
 - its notes brought in from a MIDI file and shared as one (midiFile.ts)
+- a MIDI file's parts put on tracks of their own, and its tempo offered to the song (midiParts.ts)
 - a track's guitar tab written by hand, on the song's tuning and grid (tab.ts)
 - notes put on strings and frets (tabFinger.ts)
 - the tab as text and read back from pasted text (tabText.ts)
@@ -376,6 +377,7 @@ Pure TypeScript, tested.
   - usePresetHeard.ts (a preset picked in that list plays a note, as a sound does)
   - PluginControls (a plugin's presets and controls, for effects and instruments alike)
   - MidiFileButtons (Bring in a MIDI file and Share as a MIDI file in a Keys track's Notes card)
+  - MidiFileSheet (Bring in a MIDI file: its parts to pick, a track for each, and its tempo; from the Notes card and the Tracks tab's Add menu)
   - Plugins
   - Tuner
   - MergePanel

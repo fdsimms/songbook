@@ -14,6 +14,7 @@ import { newNoteTrack } from '../../core/noteTrack';
 import { BeatPanel } from './BeatPanel';
 import { NoteEntryPanel } from './NoteEntryPanel';
 import { useTracksFromFiles } from './AddTracksFromFiles';
+import { useMidiFile } from './MidiFileSheet';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName } from '../../core/song';
 import { steppedOn } from '../../core/detents';
@@ -249,6 +250,7 @@ export function LayersPane({
   const [folded, setFolded] = useState<string[]>([]);
 
   const fromFiles = useTracksFromFiles({ song, storage, change });
+  const fromMidi = useMidiFile({ song, track: null, change });
   const grouping = useGroupTracks({ song, change });
   function addPlainTrack() {
     const track = newTrack(nextTrackName(song), new Date());
@@ -278,6 +280,7 @@ export function LayersPane({
     { title: 'Add audio track', icon: 'waveform', disabled: recording, onPress: addPlainTrack },
     ...(fromFiles.offered ? [{ title: 'Add tracks from files', icon: 'folder' as const, disabled: recording || fromFiles.busy, onPress: fromFiles.pick }] : []),
     { title: 'Add synth track', icon: 'pianokeys', disabled: recording, onPress: addKeys },
+    { title: 'Add tracks from a MIDI file', icon: 'square.and.arrow.down', disabled: recording || fromMidi.busy, onPress: fromMidi.pick },
     ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', icon: 'square.grid.3x3.fill' as const, disabled: recording, onPress: addDrums }]),
   ];
   const running = transport.mode !== 'stopped';
@@ -1481,6 +1484,7 @@ export function LayersPane({
         keys={transport.drumTake ? { trackId: transport.drumTake.trackId, recording: true, start: () => {}, stop: () => void transport.stop() } : keysRecorder}
       />}
       {fromFiles.sheet}
+      {fromMidi.sheet}
       {grouping.sheet}
     </View>
     </TimelineScrollContext.Provider>

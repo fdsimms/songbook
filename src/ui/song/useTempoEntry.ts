@@ -46,7 +46,7 @@ export function useTempoEntry(song: Song, change: Change) {
     if (saving.bpm === song.bpm) return saving.bpm;
     askRecordings(
       song,
-      saving.bpm,
+      saving,
       (recordings) => latest.current.change((s) => (s.bpm === saving.bpm ? s : editSong(s, { bpm: saving.bpm }, new Date(), recordings))),
       () => setText(tempoText(song)),
     );
