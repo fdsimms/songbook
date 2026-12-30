@@ -114,11 +114,13 @@ out of screens and the Swift modules so they can be tested; verify a UI change i
 **A new capability gets an instance in the sample song** (`demoSong`, `src/state/demo.ts`): it's the
 song the web preview opens, so a feature it doesn't contain can't be seen or checked there.
 
-**Mock up a proposed UI change as an Artifact before building it, so the owner can see it.** A
+**Mock up a proposed UI change before building it, so the owner can see it.** A
 description in prose isn't something to react to. For a new screen, a layout change or a change to
-how a pane, row or control is presented, publish a small HTML mock (dark and light, at phone width,
+how a pane, row or control is presented, send a small HTML mock as a file in the chat (dark and light, at phone width,
 using the values in `src/ui/theme.ts` and the real strings from the code) and ask which direction to
 take; for a choice between layouts, show the options side by side. Build only after they've picked.
+Don't publish it as an
+Artifact unless they ask (the owner's choice, 30 December 2026, over publishing an Artifact: the account ran out of room for them).
 Skip it for a change too small to need one (a label, a spacing value, a color token); a convention
 across many screens (how keys are spelled) isn't small, however small each instance. It covers how
 a screen moves and responds too: where a mock can't show the change, describe it in a line and ask
