@@ -25,6 +25,9 @@ Nothing in CI compiles the Swift: the first time it's compiled is a device build
 
 ## PR workflow
 
+**End a PR body with `Model:` and `Effort:` lines** for the session that did most of the work
+(`get_session`). Leave out one you can't read or are told not to write.
+
 Once a change is complete and `npm run verify` is green, open a PR against `main` without waiting
 to be asked. **The owner merges by hand, often within a minute of a PR opening**: auto-merge is off
 for this repo and `main` takes a merge only once `test` passes, so don't try to turn auto-merge on, and never
